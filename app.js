@@ -389,7 +389,7 @@
     try {
       c.stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } } });
     } catch (e) {
-      if (cam === c) message('bad', 'Caméra indisponible', 'Autorise la caméra pour ce site dans Chrome (cadenas à côté de l\'adresse).');
+      if (cam === c) message('bad', 'Caméra indisponible', /iPhone|iPad/.test(navigator.userAgent) ? 'iPhone : Réglages › Safari › Caméra › Autoriser, puis recharge la page.' : 'Autorise la caméra pour ce site (cadenas à côté de l\'adresse), puis recharge la page.');
       return;
     }
     if (cam !== c) { c.stream.getTracks().forEach((t) => t.stop()); return; }
@@ -413,14 +413,39 @@
       };
       boucle();
     } else if (window.ZXing) {
-      const lecteur = new ZXing.BrowserMultiFormatReader(); c.zxing = lecteur;
-      lecteur.decodeFromVideoElementContinuously(video, (res) => { if (res && cam === c) c.surCode(res.getText()); });
-    } else message('bad', 'Lecture des codes impossible', 'Mets Chrome à jour.');
+      // iPhone (Safari) et autres : pas de lecteur intégré. On lit nous-mêmes l'image : zone du viseur, agrandie,
+      // décodée par ZXing (Code 128 en priorité), environ 6 fois par seconde.
+      const Z = window.ZXing, indices = new Map();
+      indices.set(Z.DecodeHintType.POSSIBLE_FORMATS, [Z.BarcodeFormat.CODE_128, Z.BarcodeFormat.CODE_39, Z.BarcodeFormat.EAN_13, Z.BarcodeFormat.QR_CODE, Z.BarcodeFormat.DATA_MATRIX]);
+      indices.set(Z.DecodeHintType.TRY_HARDER, true);
+      const lecteur = new Z.MultiFormatReader(); lecteur.setHints(indices);
+      const toile = document.createElement('canvas'), ctx = toile.getContext('2d', { willReadFrequently: true });
+      let tour = 0;
+      const boucle = () => {
+        if (cam !== c) return;
+        try {
+          const w = video.videoWidth, h = video.videoHeight;
+          if (w && h) {
+            // une fois sur deux : bande centrale (comme le viseur) ; sinon image entière
+            const bande = tour++ % 2 === 0;
+            const sx = bande ? Math.round(w * 0.05) : 0, sw = bande ? Math.round(w * 0.9) : w;
+            const sy = bande ? Math.round(h * 0.25) : 0, sh = bande ? Math.round(h * 0.5) : h;
+            const echelle = Math.min(1, 1280 / sw);
+            toile.width = Math.round(sw * echelle); toile.height = Math.round(sh * echelle);
+            ctx.drawImage(video, sx, sy, sw, sh, 0, 0, toile.width, toile.height);
+            const src = new Z.HTMLCanvasElementLuminanceSource(toile);
+            const res = lecteur.decode(new Z.BinaryBitmap(new Z.HybridBinarizer(src)));
+            if (res && res.getText()) c.surCode(res.getText());
+          }
+        } catch (e) { /* pas de code dans cette image */ }
+        c.timer = setTimeout(boucle, 150);
+      };
+      boucle();
+    } else message('bad', 'Lecture des codes impossible', 'Mets le navigateur à jour.');
   }
   function arreterCamera() {
     const c = cam; cam = null; if (!c) return;
     clearTimeout(c.timer);
-    try { c.zxing?.reset(); } catch { }
     c.stream?.getTracks().forEach((t) => t.stop());
     try { c.wake?.release(); } catch { }
   }

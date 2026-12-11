@@ -1,0 +1,29 @@
+// Lecture caméra SANS BarcodeDetector (comme sur iPhone) : vidéo factice avec un vrai Code 128.
+const { chromium } = require('playwright');
+const path = require('path');
+const google = require('./google-simule');
+(async () => {
+  const video = process.argv[2];
+  const g = google(); g.installer();
+  const b = await chromium.launch({ args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', '--use-file-for-fake-video-capture=' + video] });
+  const p = await b.newPage({ viewport: { width: 390, height: 844 } });
+  await p.addInitScript(() => { delete window.BarcodeDetector; });
+  const err = []; p.on('pageerror', (e) => err.push(e.message)); p.on('dialog', (d) => d.accept());
+  await p.route('**/*', async (r) => {
+    const u = new URL(r.request().url());
+    if (u.hostname === 'relais.test') return r.fulfill({ body: JSON.stringify(g.appel(JSON.parse(r.request().postData()))), contentType: 'application/json' });
+    if (u.hostname === 'app.test') {
+      if (u.pathname === '/config.js') return r.fulfill({ body: "window.RELAY_URL='https://relais.test/exec';", contentType: 'text/javascript' });
+      return r.fulfill({ path: path.join(__dirname, '..', u.pathname === '/' ? 'index.html' : u.pathname) });
+    }
+    r.abort();
+  });
+  await p.goto('https://app.test/');
+  for (const k of '11111111') await p.click(`[data-k="${k}"]`);
+  await p.waitForSelector('.emp'); await p.click('[data-z="5"]'); await p.waitForSelector('#nb');
+  await p.waitForFunction(() => document.getElementById('nb').textContent === '1', null, { timeout: 15000 }).catch(() => {});
+  console.log('BarcodeDetector :', await p.evaluate(() => 'BarcodeDetector' in window), '| compteur :', await p.textContent('#nb'), '| dernier :', (await p.textContent('#der')).replace(/\s+/g, ' ').slice(0, 80));
+  await p.waitForTimeout(2500);
+  console.log('après 2,5 s palette toujours visible :', await p.textContent('#nb'), '| erreurs :', err);
+  await b.close();
+})();
