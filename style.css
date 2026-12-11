@@ -1,0 +1,55 @@
+/* EJEM Inventaire – appli magasinier (Android). Charte Odoo : prune #714B67, sarcelle #017E84. */
+:root{--bg:#f2f3f5;--card:#fff;--ink:#1f2328;--mut:#5d6470;--line:#e3e5e8;--pri:#714B67;--sec:#017E84;--ok:#1f8a4c;--warn:#b86410;--bad:#c63c3c;--okbg:#e5f4e4;--warnbg:#fbefe0;--badbg:#fbebeb;--infobg:#e7f1fb}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 Roboto,system-ui,-apple-system,"Segoe UI",sans-serif;-webkit-tap-highlight-color:transparent}
+main{max-width:520px;margin:0 auto;min-height:100dvh;display:flex;flex-direction:column}
+button,input{font:inherit;color:inherit}
+.top{background:var(--pri);color:#fff;padding:10px 14px;padding-top:max(10px,env(safe-area-inset-top));display:flex;align-items:center;gap:10px;position:sticky;top:0;z-index:3}
+.top img{width:34px;height:34px;border-radius:50%;background:#fff;padding:2px}
+.top b{font-size:17px}.top small{display:block;opacity:.85;font-size:13px}
+.top button{margin-left:auto;background:transparent;border:1px solid #ffffff80;color:#fff;border-radius:8px;padding:7px 12px;font-size:14px}
+.scr{flex:1;padding:12px 12px 28px;display:flex;flex-direction:column;gap:10px}
+.c{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px;text-align:left;width:100%}
+.c h3{margin:0 0 6px;font-size:15px}
+.row{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.big{font-size:38px;font-weight:800;line-height:1.1}
+.mut{color:var(--mut);font-size:14px}
+.centre{text-align:center}
+.vert{color:var(--ok)}.rouge{color:var(--bad)}.orange{color:var(--warn)}.sarcelle{color:var(--sec)}
+.pill{display:inline-block;border-radius:99px;padding:3px 10px;font-size:13px;font-weight:700;margin-top:6px}
+.ok{background:var(--okbg);color:var(--ok)}.warn{background:var(--warnbg);color:var(--warn)}.bad{background:var(--badbg);color:var(--bad)}.info{background:var(--infobg);color:#2b5fb4}
+.alert{border-radius:10px;padding:10px 12px;font-size:15px}
+.btn{background:var(--pri);color:#fff;border:0;border-radius:10px;padding:13px 14px;font-weight:600;font-size:15px;cursor:pointer;width:100%}
+.btn.sec{background:#fff;color:var(--pri);border:1.5px solid var(--pri)}
+.btn.grand{padding:17px;font-size:17px}
+.lien{background:none;border:0;color:var(--sec);padding:10px;font-weight:600}
+.g2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.g3{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;text-align:center;margin-top:10px}.g3 b{font-size:24px}
+.emp{display:block;cursor:pointer}.emp .code{font-size:24px;color:var(--pri)}
+.emp.pris{opacity:.6}
+.bar{height:12px;background:var(--line);border-radius:99px;overflow:hidden;margin:8px 0 6px}.bar span{display:block;height:100%;background:var(--sec);border-radius:99px;transition:width .3s}.bar span.trop{background:var(--warn)}
+.cam{position:relative;border-radius:12px;overflow:hidden;background:#000;aspect-ratio:4/3}
+.cam video{width:100%;height:100%;object-fit:cover;display:block}
+.viseur{position:absolute;left:8%;right:8%;top:30%;bottom:30%;border:3px solid #ffffffd0;border-radius:10px;box-shadow:0 0 0 999px #0000004d}
+.torche{position:absolute;right:10px;bottom:10px;border:0;border-radius:50%;width:46px;height:46px;font-size:22px;background:#ffffffd0}
+.voyant{font-size:12px;font-weight:600;border-radius:99px;padding:2px 8px}
+.voyant.ok{color:var(--ok);background:var(--okbg)}.voyant.att{color:var(--warn);background:var(--warnbg)}.voyant.hl{color:var(--bad);background:var(--badbg)}
+.dernier .nom{font-size:14px;color:var(--mut);margin-bottom:6px}
+.pm{display:flex;gap:8px;align-items:center}
+.pm button{width:44px;height:44px;border-radius:10px;border:1.5px solid var(--pri);background:#fff;color:var(--pri);font-size:24px;font-weight:700}
+.ligne{display:flex;justify-content:space-between;gap:10px;align-items:center;padding:8px 0;border-top:1px solid var(--line)}
+.ligne:first-of-type{border-top:0}.droite{text-align:right;font-size:13px;white-space:nowrap}
+.modal{position:fixed;inset:0;background:#0008;display:flex;align-items:center;justify-content:center;z-index:10;padding:16px}
+.boite{background:#fff;border-radius:14px;padding:18px;width:100%;max-width:420px;display:flex;flex-direction:column;gap:10px}
+.boite.liste{max-height:85dvh;overflow:auto}
+.wait{position:fixed;inset:0;background:#fffc;display:flex;align-items:center;justify-content:center;font-weight:700;z-index:20;font-size:18px}
+.ok-rond{width:64px;height:64px;border-radius:50%;background:var(--ok);color:#fff;font-size:36px;line-height:64px;margin:0 auto 8px}
+.login{display:flex;flex-direction:column;gap:8px;padding:28px 22px;padding-top:max(28px,env(safe-area-inset-top))}
+.login img{width:84px;height:84px;margin:0 auto;border-radius:50%}
+.login .titre{font-size:20px;text-align:center;margin-bottom:8px}
+.in{padding:13px;border:1.5px solid var(--line);border-radius:10px;background:#fff;width:100%}
+.dots{display:flex;gap:10px;justify-content:center;margin:8px 0}.dots span{width:15px;height:15px;border-radius:50%;border:2px solid var(--pri)}.dots span.f{background:var(--pri)}
+.err{color:var(--bad);text-align:center;min-height:20px;font-weight:600}
+.pad{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.pad button{padding:16px 0;font-size:24px;border-radius:12px;border:1px solid var(--line);background:#fff}
+.pad button.go{background:var(--pri);color:#fff;font-size:18px;font-weight:700}

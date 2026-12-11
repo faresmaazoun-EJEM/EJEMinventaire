@@ -1,0 +1,56 @@
+# EJEM Inventaire – guide d'installation
+
+L'appli a deux morceaux :
+- **la page du téléphone** (dossier `web/`), publiée sur GitHub Pages dans le dépôt public **EJEMinventaire** ;
+- **le relais Google** (dossier `apps-script/`), sur le compte **contact@ejem.tn** comme l'appli carburant. Lui seul parle à Odoo, avec la clé API de Riadh. La clé n'est jamais dans le code ni sur GitHub.
+
+Par défaut tout démarre en **MODE ESSAI** : rien n'est envoyé dans Odoo et les PDF sont marqués ESSAI.
+
+## 1. Clé API Odoo du compte magasinier (Riadh, depot.ejem@gmail.com)
+1. Se connecter à Odoo **avec le compte de Riadh**. Une clé API se crée seulement depuis le compte lui-même.
+2. Ouvrir son profil (avatar en haut à droite), aller dans l'onglet **Sécurité du compte**, puis cliquer **Nouvelle clé API**. La nommer « Inventaire » et copier la clé.
+3. Ne jamais coller cette clé dans une conversation. Elle se colle seulement à l'étape 2.4.
+
+## 2. Relais Google (compte contact@ejem.tn)
+1. Aller sur script.google.com avec contact@ejem.tn, puis cliquer **Nouveau projet**. Le nommer « EJEM Inventaire – relais ».
+2. Créer les fichiers avec le même nom et coller le contenu de chacun : `Code.gs`, `Metier.gs`, `Odoo.gs`, `Pdf.gs`, `Admin.gs` (avec **+ › Script**) et `Admin` (avec **+ › HTML**, Google ajoute `.html`).
+3. Dans **Paramètres du projet**, cocher « Afficher le fichier manifeste appsscript.json ». Remplacer ensuite son contenu par celui de `appsscript.json`.
+4. Toujours dans **Paramètres du projet**, sous **Propriétés du script**, ajouter :
+   - `ODOO_URL` = `https://ejem-tunisie.odoo.com`
+   - `ODOO_DB` = `mm82299-ejem-tn-main-29035497`
+   - `ODOO_LOGIN` = `depot.ejem@gmail.com`
+   - `ODOO_KEY` = la clé de l'étape 1, à coller soi-même
+5. Ouvrir l'éditeur, choisir la fonction **installer**, puis cliquer **Exécuter** et autoriser.
+   - Le script crée la feuille « EJEM Inventaire – données », le dossier Drive des PDF et le lien admin secret.
+   - Il importe aussi les salariés du département « Logistique & Magasinage ». Leur PIN est leur n° de CIN, lu dans la fiche employé Odoo.
+   - Si le compte de Riadh n'a pas accès aux fiches employés, les noms sont importés sans PIN. Il faut alors saisir chaque PIN dans la page admin.
+6. Cliquer **Déployer › Nouveau déploiement › Application Web**, avec « Exécuter en tant que : moi » et « Qui a accès : Tout le monde ». Copier l'URL qui finit par `/exec`.
+7. Choisir la fonction **lienAdmin**, cliquer **Exécuter**, puis copier le lien affiché dans le journal. C'est le lien de la page admin : à garder secret.
+
+Pour modifier le relais plus tard : coller le nouveau code, faire Ctrl+S, puis **Déployer › Gérer les déploiements › crayon › Nouvelle version**. L'URL reste la même.
+
+## 3. Page du téléphone (GitHub)
+1. Créer le dépôt **public** `EJEMinventaire` sur le compte GitHub d'EJEM.
+2. Y déposer **tout le contenu** du dossier `web/` : `index.html`, `app.js`, `logique.js`, `style.css`, `config.js`, `sw.js`, `manifest.json`, les icônes, `logo-ejem.jpg` et le dossier `libs/`.
+3. Dans `config.js`, mettre l'URL `/exec` de l'étape 2.6 : `window.RELAY_URL = 'https://script.google.com/macros/s/…/exec';`
+4. Aller dans **Settings › Pages**, choisir la branche `main` et le dossier `/ (root)`. L'adresse sera `https://faresmaazoun-ejem.github.io/EJEMinventaire/`.
+5. Sur chaque téléphone Android, ouvrir le lien dans Chrome, puis **⋮ › Ajouter à l'écran d'accueil**. Autoriser la caméra.
+
+## 4. Bouton « Inventaire » dans Odoo (page admin)
+Ajouter une rubrique qui ouvre le lien admin de l'étape 2.7, visible seulement du groupe **Inventaire / Administrateur**. C'est la même méthode que la rubrique Primes (action URL, nouvelle fenêtre). Il faut la mettre sous la racine de l'appli Inventaire, et non sous Configuration.
+
+## 5. Avant de passer en MODE RÉEL
+1. Faire les étiquettes palettes manquantes (voir `Articles-sans-etiquette-palette-2026-12-11.xlsx`).
+2. Faire des inventaires d'essai et vérifier les PDF reçus par mail.
+3. **Test des droits en production**, avec l'accord de Fares au moment du test : un inventaire réel sur un petit emplacement. On vérifie que la colonne « Compté » est remplie dans *Inventaire › Opérations › Ajustements › Inventaire physique*, et que le compte de Riadh ne peut PAS cliquer « Appliquer ».
+4. Dans la page admin, ouvrir **Réglages**, choisir **RÉEL** et enregistrer.
+
+## Sécurité
+- Le relais n'écrit dans Odoo que la quantité comptée des lignes de stock, avec une liste blanche vérifiée dans `Odoo.gs`. Toute autre écriture est refusée.
+- Le stock ne change qu'au clic **Appliquer** d'un administrateur dans Odoo.
+- Les PIN sont stockés hachés, jamais en clair. Après 5 essais faux, l'accès est bloqué 15 min. La connexion dure 30 jours.
+- Changer un PIN dans la page admin déconnecte les téléphones de la personne.
+
+## Tests (développeur)
+`node --test tests/*.test.js` lance 15 tests, avec Google et Odoo simulés.
+`node tests/ecran.js <dossier>` lance le parcours complet dans Chromium et prend des captures.

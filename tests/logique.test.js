@@ -1,0 +1,38 @@
+const test = require('node:test');
+const assert = require('node:assert');
+const L = require('../logique.js');
+
+test('codes : exact, puis souple (casse/espaces) sauf ambiguïté', () => {
+  const f = L.indexCodes({ 'Palette de 48 CARTONS': { p: 1, u: 48 }, 'palette X': { p: 2, u: 1 }, 'PALETTE X': { p: 3, u: 1 } });
+  assert.deepEqual(f('Palette de 48 CARTONS'), { p: 1, u: 48 });
+  assert.deepEqual(f(' palette  de 48 cartons '), { p: 1, u: 48 });
+  assert.deepEqual(f('PALETTE X'), { p: 3, u: 1 });
+  assert.equal(f('Palette x'), null, 'ambigu → refusé');
+  assert.equal(f('inconnu'), null);
+});
+
+test('anti double-lecture caméra', () => {
+  const f = L.filtreLecture();
+  assert.equal(f.lire('A', 0), 'nouveau'); f.compte('A', 0);
+  assert.equal(f.lire('A', 120), 'present');
+  assert.equal(f.lire('A', 900), 'present', 'toujours dans l\'image');
+  assert.equal(f.lire('A', 2500), 'rapide', 'sortie puis revenue < 3 s');
+  assert.equal(f.lire('B', 2600), 'nouveau');
+  assert.equal(f.lire('A', 9000), 'nouveau');
+});
+
+test('palettes +/- et total', () => {
+  const c = {};
+  L.bouger(c, 7, 1000, 1); L.bouger(c, 7, 1000, 1); L.bouger(c, 8, 500, 1);
+  assert.deepEqual(c[7], { u: 2000, n: 2 });
+  assert.equal(L.totalPalettes(c), 3);
+  L.bouger(c, 8, 500, -1); L.bouger(c, 8, 500, -1);
+  assert.equal(c[8], undefined);
+});
+
+test('cadence et fin estimée', () => {
+  const t0 = 1e9, temps = Array.from({ length: 20 }, (_, i) => t0 + i * 30000);
+  const c = L.cadence(temps, 100, t0 + 600000);
+  assert.equal(c.parMin, 2);
+  assert.equal(L.cadence(temps.slice(0, 3), 10, t0 + 60000), null);
+});
