@@ -38,6 +38,7 @@ function doPost(e) {
     var q = JSON.parse((e && e.postData && e.postData.contents) || '{}');
     var a = q.action;
     if (a === 'connexion') r = connexion_(q);
+    else if (a === 'admin') r = adminAppel_(q);
     else {
       var m = session_(q.jeton);
       if (a === 'accueil') r = accueil_(m);
@@ -238,8 +239,17 @@ function importerMagasiniers_() {
   return n;
 }
 
-/** Affiche dans le journal le lien d'administration à mettre dans le bouton Odoo. */
-function lienAdmin() { Logger.log(ScriptApp.getService().getUrl() + '?k=' + PropertiesService.getScriptProperties().getProperty('ADMIN_KEY')); }
+var PAGE_ADMIN = 'https://faresmaazoun-ejem.github.io/EJEMinventaire/admin.html';
+/** Affiche dans le journal le lien d'administration à mettre dans le bouton Odoo (la clé est après #, jamais envoyée à GitHub). */
+function lienAdmin() { Logger.log(PAGE_ADMIN + '#k=' + PropertiesService.getScriptProperties().getProperty('ADMIN_KEY')); }
+
+/** Page admin (GitHub Pages) : appelle les fonctions admin par la même porte que le téléphone. */
+function adminAppel_(q) {
+  var f = { donnees: adminDonnees, detail: adminDetail, pdf: adminPdf, magasinier: adminMagasinier, importer: adminImporter,
+    reglages: adminReglages, annuler: adminAnnuler, cle: adminCleOdoo }[q.fn];
+  if (!f) throw new Error('Fonction admin inconnue');
+  return { v: f.apply(null, [String(q.k || '')].concat(q.args || [])) };
+}
 
 /* ===================== Stockage (Google Sheet) ===================== */
 

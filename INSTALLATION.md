@@ -25,7 +25,7 @@ Par défaut tout démarre en **MODE ESSAI** : rien n'est envoyé dans Odoo et le
    - Il importe aussi les salariés du département « Logistique & Magasinage ». Leur PIN est leur n° de CIN, lu dans la fiche employé Odoo.
    - Si le compte de Riadh n'a pas accès aux fiches employés, les noms sont importés sans PIN. Il faut alors saisir chaque PIN dans la page admin.
 6. Cliquer **Déployer › Nouveau déploiement › Application Web**, avec « Exécuter en tant que : moi » et « Qui a accès : Tout le monde ». Copier l'URL qui finit par `/exec`.
-7. Choisir la fonction **lienAdmin**, cliquer **Exécuter**, puis copier le lien affiché dans le journal. C'est le lien de la page admin : à garder secret.
+7. Choisir la fonction **lienAdmin**, cliquer **Exécuter**, puis copier le lien affiché dans le journal. C'est la page admin sur GitHub (`…/EJEMinventaire/admin.html#k=…`). La clé est après le `#` et n'est jamais envoyée à GitHub. Ce lien est à garder secret.
 
 Pour modifier le relais plus tard : coller le nouveau code, faire Ctrl+S, puis **Déployer › Gérer les déploiements › crayon › Nouvelle version**. L'URL reste la même.
 

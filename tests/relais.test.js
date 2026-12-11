@@ -187,3 +187,12 @@ test('installation sans clé : pas de plantage, import après la clé', () => {
   const d = g.adminCleOdoo(g.props.ADMIN_KEY, { login: 'depot', key: 'k2' });
   assert.equal(d.importes, 3);
 });
+
+test('admin par la page GitHub : même porte que le téléphone, clé obligatoire', () => {
+  const { g } = pret();
+  const k = g.props.ADMIN_KEY;
+  assert.match(g.appel({ action: 'admin', fn: 'donnees', k: 'faux' }).erreur, /invalide/);
+  assert.match(g.appel({ action: 'admin', fn: 'odoo_', k }).erreur, /inconnue/);
+  const r = g.appel({ action: 'admin', fn: 'donnees', k });
+  assert.equal(r.v.magasiniers.length, 3);
+});

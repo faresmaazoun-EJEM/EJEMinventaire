@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>EJEM Inventaire – Administration</title>
+<link rel="icon" href="icon-192.png">
+<meta charset="utf-8">
+<style>
+  :root { --prune:#714B67; --sarcelle:#017E84; --rouge:#d44c59; --orange:#e9a23b; --gris:#6c757d; --fond:#f9fafb; --bord:#dee2e6; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: Roboto, "Segoe UI", Arial, sans-serif; font-size:14px; color:#212529; background:var(--fond); }
+  header { background:var(--prune); color:#fff; display:flex; align-items:center; gap:14px; padding:10px 24px; }
+  header img { width:36px; height:36px; border-radius:50%; background:#fff; }
+  header h1 { font-size:18px; margin:0; font-weight:500; flex:1; }
+  .mode { padding:4px 10px; border-radius:12px; font-weight:600; font-size:12px; }
+  .mode.essai { background:var(--orange); color:#222; } .mode.reel { background:#2ecc71; color:#fff; }
+  nav { display:flex; gap:4px; padding:0 24px; background:#fff; border-bottom:1px solid var(--bord); }
+  nav button { border:0; background:none; padding:12px 16px; font-size:14px; cursor:pointer; color:var(--gris); border-bottom:3px solid transparent; }
+  nav button.on { color:var(--prune); border-bottom-color:var(--prune); font-weight:600; }
+  main { padding:20px 24px; max-width:1400px; }
+  .barre { display:flex; gap:10px; align-items:center; margin-bottom:12px; flex-wrap:wrap; }
+  select, input { padding:7px 9px; border:1px solid var(--bord); border-radius:4px; font-size:14px; }
+  .btn { background:var(--prune); color:#fff; border:0; border-radius:4px; padding:8px 14px; cursor:pointer; font-size:14px; }
+  .btn.sec { background:#fff; color:var(--prune); border:1px solid var(--prune); }
+  .btn.dang { background:var(--rouge); }
+  .btn:disabled { opacity:.5; cursor:default; }
+  table { width:100%; border-collapse:collapse; background:#fff; border:1px solid var(--bord); }
+  th, td { padding:8px 10px; border-bottom:1px solid var(--bord); text-align:left; }
+  th { background:#f2edf1; font-weight:600; font-size:13px; }
+  tr.cl:hover { background:#f6f2f5; cursor:pointer; }
+  .pill { padding:2px 8px; border-radius:10px; font-size:12px; font-weight:600; }
+  .p-termine { background:#d4edda; color:#155724; } .p-en_cours { background:#fff3cd; color:#856404; } .p-annule { background:#e2e3e5; color:#383d41; }
+  .p-essai { background:#ffe8cc; color:#8a4b00; } .p-reel { background:#d1ecf1; color:#0c5460; }
+  .p-erreur { background:#f8d7da; color:#721c24; }
+  .rouge { color:var(--rouge); font-weight:600; } .vert { color:#1e8e3e; }
+  .panneau { background:#fff; border:1px solid var(--bord); border-radius:6px; padding:16px; margin-top:16px; }
+  .panneau h3 { margin:0 0 8px; color:var(--prune); }
+  .panneau h4 { margin:14px 0 6px; }
+  .champ { display:flex; flex-direction:column; gap:4px; margin-bottom:12px; max-width:520px; }
+  .msg { padding:10px 14px; border-radius:4px; margin-bottom:12px; display:none; }
+  .msg.ok { background:#d4edda; display:block; } .msg.ko { background:#f8d7da; display:block; }
+  .aide { color:var(--gris); font-size:13px; }
+</style>
+</head>
+<body>
+<header>
+  <img src="logo-ejem.jpg" alt="EJEM">
+  <h1>Inventaire palettes · Administration</h1>
+  <span id="compteur-cle" class="mode" title="Jours restants avant l'expiration de la clé API Odoo"></span>
+  <span id="mode" class="mode"></span>
+</header>
+<nav>
+  <button data-o="inv" class="on">Inventaires</button>
+  <button data-o="mag">Magasiniers</button>
+  <button data-o="reg">Réglages</button>
+</nav>
+<main>
+  <div id="alerte-cle" class="msg ko"></div>
+  <div id="msg" class="msg"></div>
+
+  <section id="o-inv">
+    <div class="barre">
+      <select id="f-mag"><option value="">Tous les magasiniers</option></select>
+      <select id="f-emp"><option value="">Tous les emplacements</option><option>SS1</option><option>SS2</option><option>SS2BIS</option></select>
+      <select id="f-st"><option value="">Tous les statuts</option><option value="en_cours">En cours</option><option value="termine">Terminé</option><option value="annule">Annulé</option></select>
+      <button class="btn sec" onclick="charger()">Actualiser</button>
+    </div>
+    <table><thead><tr><th>Date</th><th>Emplacement</th><th>Magasinier</th><th>Statut</th><th>Mode</th><th>Palettes</th><th>Durée</th><th>Écarts</th><th>Non scannés</th><th>Ailleurs</th><th>Odoo</th><th></th></tr></thead>
+      <tbody id="t-inv"></tbody></table>
+    <div id="detail"></div>
+  </section>
+
+  <section id="o-mag" hidden>
+    <div class="barre">
+      <button class="btn" onclick="editer()">Ajouter un magasinier</button>
+      <button class="btn sec" onclick="importer()">Importer depuis Odoo (Logistique & Magasinage)</button>
+    </div>
+    <table><thead><tr><th>Nom</th><th>E-mail de connexion</th><th>Code PIN</th><th>Actif</th><th></th></tr></thead><tbody id="t-mag"></tbody></table>
+    <div id="edit"></div>
+  </section>
+
+  <section id="o-reg" hidden>
+    <div class="panneau">
+      <h3>Mode de fonctionnement</h3>
+      <div class="champ">
+        <select id="r-mode"><option value="essai">ESSAI : rien n'est envoyé dans Odoo, le PDF est marqué ESSAI</option><option value="reel">RÉEL : les quantités comptées sont envoyées dans Odoo (à appliquer par un administrateur)</option></select>
+        <span class="aide">Le mode s'applique aux inventaires démarrés après le changement.</span>
+      </div>
+      <h3>Destinataires du récap PDF</h3>
+      <div class="champ">
+        <input id="r-dest" placeholder="adresse1, adresse2">
+        <span class="aide">Séparer les adresses par une virgule.</span>
+      </div>
+      <button class="btn" onclick="enregistrerReglages()">Enregistrer</button>
+    </div>
+    <div class="panneau">
+      <h3>Clé API Odoo (compte du magasinier)</h3>
+      <p id="cle-etat" class="aide"></p>
+      <div class="champ"><label>Login Odoo du compte</label><input id="cle-login" autocomplete="off"></div>
+      <div class="champ"><label>Nouvelle clé API</label><input id="cle-key" type="password" autocomplete="new-password" placeholder="coller la clé ici">
+        <span class="aide">La clé est testée sur Odoo avant d'être enregistrée. Elle n'est plus jamais affichée ensuite. Durée comptée : 90 jours.</span></div>
+      <button class="btn" onclick="enregistrerCle()">Tester et enregistrer la clé</button>
+    </div>
+  </section>
+</main>
+
+<script src="config.js"></script>
+<script>
+var CLE = (location.hash.match(/k=([0-9a-f]+)/) || [])[1] || '';
+var D = null;
+
+function $(id) { return document.getElementById(id); }
+function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+function msg(t, ok) { var m = $('msg'); m.textContent = t; m.className = 'msg ' + (ok ? 'ok' : 'ko'); if (ok) setTimeout(function () { m.className = 'msg'; }, 4000); }
+var FN = { adminDonnees: 'donnees', adminDetail: 'detail', adminPdf: 'pdf', adminMagasinier: 'magasinier', adminImporter: 'importer',
+  adminReglages: 'reglages', adminAnnuler: 'annuler', adminCleOdoo: 'cle' };
+function appel(fn, args, suite) {
+  if (!CLE) return msg('Lien d\'administration invalide : utiliser le bouton « Inventaire » dans Odoo.', false);
+  fetch(window.RELAY_URL, { method: 'POST', body: JSON.stringify({ action: 'admin', fn: FN[fn], k: CLE, args: args || [] }) })
+    .then(function (r) { return r.json(); })
+    .then(function (j) { if (!j.ok) throw new Error(j.erreur); suite(j.v); })
+    .catch(function (e) { msg(e.message || String(e), false); });
+}
+function date(iso) { if (!iso) return ''; var d = new Date(iso); return d.toLocaleDateString('fr-FR') + ' ' + d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }); }
+
+document.querySelectorAll('nav button').forEach(function (b) {
+  b.onclick = function () {
+    document.querySelectorAll('nav button').forEach(function (x) { x.classList.toggle('on', x === b); });
+    ['inv', 'mag', 'reg'].forEach(function (o) { $('o-' + o).hidden = o !== b.dataset.o; });
+  };
+});
+['f-mag', 'f-emp', 'f-st'].forEach(function (i) { $(i).onchange = afficher; });
+
+function charger() { appel('adminDonnees', [], function (d) { D = d; afficher(); }); }
+
+function afficher() {
+  $('mode').textContent = D.reglages.mode === 'reel' ? 'MODE RÉEL' : 'MODE ESSAI';
+  $('mode').className = 'mode ' + D.reglages.mode;
+  $('r-mode').value = D.reglages.mode; $('r-dest').value = D.reglages.destinataires;
+  var o = D.odoo, a = $('alerte-cle');
+  if (!$('cle-login').value) $('cle-login').value = o.login;
+  $('cle-etat').innerHTML = o.presente ? (o.date ? 'Clé enregistrée le ' + date(o.date) + ', expire vers le ' + new Date(o.expire).toLocaleDateString('fr-FR') + ' (' + o.jours + ' jour(s)).' : 'Clé présente (date inconnue).') : '<span class="rouge">Aucune clé : l\'appli ne peut pas lire Odoo.</span>';
+  var txt = !o.presente ? 'Clé API Odoo absente : la coller dans Réglages.' : (o.jours !== null && o.jours <= 7) ? (o.jours > 0 ? 'La clé API Odoo expire dans ' + o.jours + ' jour(s) : en créer une nouvelle et la coller dans Réglages.' : 'La clé API Odoo a expiré : l\'appli ne fonctionne plus. En coller une nouvelle dans Réglages.') : '';
+  a.textContent = txt; a.style.display = txt ? 'block' : 'none';
+  var cc = $('compteur-cle');
+  cc.textContent = !o.presente ? 'Clé Odoo : absente' : o.jours === null ? 'Clé Odoo : durée inconnue' : o.jours > 0 ? 'Clé Odoo : ' + o.jours + ' j restants' : 'Clé Odoo : expirée';
+  cc.style.background = !o.presente || (o.jours !== null && o.jours <= 7) ? '#d44c59' : (o.jours !== null && o.jours <= 20) ? '#e9a23b' : '#2ecc71';
+  cc.style.color = '#fff';
+  var fm = $('f-mag'), v = fm.value;
+  fm.innerHTML = '<option value="">Tous les magasiniers</option>' + D.magasiniers.map(function (m) { return '<option value="' + esc(m.id) + '">' + esc(m.nom) + '</option>'; }).join('');
+  fm.value = v;
+  var l = D.inventaires.filter(function (i) {
+    return (!fm.value || String(i.magasinier_id) === fm.value) && (!$('f-emp').value || i.emplacement === $('f-emp').value) && (!$('f-st').value || i.statut === $('f-st').value);
+  });
+  $('t-inv').innerHTML = l.length ? l.map(function (i) {
+    var n = i.nb || {};
+    var st = { termine: 'Terminé', en_cours: 'En cours', annule: 'Annulé' }[i.statut] || i.statut;
+    var od = { envoye: '<span class="vert">Envoyé</span>', erreur: '<span class="pill p-erreur">Échec</span>', essai: '–' }[i.odoo] || '';
+    return '<tr class="cl" onclick="detail(\'' + esc(i.id) + '\')"><td>' + date(i.debut) + '</td><td>' + esc(i.emplacement) + '</td><td>' + esc(i.nom) +
+      '</td><td><span class="pill p-' + i.statut + '">' + st + '</span></td><td><span class="pill p-' + i.mode + '">' + (i.mode === 'reel' ? 'Réel' : 'Essai') +
+      '</span></td><td>' + i.palettes + ' / ' + (i.attendu || '–') + '</td><td>' + esc(i.duree) + '</td><td' + (n.ecarts ? ' class="rouge"' : '') + '>' + (n.ecarts == null ? '' : n.ecarts) +
+      '</td><td' + (n.manquants ? ' class="rouge"' : '') + '>' + (n.manquants == null ? '' : n.manquants) + '</td><td>' + (n.hors == null ? '' : n.hors) + '</td><td>' + od + '</td><td>' +
+      (i.statut === 'termine' ? '<button class="btn sec" onclick="event.stopPropagation();pdf(\'' + esc(i.id) + '\')">PDF</button>' : '') +
+      (i.statut === 'en_cours' ? '<button class="btn dang" onclick="event.stopPropagation();annuler(\'' + esc(i.id) + '\')">Annuler</button>' : '') + '</td></tr>';
+  }).join('') : '<tr><td colspan="12" class="aide">Aucun inventaire.</td></tr>';
+  $('t-mag').innerHTML = D.magasiniers.map(function (m) {
+    return '<tr><td>' + esc(m.nom) + '</td><td>' + esc(m.email) + '</td><td>' + esc(m.pin) + '</td><td>' + (m.actif ? 'Oui' : '<span class="rouge">Non</span>') +
+      '</td><td><button class="btn sec" onclick="editer(\'' + esc(m.id) + '\')">Modifier</button></td></tr>';
+  }).join('') || '<tr><td colspan="5" class="aide">Aucun magasinier. Cliquer sur « Importer depuis Odoo ».</td></tr>';
+}
+
+function liste(titre, l, hors) {
+  if (!l || !l.length) return '';
+  return '<h4>' + titre + ' (' + l.length + ')</h4><table><tr><th>Réf.</th><th>Article</th><th>Palettes Odoo</th><th>Palettes comptées</th><th>Unités Odoo</th><th>Unités comptées</th>' + (hors ? '<th>Rangé dans Odoo à</th>' : '') + '</tr>' +
+    l.map(function (x) { return '<tr><td>' + esc(x.ref) + '</td><td>' + esc(x.nom) + '</td><td>' + (x.odooPal == null ? '–' : x.odooPal) + '</td><td>' + x.comptePal + '</td><td>' + x.odooU + '</td><td>' + x.compteU + '</td>' + (hors ? '<td>' + esc(x.rangeA || 'nulle part') + '</td>' : '') + '</tr>'; }).join('') + '</table>';
+}
+
+function detail(id) {
+  appel('adminDetail', [id], function (d) {
+    var i = d.inventaire, r = d.recap;
+    $('detail').innerHTML = '<div class="panneau"><h3>' + esc(i.id) + ' · ' + esc(i.nom) + '</h3><div class="aide">Début ' + date(i.debut) + (i.fin ? ' · fin ' + date(i.fin) : '') + ' · ' + esc(i.duree) + ' · ' + i.palettes + ' palettes sur ' + (i.attendu || '–') + ' attendues' + (i.erreur ? ' · <span class="rouge">' + esc(i.erreur) + '</span>' : '') + '</div>' +
+      (r ? (r.conformes != null ? '<p>' + r.conformes + ' article(s) conforme(s).</p>' : '') + liste('Écarts', r.ecarts) + liste('Attendus non scannés (envoyés à 0)', r.manquants) + liste('Scannés ici mais rangés ailleurs', r.hors, true) + liste('Mouvements Odoo pendant le comptage', r.mouvements)
+        : '<p class="aide">Récap disponible quand l\'inventaire est terminé.</p>') + '</div>';
+    $('detail').scrollIntoView({ behavior: 'smooth' });
+  });
+}
+
+function pdf(id) {
+  msg('Préparation du PDF…', true);
+  appel('adminPdf', [id], function (p) {
+    var b = atob(p.base64), a = new Uint8Array(b.length);
+    for (var k = 0; k < b.length; k++) a[k] = b.charCodeAt(k);
+    var l = document.createElement('a'); l.href = URL.createObjectURL(new Blob([a], { type: 'application/pdf' })); l.download = p.nom; l.click();
+  });
+}
+
+function annuler(id) {
+  if (!confirm('Annuler ce comptage en cours ? L\'emplacement sera libéré et rien ne sera envoyé dans Odoo.')) return;
+  appel('adminAnnuler', [id], function (d) { D = d; afficher(); msg('Comptage annulé.', true); });
+}
+
+function editer(id) {
+  var m = id ? D.magasiniers.filter(function (x) { return x.id === id; })[0] : { nom: '', email: 'depot.ejem@gmail.com', actif: true };
+  $('edit').innerHTML = '<div class="panneau"><h3>' + (id ? 'Modifier ' + esc(m.nom) : 'Nouveau magasinier') + '</h3>' +
+    '<div class="champ"><label>Nom</label><input id="e-nom" value="' + esc(m.nom) + '"></div>' +
+    '<div class="champ"><label>E-mail de connexion</label><input id="e-mail" value="' + esc(m.email) + '"></div>' +
+    '<div class="champ"><label>' + (id ? 'Nouveau code PIN (laisser vide pour ne pas changer)' : 'Code PIN') + '</label><input id="e-pin" inputmode="numeric" autocomplete="off"><span class="aide">Chiffres uniquement, 4 au minimum. Changer le PIN déconnecte ses téléphones.</span></div>' +
+    (id ? '<div class="champ"><label><input type="checkbox" id="e-actif"' + (m.actif ? ' checked' : '') + '> Actif (peut se connecter)</label></div>' : '') +
+    '<button class="btn" onclick="sauverMag(\'' + (id || '') + '\')">Enregistrer</button> <button class="btn sec" onclick="$(\'edit\').innerHTML=\'\'">Fermer</button></div>';
+  $('edit').scrollIntoView({ behavior: 'smooth' });
+}
+
+function sauverMag(id) {
+  var x = { id: id || '', nom: $('e-nom').value, email: $('e-mail').value, pin: $('e-pin').value };
+  if (id) x.actif = $('e-actif').checked;
+  appel('adminMagasinier', [x], function (d) { D = d; afficher(); $('edit').innerHTML = ''; msg('Enregistré.', true); });
+}
+
+function importer() { appel('adminImporter', [], function (d) { D = d; afficher(); msg(d.importes + ' magasinier(s) ajouté(s).', true); }); }
+
+function enregistrerCle() {
+  var k = $('cle-key').value.trim(); if (!k) return msg('Colle d\'abord la clé.', false);
+  msg('Test de la clé sur Odoo…', true);
+  appel('adminCleOdoo', [{ login: $('cle-login').value.trim(), key: k }], function (d) {
+    $('cle-key').value = ''; D = d; afficher();
+    msg('Clé valide et enregistrée.' + (d.importes ? ' ' + d.importes + ' magasinier(s) importé(s).' : ''), true);
+  });
+}
+
+function enregistrerReglages() {
+  var m = $('r-mode').value;
+  if (m === 'reel' && D.reglages.mode !== 'reel' && !confirm('Passer en mode RÉEL ? Les prochains inventaires rempliront la quantité comptée dans Odoo.')) return;
+  appel('adminReglages', [{ mode: m, destinataires: $('r-dest').value }], function (d) { D = d; afficher(); msg('Réglages enregistrés.', true); });
+}
+
+charger();
+</script>
+</body>
+</html>
