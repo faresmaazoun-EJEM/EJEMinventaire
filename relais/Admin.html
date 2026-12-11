@@ -44,6 +44,7 @@
 <header>
   <img src="https://faresmaazoun-ejem.github.io/EJEMinventaire/logo-ejem.jpg" alt="EJEM">
   <h1>Inventaire palettes · Administration</h1>
+  <span id="compteur-cle" class="mode" title="Jours restants avant l'expiration de la clé API Odoo"></span>
   <span id="mode" class="mode"></span>
 </header>
 <nav>
@@ -52,6 +53,7 @@
   <button data-o="reg">Réglages</button>
 </nav>
 <main>
+  <div id="alerte-cle" class="msg ko"></div>
   <div id="msg" class="msg"></div>
 
   <section id="o-inv">
@@ -89,6 +91,14 @@
       </div>
       <button class="btn" onclick="enregistrerReglages()">Enregistrer</button>
     </div>
+    <div class="panneau">
+      <h3>Clé API Odoo (compte du magasinier)</h3>
+      <p id="cle-etat" class="aide"></p>
+      <div class="champ"><label>Login Odoo du compte</label><input id="cle-login" autocomplete="off"></div>
+      <div class="champ"><label>Nouvelle clé API</label><input id="cle-key" type="password" autocomplete="new-password" placeholder="coller la clé ici">
+        <span class="aide">La clé est testée sur Odoo avant d'être enregistrée. Elle n'est plus jamais affichée ensuite. Durée comptée : 90 jours.</span></div>
+      <button class="btn" onclick="enregistrerCle()">Tester et enregistrer la clé</button>
+    </div>
   </section>
 </main>
 
@@ -119,6 +129,15 @@ function afficher() {
   $('mode').textContent = D.reglages.mode === 'reel' ? 'MODE RÉEL' : 'MODE ESSAI';
   $('mode').className = 'mode ' + D.reglages.mode;
   $('r-mode').value = D.reglages.mode; $('r-dest').value = D.reglages.destinataires;
+  var o = D.odoo, a = $('alerte-cle');
+  if (!$('cle-login').value) $('cle-login').value = o.login;
+  $('cle-etat').innerHTML = o.presente ? (o.date ? 'Clé enregistrée le ' + date(o.date) + ', expire vers le ' + new Date(o.expire).toLocaleDateString('fr-FR') + ' (' + o.jours + ' jour(s)).' : 'Clé présente (date inconnue).') : '<span class="rouge">Aucune clé : l\'appli ne peut pas lire Odoo.</span>';
+  var txt = !o.presente ? 'Clé API Odoo absente : la coller dans Réglages.' : (o.jours !== null && o.jours <= 7) ? (o.jours > 0 ? 'La clé API Odoo expire dans ' + o.jours + ' jour(s) : en créer une nouvelle et la coller dans Réglages.' : 'La clé API Odoo a expiré : l\'appli ne fonctionne plus. En coller une nouvelle dans Réglages.') : '';
+  a.textContent = txt; a.style.display = txt ? 'block' : 'none';
+  var cc = $('compteur-cle');
+  cc.textContent = !o.presente ? 'Clé Odoo : absente' : o.jours === null ? 'Clé Odoo : durée inconnue' : o.jours > 0 ? 'Clé Odoo : ' + o.jours + ' j restants' : 'Clé Odoo : expirée';
+  cc.style.background = !o.presente || (o.jours !== null && o.jours <= 7) ? '#d44c59' : (o.jours !== null && o.jours <= 20) ? '#e9a23b' : '#2ecc71';
+  cc.style.color = '#fff';
   var fm = $('f-mag'), v = fm.value;
   fm.innerHTML = '<option value="">Tous les magasiniers</option>' + D.magasiniers.map(function (m) { return '<option value="' + esc(m.id) + '">' + esc(m.nom) + '</option>'; }).join('');
   fm.value = v;
@@ -190,6 +209,15 @@ function sauverMag(id) {
 }
 
 function importer() { appel('adminImporter', [], function (d) { D = d; afficher(); msg(d.importes + ' magasinier(s) ajouté(s).', true); }); }
+
+function enregistrerCle() {
+  var k = $('cle-key').value.trim(); if (!k) return msg('Colle d\'abord la clé.', false);
+  msg('Test de la clé sur Odoo…', true);
+  appel('adminCleOdoo', [{ login: $('cle-login').value.trim(), key: k }], function (d) {
+    $('cle-key').value = ''; D = d; afficher();
+    msg('Clé valide et enregistrée.' + (d.importes ? ' ' + d.importes + ' magasinier(s) importé(s).' : ''), true);
+  });
+}
 
 function enregistrerReglages() {
   var m = $('r-mode').value;

@@ -73,9 +73,17 @@ function envoyerMail_(inv, r, pdf) {
       '. Non scannés : ' + r.manquants.length + '. Rangés ailleurs : ' + r.hors.length + '.</p>' +
       '<p>' + (essai ? 'Mode ESSAI : rien n\'a été envoyé dans Odoo.' :
         inv.odoo === 'envoye' ? 'Les quantités comptées sont dans Odoo : Inventaire > Opérations > Ajustements > Inventaire physique, à vérifier puis « Appliquer ».' :
-        'ATTENTION : l\'envoi dans Odoo a échoué (' + esc_(inv.erreur) + ').') + '</p><p>Le récap détaillé est en pièce jointe.</p>',
+        'ATTENTION : l\'envoi dans Odoo a échoué (' + esc_(inv.erreur) + ').') + '</p><p>Le récap détaillé est en pièce jointe.</p>' + alerteCle_(),
     attachments: [pdf], name: 'EJEM Inventaire'
   });
+}
+
+/** Rappel dans chaque mail quand la clé API Odoo expire dans 7 jours ou moins. */
+function alerteCle_() {
+  var e = etatCle_();
+  if (e.jours === null || e.jours > 7) return '';
+  return '<p style="color:#c0392b"><b>Clé API Odoo de l\'appli inventaire : ' + (e.jours > 0 ? 'expire dans ' + e.jours + ' jour(s)' : 'EXPIRÉE') +
+    '.</b> Créer une nouvelle clé dans Odoo (compte ' + esc_(e.login) + ') et la coller dans la page admin, onglet Réglages.</p>';
 }
 
 /** PDF d'un inventaire terminé, en base64 pour le téléchargement depuis le téléphone ou l'admin. */

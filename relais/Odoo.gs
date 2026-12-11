@@ -7,11 +7,16 @@ var LECTURE = ['search_read', 'read', 'search_count', 'formatted_read_group'];
 var ECRITURE_QUANT = ['write', 'create'];
 var ZONES_ODOO = { 5: 'SS1', 15: 'SS2', 16: 'SS2BIS', 39: 'ZONE colorant' };
 
-function cfg_() {
+function cfgSans_() {
   var p = PropertiesService.getScriptProperties();
   var c = { url: (p.getProperty('ODOO_URL') || '').replace(/\/+$/, ''), db: p.getProperty('ODOO_DB'),
     login: p.getProperty('ODOO_LOGIN'), key: p.getProperty('ODOO_KEY') };
-  if (!c.url || !c.db || !c.login || !c.key) throw new Error('Propriétés ODOO_URL, ODOO_DB, ODOO_LOGIN ou ODOO_KEY manquantes.');
+  if (!c.url || !c.db) throw new Error('Propriétés ODOO_URL ou ODOO_DB manquantes.');
+  return c;
+}
+function cfg_() {
+  var c = cfgSans_();
+  if (!c.login || !c.key) throw new Error('Clé API Odoo absente : la coller dans la page admin (Réglages).');
   return c;
 }
 

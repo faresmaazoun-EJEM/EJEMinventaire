@@ -157,3 +157,33 @@ test('admin : clé obligatoire, PIN changé = ancien PIN refusé et téléphones
   assert.equal(g.adminDonnees(cle).magasiniers.length, 4);
   assert.equal(g.adminImporter(cle).importes, 0, 'pas de doublon à la réimportation');
 });
+
+test('clé API : testée puis enregistrée, jamais renvoyée, compteur de jours, rappel dans le mail', () => {
+  const { g, riadh } = pret();
+  const cle = g.props.ADMIN_KEY;
+  let d = g.adminDonnees(cle);
+  assert.equal(d.odoo.presente, true); assert.equal(d.odoo.jours, null);
+  const ex = g.odoo.execute;
+  g.UrlFetchApp.fetch = ((f) => (u, o) => { const p = JSON.parse(o.payload).params; if (p.service === 'common' && p.args[2] === 'mauvaise') return { getResponseCode: () => 200, getContentText: () => JSON.stringify({ result: false }) }; return f(u, o); })(g.UrlFetchApp.fetch);
+  assert.throws(() => g.adminCleOdoo(cle, { login: 'depot', key: 'mauvaise' }), /refuse/);
+  assert.equal(g.props.ODOO_KEY, 'k', 'clé inchangée après refus');
+  d = g.adminCleOdoo(cle, { login: 'depot', key: 'nouvelle-cle' });
+  assert.equal(g.props.ODOO_KEY, 'nouvelle-cle');
+  assert.equal(d.odoo.jours, 90);
+  assert.ok(!JSON.stringify(d).includes('nouvelle-cle'), 'la clé n\'est jamais renvoyée');
+  g.props.ODOO_KEY_DATE = new Date(Date.now() - 85 * 86400000).toISOString();
+  assert.equal(g.adminDonnees(cle).odoo.jours, 5);
+  const inv = g.appel({ action: 'demarrer', jeton: riadh, emplacement: 'SS1' });
+  g.appel({ action: 'terminer', jeton: riadh, inventaire_id: inv.inventaire.id, comptes: {} });
+  assert.match(g.mails[0].htmlBody, /expire dans 5 jour/);
+  g.odoo.execute = ex;
+});
+
+test('installation sans clé : pas de plantage, import après la clé', () => {
+  const g = google(); delete g.props.ODOO_KEY; delete g.props.ODOO_LOGIN;
+  g.installer();
+  assert.equal(g.lire_('Magasiniers').length, 0);
+  assert.equal(g.adminDonnees(g.props.ADMIN_KEY).odoo.presente, false);
+  const d = g.adminCleOdoo(g.props.ADMIN_KEY, { login: 'depot', key: 'k2' });
+  assert.equal(d.importes, 3);
+});

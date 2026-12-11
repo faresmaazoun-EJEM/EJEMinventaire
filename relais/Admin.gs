@@ -21,8 +21,42 @@ function adminDonnees(cle) {
     magasiniers: lire_('Magasiniers').map(function (m) {
       return { id: m.id, nom: m.nom, email: m.email, pin: m.pin_hash ? (m.pin_source === 'CIN' ? 'CIN (Odoo)' : 'personnalisé') : 'aucun', actif: m.actif !== 'non' };
     }),
-    reglages: { mode: essai_() ? 'essai' : 'reel', destinataires: reglage_('destinataires', DESTINATAIRES_DEFAUT) }
+    reglages: { mode: essai_() ? 'essai' : 'reel', destinataires: reglage_('destinataires', DESTINATAIRES_DEFAUT) },
+    odoo: etatCle_()
   };
+}
+
+var CLE_JOURS = 90;
+
+/** État de la clé API Odoo, sans jamais la renvoyer. */
+function etatCle_() {
+  var p = PropertiesService.getScriptProperties(), d = p.getProperty('ODOO_KEY_DATE');
+  var r = { login: p.getProperty('ODOO_LOGIN') || '', presente: !!p.getProperty('ODOO_KEY'), date: d || '', expire: '', jours: null };
+  if (d) {
+    var exp = new Date(new Date(d).getTime() + CLE_JOURS * 86400000);
+    r.expire = exp.toISOString(); r.jours = Math.ceil((exp - new Date()) / 86400000);
+  }
+  return r;
+}
+
+/**
+ * Enregistre une nouvelle clé API Odoo (et le login du compte si donné), après l'avoir testée
+ * par une connexion et une lecture. La clé n'est jamais renvoyée ni affichée.
+ */
+function adminCleOdoo(cle, x) {
+  admin_(cle);
+  var p = PropertiesService.getScriptProperties();
+  var key = String(x.key || '').trim(), login = String(x.login || p.getProperty('ODOO_LOGIN') || '').trim();
+  if (!key || !login) throw new Error('Login et clé API obligatoires');
+  var c = cfgSans_(); c.login = login; c.key = key;
+  var uid = rpc_(c, 'common', 'login', [c.db, login, key]);
+  if (!uid) throw new Error('Odoo refuse cette clé pour ' + login + ' : rien n\'a été changé');
+  rpc_(c, 'object', 'execute_kw', [c.db, uid, key, 'stock.location', 'search_count', [[['id', 'in', [5, 15, 16]]]]]);
+  p.setProperty('ODOO_LOGIN', login); p.setProperty('ODOO_KEY', key); p.setProperty('ODOO_KEY_DATE', new Date().toISOString());
+  ODOO_UID_ = null;
+  var r = adminDonnees(cle);
+  if (!lire_('Magasiniers').length) r.importes = importerMagasiniers_(), r.magasiniers = adminDonnees(cle).magasiniers;
+  return r;
 }
 
 function adminDetail(cle, id) {
