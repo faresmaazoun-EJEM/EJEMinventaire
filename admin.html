@@ -96,7 +96,7 @@
     <div class="panneau">
       <h3>Clé API Odoo (compte du magasinier)</h3>
       <p id="cle-etat" class="aide"></p>
-      <div class="champ"><label>Login Odoo du compte</label><input id="cle-login" autocomplete="off"></div>
+      <div class="champ"><label>Login Odoo du compte qui a créé la clé (Riadh : depot.ejem@gmail.com)</label><input id="cle-login" autocomplete="off"></div>
       <div class="champ"><label>Nouvelle clé API</label><input id="cle-key" type="password" autocomplete="new-password" placeholder="coller la clé ici">
         <span class="aide">La clé est testée sur Odoo avant d'être enregistrée. Elle n'est plus jamais affichée ensuite. Durée comptée : 90 jours.</span></div>
       <button class="btn" onclick="enregistrerCle()">Tester et enregistrer la clé</button>
@@ -138,7 +138,7 @@ function afficher() {
   $('mode').className = 'mode ' + D.reglages.mode;
   $('r-mode').value = D.reglages.mode; $('r-dest').value = D.reglages.destinataires;
   var o = D.odoo, a = $('alerte-cle');
-  if (!$('cle-login').value) $('cle-login').value = o.login;
+  if (!$('cle-login').value) $('cle-login').value = o.login || 'depot.ejem@gmail.com';
   $('cle-etat').innerHTML = o.presente ? (o.date ? 'Clé enregistrée le ' + date(o.date) + ', expire vers le ' + new Date(o.expire).toLocaleDateString('fr-FR') + ' (' + o.jours + ' jour(s)).' : 'Clé présente (date inconnue).') : '<span class="rouge">Aucune clé : l\'appli ne peut pas lire Odoo.</span>';
   var txt = !o.presente ? 'Clé API Odoo absente : la coller dans Réglages.' : (o.jours !== null && o.jours <= 7) ? (o.jours > 0 ? 'La clé API Odoo expire dans ' + o.jours + ' jour(s) : en créer une nouvelle et la coller dans Réglages.' : 'La clé API Odoo a expiré : l\'appli ne fonctionne plus. En coller une nouvelle dans Réglages.') : '';
   a.textContent = txt; a.style.display = txt ? 'block' : 'none';
