@@ -196,3 +196,21 @@ test('admin par la page GitHub : même porte que le téléphone, clé obligatoir
   const r = g.appel({ action: 'admin', fn: 'donnees', k });
   assert.equal(r.v.magasiniers.length, 3);
 });
+
+test('rappel de clé : un seul mail à contact@ejem.tn à 10 jours, avec mode d\'emploi et lien admin', () => {
+  const { g } = pret();
+  g.activerRappel(); assert.equal(g.declencheur, 'verifierCle');
+  g.props.ODOO_KEY_DATE = new Date(Date.now() - 70 * 864e5).toISOString();
+  assert.equal(g.verifierCle(), false, '20 jours restants : pas de mail');
+  g.props.ODOO_KEY_DATE = new Date(Date.now() - 80 * 864e5).toISOString();
+  assert.equal(g.verifierCle(), true);
+  assert.equal(g.verifierCle(), false, 'pas de doublon le lendemain');
+  const m = g.mails[0];
+  assert.equal(m.to, 'contact@ejem.tn');
+  assert.match(m.subject, /renouveler la clé API Odoo avant le \d\d\/\d\d\/\d{4} \(10 jours\)/);
+  assert.match(m.htmlBody, /Sécurité du compte/); assert.match(m.htmlBody, /Tester et enregistrer la clé/);
+  assert.match(m.htmlBody, new RegExp('admin.html#k=' + g.props.ADMIN_KEY));
+  g.adminCleOdoo(g.props.ADMIN_KEY, { login: 'depot', key: 'k3' });
+  g.props.ODOO_KEY_DATE = new Date(Date.now() - 85 * 864e5).toISOString();
+  assert.equal(g.verifierCle(), true, 'nouvelle clé = nouveau rappel');
+});
