@@ -387,7 +387,7 @@
     filtre = L.filtreLecture();
     const c = cam = { video, surCode, timer: null, stream: null };
     try {
-      c.stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } } });
+      c.stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 }, focusMode: { ideal: 'continuous' } } });
     } catch (e) {
       if (cam === c) message('bad', 'Caméra indisponible', /iPhone|iPad/.test(navigator.userAgent) ? 'iPhone : Réglages › Safari › Caméra › Autoriser, puis recharge la page.' : 'Autorise la caméra pour ce site (cadenas à côté de l\'adresse), puis recharge la page.');
       return;
@@ -397,6 +397,8 @@
     try { navigator.wakeLock?.request('screen').then((w) => { c.wake = w; }).catch(() => { }); } catch { }
     const piste = c.stream.getVideoTracks()[0], cap = piste.getCapabilities?.() || {};
     const bt = document.getElementById('torche');
+    // Zoom x2 quand le téléphone le permet : les barres fines deviennent lisibles à 25-30 cm.
+    if (cap.zoom && cap.zoom.max >= 2) piste.applyConstraints({ advanced: [{ zoom: Math.min(2, cap.zoom.max) }] }).catch(() => { });
     if (cap.torch && bt) { bt.hidden = false; let on = false; bt.onclick = () => { on = !on; piste.applyConstraints({ advanced: [{ torch: on }] }).catch(() => { }); }; }
     let detecteur = null;
     if ('BarcodeDetector' in window) {
@@ -430,7 +432,7 @@
             const bande = tour++ % 2 === 0;
             const sx = bande ? Math.round(w * 0.05) : 0, sw = bande ? Math.round(w * 0.9) : w;
             const sy = bande ? Math.round(h * 0.25) : 0, sh = bande ? Math.round(h * 0.5) : h;
-            const echelle = Math.min(1, 1280 / sw);
+            const echelle = Math.min(1, 1920 / sw);
             toile.width = Math.round(sw * echelle); toile.height = Math.round(sh * echelle);
             ctx.drawImage(video, sx, sy, sw, sh, 0, 0, toile.width, toile.height);
             const src = new Z.HTMLCanvasElementLuminanceSource(toile);
