@@ -387,9 +387,7 @@
     filtre = L.filtreLecture();
     const c = cam = { video, surCode, timer: null, stream: null };
     try {
-      // 4K si possible : téléphone tenu en hauteur, la largeur de l'image n'est que le petit côté du capteur.
-      try { c.stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: 'environment' }, width: { ideal: 3840 }, height: { ideal: 2160 }, focusMode: { ideal: 'continuous' } } }); }
-      catch (e1) { c.stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: 'environment' } } }); }
+      c.stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 }, focusMode: { ideal: 'continuous' } } });
     } catch (e) {
       if (cam === c) message('bad', 'Caméra indisponible', /iPhone|iPad/.test(navigator.userAgent) ? 'iPhone : Réglages › Safari › Caméra › Autoriser, puis recharge la page.' : 'Autorise la caméra pour ce site (cadenas à côté de l\'adresse), puis recharge la page.');
       return;
@@ -400,16 +398,7 @@
     const piste = c.stream.getVideoTracks()[0], cap = piste.getCapabilities?.() || {};
     const bt = document.getElementById('torche');
     // Zoom x2 quand le téléphone le permet : les barres fines deviennent lisibles à 25-30 cm.
-    let zoomTxt = 'zoom non dispo';
-    if (cap.zoom && cap.zoom.max >= 2) piste.applyConstraints({ advanced: [{ zoom: Math.min(2, cap.zoom.max) }] }).then(() => { zoomTxt = 'zoom x2'; }).catch(() => { zoomTxt = 'zoom refusé'; });
-    // Diagnostic discret sous l'image + bouton photo (secours : l'appareil photo natif fait la mise au point de près)
-    const boite = video.parentElement;
-    const diag = document.createElement('div'); diag.className = 'diag'; boite.append(diag);
-    const photo = document.createElement('label'); photo.className = 'photo'; photo.innerHTML = '📷<input type="file" accept="image/*" capture="environment" hidden>'; boite.append(photo);
-    photo.querySelector('input').onchange = (ev) => { const f = ev.target.files[0]; ev.target.value = ''; if (f) lirePhoto(f, c); };
-    let essais = 0, t0 = Date.now(), mode = '';
-    const majDiag = () => { if (cam !== c) return; const s = (Date.now() - t0) / 1000; diag.textContent = video.videoWidth + '×' + video.videoHeight + ' · ' + zoomTxt + ' · ' + mode + ' · ' + (s ? Math.round(essais / s) : 0) + ' img/s'; };
-    c.diagTimer = setInterval(majDiag, 1000);
+    if (cap.zoom && cap.zoom.max >= 2) piste.applyConstraints({ advanced: [{ zoom: Math.min(2, cap.zoom.max) }] }).catch(() => { });
     if (cap.torch && bt) { bt.hidden = false; let on = false; bt.onclick = () => { on = !on; piste.applyConstraints({ advanced: [{ torch: on }] }).catch(() => { }); }; }
     let detecteur = null;
     if ('BarcodeDetector' in window) {
@@ -419,17 +408,19 @@
       } catch { }
     }
     if (detecteur) {
-      mode = 'lecteur intégré';
       const boucle = async () => {
         if (cam !== c) return;
-        try { if (video.readyState >= 2) { essais++; const r = await detecteur.detect(video); r.forEach((x) => x.rawValue && c.surCode(x.rawValue)); } } catch { }
+        try { if (video.readyState >= 2) { const r = await detecteur.detect(video); r.forEach((x) => x.rawValue && c.surCode(x.rawValue)); } } catch { }
         c.timer = setTimeout(boucle, 120);
       };
       boucle();
-    } else if (window.ZXingWASM || window.ZXing) {
+    } else if (window.ZXing) {
       // iPhone (Safari) et autres : pas de lecteur intégré. On lit nous-mêmes l'image : zone du viseur, agrandie,
       // décodée par ZXing (Code 128 en priorité), environ 6 fois par seconde.
-      mode = window.ZXingWASM ? 'ZXing-C++' : 'ZXing';
+      const Z = window.ZXing, indices = new Map();
+      indices.set(Z.DecodeHintType.POSSIBLE_FORMATS, [Z.BarcodeFormat.CODE_128, Z.BarcodeFormat.CODE_39, Z.BarcodeFormat.EAN_13, Z.BarcodeFormat.QR_CODE, Z.BarcodeFormat.DATA_MATRIX]);
+      indices.set(Z.DecodeHintType.TRY_HARDER, true);
+      const lecteur = new Z.MultiFormatReader(); lecteur.setHints(indices);
       const toile = document.createElement('canvas'), ctx = toile.getContext('2d', { willReadFrequently: true });
       let tour = 0;
       const boucle = () => {
@@ -437,74 +428,26 @@
         try {
           const w = video.videoWidth, h = video.videoHeight;
           if (w && h) {
-            essais++;
-            // Zones lues à tour de rôle, en pleine résolution : bande fine au centre (là où est le viseur),
-            // bande plus haute, puis l'image entière réduite.
-            const z = [[0.04, 0.40, 0.92, 0.20], [0.04, 0.28, 0.92, 0.44], [0, 0, 1, 1]][tour++ % 3];
-            const sx = Math.round(w * z[0]), sy = Math.round(h * z[1]), sw = Math.round(w * z[2]), sh = Math.round(h * z[3]);
-            const echelle = Math.min(1, 2400 / sw, 2400 / sh);
+            // une fois sur deux : bande centrale (comme le viseur) ; sinon image entière
+            const bande = tour++ % 2 === 0;
+            const sx = bande ? Math.round(w * 0.05) : 0, sw = bande ? Math.round(w * 0.9) : w;
+            const sy = bande ? Math.round(h * 0.25) : 0, sh = bande ? Math.round(h * 0.5) : h;
+            const echelle = Math.min(1, 1920 / sw);
             toile.width = Math.round(sw * echelle); toile.height = Math.round(sh * echelle);
             ctx.drawImage(video, sx, sy, sw, sh, 0, 0, toile.width, toile.height);
-            decoderToile(toile).then((txt) => { if (txt && cam === c) c.surCode(txt); }).finally(() => { c.timer = setTimeout(boucle, 80); });
-            return;
+            const src = new Z.HTMLCanvasElementLuminanceSource(toile);
+            const res = lecteur.decode(new Z.BinaryBitmap(new Z.HybridBinarizer(src)));
+            if (res && res.getText()) c.surCode(res.getText());
           }
         } catch (e) { /* pas de code dans cette image */ }
-        c.timer = setTimeout(boucle, 120);
+        c.timer = setTimeout(boucle, 150);
       };
       boucle();
     } else message('bad', 'Lecture des codes impossible', 'Mets le navigateur à jour.');
   }
-  let lecteurZ = null, wasmPret = null;
-  // Lecteur principal : ZXing-C++ (WebAssembly, plus robuste) ; ZXing JavaScript en secours.
-  async function decoderToile(toile) {
-    const W = window.ZXingWASM;
-    if (W) {
-      try {
-        if (!wasmPret) wasmPret = W.prepareZXingModule({ overrides: { locateFile: (f, pre) => f.endsWith('.wasm') ? new URL('libs/zxing_reader.wasm', location.href).href : pre + f }, fireImmediately: true });
-        await wasmPret;
-        const img = toile.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, toile.width, toile.height);
-        const r = await W.readBarcodes(img, { formats: ['Code128', 'Code39', 'EAN13', 'QRCode', 'DataMatrix'], tryHarder: true, maxNumberOfSymbols: 1 });
-        if (r.length && r[0].isValid && r[0].text) return r[0].text;
-      } catch (e) { wasmPret = null; }
-    }
-    return decoderToileJs(toile);
-  }
-  function decoderToileJs(toile) {
-    const Z = window.ZXing; if (!Z) return null;
-    if (!lecteurZ) {
-      const indices = new Map();
-      indices.set(Z.DecodeHintType.POSSIBLE_FORMATS, [Z.BarcodeFormat.CODE_128, Z.BarcodeFormat.CODE_39, Z.BarcodeFormat.EAN_13, Z.BarcodeFormat.QR_CODE, Z.BarcodeFormat.DATA_MATRIX]);
-      indices.set(Z.DecodeHintType.TRY_HARDER, true);
-      lecteurZ = new Z.MultiFormatReader(); lecteurZ.setHints(indices);
-    }
-    try {
-      const res = lecteurZ.decode(new Z.BinaryBitmap(new Z.HybridBinarizer(new Z.HTMLCanvasElementLuminanceSource(toile))));
-      return res && res.getText() || null;
-    } catch (e) { return null; }
-  }
-  // Secours : photo prise avec l'appareil photo du téléphone (mise au point native), lue ici.
-  function lirePhoto(fichier, c) {
-    const img = new Image(), url = URL.createObjectURL(fichier);
-    img.onload = () => {
-      URL.revokeObjectURL(url);
-      const toile = document.createElement('canvas'), ctx = toile.getContext('2d', { willReadFrequently: true });
-      (async () => {
-        let txt = null;
-        for (const taille of [2400, 1600, 3200]) {
-          const e = Math.min(1, taille / Math.max(img.width, img.height));
-          toile.width = Math.round(img.width * e); toile.height = Math.round(img.height * e);
-          ctx.drawImage(img, 0, 0, toile.width, toile.height);
-          txt = await decoderToile(toile); if (txt) break;
-        }
-        if (txt) { filtre.oublier(); c.surCode(txt); }
-        else { bipAlerte(); alert('Aucun code-barres lu sur la photo. Reprends-la plus près, bien à plat, sans reflet.'); }
-      })();
-    };
-    img.src = url;
-  }
   function arreterCamera() {
     const c = cam; cam = null; if (!c) return;
-    clearTimeout(c.timer); clearInterval(c.diagTimer);
+    clearTimeout(c.timer);
     c.stream?.getTracks().forEach((t) => t.stop());
     try { c.wake?.release(); } catch { }
   }
