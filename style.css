@@ -53,3 +53,5 @@ button,input{font:inherit;color:inherit}
 .pad{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
 .pad button{padding:16px 0;font-size:24px;border-radius:12px;border:1px solid var(--line);background:#fff}
 .pad button.go{background:var(--pri);color:#fff;font-size:18px;font-weight:700}
+.diag{position:absolute;left:8px;top:6px;font-size:10px;color:#fff;background:#0008;padding:1px 6px;border-radius:6px}
+.photo{position:absolute;left:10px;bottom:10px;border-radius:50%;width:46px;height:46px;font-size:22px;background:#ffffffd0;display:flex;align-items:center;justify-content:center;cursor:pointer}
