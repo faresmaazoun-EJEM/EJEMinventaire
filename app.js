@@ -200,7 +200,7 @@
       bipAlerte();
       message('warn', 'Article pas attendu ici (compté quand même)', p.ref + (S.ailleurs[pal.p] ? ' · rangé à ' + S.ailleurs[pal.p] + ' dans Odoo' : ' · pas en stock dans Odoo'));
     } else { bipOk(); S.message = null; }
-    S.dernier = { pid: pal.p, t };
+    S.dernier = { pid: pal.p, t, code, u: pal.u };
     rafraichir();
     if (S.histo.length % 10 === 0) sauverServeur();
   }
@@ -261,8 +261,10 @@
     const d = document.getElementById('der'); if (!d) return;
     if (!S.dernier) { d.innerHTML = '<div class="c mut centre">Vise l\'étiquette de la palette. Le bip confirme.</div>'; return; }
     const p = S.produits[S.dernier.pid] || {}, c = (S.phase === 2 ? S.comptes2 : S.comptes)[S.dernier.pid] || { n: 0 };
-    d.innerHTML = `<div class="c dernier"><div class="mut">Dernière palette · ${heure(S.dernier.t)}</div><b>${esc(p.ref)}</b><div class="nom">${esc(p.nom)}</div>
-      <div class="row"><span>Palettes de cet article : <b>${c.n}</b></span><span class="pm"><button data-s="-1" aria-label="Retirer une palette">−</button><button data-s="1" aria-label="Ajouter une palette">+</button></span></div></div>`;
+    const scan = S.dernier.code ? `<div class="scanne">Scanné : <b>${esc(S.dernier.code)}</b> = ${nf(S.dernier.u)} unités</div>` : '';
+    d.innerHTML = `<div class="c dernier"><div class="mut">Dernière palette · ${heure(S.dernier.t)}</div><b class="ref">${esc(p.ref)}</b><div class="nom">${esc(p.nom)}</div>
+      ${scan}<div class="total">Total de l'article : <b>${c.n} palette${c.n > 1 ? 's' : ''}</b> = <b>${nf(c.u || 0)} unités</b></div>
+      <div class="row"><span>Corriger :</span><span class="pm"><button data-s="-1" aria-label="Retirer une palette">−</button><button data-s="1" aria-label="Ajouter une palette">+</button></span></div></div>`;
     d.querySelectorAll('[data-s]').forEach((b) => b.onclick = () => corriger(S.dernier.pid, Number(b.dataset.s)));
   }
 
@@ -279,11 +281,11 @@
 
   function ecranListe() {
     const cible = S.phase === 2 ? S.comptes2 : S.comptes;
-    const l = Object.keys(cible).map(Number).map((pid) => ({ pid, ...(S.produits[pid] || { ref: '#' + pid }), n: cible[pid].n }))
+    const l = Object.keys(cible).map(Number).map((pid) => ({ pid, ...(S.produits[pid] || { ref: '#' + pid }), n: cible[pid].n, u: cible[pid].u }))
       .sort((a, b) => String(a.ref).localeCompare(String(b.ref)));
     const f = document.createElement('div'); f.className = 'modal';
     f.innerHTML = `<div class="boite liste"><b>Palettes scannées (${L.totalPalettes(cible)})</b>
-      ${l.map((x) => `<div class="ligne"><div><b>${esc(x.ref)}</b><div class="mut">${esc(x.nom)}</div></div><span class="pm"><button data-p="${x.pid}" data-s="-1">−</button><b>${x.n}</b><button data-p="${x.pid}" data-s="1">+</button></span></div>`).join('') || '<p class="mut">Rien encore.</p>'}
+      ${l.map((x) => `<div class="ligne"><div><b>${esc(x.ref)}</b><div class="mut">${esc(x.nom)}</div><div class="mut">${x.n} pal. = ${nf(x.u || 0)} unités</div></div><span class="pm"><button data-p="${x.pid}" data-s="-1">−</button><b>${x.n}</b><button data-p="${x.pid}" data-s="1">+</button></span></div>`).join('') || '<p class="mut">Rien encore.</p>'}
       <button class="btn" id="fermer">Fermer</button></div>`;
     document.body.append(f);
     f.querySelector('#fermer').onclick = () => { f.remove(); rafraichir(); };
