@@ -46,8 +46,40 @@
   function activerSon() {
     try { audio = audio || new (window.AudioContext || window.webkitAudioContext)(); if (audio.state === 'suspended') audio.resume(); } catch { }
   }
-  const bipOk = () => { ton(1400, 0, 0.09); navigator.vibrate?.(40); };
-  const bipAlerte = () => { ton(380, 0, 0.18, 0.35); ton(300, 0.22, 0.28, 0.35); navigator.vibrate?.([200, 100, 200]); };
+  // Flash plein écran : se voit même si le son est coupé (iPhone en mode silencieux) ou dans le bruit du dépôt.
+  function flash(couleur) {
+    const f = document.createElement('div'); f.className = 'flash ' + couleur; document.body.append(f);
+    setTimeout(() => f.remove(), 550);
+  }
+  const bipOk = () => { ton(1760, 0, 0.12, 0.6); ton(2350, 0.14, 0.16, 0.6); flash('vert'); navigator.vibrate?.(60); };
+  const bipAlerte = () => { ton(220, 0, 0.32, 0.7); ton(180, 0.36, 0.42, 0.7); flash('rouge'); navigator.vibrate?.([300, 120, 300]); };
+
+  /* ---------- Déconnexion après 15 min sans activité ---------- */
+  const INACTIF_MS = 15 * 60000;
+  let derniereAct = Number(stock.get('act') || Date.now());
+  function activite() { derniereAct = Date.now(); stock.set('act', String(derniereAct)); }
+  ['pointerdown', 'keydown'].forEach((t) => document.addEventListener(t, activite, true));
+  async function deconnexionAuto() {
+    garderLocal(); try { await sauverServeur(true); } catch { }
+    arreterCamera(); S = null; jeton = null; stock.set('jeton', null); accueilData = null; pin = '';
+    err = 'Déconnecté après 15 minutes sans activité. Ton comptage est sauvegardé : reconnecte-toi pour le reprendre.';
+    document.querySelectorAll('.modal').forEach((m) => m.remove());
+    login();
+  }
+  setInterval(() => { if (jeton && Date.now() - derniereAct > INACTIF_MS) deconnexionAuto(); }, 30000);
+  if (jeton && Date.now() - derniereAct > INACTIF_MS) { jeton = null; stock.set('jeton', null); }
+
+  /* ---------- Miniatures des produits (chargées au premier scan, gardées en mémoire) ---------- */
+  const photos = {}, photosEnCours = {};
+  function photo(pid, suite) {
+    if (pid in photos) return photos[pid];
+    if (!photosEnCours[pid]) {
+      photosEnCours[pid] = api('photo', { pid }).then((r) => { photos[pid] = r.img ? 'data:image/png;base64,' + r.img : ''; })
+        .catch(() => { photos[pid] = ''; }).finally(() => { delete photosEnCours[pid]; suite && suite(); });
+    }
+    return null;
+  }
+  const vignette = (pid, suite) => { const p = photo(pid, suite); return p ? `<img class="vign" src="${p}" alt="">` : (p === '' ? '' : '<span class="vign vide"></span>'); };
 
   /* ---------- Connexion ---------- */
   function login() {
@@ -73,7 +105,7 @@
       else {
         try {
           const d = await attendre('Connexion…', () => api('connexion', { email: mail, pin }));
-          jeton = d.jeton; stock.set('jeton', jeton); stock.set('mail', mail); pin = '';
+          jeton = d.jeton; stock.set('jeton', jeton); stock.set('mail', mail); pin = ''; activite();
           accueilData = d; return accueil();
         } catch (e) { err = e.message; }
         pin = '';
@@ -98,16 +130,20 @@
       <button class="btn grand" id="scanEmp">📷 Scanner le code de l'emplacement</button>
       <p class="mut centre">ou touche l'emplacement :</p>
       ${d.emplacements.map((z) => {
-        const ec = z.enCours, pris = ec && !ec.moi;
-        return `<button class="c emp ${pris ? 'pris' : ''}" data-z="${z.id}" ${pris ? 'disabled' : ''}>
+        const ec = z.enCours, pris = ec && !ec.moi && !ec.pause, repris = ec && !ec.moi && ec.pause;
+        return `<button class="c emp ${pris ? 'pris' : ''}" data-z="${z.id}" ${repris ? 'data-rep="1"' : ''} ${pris ? 'disabled' : ''}>
           <div class="row"><b class="code">${esc(z.code)}</b><span class="mut">${z.attendu != null ? nf(z.attendu) + ' palettes' : ''}</span></div>
           <div class="mut">${esc(z.nom)}</div>
-          ${ec ? `<div class="pill ${pris ? 'bad' : 'warn'}">${pris ? 'En cours par ' + esc(ec.nom) : 'Ton comptage en cours : ' + ec.palettes + ' / ' + ec.attendu + ' → reprendre'}</div>`
+          ${ec ? `<div class="pill ${pris ? 'bad' : 'warn'}">${pris ? 'En cours par ' + esc(ec.nom) : repris ? 'En pause : commencé par ' + esc(ec.nom) + ', ' + ec.palettes + ' palettes → continuer' : 'Ton comptage en cours : ' + ec.palettes + ' / ' + ec.attendu + ' → reprendre'}</div>`
           : `<div class="mut">${z.dernier ? 'Dernier inventaire : ' + z.dernier.split('-').reverse().join('/') : 'Jamais compté avec l\'appli'}</div>`}
         </button>`;
       }).join('')}
       <button class="lien" id="maj">Actualiser</button></div>`;
-    A.querySelectorAll('[data-z]').forEach((b) => b.onclick = () => demarrer(b.dataset.z));
+    A.querySelectorAll('[data-z]').forEach((b) => b.onclick = () => {
+      if (!b.dataset.rep) return demarrer(b.dataset.z);
+      const z = d.emplacements.find((e) => String(e.id) === b.dataset.z);
+      confirmer('Continuer ce comptage ?', z.code + ' a été commencé par ' + z.enCours.nom + ' (' + z.enCours.palettes + ' palettes) et est en pause. Tu continues le même comptage, rien n\'est perdu.', 'Continuer', 'Annuler', (oui) => { if (oui) demarrer(b.dataset.z, true); });
+    });
     document.getElementById('maj').onclick = () => accueil(true);
     document.getElementById('sortir').onclick = () => { if (confirm('Se déconnecter ?')) { jeton = null; stock.set('jeton', null); accueilData = null; login(); } };
     document.getElementById('scanEmp').onclick = scannerEmplacement;
@@ -126,10 +162,10 @@
   }
 
   /* ---------- Démarrage / reprise ---------- */
-  async function demarrer(empId) {
-    activerSon();
+  async function demarrer(empId, reprendre) {
+    activerSon(); activite();
     let d;
-    try { d = await attendre('Préparation du comptage…', () => api('demarrer', { emplacement: empId })); }
+    try { d = await attendre('Préparation du comptage…', () => api('demarrer', { emplacement: empId, reprendre: !!reprendre })); }
     catch (e) { alert(e.message); return accueil(true); }
     const local = JSON.parse(stock.get('inv_' + d.inventaire.id) || 'null');
     S = {
@@ -157,7 +193,11 @@
     try {
       await api('sauver', { inventaire_id: s.inv.id, comptes: s.comptes, comptes2: s.comptes2 });
       s.sale = false; s.sauveA = Date.now(); s.hl = false;
-    } catch (e) { s.hl = true; if (/terminé/.test(e.message)) { alert(e.message); accueil(true); } }
+    } catch (e) {
+      s.hl = true;
+      if (/terminé/.test(e.message)) { alert(e.message); accueil(true); }
+      else if (/introuvable/.test(e.message)) { stock.set('inv_' + s.inv.id, null); alert('Ce comptage a été repris par un autre magasinier (pause de plus de 15 minutes).'); accueil(true); }
+    }
     finally { envoiEnCours = false; voyant(); }
   }
   setInterval(() => sauverServeur(), 15000);
@@ -174,7 +214,7 @@
   /* ---------- Traitement d'un code lu ---------- */
   function lu(code, demandeConfirmation = true) {
     if (!S) return;
-    const t = Date.now(), etat = filtre.lire(code, t);
+    const t = Date.now(), etat = filtre.lire(code, t); activite();
     if (etat === 'present') return;
     if (etat === 'rapide' && demandeConfirmation) {
       bipAlerte();
@@ -230,7 +270,7 @@
         <div class="cam"><video id="video" playsinline muted></video><div class="viseur"></div><button id="torche" class="torche" hidden>🔦</button></div>
         <div id="msg"></div>
         <div id="der"></div>
-        <div class="g2"><button class="btn sec" id="annuler">↶ Annuler le dernier scan</button><button class="btn sec" id="liste">Liste scannée</button></div>
+        <div class="g2"><button class="btn sec" id="annuler">↶ Annuler le dernier scan</button><button class="btn sec" id="liste">Mon comptage</button></div>
         <button class="btn grand" id="fin">J'ai fini : voir le récap</button>
       </div>`;
     document.getElementById('pause').onclick = () => { garderLocal(); sauverServeur(true); accueil(true); };
@@ -262,7 +302,8 @@
     if (!S.dernier) { d.innerHTML = '<div class="c mut centre">Vise l\'étiquette de la palette. Le bip confirme.</div>'; return; }
     const p = S.produits[S.dernier.pid] || {}, c = (S.phase === 2 ? S.comptes2 : S.comptes)[S.dernier.pid] || { n: 0 };
     const scan = S.dernier.code ? `<div class="scanne">Scanné : <b>${esc(S.dernier.code)}</b> = ${nf(S.dernier.u)} unités</div>` : '';
-    d.innerHTML = `<div class="c dernier"><div class="mut">Dernière palette · ${heure(S.dernier.t)}</div><b class="ref">${esc(p.ref)}</b><div class="nom">${esc(p.nom)}</div>
+    d.innerHTML = `<div class="c dernier"><div class="mut">Dernière palette · ${heure(S.dernier.t)}</div>
+      <div class="art">${vignette(S.dernier.pid, afficherDernier)}<div><b class="ref">${esc(p.ref)}</b><div class="nom">${esc(p.nom)}</div></div></div>
       ${scan}<div class="total">Total de l'article : <b>${c.n} palette${c.n > 1 ? 's' : ''}</b> = <b>${nf(c.u || 0)} unités</b></div>
       <div class="row"><span>Corriger :</span><span class="pm"><button data-s="-1" aria-label="Retirer une palette">−</button><button data-s="1" aria-label="Ajouter une palette">+</button></span></div></div>`;
     d.querySelectorAll('[data-s]').forEach((b) => b.onclick = () => corriger(S.dernier.pid, Number(b.dataset.s)));
@@ -274,23 +315,46 @@
     if (sens < 0 && !c) return;
     const h = [...S.histo].reverse().find((x) => x.pid === pid);
     const u = h ? h.u : c && c.n ? c.u / c.n : (S.produits[pid] || {}).upp || 0;
+    const m = ((cible[pid] || {}).m || 0) + 1;
     L.bouger(cible, pid, u, sens);
+    cible[pid] = { ...(cible[pid] || { u: 0, n: 0 }), m };
     S.histo.push({ pid, u, phase: S.phase, s: sens });
     S.sale = true; garderLocal(); rafraichir();
   }
+  /** Retire toutes les palettes d'un article (gardé à 0 et marqué « corrigé à la main » pour le récap). */
+  function supprimer(pid) {
+    const cible = S.phase === 2 ? S.comptes2 : S.comptes, c = cible[pid]; if (!c) return;
+    cible[pid] = { u: 0, n: 0, m: (c.m || 0) + 1 };
+    S.histo = S.histo.filter((h) => !(h.pid === pid && h.phase === S.phase));
+    if (S.dernier && S.dernier.pid === pid) S.dernier = null;
+    S.sale = true; garderLocal(); rafraichir();
+  }
 
+  /** « Mon comptage » : tout ce qui a été scanné, avec −/+ et retrait. Les corrections sont marquées dans le récap. */
   function ecranListe() {
+    document.querySelectorAll('.modal.mon').forEach((m) => m.remove());
     const cible = S.phase === 2 ? S.comptes2 : S.comptes;
-    const l = Object.keys(cible).map(Number).map((pid) => ({ pid, ...(S.produits[pid] || { ref: '#' + pid }), n: cible[pid].n, u: cible[pid].u }))
+    const l = Object.keys(cible).map(Number).filter((pid) => cible[pid].n > 0)
+      .map((pid) => ({ pid, ...(S.produits[pid] || { ref: '#' + pid }), n: cible[pid].n, u: cible[pid].u, m: cible[pid].m }))
       .sort((a, b) => String(a.ref).localeCompare(String(b.ref)));
-    const f = document.createElement('div'); f.className = 'modal';
-    f.innerHTML = `<div class="boite liste"><b>Palettes scannées (${L.totalPalettes(cible)})</b>
-      ${l.map((x) => `<div class="ligne"><div><b>${esc(x.ref)}</b><div class="mut">${esc(x.nom)}</div><div class="mut">${x.n} pal. = ${nf(x.u || 0)} unités</div></div><span class="pm"><button data-p="${x.pid}" data-s="-1">−</button><b>${x.n}</b><button data-p="${x.pid}" data-s="1">+</button></span></div>`).join('') || '<p class="mut">Rien encore.</p>'}
+    const unites = l.reduce((s, x) => s + (x.u || 0), 0);
+    const f = document.createElement('div'); f.className = 'modal mon';
+    f.innerHTML = `<div class="boite liste"><b>Mon comptage ${esc(S.inv.emplacement.code)}</b>
+      <div class="tot">${L.totalPalettes(cible)} palettes${S.inv.attendu ? ' / ' + nf(S.inv.attendu) + ' attendues' : ''} · ${l.length} article${l.length > 1 ? 's' : ''} · ${nf(unites)} unités</div>
+      ${l.map((x) => `<div class="ligne">${vignette(x.pid, ecranListeSiOuvert)}<div><b>${esc(x.ref)}</b><div class="mut">${esc(x.nom)}</div>
+          <div class="mut">${x.n} pal. = ${nf(x.u || 0)} unités${x.m ? ' · <span class="corr">corrigé à la main</span>' : ''}</div></div>
+        <div class="actions"><span class="pm"><button data-p="${x.pid}" data-s="-1" aria-label="Retirer une palette">−</button><b>${x.n}</b><button data-p="${x.pid}" data-s="1" aria-label="Ajouter une palette">+</button></span>
+          <button class="suppr" data-del="${x.pid}" aria-label="Retirer l'article">🗑</button></div></div>`).join('') || '<p class="mut">Rien encore.</p>'}
       <button class="btn" id="fermer">Fermer</button></div>`;
     document.body.append(f);
     f.querySelector('#fermer').onclick = () => { f.remove(); rafraichir(); };
-    f.querySelectorAll('[data-p]').forEach((b) => b.onclick = () => { corriger(Number(b.dataset.p), Number(b.dataset.s)); f.remove(); ecranListe(); });
+    f.querySelectorAll('[data-p]').forEach((b) => b.onclick = () => { corriger(Number(b.dataset.p), Number(b.dataset.s)); ecranListe(); });
+    f.querySelectorAll('[data-del]').forEach((b) => b.onclick = () => {
+      const pid = Number(b.dataset.del), p = S.produits[pid] || {};
+      confirmer('Retirer cet article ?', (p.ref || '') + ' : toutes ses palettes comptées seront retirées. Ce sera noté « corrigé à la main » dans le récap.', 'Retirer', 'Garder', (oui) => { if (oui) supprimer(pid); ecranListe(); });
+    });
   }
+  function ecranListeSiOuvert() { if (document.querySelector('.modal.mon')) ecranListe(); }
 
   /* ---------- Récap ---------- */
   async function recap() {
@@ -301,7 +365,7 @@
     const fait2 = S.phase === 2;
     const aRecompter = r.aRecompter || [];
     const bloc = (titre, l, cls, aide) => l.length ? `<div class="c"><h3 class="${cls}">${titre} (${l.length})</h3>${aide ? `<p class="mut">${aide}</p>` : ''}
-      ${l.map((x) => `<div class="ligne"><div><b>${esc(x.ref)}</b><div class="mut">${esc(x.nom)}</div></div><div class="droite">${x.rangeA !== undefined ? (x.rangeA ? 'rangé à ' + esc(x.rangeA) : 'pas dans Odoo') : `Odoo ${nf(x.odooPal, 2)} · compté ${nf(x.comptePal, 2)}`}</div></div>`).join('')}</div>` : '';
+      ${l.map((x) => `<div class="ligne"><div><b>${esc(x.ref)}</b><div class="mut">${esc(x.nom)}</div></div><div class="droite">${x.corrections ? 'gardé : ' + nf(x.comptePal) + ' pal.' : x.rangeA !== undefined ? (x.rangeA ? 'rangé à ' + esc(x.rangeA) : 'pas dans Odoo') : `Odoo ${nf(x.odooPal, 2)} · compté ${nf(x.comptePal, 2)}`}</div></div>`).join('')}</div>` : '';
     A.innerHTML = entete('Récap ' + S.inv.emplacement.code, fait2 ? 'Après 2e comptage' : '1er comptage', '<button id="ret">Retour</button>') +
       `<div class="scr">
         <div class="c"><div class="row"><span class="big">${nf(r.palettes)}</span><span class="mut">/ ${nf(r.attendu)} palettes attendues</span></div>
@@ -310,6 +374,7 @@
         ${bloc('Attendus mais non scannés', r.manquants, 'rouge', 'Seront envoyés à 0. Va les chercher et scanne-les.')}
         ${bloc('Scannés ici mais rangés ailleurs', r.hors, 'orange')}
         ${bloc('Mouvements Odoo pendant le comptage', r.mouvements, 'sarcelle', 'Entrée ou sortie validée pendant ton comptage : à vérifier par le responsable.')}
+        ${bloc('Corrigés à la main', r.corriges || [], 'warn', 'Tu as modifié ces articles avec − / + ou 🗑 : ce sera noté dans le PDF.')}
         ${!r.points ? '<div class="alert ok">Tout est conforme.</div>' : ''}
         ${aRecompter.length && !fait2 ? `<button class="btn grand" id="deux">Recompter les ${aRecompter.length} écart(s) (2e comptage)</button>
           <p class="mut centre">Le 2e comptage est obligatoire avant de terminer.</p>` : ''}
@@ -335,7 +400,7 @@
         <div id="msg"></div><div id="der"></div>
         <div class="c"><h3>À recompter <span id="fait"></span></h3><div id="l2"></div></div>
         <div class="row mut"><span></span><span id="voyant" class="voyant"></span></div>
-        <div class="g2"><button class="btn sec" id="annuler">↶ Annuler le dernier scan</button><button class="btn sec" id="liste">Liste scannée</button></div>
+        <div class="g2"><button class="btn sec" id="annuler">↶ Annuler le dernier scan</button><button class="btn sec" id="liste">Mon comptage</button></div>
         <button class="btn grand" id="fin">Fin du 2e comptage : voir le récap</button>
       </div>`;
     document.getElementById('ret').onclick = recap;

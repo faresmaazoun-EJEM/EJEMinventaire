@@ -50,6 +50,9 @@ function creerPdf_(inv, r) {
     tableau_('Attendus mais non scannés (envoyés à 0)', r.manquants, colsEcart, '#c0392b') +
     tableau_('Scannés ici mais rangés ailleurs dans Odoo', r.hors, colsHors, '#d35400') +
     tableau_('Mouvements Odoo pendant le comptage (à vérifier)', r.mouvements, colsEcart, '#017E84') +
+    tableau_('Corrigés à la main par le magasinier (−/+ ou retrait)', r.corriges || [], colsEcart.slice(0, 2).concat([
+      ['Palettes finales', function (l) { return nb_(l.comptePal); }], ['Unités finales', function (l) { return nb_(l.compteU); }],
+      ['Corrections', function (l) { return nb_(l.corrections); }]]), '#7f6000') +
     (r.points ? '' : '<h2 style="color:#017E84">Aucun écart : tout est conforme.</h2>') +
     '</body></html>';
   return Utilities.newBlob(html, 'text/html', 'recap.html').getAs('application/pdf')

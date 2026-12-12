@@ -36,3 +36,11 @@ test('cadence et fin estimée', () => {
   assert.equal(c.parMin, 2);
   assert.equal(L.cadence(temps.slice(0, 3), 10, t0 + 60000), null);
 });
+
+test('bouger : la marque « corrigé à la main » reste, même à 0 palette', () => {
+  const L = require('../logique.js');
+  const c = { 7: { u: 100, n: 2, m: 1 } };
+  L.bouger(c, 7, 50, -1); assert.deepEqual(c[7], { u: 50, n: 1, m: 1 });
+  L.bouger(c, 7, 50, -1); assert.deepEqual(c[7], { u: 0, n: 0, m: 1 });
+  const d = { 8: { u: 50, n: 1 } }; L.bouger(d, 8, 50, -1); assert.equal(d[8], undefined);
+});

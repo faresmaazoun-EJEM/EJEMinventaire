@@ -47,8 +47,14 @@ function recap_(attendus, comptes, produits, ailleurs, mouvements) {
   var tri = function (a, b) { return String(a.ref).localeCompare(String(b.ref)); };
   [ecarts, manquants, hors, bouges].forEach(function (l) { l.sort(tri); });
   var palettes = 0; Object.keys(comptes).forEach(function (k) { palettes += Number((comptes[k] || {}).n || 0); });
+  // Articles corrigés à la main (−/+ ou retrait) : listés pour le responsable, sans compter comme écart.
+  var att = {}; attendus.forEach(function (a) { att[a.pid] = a; });
+  var corriges = Object.keys(comptes).filter(function (k) { return (comptes[k] || {}).m > 0; }).map(function (k) {
+    var pid = Number(k), c = comptes[k], p = att[pid] || produits[pid] || {};
+    return { pid: pid, ref: p.ref || String(pid), nom: p.nom || '', comptePal: c.n, compteU: c.u, corrections: c.m };
+  }).sort(tri);
   return { ecarts: ecarts, manquants: manquants, hors: hors, mouvements: bouges, envoi: envoi,
-    conformes: ok, palettes: palettes, points: ecarts.length + manquants.length + hors.length + bouges.length,
+    conformes: ok, palettes: palettes, corriges: corriges, points: ecarts.length + manquants.length + hors.length + bouges.length,
     aRecompter: ecarts.concat(manquants).map(function (l) { return l.pid; }) };
 }
 
@@ -66,7 +72,8 @@ function comptesPropres_(c) {
   Object.keys(c || {}).forEach(function (k) {
     var pid = parseInt(k, 10), v = c[k] || {};
     var u = Number(v.u), n = parseInt(v.n, 10);
-    if (pid > 0 && isFinite(u) && u >= 0 && n >= 0) r[pid] = { u: u, n: n };
+    var m = parseInt(v.m, 10) || 0;
+    if (pid > 0 && isFinite(u) && u >= 0 && n >= 0) { r[pid] = { u: u, n: n }; if (m > 0) r[pid].m = m; }
   });
   return r;
 }

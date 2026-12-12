@@ -59,3 +59,14 @@ html,body{overflow-x:hidden;max-width:100%}
 .droite{white-space:normal;flex:0 0 auto;max-width:38%}
 .pm{flex:0 0 auto}.pm button{flex:0 0 44px;width:44px;padding:0;display:flex;align-items:center;justify-content:center}.pm b{min-width:2.2ch;text-align:center}
 .dernier .scanne{font-size:14px;margin-top:6px}.dernier .total{font-size:15px;margin-top:2px}
+.flash{position:fixed;inset:0;z-index:99;pointer-events:none;animation:flash .55s ease-out forwards}
+.flash.vert{background:#1e9e4a}.flash.rouge{background:#d0312d}
+@keyframes flash{0%{opacity:.75}100%{opacity:0}}
+.vign{width:48px;height:48px;border-radius:8px;object-fit:contain;background:#fff;border:1px solid var(--line);flex:0 0 48px}
+.vign.vide{display:inline-block;background:#f2f2f2}
+.dernier .art{display:flex;gap:10px;align-items:center}.dernier .art>div{min-width:0;flex:1}
+.dernier .vign{width:64px;height:64px;flex-basis:64px}
+.boite .tot{font-size:14px;color:var(--mut,#666)}
+.corr{color:#7f6000;font-weight:600}
+.ligne .actions{display:flex;flex-direction:column;align-items:flex-end;gap:6px;flex:0 0 auto}
+.suppr{border:0;background:none;font-size:20px;padding:2px 6px}

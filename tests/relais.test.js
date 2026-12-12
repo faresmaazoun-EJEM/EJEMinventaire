@@ -49,7 +49,7 @@ test('démarrage : référentiel, un seul magasinier par emplacement, reprise', 
   assert.equal(d.ailleurs[103], 'SS2');
   assert.equal(d.inventaire.attendu, 4);
   const autre = g.appel({ action: 'demarrer', jeton: louay, emplacement: 'ss1' });
-  assert.match(autre.erreur, /déjà en cours de comptage par Riadh Sassi/);
+  assert.match(autre.erreur, /en cours de comptage par Riadh Sassi/);
   const reprise = g.appel({ action: 'demarrer', jeton: riadh, emplacement: 5 });
   assert.equal(reprise.inventaire.id, d.inventaire.id);
   const acc = g.appel({ action: 'accueil', jeton: louay });
@@ -213,4 +213,52 @@ test('rappel de clé : un seul mail à contact@ejem.tn à 10 jours, avec mode d\
   g.adminCleOdoo(g.props.ADMIN_KEY, { login: 'depot', key: 'k3' });
   g.props.ODOO_KEY_DATE = new Date(Date.now() - 85 * 864e5).toISOString();
   assert.equal(g.verifierCle(), true, 'nouvelle clé = nouveau rappel');
+});
+
+test('pause après 15 min : un autre magasinier continue le même comptage ; l\'ancien téléphone est écarté', () => {
+  const { g, riadh, louay } = pret();
+  const d = g.appel({ action: 'demarrer', jeton: riadh, emplacement: 'SS1' });
+  g.appel({ action: 'sauver', jeton: riadh, inventaire_id: d.inventaire.id, comptes: { 100: A(1) } });
+  g.majLigne_('Inventaires', 'id', d.inventaire.id, { maj: new Date(Date.now() - 16 * 60000).toISOString() });
+  const acc = g.appel({ action: 'accueil', jeton: louay });
+  assert.equal(acc.emplacements[0].enCours.pause, true);
+  assert.equal(acc.emplacements[0].enCours.palettes, 1);
+  assert.equal(g.appel({ action: 'demarrer', jeton: louay, emplacement: 'SS1' }).erreur, 'REPRISE');
+  const r = g.appel({ action: 'demarrer', jeton: louay, emplacement: 'SS1', reprendre: true });
+  assert.ok(r.ok, r.erreur);
+  assert.equal(r.inventaire.id, d.inventaire.id);
+  assert.deepEqual(r.inventaire.comptes, { 100: A(1) });
+  assert.equal(g.trouver_('Inventaires', 'id', d.inventaire.id).nom, 'Riadh Sassi → Louay Ben Hareb');
+  assert.match(g.appel({ action: 'sauver', jeton: riadh, inventaire_id: d.inventaire.id, comptes: {} }).erreur, /introuvable/);
+});
+
+test('admin : libérer met le comptage en pause sans rien perdre', () => {
+  const { g, riadh, louay } = pret();
+  const d = g.appel({ action: 'demarrer', jeton: riadh, emplacement: 'SS2' });
+  const k = g.props.ADMIN_KEY;
+  const v = g.appel({ action: 'admin', fn: 'liberer', k, args: [d.inventaire.id] });
+  assert.ok(v.ok, v.erreur);
+  assert.equal(g.appel({ action: 'accueil', jeton: louay }).emplacements[1].enCours.pause, true);
+  assert.equal(g.trouver_('Inventaires', 'id', d.inventaire.id).statut, 'en_cours');
+});
+
+test('corrections à la main : gardées, listées dans le récap et le PDF', () => {
+  const { g, riadh } = pret();
+  const d = g.appel({ action: 'demarrer', jeton: riadh, emplacement: 'SS1' });
+  const comptes = { 100: { u: 96000, n: 2, m: 1 }, 101: { u: 0, n: 0, m: 1 } };
+  const r = g.appel({ action: 'recap', jeton: riadh, inventaire_id: d.inventaire.id, comptes }).recap;
+  assert.deepEqual(r.corriges.map((x) => [x.ref, x.comptePal, x.corrections]), [['REF-A', 2, 1], ['REF-B', 0, 1]]);
+  assert.deepEqual(r.manquants.map((x) => x.ref), ['REF-B']);
+  const t = g.appel({ action: 'terminer', jeton: riadh, inventaire_id: d.inventaire.id, comptes });
+  assert.ok(t.ok, t.erreur);
+});
+
+test('miniature produit : lue dans Odoo (image_128), réservée aux magasiniers connectés', () => {
+  const { g, riadh } = pret();
+  g.odoo.produits[100].image_128 = 'QUJD';
+  const p = g.appel({ action: 'photo', jeton: riadh, pid: 100 });
+  assert.equal(p.img, 'QUJD');
+  assert.equal(g.appel({ action: 'photo', jeton: riadh, pid: 101 }).img, '');
+  assert.equal(g.appel({ action: 'photo', jeton: 'faux', pid: 100 }).erreur, 'SESSION');
+  assert.ok(g.odoo.appels.some((a) => a.model === 'product.product' && a.method === 'read'));
 });

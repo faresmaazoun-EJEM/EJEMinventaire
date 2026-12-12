@@ -20,6 +20,7 @@ var DEPARTEMENT_DEPOT = 5;              // « Logistique & Magasinage » dans Od
 var EMAIL_DEFAUT = 'depot.ejem@gmail.com';
 var DESTINATAIRES_DEFAUT = 'depot.ejem@gmail.com, emballages@ejem.tn';
 var JETON_JOURS = 30, ESSAIS_MAX = 5, BLOCAGE_MIN = 15;
+var PAUSE_MIN = 15;                     // sans activité depuis 15 min : comptage en pause, l'emplacement peut être repris
 var TZ = 'Africa/Tunis';
 
 var ONGLETS = {
@@ -47,6 +48,7 @@ function doPost(e) {
       else if (a === 'recap') r = recapInventaire_(m, q);
       else if (a === 'terminer') r = terminer_(m, q);
       else if (a === 'pdf') r = pdfBase64_(inventaireDe_(m, q.inventaire_id));
+      else if (a === 'photo') r = photo_(q.pid);
       else throw new Error('Action inconnue');
     }
     r.ok = true;
@@ -110,7 +112,8 @@ function accueil_(m) {
       var enCours = invs.filter(function (i) { return Number(i.emplacement_id) === z.id && i.statut === 'en_cours'; })[0];
       var dernier = invs.filter(function (i) { return Number(i.emplacement_id) === z.id && i.statut === 'termine'; }).pop();
       return { id: z.id, code: z.code, nom: z.nom, attendu: occ[z.id] || null,
-        enCours: enCours ? { nom: enCours.nom, moi: String(enCours.magasinier_id) === String(m.id), palettes: Number(enCours.palettes || 0), attendu: Number(enCours.attendu || 0) } : null,
+        enCours: enCours ? { nom: enCours.nom, moi: String(enCours.magasinier_id) === String(m.id), palettes: Number(enCours.palettes || 0), attendu: Number(enCours.attendu || 0),
+          pause: enPause_(enCours), inactifMin: inactifMin_(enCours) } : null,
         dernier: dernier ? String(dernier.fin).slice(0, 10) : null };
     })
   };
@@ -123,7 +126,14 @@ function demarrer_(m, q) {
   var inv;
   try {
     inv = lire_('Inventaires').filter(function (i) { return Number(i.emplacement_id) === z.id && i.statut === 'en_cours'; })[0];
-    if (inv && String(inv.magasinier_id) !== String(m.id)) throw new Error(z.code + ' est déjà en cours de comptage par ' + inv.nom);
+    if (inv && String(inv.magasinier_id) !== String(m.id)) {
+      if (!enPause_(inv)) throw new Error(z.code + ' est en cours de comptage par ' + inv.nom + ' (actif il y a ' + inactifMin_(inv) + ' min)');
+      if (!q.reprendre) throw new Error('REPRISE');
+      // Comptage en pause repris par un autre magasinier : on continue le même comptage.
+      var nom = String(inv.nom).indexOf(m.nom) >= 0 ? inv.nom : inv.nom + ' → ' + m.nom;
+      majLigne_('Inventaires', 'id', inv.id, { magasinier_id: m.id, nom: nom, maj: new Date().toISOString() });
+      inv = trouver_('Inventaires', 'id', inv.id);
+    }
     if (!inv) {
       var occ = occupationOdoo_();
       inv = { id: 'INV-' + Utilities.formatDate(new Date(), TZ, 'yyyyMMdd-HHmmss') + '-' + z.code, emplacement_id: z.id, emplacement: z.code,
@@ -188,6 +198,17 @@ function resume_(i) {
     odoo: i.odoo || '', erreur: i.erreur || '', duree: i.fin ? duree_(i.debut, i.fin) : duree_(i.debut, new Date().toISOString()), pdf: !!i.pdf_id };
 }
 
+function inactifMin_(inv) { return Math.max(0, Math.round((Date.now() - new Date(inv.maj || inv.debut).getTime()) / 60000)); }
+function enPause_(inv) { return inactifMin_(inv) >= PAUSE_MIN; }
+
+/** Miniature du produit (image_128 d'Odoo, quelques Ko), chargée au premier scan de l'article. */
+function photo_(pid) {
+  pid = parseInt(pid, 10);
+  if (!(pid > 0)) throw new Error('Article inconnu');
+  var r = odoo_('product.product', 'read', [[pid]], { fields: ['image_128'] });
+  return { pid: pid, img: (r && r[0] && r[0].image_128) || '' };
+}
+
 function inventaireDe_(m, id) {
   var inv = trouver_('Inventaires', 'id', id);
   if (!inv || String(inv.magasinier_id) !== String(m.id)) throw new Error('Inventaire introuvable');
@@ -246,7 +267,7 @@ function lienAdmin() { Logger.log(PAGE_ADMIN + '#k=' + PropertiesService.getScri
 /** Page admin (GitHub Pages) : appelle les fonctions admin par la même porte que le téléphone. */
 function adminAppel_(q) {
   var f = { donnees: adminDonnees, detail: adminDetail, pdf: adminPdf, magasinier: adminMagasinier, importer: adminImporter,
-    reglages: adminReglages, annuler: adminAnnuler, cle: adminCleOdoo }[q.fn];
+    reglages: adminReglages, annuler: adminAnnuler, liberer: adminLiberer, cle: adminCleOdoo }[q.fn];
   if (!f) throw new Error('Fonction admin inconnue');
   return { v: f.apply(null, [String(q.k || '')].concat(q.args || [])) };
 }

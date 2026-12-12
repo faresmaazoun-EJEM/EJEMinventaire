@@ -116,7 +116,16 @@ function adminReglages(cle, x) {
   return adminDonnees(cle);
 }
 
-/** Libère un emplacement bloqué par un comptage abandonné (rien n'est envoyé dans Odoo). */
+/** Met un comptage en pause tout de suite : l'emplacement peut être repris par un autre magasinier, rien n'est perdu. */
+function adminLiberer(cle, id) {
+  admin_(cle);
+  var i = trouver_('Inventaires', 'id', id);
+  if (!i || i.statut !== 'en_cours') throw new Error('Seul un inventaire en cours peut être libéré');
+  majLigne_('Inventaires', 'id', id, { maj: new Date(Date.now() - (PAUSE_MIN + 1) * 60000).toISOString() });
+  return adminDonnees(cle);
+}
+
+/** Annule un comptage abandonné (rien n'est envoyé dans Odoo). */
 function adminAnnuler(cle, id) {
   admin_(cle);
   var i = trouver_('Inventaires', 'id', id);

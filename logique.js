@@ -39,7 +39,8 @@
   function bouger(comptes, pid, u, sens) {
     const c = comptes[pid] || { u: 0, n: 0 };
     const n = Math.max(0, c.n + sens), uu = Math.max(0, Math.round((c.u + sens * u) * 1000) / 1000);
-    if (!n) delete comptes[pid]; else comptes[pid] = { u: n ? uu : 0, n };
+    // m = nombre de corrections à la main : gardé même si l'article retombe à 0 (traçabilité dans le récap).
+    if (!n && !c.m) delete comptes[pid]; else comptes[pid] = c.m ? { u: n ? uu : 0, n, m: c.m } : { u: n ? uu : 0, n };
     return comptes;
   }
 

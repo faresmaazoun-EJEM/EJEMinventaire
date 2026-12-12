@@ -113,7 +113,7 @@ function $(id) { return document.getElementById(id); }
 function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
 function msg(t, ok) { var m = $('msg'); m.textContent = t; m.className = 'msg ' + (ok ? 'ok' : 'ko'); if (ok) setTimeout(function () { m.className = 'msg'; }, 4000); }
 var FN = { adminDonnees: 'donnees', adminDetail: 'detail', adminPdf: 'pdf', adminMagasinier: 'magasinier', adminImporter: 'importer',
-  adminReglages: 'reglages', adminAnnuler: 'annuler', adminCleOdoo: 'cle' };
+  adminReglages: 'reglages', adminAnnuler: 'annuler', adminLiberer: 'liberer', adminCleOdoo: 'cle' };
 function appel(fn, args, suite) {
   if (!CLE) return msg('Lien d\'administration invalide : utiliser le bouton « Inventaire » dans Odoo.', false);
   fetch(window.RELAY_URL, { method: 'POST', body: JSON.stringify({ action: 'admin', fn: FN[fn], k: CLE, args: args || [] }) })
@@ -161,7 +161,7 @@ function afficher() {
       '</span></td><td>' + i.palettes + ' / ' + (i.attendu || '–') + '</td><td>' + esc(i.duree) + '</td><td' + (n.ecarts ? ' class="rouge"' : '') + '>' + (n.ecarts == null ? '' : n.ecarts) +
       '</td><td' + (n.manquants ? ' class="rouge"' : '') + '>' + (n.manquants == null ? '' : n.manquants) + '</td><td>' + (n.hors == null ? '' : n.hors) + '</td><td>' + od + '</td><td>' +
       (i.statut === 'termine' ? '<button class="btn sec" onclick="event.stopPropagation();pdf(\'' + esc(i.id) + '\')">PDF</button>' : '') +
-      (i.statut === 'en_cours' ? '<button class="btn dang" onclick="event.stopPropagation();annuler(\'' + esc(i.id) + '\')">Annuler</button>' : '') + '</td></tr>';
+      (i.statut === 'en_cours' ? '<button class="btn" onclick="event.stopPropagation();liberer(\'' + esc(i.id) + '\')">Libérer</button> <button class="btn dang" onclick="event.stopPropagation();annuler(\'' + esc(i.id) + '\')">Annuler</button>' : '') + '</td></tr>';
   }).join('') : '<tr><td colspan="12" class="aide">Aucun inventaire.</td></tr>';
   $('t-mag').innerHTML = D.magasiniers.map(function (m) {
     return '<tr><td>' + esc(m.nom) + '</td><td>' + esc(m.email) + '</td><td>' + esc(m.pin) + '</td><td>' + (m.actif ? 'Oui' : '<span class="rouge">Non</span>') +
@@ -194,6 +194,10 @@ function pdf(id) {
   });
 }
 
+function liberer(id) {
+  if (!confirm('Libérer cet emplacement ? Le comptage est gardé et pourra être continué par n\'importe quel magasinier.')) return;
+  appel('adminLiberer', [id], function (d) { D = d; afficher(); msg('Emplacement libéré : le comptage peut être repris.', true); });
+}
 function annuler(id) {
   if (!confirm('Annuler ce comptage en cours ? L\'emplacement sera libéré et rien ne sera envoyé dans Odoo.')) return;
   appel('adminAnnuler', [id], function (d) { D = d; afficher(); msg('Comptage annulé.', true); });
