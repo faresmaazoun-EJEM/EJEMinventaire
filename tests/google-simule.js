@@ -3,29 +3,60 @@ const fs = require('fs');
 const vm = require('vm');
 const crypto = require('crypto');
 
+/** Filtre simple façon domaine Odoo (=, !=, in, ilike, >=, <, child_of toujours vrai). */
+function filtre(o, dom) {
+  return (dom || []).every((t) => {
+    if (!Array.isArray(t)) return true;
+    let v = o[t[0]]; if (Array.isArray(v)) v = v[0];
+    switch (t[1]) {
+      case '=': return v === t[2]; case '!=': return t[2] === false ? !!v : v !== t[2];
+      case 'in': return t[2].includes(v); case 'ilike': return String(v).toLowerCase().includes(String(t[2]).toLowerCase());
+      case '>=': return v === undefined || v >= t[2]; case '<': return v === undefined || v < t[2];
+      default: return true;
+    }
+  });
+}
+
 /** Petit Odoo de test : 2 emplacements remplis, quelques codes palettes. */
 function odooFictif() {
   const o = {
     appels: [], ecritures: [],
-    locations: { 5: { id: 5, x_studio_palettes_occupees: 4 }, 15: { id: 15, x_studio_palettes_occupees: 3 }, 16: { id: 16, x_studio_palettes_occupees: 0 } },
+    locations: { 5: { id: 5, x_studio_palettes_occupees: 4 }, 15: { id: 15, x_studio_palettes_occupees: 3 }, 16: { id: 16, x_studio_palettes_occupees: 0 }, 19: { id: 19, x_studio_palettes_occupees: 435 } },
     codes: [
       { id: 1, barcode: 'Palette de 48 CARTONS', product_id: [100, 'A'], uom_id: [147, 'PALETTE 48000'] },
       { id: 2, barcode: 'Palette de 20 cartons de 50 PCB', product_id: [101, 'B'], uom_id: [148, 'PALETTE 1000'] },
       { id: 3, barcode: 'Palette de 10 cartons de 100 PCB', product_id: [102, 'C'], uom_id: [148, 'PALETTE 1000'] },
-      { id: 4, barcode: 'Palette SS2 article D', product_id: [103, 'D'], uom_id: [149, 'PALETTE 500'] }
+      { id: 4, barcode: 'Palette SS2 article D', product_id: [103, 'D'], uom_id: [149, 'PALETTE 500'] },
+      { id: 5, barcode: '6191111111111', product_id: [104, 'E'], uom_id: [35, 'carton 1000'] },
+      { id: 6, barcode: 'Carton de 200 F', product_id: [105, 'F'], uom_id: [49, 'carton 200'] },
+      { id: 7, barcode: 'Palette de 20 cartons E', product_id: [104, 'E'], uom_id: [38, 'palette 20000'] }
     ],
-    uoms: { 147: 48000, 148: 1000, 149: 500 },
+    uoms: { 147: [48000, 'PALETTE 48000'], 148: [1000, 'palette 1000'], 149: [500, 'palette 500'], 35: [1000, 'carton 1000'], 49: [200, 'carton 200'], 38: [20000, 'palette 20000'], 1: [1, 'Unité(s)'] },
     produits: {
       100: { default_code: 'REF-A', name: 'Article A', barcode: '6191234567890', x_studio_unites_par_palette: 48000 },
       101: { default_code: 'REF-B', name: 'Article B', barcode: false, x_studio_unites_par_palette: 1000 },
       102: { default_code: 'REF-C', name: 'Article C', barcode: false, x_studio_unites_par_palette: 1000 },
-      103: { default_code: 'REF-D', name: 'Article D', barcode: false, x_studio_unites_par_palette: 500 }
+      103: { default_code: 'REF-D', name: 'Article D', barcode: false, x_studio_unites_par_palette: 500 },
+      104: { default_code: 'REF-E', name: 'Article E', barcode: false, x_studio_unites_par_palette: 20000, x_studio_pcb: 1000 },
+      105: { default_code: 'REF-F', name: 'Article F', barcode: false, x_studio_unites_par_palette: 4000, x_studio_pcb: 200 }
     },
     // SS1 : A = 2 palettes (96000), B = 2 palettes (2000) ; SS2 : D = 1 palette
     quants: [
       { id: 900, product_id: [100, 'A'], location_id: [5, 'SS1'], quantity: 96000 },
       { id: 901, product_id: [101, 'B'], location_id: [5, 'SS1'], quantity: 2000 },
-      { id: 902, product_id: [103, 'D'], location_id: [15, 'SS2'], quantity: 500 }
+      { id: 902, product_id: [103, 'D'], location_id: [15, 'SS2'], quantity: 500 },
+      { id: 903, product_id: [104, 'E'], location_id: [19, 'SS3'], quantity: 5000 },
+      { id: 904, product_id: [105, 'F'], location_id: [19, 'SS3'], quantity: 2000 }
+    ],
+    pickings: [
+      { id: 500, name: 'SH2612-04305', partner_id: [1, 'CLIENT X'], date_done: '2026-12-12 08:00:00', state: 'done', picking_type_id: 2 },
+      { id: 501, name: 'SH2612-04306', partner_id: [2, 'CLIENT Y'], date_done: '2026-12-12 09:00:00', state: 'done', picking_type_id: 2 },
+      { id: 502, name: 'SHLAC2612-02664', partner_id: [3, 'LAC'], date_done: '2026-12-12 09:30:00', state: 'done', picking_type_id: 11 }
+    ],
+    moves: [
+      { id: 1, picking_id: 500, product_id: [104, 'E'], quantity: 3000, product_uom_qty: 3000, product_uom: [1, 'Unité(s)'], state: 'done' },
+      { id: 2, picking_id: 500, product_id: [105, 'F'], quantity: 400, product_uom_qty: 400, product_uom: [1, 'Unité(s)'], state: 'done' },
+      { id: 3, picking_id: 501, product_id: [105, 'F'], quantity: 200, product_uom_qty: 200, product_uom: [1, 'Unité(s)'], state: 'done' }
     ],
     mouvements: [],
     employes: [
@@ -39,10 +70,12 @@ function odooFictif() {
     if (method === 'write' || method === 'create') { o.ecritures.push({ model, method, args, kw }); return method === 'create' ? 999 : true; }
     const dom = args[0];
     if (model === 'stock.location') return args[0].map((id) => o.locations[id]);
-    if (model === 'product.uom') return o.codes;
-    if (model === 'uom.uom') return args[0].map((id) => ({ id, factor: o.uoms[id] }));
+    if (model === 'product.uom') return o.codes.filter((c) => filtre(c, dom));
+    if (model === 'uom.uom') return args[0].map((id) => ({ id, factor: o.uoms[id][0], name: o.uoms[id][1] }));
     if (model === 'stock.quant') return o.quants.filter((q) => dom[0][2].includes(q.location_id[0]));
-    if (model === 'product.product') return args[0].map((id) => ({ id, ...o.produits[id] }));
+    if (model === 'product.product') return args[0].map((id) => ({ id, uom_id: [1, 'Unité(s)'], ...o.produits[id] }));
+    if (model === 'stock.picking') return o.pickings.filter((p) => filtre(p, dom));
+    if (model === 'stock.move') return o.moves.filter((m) => filtre(m, dom));
     if (model === 'stock.move.line') return o.mouvements;
     if (model === 'hr.employee') { if (o.pasRH) throw new Error('Accès refusé'); return o.employes; }
     if (model === 'hr.employee.public') return o.employes.map((e) => ({ id: e.id, name: e.name }));
@@ -86,7 +119,7 @@ function google() {
     Utilities: {
       getUuid: () => crypto.randomUUID(), base64Encode: (b) => Buffer.from(b).toString('base64'),
       newBlob: blob, DigestAlgorithm: { SHA_256: 'sha256' }, computeDigest: (a, s) => crypto.createHash(a).update(s).digest(),
-      formatDate: (d, tz, f) => f === 'dd/MM/yyyy' ? d.toISOString().slice(0, 10).split('-').reverse().join('/') : f === 'yyyyMMdd-HHmmss' ? d.toISOString().replace(/\D/g, '').slice(0, 14).replace(/^(\d{8})/, '$1-') + Math.random().toString().slice(2, 5) : d.toISOString().slice(0, 16)
+      formatDate: (d, tz, f) => f === 'u' ? String(d.getUTCDay() || 7) : f === 'yyyy-MM-dd' ? d.toISOString().slice(0, 10) : f === 'dd/MM/yyyy' ? d.toISOString().slice(0, 10).split('-').reverse().join('/') : f === 'yyyyMMdd-HHmmss' ? d.toISOString().replace(/\D/g, '').slice(0, 14).replace(/^(\d{8})/, '$1-') + Math.random().toString().slice(2, 5) : d.toISOString().slice(0, 16)
     },
     MailApp: { sendEmail: (m) => mails.push(m) },
     ContentService: { MimeType: { JSON: 'json' }, createTextOutput: (t) => ({ t, setMimeType() { return this; } }) },
@@ -102,11 +135,11 @@ function google() {
         return { getResponseCode: () => 200, getContentText: () => JSON.stringify(error ? { error } : { result }) };
       }
     },
-    ScriptApp: { getService: () => ({ getUrl: () => 'https://script/exec' }), getProjectTriggers: () => [], deleteTrigger() {}, newTrigger: (f) => ({ timeBased: () => ({ atHour: () => ({ everyDays: () => ({ inTimezone: () => ({ create() { ctx.declencheur = f; } }) }) }) }) }) },
+    ScriptApp: { getService: () => ({ getUrl: () => 'https://script/exec' }), getProjectTriggers: () => [], deleteTrigger() {}, newTrigger: (f) => { const t = { timeBased: () => t, atHour: () => t, nearMinute: () => t, everyDays: () => t, inTimezone: () => t, create() { (ctx.declencheurs = ctx.declencheurs || []).push(f); ctx.declencheur = f; } }; return t; } },
     Logger: { log() {} }
   };
   vm.createContext(ctx);
-  ['Metier.gs', 'Code.gs', 'Odoo.gs', 'Pdf.gs', 'Admin.gs', 'Rappel.gs'].forEach((f) => vm.runInContext(fs.readFileSync(__dirname + '/../relais/' + f, 'utf8'), ctx));
+  ['Metier.gs', 'Code.gs', 'Odoo.gs', 'Pdf.gs', 'Admin.gs', 'Controle.gs', 'Rappel.gs'].forEach((f) => vm.runInContext(fs.readFileSync(__dirname + '/../relais/' + f, 'utf8'), ctx));
   ctx.appel = (q) => JSON.parse(ctx.doPost({ postData: { contents: JSON.stringify(q) } }).t);
   Object.assign(ctx, { mails, feuilles, props, odoo, fichiers });
   return ctx;

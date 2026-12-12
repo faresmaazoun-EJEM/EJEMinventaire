@@ -1,4 +1,5 @@
 // Parcours complet de l'appli téléphone dans Chromium, relais simulé (google-simule), scans tapés comme une douchette.
+// Inventaire SS1 par zones, SS3 en cartons, pointage d'un BL non conforme.
 const { chromium } = require('playwright');
 const path = require('path');
 const google = require('./google-simule');
@@ -8,7 +9,7 @@ const google = require('./google-simule');
   const out = process.argv[2] || '/tmp';
   const b = await chromium.launch({ args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream'] });
   const p = await b.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1 });
-  const erreurs = []; p.on('pageerror', (e) => erreurs.push(e.message)); p.on('dialog', (d) => d.accept());
+  const erreurs = []; p.on('pageerror', (e) => erreurs.push(e.message)); p.on('dialog', (d) => { erreurs.push('dialog: ' + d.message()); d.accept(); });
   await p.route('**/*', async (r) => {
     const u = new URL(r.request().url());
     if (u.hostname === 'relais.test') return r.fulfill({ body: JSON.stringify(g.appel(JSON.parse(r.request().postData()))), contentType: 'application/json' });
@@ -20,30 +21,62 @@ const google = require('./google-simule');
   });
   await p.goto('https://app.test/');
   const shot = (n) => p.screenshot({ path: `${out}/${n}.png` });
-  await shot('1-connexion');
-  for (const k of '11111111') await p.click(`[data-k="${k}"]`);
-  await p.waitForSelector('.emp'); await shot('2-emplacement');
-  await p.click('[data-z="5"]');
-  await p.waitForSelector('#nb');
+  const oui = async () => { await p.click('.modal [data-r="1"]'); };
   const scan = async (c) => { await p.keyboard.type(c, { delay: 5 }); await p.keyboard.press('Enter'); await p.waitForTimeout(1100); };
+  for (const k of '11111111') await p.click(`[data-k="${k}"]`);
+  await p.waitForSelector('#inv'); await shot('01-accueil');
+  // --- Inventaire SS1, zone A
+  await p.click('#inv'); await p.waitForSelector('[data-z="5"]'); await shot('02-emplacements');
+  await p.click('[data-z="5"]'); await p.waitForSelector('[data-n="A"]'); await shot('03-zones');
+  await p.click('[data-n="A"]'); await p.waitForSelector('#nb');
   await scan('Palette de 48 CARTONS');
   await scan('Palette de 10 cartons de 100 PCB');   // pas attendu ici
-  await shot('3-comptage-alerte');
-  await scan('6191234567890');                     // code carton
-  console.log('message carton :', await p.textContent('#msg'));
+  await scan('Carton de 200 F');                   // carton en SS1
+  console.log('message carton :', (await p.textContent('#msg')).trim());
   await scan('Palette de 20 cartons de 50 PCB'); await scan('Palette de 20 cartons de 50 PCB');
-  console.log('compteur :', await p.textContent('#nb'), await p.textContent('#att'));
-  await shot('4-comptage');
-  await p.click('#fin'); await p.click('.modal [data-r="1"]');
-  await p.waitForSelector('#deux'); await shot('5-recap');
+  console.log('compteur :', await p.textContent('#nb'), await p.textContent('#att'), '|', await p.textContent('#glob'));
+  await shot('04-comptage-zone');
+  await p.click('#fin'); await oui(); await p.waitForSelector('#autre'); await shot('05-zone-finie');
+  for (const z of ['B', 'C']) {
+    await p.click('#autre'); await p.waitForSelector('[data-z="5"]'); await p.click('[data-z="5"]');
+    await p.waitForSelector(`[data-n="${z}"]`); await p.click(`[data-n="${z}"]`); await p.waitForSelector('#nb');
+    await p.click('#fin'); await oui(); await p.waitForSelector('#autre');
+  }
+  await p.click('#clot'); await p.waitForSelector('#deux'); await shot('06-recap');
+  console.log('récap 1 :', (await p.textContent('.g3')).replace(/\s+/g, ' ').trim());
   await p.click('#deux'); await p.waitForSelector('#l2');
   await scan('Palette de 48 CARTONS'); await scan('Palette de 48 CARTONS');
-  await shot('6-deuxieme');
-  await p.click('#fin'); await p.waitForSelector('#terminer');
-  console.log('récap 2 :', (await p.textContent('.g3')).replace(/\s+/g, ' '));
-  await p.click('#terminer'); await p.click('.modal [data-r="1"]');
-  await p.waitForSelector('.ok-rond'); await shot('7-termine');
+  await p.click('#fin'); await p.waitForSelector('#terminer'); await shot('07-recap2');
+  await p.click('#terminer'); await oui();
+  await p.waitForSelector('.ok-rond'); await shot('08-termine');
+  // --- SS3, choix total / zone seule
+  await p.click('#autre'); await p.waitForSelector('[data-z="19"]'); await p.click('[data-z="19"]');
+  await p.waitForSelector('[data-t="zone"]'); await shot('09-ss3-type');
+  await p.click('[data-n="Carton"]'); await p.waitForSelector('#nb');
+  await scan('Carton de 200 F'); await scan('Palette de 20 cartons E');
+  console.log('SS3 palette :', (await p.textContent('#msg')).trim());
+  await scan('6191111111111');
+  console.log('SS3 hors zone (pas de mémoire au 1er inventaire) :', (await p.textContent('#msg')).trim() || '(rien)');
+  console.log('SS3 compteur :', await p.textContent('#nb'), await p.textContent('#att'));
+  await shot('10-ss3');
+  await p.click('#pause'); await p.waitForSelector('[data-z="19"]');
+  // --- Pointage BL
+  await p.click('#ret'); await p.waitForSelector('#bl'); await p.click('#bl'); await p.waitForSelector('#ch'); await shot('11-bl');
+  await p.fill('#ch', '4305'); await p.click('#go'); await p.waitForSelector('[data-bl="500"]'); await p.click('[data-bl="500"]');
+  await p.waitForSelector('#lbl');
+  await p.locator('#ch').count();
+  await scan('6191111111111'); await scan('6191111111111');
+  await scan('Palette de 48 CARTONS');   // pas dans le BL
+  console.log('BL pas dans le BL :', (await p.textContent('#msg')).trim());
+  await scan('Carton de 200 F');
+  await shot('12-bl-pointage');
+  await p.click('[data-man="105"]'); await p.fill('#qm', '200'); await oui();
+  console.log('BL lignes :', (await p.textContent('#lbl')).replace(/\s+/g, ' ').trim());
+  await p.click('#fin'); await p.waitForSelector('input[name=motif]'); await shot('13-bl-motif');
+  await p.click('input[value=rupture]'); await p.click('.modal [data-r="1"]');
+  await p.waitForSelector('.ok-rond'); await shot('14-bl-fin');
   console.log('mails :', g.mails.map((m) => m.subject));
+  console.log('contrôle :', g.lire_('Controles').map((c) => [c.bl, c.statut, c.motif, c.manuel]));
   console.log('erreurs JS :', erreurs);
   await b.close();
 })();

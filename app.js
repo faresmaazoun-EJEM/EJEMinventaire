@@ -1,4 +1,4 @@
-/* EJEM Inventaire – appli magasinier : connexion, choix de l'emplacement, scan des palettes, récap, 2e comptage. */
+/* EJEM Inventaire – appli magasinier : connexion, inventaire par zone (palettes SS1/SS2/SS2 BIS, cartons SS3), récap, 2e comptage, pointage des BL. */
 (() => {
   const L = window.Logique;
   const A = document.getElementById('app');
@@ -14,7 +14,10 @@
   let jeton = stock.get('jeton'), mail = stock.get('mail') || 'depot.ejem@gmail.com', pin = '', err = '';
   let accueilData = null;
   // Comptage en cours
-  let S = null;        // { inv, codes(fn), cartons, produits, attendus:Set, ailleurs, comptes, comptes2, phase, liste2, histo, temps, sauveA, sale }
+  let S = null;        // { inv, cle, codes(fn), autres(fn), cartons, produits, attendus:Set, ailleurs, zonesArticles, comptes, comptes2, phase, liste2, histo, temps, sauveA, sale, zones }
+  let B = null;        // pointage BL en cours : { bl, lignes, codes(fn), pointes, histo, debut, manuel, dernier, message }
+  const U = (n) => S && S.inv.unite === 'carton' ? (n > 1 ? 'cartons' : 'carton') : (n > 1 ? 'palettes' : 'palette');
+  const UC = (n) => S && S.inv.unite === 'carton' ? (n > 1 ? 'cartons' : 'carton') : (n > 1 ? 'pal.' : 'pal.');
   let cam = null;      // { stream, video, timer, detecteur, zxing, torche }
   let filtre = L.filtreLecture();
 
@@ -24,7 +27,7 @@
     const r = await fetch(window.RELAY_URL, { method: 'POST', body: JSON.stringify({ action, jeton, ...q }) });
     const j = await r.json();
     if (!j.ok) {
-      if (j.erreur === 'SESSION') { jeton = null; stock.set('jeton', null); arreterCamera(); login(); throw new Error('Session expirée : reconnecte-toi'); }
+      if (j.erreur === 'SESSION') { jeton = null; stock.set('jeton', null); arreterCamera(); S = null; B = null; login(); throw new Error('Session expirée : reconnecte-toi'); }
       throw new Error(j.erreur);
     }
     return j;
@@ -60,8 +63,8 @@
   function activite() { derniereAct = Date.now(); stock.set('act', String(derniereAct)); }
   ['pointerdown', 'keydown'].forEach((t) => document.addEventListener(t, activite, true));
   async function deconnexionAuto() {
-    garderLocal(); try { await sauverServeur(true); } catch { }
-    arreterCamera(); S = null; jeton = null; stock.set('jeton', null); accueilData = null; pin = '';
+    garderLocal(); garderBL(); try { await sauverServeur(true); } catch { }
+    arreterCamera(); S = null; B = null; jeton = null; stock.set('jeton', null); accueilData = null; pin = '';
     err = 'Déconnecté après 15 minutes sans activité. Ton comptage est sauvegardé : reconnecte-toi pour le reprendre.';
     document.querySelectorAll('.modal').forEach((m) => m.remove());
     login();
@@ -83,7 +86,7 @@
 
   /* ---------- Connexion ---------- */
   function login() {
-    A.innerHTML = `<div class="login"><img src="logo-ejem.jpg" alt="EJEM"><b class="titre">EJEM Inventaire</b>
+    A.innerHTML = `<div class="login"><img src="logo-ejem.jpg" alt="EJEM"><b class="titre">EJEM Stock</b>
       <label class="mut" for="mail">E-mail</label>
       <input class="in" id="mail" type="email" autocomplete="username" value="${esc(mail)}">
       <span class="mut">Code PIN : ton numéro de CIN (8 chiffres)</span>
@@ -118,85 +121,160 @@
   function entete(titre, sous, bouton) {
     return `<div class="top"><img src="logo-ejem.jpg" alt="EJEM"><div><b>${esc(titre)}</b><small>${esc(sous || '')}</small></div>${bouton || ''}</div>`;
   }
+  async function chargerAccueil(recharger) {
+    if (recharger || !accueilData) accueilData = await attendre('Chargement…', () => api('accueil'));
+    return accueilData;
+  }
+  function erreurEcran(e, refaire) {
+    A.innerHTML = entete('EJEM Stock', '') + `<div class="scr"><div class="alert bad">${esc(e.message)}</div><button class="btn" id="re">Réessayer</button></div>`;
+    document.getElementById('re').onclick = refaire;
+  }
+
+  /** Accueil : deux boutons, Inventaire et Pointage BL. */
   async function accueil(recharger) {
-    arreterCamera(); S = null;
-    if (recharger || !accueilData) {
-      try { accueilData = await attendre('Chargement…', () => api('accueil')); }
-      catch (e) { A.innerHTML = entete('EJEM Inventaire', '') + `<div class="scr"><div class="alert bad">${esc(e.message)}</div><button class="btn" id="re">Réessayer</button></div>`; document.getElementById('re').onclick = () => accueil(true); return; }
-    }
-    const d = accueilData;
-    A.innerHTML = entete('Bonjour ' + d.magasinier.nom.split(' ')[0], 'Choisis l\'emplacement à compter', '<button id="sortir">Quitter</button>') +
+    arreterCamera(); S = null; B = null;
+    let d; try { d = await chargerAccueil(recharger); } catch (e) { return erreurEcran(e, () => accueil(true)); }
+    const ec = d.emplacements.filter((z) => z.enCours);
+    A.innerHTML = entete('Bonjour ' + d.magasinier.nom.split(' ')[0], 'Que veux-tu faire ?', '<button id="sortir">Quitter</button>') +
       `<div class="scr">${d.essai ? '<div class="alert warn">MODE ESSAI : rien ne sera envoyé dans Odoo.</div>' : ''}
-      <button class="btn grand" id="scanEmp">📷 Scanner le code de l'emplacement</button>
+      <button class="btn grand choix" id="inv"><span>📦</span>Inventaire<small>${ec.length ? ec.map((z) => z.code).join(', ') + ' en cours' : 'SS1, SS2, SS2 BIS, SS3'}</small></button>
+      <button class="btn grand choix sec" id="bl"><span>🚚</span>Pointage BL<small>Contrôle d'une commande avant le départ</small></button>
+      <button class="lien" id="maj">Actualiser</button></div>`;
+    document.getElementById('inv').onclick = () => ecranInventaire();
+    document.getElementById('bl').onclick = () => ecranBL();
+    document.getElementById('maj').onclick = () => accueil(true);
+    document.getElementById('sortir').onclick = () => confirmer('Se déconnecter ?', 'Tu devras retaper ton code PIN.', 'Me déconnecter', 'Annuler', (oui) => { if (oui) { jeton = null; stock.set('jeton', null); accueilData = null; login(); } });
+  }
+
+  const libZone = (x) => x.statut === 'terminee' ? '✓ ' + esc(x.zone) : x.statut === 'libre' ? esc(x.zone) + ' libre' : esc(x.zone) + ' · ' + esc((x.nom || '').split(' → ').pop().split(' ')[0]) + (x.statut === 'pause' ? ' (pause)' : '');
+
+  /** Choix de l'emplacement. */
+  async function ecranInventaire(recharger) {
+    arreterCamera(); S = null;
+    let d; try { d = await chargerAccueil(recharger); } catch (e) { return erreurEcran(e, () => ecranInventaire(true)); }
+    A.innerHTML = entete('Inventaire', 'Choisis l\'emplacement', '<button id="ret">Accueil</button>') +
+      `<div class="scr"><button class="btn grand" id="scanEmp">📷 Scanner le code de l'emplacement</button>
       <p class="mut centre">ou touche l'emplacement :</p>
       ${d.emplacements.map((z) => {
-        const ec = z.enCours, pris = ec && !ec.moi && !ec.pause, repris = ec && !ec.moi && ec.pause;
-        return `<button class="c emp ${pris ? 'pris' : ''}" data-z="${z.id}" ${repris ? 'data-rep="1"' : ''} ${pris ? 'disabled' : ''}>
-          <div class="row"><b class="code">${esc(z.code)}</b><span class="mut">${z.attendu != null ? nf(z.attendu) + ' palettes' : ''}</span></div>
-          <div class="mut">${esc(z.nom)}</div>
-          ${ec ? `<div class="pill ${pris ? 'bad' : 'warn'}">${pris ? 'En cours par ' + esc(ec.nom) : repris ? 'En pause : commencé par ' + esc(ec.nom) + ', ' + ec.palettes + ' palettes → continuer' : 'Ton comptage en cours : ' + ec.palettes + ' / ' + ec.attendu + ' → reprendre'}</div>`
+        const ec = z.enCours, un = z.unite === 'carton' ? 'cartons' : 'palettes';
+        return `<button class="c emp" data-z="${z.id}">
+          <div class="row"><b class="code">${esc(z.code)}</b><span class="mut">${z.attendu != null ? nf(z.attendu) + ' palettes' : z.unite === 'carton' ? 'comptage par carton' : ''}</span></div>
+          <div class="mut">${esc(z.nom)}${z.zones.length > 1 ? ' · zones ' + z.zones.map(esc).join(', ') : ''}</div>
+          ${ec ? `<div class="pill warn">${ec.type === 'zone' ? 'Zone(s) en cours' : 'Inventaire en cours'} : ${nf(ec.n)} ${un}${ec.attendu ? ' / ' + nf(ec.attendu) : ''}</div>
+            <div class="mut zl">${ec.zones.map(libZone).join(' · ')}</div>`
           : `<div class="mut">${z.dernier ? 'Dernier inventaire : ' + z.dernier.split('-').reverse().join('/') : 'Jamais compté avec l\'appli'}</div>`}
         </button>`;
       }).join('')}
       <button class="lien" id="maj">Actualiser</button></div>`;
-    A.querySelectorAll('[data-z]').forEach((b) => b.onclick = () => {
-      if (!b.dataset.rep) return demarrer(b.dataset.z);
-      const z = d.emplacements.find((e) => String(e.id) === b.dataset.z);
-      confirmer('Continuer ce comptage ?', z.code + ' a été commencé par ' + z.enCours.nom + ' (' + z.enCours.palettes + ' palettes) et est en pause. Tu continues le même comptage, rien n\'est perdu.', 'Continuer', 'Annuler', (oui) => { if (oui) demarrer(b.dataset.z, true); });
-    });
-    document.getElementById('maj').onclick = () => accueil(true);
-    document.getElementById('sortir').onclick = () => { if (confirm('Se déconnecter ?')) { jeton = null; stock.set('jeton', null); accueilData = null; login(); } };
+    A.querySelectorAll('[data-z]').forEach((b) => b.onclick = () => ecranZones(d.emplacements.find((e) => String(e.id) === b.dataset.z)));
+    document.getElementById('ret').onclick = () => accueil();
+    document.getElementById('maj').onclick = () => ecranInventaire(true);
     document.getElementById('scanEmp').onclick = scannerEmplacement;
   }
 
+  /** Choix de la zone (et, pour SS3, inventaire total ou une zone seule). */
+  function ecranZones(z, type) {
+    arreterCamera();
+    const ec = z.enCours;
+    if (ec && ec.toutesFinies) {
+      A.innerHTML = entete(z.code + ' : toutes les zones sont finies', '', '<button id="ret">Retour</button>') +
+        `<div class="scr"><div class="c"><div class="mut zl">${ec.zones.map(libZone).join(' · ')}</div><div class="big">${nf(ec.n)} <span class="mut">${z.unite === 'carton' ? 'cartons' : 'palettes'}${ec.attendu ? ' / ' + nf(ec.attendu) : ''}</span></div></div>
+        <button class="btn grand" id="clot">Voir le récap et terminer ${esc(z.code)}</button></div>`;
+      document.getElementById('ret').onclick = () => ecranInventaire();
+      document.getElementById('clot').onclick = () => cloturer(ec.id);
+      return;
+    }
+    if (!ec && z.zones.length === 1) return demarrer(z.id, z.zones[0], 'total');
+    type = ec ? ec.type : (type || 'total');
+    const etat = {}; (ec ? ec.zones : []).forEach((x) => { etat[x.zone] = x; });
+    const zones = z.zones.filter((n) => !ec || etat[n] || (ec.type === 'zone'));
+    A.innerHTML = entete(z.code + (ec ? ' · comptage en cours' : ''), 'Choisis ta zone', '<button id="ret">Retour</button>') +
+      `<div class="scr">
+      ${z.zonesRangement && !ec ? `<div class="g2 type"><button class="btn ${type === 'total' ? '' : 'sec'}" data-t="total">Inventaire total</button><button class="btn ${type === 'zone' ? '' : 'sec'}" data-t="zone">Une zone seule</button></div>
+        <p class="mut">${type === 'total' ? 'Toutes les zones de ' + esc(z.code) + ' : chacun prend une zone. Clôture quand les ' + z.zones.length + ' zones sont finies.' : 'Seulement la zone choisie. Seuls les articles scannés partent dans Odoo.'}</p>` : ''}
+      ${ec && ec.type === 'zone' ? '<p class="mut">Comptage par zone en cours. Tu peux prendre une autre zone : elle s\'ajoute à ce comptage.</p>' : ''}
+      ${zones.map((n) => {
+        const x = etat[n] || { statut: 'libre' }, pris = x.statut === 'en_cours' && !x.moi, fini = x.statut === 'terminee';
+        const txt = fini ? 'Terminée' + (x.nom ? ' par ' + esc(x.nom) : '') : x.statut === 'libre' ? 'Libre' : x.moi ? 'Ta zone en cours : ' + x.n + ' ' + (z.unite === 'carton' ? 'cartons' : 'pal.') + ' → reprendre'
+          : x.statut === 'pause' ? 'En pause : ' + esc(x.nom) + ', ' + x.n + ' → continuer' : 'En cours par ' + esc(x.nom) + ' (' + x.n + ')';
+        return `<button class="c emp zone ${pris || fini ? 'pris' : ''}" data-n="${esc(n)}" ${pris || fini ? 'disabled' : ''}><div class="row"><b class="code">Zone ${esc(n)}</b>${fini ? '<span class="vert">✓</span>' : ''}</div>
+          <div class="pill ${fini ? 'ok' : pris ? 'bad' : x.statut === 'libre' ? 'info' : 'warn'}">${txt}</div></button>`;
+      }).join('')}</div>`;
+    document.getElementById('ret').onclick = () => ecranInventaire(true);
+    A.querySelectorAll('[data-t]').forEach((b) => b.onclick = () => ecranZones(z, b.dataset.t));
+    A.querySelectorAll('[data-n]').forEach((b) => b.onclick = () => {
+      const x = etat[b.dataset.n];
+      if (x && x.statut === 'pause' && !x.moi) return confirmer('Continuer cette zone ?', 'La zone ' + x.zone + ' a été commencée par ' + x.nom + ' (' + x.n + ') et est en pause. Tu continues le même comptage, rien n\'est perdu.', 'Continuer', 'Annuler', (oui) => { if (oui) demarrer(z.id, x.zone, type, true); });
+      demarrer(z.id, b.dataset.n, type);
+    });
+  }
+
   function scannerEmplacement() {
-    A.innerHTML = entete('Scanner l\'emplacement', 'Vise le code SS1, SS2 ou SS2BIS', '<button id="ret">Retour</button>') +
+    A.innerHTML = entete('Scanner l\'emplacement', 'Vise le code SS1, SS2, SS2BIS ou SS3', '<button id="ret">Retour</button>') +
       `<div class="scr"><div class="cam"><video id="video" playsinline muted></video><div class="viseur"></div></div><div id="info" class="mut centre">Recherche du code…</div></div>`;
-    document.getElementById('ret').onclick = () => accueil();
+    document.getElementById('ret').onclick = () => ecranInventaire();
     demarrerCamera(document.getElementById('video'), (code) => {
-      const c = L.norm(code).replace(/\s/g, '');
+      let c = L.norm(code).replace(/\s/g, ''); if (c === 'SS3CENTRAL') c = 'SS3';
       const z = accueilData.emplacements.find((e) => e.code === c);
-      if (z) { bipOk(); arreterCamera(); demarrer(z.id); }
+      if (z) { bipOk(); arreterCamera(); ecranZones(z); }
       else { bipAlerte(); document.getElementById('info').textContent = 'Ce n\'est pas un code d\'emplacement : ' + code; }
     });
   }
 
   /* ---------- Démarrage / reprise ---------- */
-  async function demarrer(empId, reprendre) {
+  async function demarrer(empId, zone, type, reprendre) {
     activerSon(); activite();
     let d;
-    try { d = await attendre('Préparation du comptage…', () => api('demarrer', { emplacement: empId, reprendre: !!reprendre })); }
-    catch (e) { alert(e.message); return accueil(true); }
-    const local = JSON.parse(stock.get('inv_' + d.inventaire.id) || 'null');
+    try { d = await attendre('Préparation du comptage…', () => api('demarrer', { emplacement: empId, zone, type, reprendre: !!reprendre })); }
+    catch (e) {
+      if (e.message === 'REPRISE') return confirmer('Zone en pause', 'Quelqu\'un a commencé cette zone. Continuer son comptage ?', 'Continuer', 'Annuler', (oui) => { if (oui) demarrer(empId, zone, type, true); else ecranInventaire(true); });
+      alert(e.message); return ecranInventaire(true);
+    }
+    preparer(d, 'part_' + d.inventaire.part_id);
+    accueilData = null;
+    garderLocal(); ecranComptage();
+  }
+
+  /** Clôture : toutes les zones sont finies ; récap, 2e comptage des écarts, puis fin. */
+  async function cloturer(invId) {
+    activerSon(); activite();
+    let d;
+    try { d = await attendre('Récap de l\'emplacement…', () => api('cloturer', { inventaire_id: invId })); }
+    catch (e) { alert(e.message); return ecranInventaire(true); }
+    preparer(d, 'clo_' + d.inventaire.id);
+    accueilData = null;
+    if (S.phase === 2 && S.liste2) return ecran2();
+    recap();
+  }
+
+  function preparer(d, cle) {
+    const local = JSON.parse(stock.get(cle) || 'null'), cloture = !d.inventaire.part_id;
     S = {
-      inv: d.inventaire, codes: L.indexCodes(d.codes), cartons: d.cartons || {}, produits: d.produits || {},
-      attendus: new Set(d.attendus || []), ailleurs: d.ailleurs || {},
-      comptes: local ? local.comptes : d.inventaire.comptes || {}, comptes2: local ? local.comptes2 : d.inventaire.comptes2 || {},
-      phase: local ? local.phase : (Object.keys(d.inventaire.comptes2 || {}).length ? 2 : 1),
+      inv: d.inventaire, cle, cloture, codes: L.indexCodes(d.codes), autres: L.indexCodes(d.autres || {}), cartons: d.cartons || {}, produits: d.produits || {},
+      attendus: new Set(d.attendus || []), ailleurs: d.ailleurs || {}, zonesArticles: d.zonesArticles || {}, zones: d.inventaire.zones || [],
+      comptes: !cloture && local ? local.comptes : d.inventaire.comptes || {}, comptes2: local ? local.comptes2 || {} : d.inventaire.comptes2 || {},
+      phase: cloture ? (local ? local.phase : (Object.keys(d.inventaire.comptes2 || {}).length ? 2 : 1)) : 1,
       liste2: local ? local.liste2 : null, histo: local ? local.histo : [], temps: local ? local.temps : [],
       sauveA: null, sale: false, hl: !navigator.onLine, dernier: null, message: null
     };
-    // Une reprise de 2e comptage sans la liste : on refait le récap pour la retrouver.
-    if (S.phase === 2 && !S.liste2) return recap();
-    garderLocal();
-    if (S.phase === 2) ecran2(); else ecranComptage();
   }
 
   function garderLocal() {
     if (!S) return;
-    stock.set('inv_' + S.inv.id, JSON.stringify({ comptes: S.comptes, comptes2: S.comptes2, phase: S.phase, liste2: S.liste2, histo: S.histo.slice(-50), temps: S.temps.slice(-200) }));
+    stock.set(S.cle, JSON.stringify({ comptes: S.comptes, comptes2: S.comptes2, phase: S.phase, liste2: S.liste2, histo: S.histo.slice(-50), temps: S.temps.slice(-200) }));
   }
   let envoiEnCours = false;
   async function sauverServeur(force) {
     if (!S || envoiEnCours || (!S.sale && !force)) return;
     envoiEnCours = true; const s = S;
     try {
-      await api('sauver', { inventaire_id: s.inv.id, comptes: s.comptes, comptes2: s.comptes2 });
-      s.sale = false; s.sauveA = Date.now(); s.hl = false;
+      if (s.cloture) { envoiEnCours = false; return; }   // en clôture, le 2e comptage part avec le récap
+      const r = await api('sauver', { part_id: s.inv.part_id, comptes: s.comptes });
+      s.sale = false; s.sauveA = Date.now(); s.hl = false; if (r.zones) s.zones = r.zones;
     } catch (e) {
       s.hl = true;
-      if (/terminé/.test(e.message)) { alert(e.message); accueil(true); }
-      else if (/introuvable/.test(e.message)) { stock.set('inv_' + s.inv.id, null); alert('Ce comptage a été repris par un autre magasinier (pause de plus de 15 minutes).'); accueil(true); }
+      if (/terminée/.test(e.message)) { alert(e.message); ecranInventaire(true); }
+      else if (/introuvable/.test(e.message)) { stock.set(s.cle, null); alert('Cette zone a été reprise par un autre magasinier (pause de plus de 15 minutes).'); ecranInventaire(true); }
     }
     finally { envoiEnCours = false; voyant(); }
   }
@@ -218,13 +296,15 @@
     if (etat === 'present') return;
     if (etat === 'rapide' && demandeConfirmation) {
       bipAlerte();
-      return confirmer('Même code scanné il y a moins de 3 secondes.', 'Est-ce une AUTRE palette du même article ?', 'Oui, compter', 'Non, ignorer', (oui) => { if (oui) { filtre.oublier(); lu(code, false); } });
+      return confirmer('Même code scanné il y a moins de 3 secondes.', 'Est-ce un AUTRE ' + (S.inv.unite === 'carton' ? 'carton' : 'palette') + ' du même article ?', 'Oui, compter', 'Non, ignorer', (oui) => { if (oui) { filtre.oublier(); lu(code, false); } });
     }
     const pal = S.codes(code);
     if (!pal) {
       bipAlerte();
-      if (S.cartons[code] || S.cartons[L.norm(code)]) return message('bad', 'Code d\'un CARTON, pas de la palette', 'Scanne l\'étiquette palette 10×10.');
-      if (['SS1', 'SS2', 'SS2BIS'].includes(L.norm(code).replace(/\s/g, ''))) return message('warn', 'Code d\'emplacement', 'Tu comptes déjà ' + S.inv.emplacement.code + '.');
+      const autre = S.autres(code), carton = S.inv.unite === 'carton';
+      if (autre && autre.k === 'palette') return message('bad', 'Étiquette PALETTE refusée', 'En ' + S.inv.emplacement.code + ' on compte carton par carton : scanne chaque carton.');
+      if (autre || S.cartons[code] || S.cartons[L.norm(code)]) return carton ? message('bad', 'Code pas reconnu comme carton', 'Ce code n\'est pas un conditionnement carton dans Odoo.') : message('bad', 'Code d\'un CARTON, pas de la palette', 'Scanne l\'étiquette palette 10×10.');
+      if (['SS1', 'SS2', 'SS2BIS', 'SS3', 'SS3CENTRAL'].includes(L.norm(code).replace(/\s/g, ''))) return message('warn', 'Code d\'emplacement', 'Tu comptes déjà ' + S.inv.emplacement.code + '.');
       return message('bad', 'Code inconnu dans Odoo', code);
     }
     const p = S.produits[pal.p] || { ref: '#' + pal.p, nom: '' };
@@ -235,10 +315,13 @@
     filtre.compte(code, t);
     S.histo.push({ pid: pal.p, u: pal.u, phase: S.phase, s: 1, scan: true }); S.temps.push(t); S.sale = true;
     garderLocal();
-    const ici = S.attendus.has(pal.p);
+    const ici = S.attendus.has(pal.p), zh = S.zonesArticles[pal.p];
     if (!ici && S.phase === 1) {
       bipAlerte();
       message('warn', 'Article pas attendu ici (compté quand même)', p.ref + (S.ailleurs[pal.p] ? ' · rangé à ' + S.ailleurs[pal.p] + ' dans Odoo' : ' · pas en stock dans Odoo'));
+    } else if (zh && S.inv.zone && zh !== S.inv.zone && S.phase === 1) {
+      bipAlerte();
+      message('warn', 'D\'habitude en zone ' + zh + ' (compté quand même)', p.ref + ' : vérifie qu\'il n\'est pas aussi compté dans la zone ' + zh + '.');
     } else { bipOk(); S.message = null; }
     S.dernier = { pid: pal.p, t, code, u: pal.u };
     rafraichir();
@@ -263,34 +346,56 @@
 
   /* ---------- Écran de comptage (1er passage, à l'aveugle) ---------- */
   function ecranComptage() {
-    A.innerHTML = entete('Comptage ' + S.inv.emplacement.code, S.inv.mode === 'essai' ? 'MODE ESSAI' : 'Inventaire réel', '<button id="pause">Pause</button>') +
+    const zone = S.zones.length > 1 || S.inv.type === 'zone' ? ' · zone ' + S.inv.zone : '';
+    A.innerHTML = entete('Comptage ' + S.inv.emplacement.code + zone, (S.inv.mode === 'essai' ? 'MODE ESSAI' : 'Inventaire réel') + (S.inv.type === 'zone' ? ' · zone seule' : ''), '<button id="pause">Pause</button>') +
       `<div class="scr comptage">
         <div class="c compteur"><div class="row"><span class="big" id="nb"></span><span class="mut" id="att"></span></div>
-          <div class="bar"><span id="barre"></span></div><div class="row mut"><span id="cad"></span><span id="voyant" class="voyant"></span></div></div>
+          <div class="bar"><span id="barre"></span></div><div class="row mut"><span id="glob"></span><span id="voyant" class="voyant"></span></div><div class="mut" id="cad"></div></div>
         <div class="cam"><video id="video" playsinline muted></video><div class="viseur"></div><button id="torche" class="torche" hidden>🔦</button></div>
         <div id="msg"></div>
         <div id="der"></div>
         <div class="g2"><button class="btn sec" id="annuler">↶ Annuler le dernier scan</button><button class="btn sec" id="liste">Mon comptage</button></div>
-        <button class="btn grand" id="fin">J'ai fini : voir le récap</button>
+        <button class="btn grand" id="fin">J'ai fini ma zone</button>
       </div>`;
-    document.getElementById('pause').onclick = () => { garderLocal(); sauverServeur(true); accueil(true); };
+    document.getElementById('pause').onclick = () => { garderLocal(); sauverServeur(true); ecranInventaire(true); };
     document.getElementById('annuler').onclick = annulerDernier;
     document.getElementById('liste').onclick = ecranListe;
-    document.getElementById('fin').onclick = () => confirmer('Fin du comptage ?', 'Tu as compté ' + L.totalPalettes(S.comptes) + ' palettes sur ' + (S.inv.attendu || '?') + ' attendues.', 'Voir le récap', 'Continuer', (oui) => { if (oui) recap(); });
+    document.getElementById('fin').onclick = () => { const n = L.totalPalettes(S.comptes); confirmer('Tu as fini ta zone ?', 'Tu as compté ' + n + ' ' + U(n) + (S.inv.zone ? ' dans la zone ' + S.inv.zone : '') + '. Tu ne pourras plus la modifier.', 'Oui, zone finie', 'Continuer', (oui) => { if (oui) finirZone(); }); };
     demarrerCamera(document.getElementById('video'), lu);
     rafraichir();
+  }
+
+  async function finirZone() {
+    arreterCamera();
+    let r;
+    try { r = await attendre('Envoi de ta zone…', () => api('finir_zone', { part_id: S.inv.part_id, comptes: S.comptes })); }
+    catch (e) { alert('Envoi impossible : ' + e.message + '. Rien n\'est perdu, réessaie.'); return ecranComptage(); }
+    const s = S; stock.set(s.cle, null); S = null; accueilData = null;
+    const reste = r.zones.filter((x) => x.statut !== 'terminee');
+    A.innerHTML = entete('Zone ' + s.inv.zone + ' terminée', s.inv.emplacement.code) +
+      `<div class="scr"><div class="c centre"><div class="ok-rond">✓</div><b>${nf(L.totalPalettes(s.comptes))} ${U(2)} dans la zone ${esc(s.inv.zone)}</b></div>
+      <div class="c"><h3>${esc(s.inv.emplacement.code)} : où en sont les zones</h3><div class="mut zl">${r.zones.map(libZone).join(' · ')}</div></div>
+      ${r.toutesFinies ? `<button class="btn grand" id="clot">Toutes les zones sont finies : voir le récap</button>` : `<p class="mut centre">Le récap s'ouvrira quand ${reste.map((x) => 'la zone ' + esc(x.zone)).join(', ')} ${reste.length > 1 ? 'seront finies' : 'sera finie'}.</p>`}
+      <button class="btn ${r.toutesFinies ? 'sec' : ''} grand" id="autre">Prendre une autre zone</button></div>`;
+    if (r.toutesFinies) document.getElementById('clot').onclick = () => cloturer(r.inventaire_id);
+    document.getElementById('autre').onclick = () => ecranInventaire(true);
   }
 
   function rafraichir() {
     if (!S) return;
     if (S.phase === 2) return rafraichir2();
     const nb = document.getElementById('nb'); if (!nb) return;
-    const n = L.totalPalettes(S.comptes), att = S.inv.attendu || 0;
+    const n = L.totalPalettes(S.comptes), attZ = S.inv.attenduZone, att = attZ || (S.zones.length <= 1 ? S.inv.attendu : 0);
     nb.textContent = nf(n);
-    document.getElementById('att').textContent = att ? '/ ' + nf(att) + ' palettes attendues' : 'palettes';
+    document.getElementById('att').textContent = att ? '/ ' + (attZ ? '≈ ' : '') + nf(att) + ' ' + U(att) + (S.inv.zone && S.zones.length > 1 ? ' (zone ' + S.inv.zone + ')' : '') : U(n) + (S.inv.zone && S.zones.length > 1 ? ' dans la zone ' + S.inv.zone : '');
     const b = document.getElementById('barre'); b.style.width = att ? Math.min(100, n / att * 100) + '%' : '0'; b.className = n > att && att ? 'trop' : '';
+    // Total de l'emplacement : ma zone (à jour) + les autres zones (dernière sauvegarde)
+    if (S.zones.length > 1) {
+      const autres = S.zones.filter((x) => x.zone !== S.inv.zone).reduce((t, x) => t + (x.n || 0), 0);
+      document.getElementById('glob').textContent = S.inv.emplacement.code + ' : ' + nf(autres + n) + (S.inv.attendu ? ' / ' + nf(S.inv.attendu) : '') + ' ' + U(2);
+    }
     const c = L.cadence(S.temps, att - n, Date.now());
-    document.getElementById('cad').textContent = c ? c.parMin + ' pal./min' + (c.fin ? ' · fin vers ' + heure(c.fin) : '') : '';
+    document.getElementById('cad').textContent = c ? c.parMin + ' ' + UC(2) + '/min' + (c.fin ? ' · fin vers ' + heure(c.fin) : '') : '';
     afficherMessage(); afficherDernier(); voyant();
   }
   function afficherMessage() {
@@ -299,13 +404,13 @@
   }
   function afficherDernier() {
     const d = document.getElementById('der'); if (!d) return;
-    if (!S.dernier) { d.innerHTML = '<div class="c mut centre">Vise l\'étiquette de la palette. Le bip confirme.</div>'; return; }
+    if (!S.dernier) { d.innerHTML = '<div class="c mut centre">' + (S.inv.unite === 'carton' ? 'Vise le code-barres du carton.' : 'Vise l\'étiquette de la palette.') + ' Le bip confirme.</div>'; return; }
     const p = S.produits[S.dernier.pid] || {}, c = (S.phase === 2 ? S.comptes2 : S.comptes)[S.dernier.pid] || { n: 0 };
     const scan = S.dernier.code ? `<div class="scanne">Scanné : <b>${esc(S.dernier.code)}</b> = ${nf(S.dernier.u)} unités</div>` : '';
-    d.innerHTML = `<div class="c dernier"><div class="mut">Dernière palette · ${heure(S.dernier.t)}</div>
+    d.innerHTML = `<div class="c dernier"><div class="mut">Dernier scan · ${heure(S.dernier.t)}</div>
       <div class="art">${vignette(S.dernier.pid, afficherDernier)}<div><b class="ref">${esc(p.ref)}</b><div class="nom">${esc(p.nom)}</div></div></div>
-      ${scan}<div class="total">Total de l'article : <b>${c.n} palette${c.n > 1 ? 's' : ''}</b> = <b>${nf(c.u || 0)} unités</b></div>
-      <div class="row"><span>Corriger :</span><span class="pm"><button data-s="-1" aria-label="Retirer une palette">−</button><button data-s="1" aria-label="Ajouter une palette">+</button></span></div></div>`;
+      ${scan}<div class="total">Total de l'article : <b>${c.n} ${U(c.n)}</b> = <b>${nf(c.u || 0)} unités</b></div>
+      <div class="row"><span>Corriger :</span><span class="pm"><button data-s="-1" aria-label="Retirer un">−</button><button data-s="1" aria-label="Ajouter un">+</button></span></div></div>`;
     d.querySelectorAll('[data-s]').forEach((b) => b.onclick = () => corriger(S.dernier.pid, Number(b.dataset.s)));
   }
 
@@ -340,9 +445,9 @@
     const unites = l.reduce((s, x) => s + (x.u || 0), 0);
     const f = document.createElement('div'); f.className = 'modal mon';
     f.innerHTML = `<div class="boite liste"><b>Mon comptage ${esc(S.inv.emplacement.code)}</b>
-      <div class="tot">${L.totalPalettes(cible)} palettes${S.inv.attendu ? ' / ' + nf(S.inv.attendu) + ' attendues' : ''} · ${l.length} article${l.length > 1 ? 's' : ''} · ${nf(unites)} unités</div>
+      <div class="tot">${L.totalPalettes(cible)} ${U(2)}${S.inv.zone ? ' · zone ' + esc(S.inv.zone) : ''} · ${l.length} article${l.length > 1 ? 's' : ''} · ${nf(unites)} unités</div>
       ${l.map((x) => `<div class="ligne">${vignette(x.pid, ecranListeSiOuvert)}<div><b>${esc(x.ref)}</b><div class="mut">${esc(x.nom)}</div>
-          <div class="mut">${x.n} pal. = ${nf(x.u || 0)} unités${x.m ? ' · <span class="corr">corrigé à la main</span>' : ''}</div></div>
+          <div class="mut">${x.n} ${UC(x.n)} = ${nf(x.u || 0)} unités${x.m ? ' · <span class="corr">corrigé à la main</span>' : ''}</div></div>
         <div class="actions"><span class="pm"><button data-p="${x.pid}" data-s="-1" aria-label="Retirer une palette">−</button><b>${x.n}</b><button data-p="${x.pid}" data-s="1" aria-label="Ajouter une palette">+</button></span>
           <button class="suppr" data-del="${x.pid}" aria-label="Retirer l'article">🗑</button></div></div>`).join('') || '<p class="mut">Rien encore.</p>'}
       <button class="btn" id="fermer">Fermer</button></div>`;
@@ -351,7 +456,7 @@
     f.querySelectorAll('[data-p]').forEach((b) => b.onclick = () => { corriger(Number(b.dataset.p), Number(b.dataset.s)); ecranListe(); });
     f.querySelectorAll('[data-del]').forEach((b) => b.onclick = () => {
       const pid = Number(b.dataset.del), p = S.produits[pid] || {};
-      confirmer('Retirer cet article ?', (p.ref || '') + ' : toutes ses palettes comptées seront retirées. Ce sera noté « corrigé à la main » dans le récap.', 'Retirer', 'Garder', (oui) => { if (oui) supprimer(pid); ecranListe(); });
+      confirmer('Retirer cet article ?', (p.ref || '') + ' : tout ce qui a été compté pour cet article sera retiré. Ce sera noté « corrigé à la main » dans le récap.', 'Retirer', 'Garder', (oui) => { if (oui) supprimer(pid); ecranListe(); });
     });
   }
   function ecranListeSiOuvert() { if (document.querySelector('.modal.mon')) ecranListe(); }
@@ -360,28 +465,31 @@
   async function recap() {
     arreterCamera();
     let r;
-    try { r = (await attendre('Calcul du récap avec Odoo…', () => api('recap', { inventaire_id: S.inv.id, comptes: S.comptes, comptes2: S.comptes2 }))).recap; S.sale = false; S.sauveA = Date.now(); }
-    catch (e) { alert('Récap impossible (' + e.message + '). Ton comptage est gardé sur le téléphone.'); return S.phase === 2 ? ecran2() : ecranComptage(); }
+    try { r = (await attendre('Calcul du récap avec Odoo…', () => api('recap', { inventaire_id: S.inv.id, comptes2: S.comptes2 }))).recap; S.sale = false; S.sauveA = Date.now(); }
+    catch (e) { alert('Récap impossible (' + e.message + '). Ton comptage est gardé sur le téléphone.'); return S.phase === 2 ? ecran2() : ecranInventaire(true); }
     const fait2 = S.phase === 2;
     const aRecompter = r.aRecompter || [];
     const bloc = (titre, l, cls, aide) => l.length ? `<div class="c"><h3 class="${cls}">${titre} (${l.length})</h3>${aide ? `<p class="mut">${aide}</p>` : ''}
       ${l.map((x) => `<div class="ligne"><div><b>${esc(x.ref)}</b><div class="mut">${esc(x.nom)}</div></div><div class="droite">${x.corrections ? 'gardé : ' + nf(x.comptePal) + ' pal.' : x.rangeA !== undefined ? (x.rangeA ? 'rangé à ' + esc(x.rangeA) : 'pas dans Odoo') : `Odoo ${nf(x.odooPal, 2)} · compté ${nf(x.comptePal, 2)}`}</div></div>`).join('')}</div>` : '';
-    A.innerHTML = entete('Récap ' + S.inv.emplacement.code, fait2 ? 'Après 2e comptage' : '1er comptage', '<button id="ret">Retour</button>') +
+    const zt = S.inv.type === 'zone' ? ' · zone' + (S.zones.length > 1 ? 's ' : ' ') + S.zones.map((x) => x.zone).join(', ') : '';
+    A.innerHTML = entete('Récap ' + S.inv.emplacement.code + zt, fait2 ? 'Après 2e comptage' : '1er comptage', '<button id="ret">Retour</button>') +
       `<div class="scr">
-        <div class="c"><div class="row"><span class="big">${nf(r.palettes)}</span><span class="mut">/ ${nf(r.attendu)} palettes attendues</span></div>
-          <div class="g3"><div><b class="vert">${r.conformes}</b><div class="mut">conformes</div></div><div><b class="rouge">${r.ecarts.length}</b><div class="mut">écarts</div></div><div><b class="rouge">${r.manquants.length}</b><div class="mut">non scannés</div></div></div></div>
+        <div class="c"><div class="row"><span class="big">${nf(r.palettes)}</span><span class="mut">/ ${nf(r.attendu)} ${U(2)} attendus</span></div>
+          ${(r.parZone || []).length > 1 ? `<div class="mut zl">${r.parZone.map((x) => 'Zone ' + esc(x.zone) + ' : ' + x.n + (x.nom ? ' (' + esc(x.nom) + ')' : '')).join(' · ')}</div>` : ''}
+          <div class="g3"><div><b class="vert">${r.conformes}</b><div class="mut">conformes</div></div><div><b class="rouge">${r.ecarts.length}</b><div class="mut">écarts</div></div><div><b class="orange">${r.manquants.length}</b><div class="mut">non comptés</div></div></div></div>
         ${bloc('Écarts', r.ecarts, 'rouge')}
-        ${bloc('Attendus mais non scannés', r.manquants, 'rouge', 'Seront envoyés à 0. Va les chercher et scanne-les.')}
+        ${bloc('Non comptés', r.manquants, 'orange', 'Rien ne sera envoyé dans Odoo pour ces articles (Odoo garde sa quantité). S\'ils sont là, va les chercher et scanne-les au 2e comptage.')}
         ${bloc('Scannés ici mais rangés ailleurs', r.hors, 'orange')}
         ${bloc('Mouvements Odoo pendant le comptage', r.mouvements, 'sarcelle', 'Entrée ou sortie validée pendant ton comptage : à vérifier par le responsable.')}
         ${bloc('Corrigés à la main', r.corriges || [], 'warn', 'Tu as modifié ces articles avec − / + ou 🗑 : ce sera noté dans le PDF.')}
         ${!r.points ? '<div class="alert ok">Tout est conforme.</div>' : ''}
-        ${aRecompter.length && !fait2 ? `<button class="btn grand" id="deux">Recompter les ${aRecompter.length} écart(s) (2e comptage)</button>
+        ${aRecompter.length && !fait2 ? `<button class="btn grand" id="deux">2e comptage : ${r.ecarts.length} écart(s)${r.manquants.length ? ' + ' + r.manquants.length + ' non compté(s)' : ''}</button>
           <p class="mut centre">Le 2e comptage est obligatoire avant de terminer.</p>` : ''}
+        ${r.nonComptes90 ? `<p class="mut centre">${r.nonComptes90} article(s) de ${esc(S.inv.emplacement.code)} pas comptés depuis plus de 90 jours (liste chez le responsable).</p>` : ''}
         ${aRecompter.length && fait2 ? `<button class="btn sec" id="deux">Refaire le 2e comptage</button>` : ''}
         ${!aRecompter.length || fait2 ? `<button class="btn grand" id="terminer">Terminer ${S.inv.mode === 'essai' ? '(essai)' : 'et envoyer dans Odoo'}</button>` : ''}
       </div>`;
-    document.getElementById('ret').onclick = () => fait2 ? ecran2() : ecranComptage();
+    document.getElementById('ret').onclick = () => fait2 ? ecran2() : (garderLocal(), ecranInventaire(true));
     const deux = document.getElementById('deux');
     if (deux) deux.onclick = () => {
       S.phase = 2; S.liste2 = aRecompter; S.comptes2 = {}; S.dernier = null; S.message = null; S.sale = true;
@@ -389,12 +497,12 @@
       garderLocal(); ecran2();
     };
     const t = document.getElementById('terminer');
-    if (t) t.onclick = () => confirmer('Terminer l\'inventaire ?', S.inv.mode === 'essai' ? 'Mode essai : le PDF sera envoyé par mail, rien dans Odoo.' : 'Les quantités comptées vont dans Odoo (colonne « Compté »). Le stock ne change qu\'au clic « Appliquer » du responsable.', 'Terminer', 'Annuler', (oui) => { if (oui) terminer(); });
+    if (t) t.onclick = () => confirmer('Terminer l\'inventaire ?', S.inv.mode === 'essai' ? 'Mode essai : le PDF sera envoyé par mail, rien dans Odoo.' : 'Les quantités des articles scannés vont dans Odoo (colonne « Compté »). Les articles non comptés ne sont pas touchés. Le stock ne change qu\'au clic « Appliquer » du responsable.', 'Terminer', 'Annuler', (oui) => { if (oui) terminer(); });
   }
 
   /* ---------- 2e comptage des écarts ---------- */
   function ecran2() {
-    A.innerHTML = entete('2e comptage ' + S.inv.emplacement.code, 'Recompte seulement les articles de la liste', '<button id="ret">Récap</button>') +
+    A.innerHTML = entete('2e comptage ' + S.inv.emplacement.code, 'Recompte tout l\'emplacement pour ces articles', '<button id="ret">Récap</button>') +
       `<div class="scr comptage">
         <div class="cam"><video id="video" playsinline muted></video><div class="viseur"></div><button id="torche" class="torche" hidden>🔦</button></div>
         <div id="msg"></div><div id="der"></div>
@@ -416,7 +524,7 @@
     document.getElementById('fait').textContent = '(' + faits + ' / ' + S.liste2.length + ')';
     l2.innerHTML = S.liste2.map((pid) => {
       const p = S.produits[pid] || (S.produitsRecap || {})[pid] || { ref: '#' + pid }, n = (S.comptes2[pid] || {}).n || 0;
-      return `<div class="ligne"><div><b>${esc(p.ref)}</b><div class="mut">${esc(p.nom)}</div></div><span class="pill ${n ? 'ok' : 'warn'}">${n ? n + ' pal.' : 'à faire'}</span></div>`;
+      return `<div class="ligne"><div><b>${esc(p.ref)}</b><div class="mut">${esc(p.nom)}</div></div><span class="pill ${n ? 'ok' : 'warn'}">${n ? n + ' ' + UC(n) : 'à faire'}</span></div>`;
     }).join('');
     afficherMessage(); afficherDernier(); voyant();
   }
@@ -424,20 +532,21 @@
   /* ---------- Fin ---------- */
   async function terminer() {
     let d;
-    try { d = await attendre('Envoi du récap…', () => api('terminer', { inventaire_id: S.inv.id, comptes: S.comptes, comptes2: S.comptes2 })); }
+    try { d = await attendre('Envoi du récap…', () => api('terminer', { inventaire_id: S.inv.id, comptes2: S.comptes2 })); }
     catch (e) { alert('Envoi impossible : ' + e.message + '. Rien n\'est perdu, réessaie quand le réseau revient.'); return recap(); }
     const i = d.inventaire, invId = S.inv.id;
-    stock.set('inv_' + invId, null); S = null;
+    const un = S.inv.unite === 'carton' ? 'cartons' : 'palettes';
+    stock.set(S.cle, null); S = null; accueilData = null;
     const odoo = { envoye: '<div class="alert ok">Quantités comptées envoyées dans Odoo. Le responsable doit les vérifier puis cliquer « Appliquer ».</div>',
       erreur: `<div class="alert bad">L'envoi dans Odoo a échoué : ${esc(i.erreur)}. Préviens le responsable (le récap PDF est bien parti).</div>`,
       essai: '<div class="alert warn">Mode essai : rien n\'a été envoyé dans Odoo.</div>' }[i.odoo] || '';
     A.innerHTML = entete('Inventaire terminé', i.emplacement) +
       `<div class="scr"><div class="c centre"><div class="ok-rond">✓</div><b>${esc(i.emplacement)} terminé</b><div class="mut">${esc(i.nom)} · ${esc(i.duree)}</div>
-        <div class="big">${nf(i.palettes)} <span class="mut">/ ${nf(i.attendu)} palettes</span></div><div class="mut">${i.points ?? 0} point(s) à voir</div></div>
+        <div class="big">${nf(i.palettes)} <span class="mut">/ ${nf(i.attendu)} ${un}</span></div><div class="mut">${i.points ?? 0} point(s) à voir</div></div>
         ${odoo}<p class="mut centre">Le récap PDF a été envoyé par mail au dépôt et aux emballages.</p>
         <button class="btn sec grand" id="pdf">Télécharger le PDF</button>
         <button class="btn grand" id="autre">Compter un autre emplacement</button></div>`;
-    document.getElementById('autre').onclick = () => accueil(true);
+    document.getElementById('autre').onclick = () => ecranInventaire(true);
     document.getElementById('pdf').onclick = async () => {
       try {
         const p = await attendre('PDF…', () => api('pdf', { inventaire_id: invId }));
@@ -446,6 +555,192 @@
         const l = document.createElement('a'); l.href = URL.createObjectURL(new Blob([a], { type: 'application/pdf' })); l.download = p.nom; l.click();
       } catch (e) { alert(e.message); }
     };
+  }
+
+  /* ---------- Pointage BL : scan du BL, puis carton par carton ---------- */
+  const MOTIFS = [['rupture', 'Rupture de stock'], ['abime', 'Article abîmé'], ['client', 'Client prévenu'], ['autre', 'Autre (préciser)']];
+  const dateHeure = (d) => d ? new Date(d).toLocaleString('fr-FR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '';
+
+  function ecranBL(msg) {
+    arreterCamera(); S = null; B = null;
+    A.innerHTML = entete('Pointage BL', 'Scanne le code-barres du BL', '<button id="ret">Accueil</button>') +
+      `<div class="scr"><div class="cam"><video id="video" playsinline muted></video><div class="viseur"></div><button id="torche" class="torche" hidden>🔦</button></div>
+      <div id="msg">${msg ? `<div class="alert bad">${esc(msg)}</div>` : ''}</div>
+      <div class="c"><label class="mut" for="ch">BL abîmé ? Tape les derniers chiffres du numéro :</label>
+        <div class="g2"><input class="in" id="ch" inputmode="numeric" pattern="[0-9]*" placeholder="ex. 4305"><button class="btn" id="go">Chercher</button></div></div>
+      <div id="res"></div></div>`;
+    document.getElementById('ret').onclick = () => accueil();
+    const go = () => chercherBL({ chiffres: document.getElementById('ch').value });
+    document.getElementById('go').onclick = go;
+    document.getElementById('ch').onkeydown = (e) => { if (e.key === 'Enter') go(); };
+    demarrerCamera(document.getElementById('video'), (code) => { bipOk(); arreterCamera(); chercherBL({ code }); });
+  }
+
+  async function chercherBL(q) {
+    activerSon(); activite();
+    let r;
+    try { r = await attendre('Recherche du BL…', () => api('bl_chercher', q)); }
+    catch (e) { bipAlerte(); return ecranBL(e.message); }
+    if (r.bls.length === 1 && q.code) return ouvrirBL(r.bls[0].id);
+    if (!r.bls.length) { bipAlerte(); return ecranBL(q.code ? 'Ce code n\'est pas un BL du dépôt : ' + q.code : 'Aucun BL du dépôt ne finit par ' + q.chiffres + ' (15 derniers jours).'); }
+    if (q.code) ecranBL();
+    const res = document.getElementById('res');
+    res.innerHTML = `<div class="c"><h3>Quel BL ?</h3>${r.bls.map((b) => `<button class="c emp" data-bl="${b.id}"><div class="row"><b>${esc(b.name)}</b><span class="mut">${dateHeure(b.date)}</span></div>
+      <div class="mut">${esc(b.client)}</div>${b.controle ? `<div class="pill ${b.controle.statut === 'conforme' ? 'ok' : 'bad'}">Déjà contrôlé (${b.controle.statut === 'conforme' ? 'conforme' : 'non conforme'})</div>` : ''}</button>`).join('')}</div>`;
+    res.querySelectorAll('[data-bl]').forEach((b) => b.onclick = () => ouvrirBL(Number(b.dataset.bl)));
+  }
+
+  async function ouvrirBL(id, recontrole) {
+    let d;
+    try { d = await attendre('Ouverture du BL…', () => api('bl_ouvrir', { bl_id: id })); }
+    catch (e) { return ecranBL(e.message); }
+    if (d.deja && !recontrole) {
+      return confirmer('BL déjà contrôlé', d.bl.name + ' a été contrôlé ' + (d.deja.statut === 'conforme' ? 'CONFORME' : 'NON CONFORME') + ' par ' + d.deja.nom + ' le ' + dateHeure(d.deja.fin) + '. Le recontrôler ?', 'Recontrôler', 'Annuler', (oui) => oui ? ouvrirBL(id, true) : ecranBL());
+    }
+    const local = JSON.parse(stock.get('bl_' + id) || 'null');
+    B = { bl: d.bl, lignes: d.lignes, codes: L.indexCodes(d.codes), manuel: d.manuel, essai: d.essai,
+      pointes: local ? local.pointes : {}, histo: local ? local.histo : [], debut: local ? local.debut : new Date().toISOString(), dernier: null, message: null };
+    if (local) B.message = { type: 'info', titre: 'Pointage repris', texte: 'Ce que tu avais déjà pointé sur ce BL est gardé.' };
+    if (!d.lignes.length) B.message = { type: 'warn', titre: 'BL vide', texte: 'Aucune ligne à contrôler dans ce BL.' };
+    ecranPointage();
+  }
+  function garderBL() { if (B) stock.set('bl_' + B.bl.id, JSON.stringify({ pointes: B.pointes, histo: B.histo.slice(-200), debut: B.debut })); }
+  const ligneBL = (pid) => B.lignes.find((l) => l.pid === pid);
+  const cartons = (u, upc) => upc ? nf(u / upc, 2) + ' carton' + (u / upc > 1 ? 's' : '') : nf(u) + ' u';
+
+  function ecranPointage() {
+    A.innerHTML = entete('BL ' + B.bl.name, B.bl.client + (B.essai ? ' · ESSAI' : ''), '<button id="ret">Quitter</button>') +
+      `<div class="scr comptage">
+        <div class="c compteur"><div class="row"><span class="big" id="nbl"></span><span class="mut" id="attl"></span></div><div class="bar"><span id="barre"></span></div></div>
+        <div class="cam"><video id="video" playsinline muted></video><div class="viseur"></div><button id="torche" class="torche" hidden>🔦</button></div>
+        <div id="msg"></div><div id="der"></div>
+        <div class="c"><h3>Lignes du BL</h3><div id="lbl"></div></div>
+        <button class="btn sec" id="annuler">↶ Annuler le dernier scan</button>
+        <button class="btn grand" id="fin">Terminer le contrôle</button>
+      </div>`;
+    document.getElementById('ret').onclick = () => { garderBL(); ecranBL(); };
+    document.getElementById('annuler').onclick = annulerBL;
+    document.getElementById('fin').onclick = terminerBL;
+    demarrerCamera(document.getElementById('video'), luBL);
+    rafraichirBL();
+  }
+
+  function luBL(code, demandeConfirmation = true) {
+    if (!B) return;
+    const t = Date.now(), etat = filtre.lire(code, t); activite();
+    if (etat === 'present') return;
+    if (etat === 'rapide' && demandeConfirmation) {
+      bipAlerte();
+      return confirmer('Même code scanné il y a moins de 3 secondes.', 'Est-ce un AUTRE carton du même article ?', 'Oui, compter', 'Non, ignorer', (oui) => { if (oui) { filtre.oublier(); luBL(code, false); } });
+    }
+    const c = B.codes(code);
+    if (!c) { bipAlerte(); return msgBL('bad', 'Code inconnu pour ce BL', code + ' : ce n\'est ni un carton ni une palette d\'un article du BL.'); }
+    const l = ligneBL(c.p);
+    if (!l) { bipAlerte(); return msgBL('bad', 'PAS DANS CE BL', 'Cet article n\'est pas commandé sur ' + B.bl.name + '. Ne le charge pas.'); }
+    const p = B.pointes[c.p] || (B.pointes[c.p] = { u: 0, n: 0, man: 0 });
+    p.u = Math.round((p.u + c.u) * 1000) / 1000; p.n++;
+    filtre.compte(code, t);
+    B.histo.push({ pid: c.p, u: c.u }); B.dernier = { pid: c.p, code, u: c.u, t, k: c.k };
+    garderBL();
+    if (p.u > l.qte + 0.0001) { bipAlerte(); msgBL('bad', 'EN TROP', l.ref + ' : ' + cartons(p.u, l.upc) + ' pointés pour ' + cartons(l.qte, l.upc) + ' commandés.'); }
+    else if (Math.abs(p.u - l.qte) < 0.0001) { bipOk(); msgBL('ok', 'Ligne complète', l.ref + ' : ' + cartons(l.qte, l.upc) + ' ✓'); }
+    else { bipOk(); B.message = null; rafraichirBL(); }
+  }
+  function msgBL(type, titre, texte) { if (!B) return; B.message = { type, titre, texte }; rafraichirBL(); }
+
+  function annulerBL() {
+    const h = B.histo.pop(); if (!h) return;
+    const p = B.pointes[h.pid]; if (!p) return;
+    p.u = Math.max(0, Math.round((p.u - h.u) * 1000) / 1000);
+    if (h.man) p.man = Math.max(0, Math.round((p.man - h.u) * 1000) / 1000); else p.n = Math.max(0, p.n - 1);
+    filtre.oublier(); B.dernier = null; garderBL();
+    msgBL('info', 'Dernier pointage annulé', (ligneBL(h.pid) || {}).ref || '');
+  }
+
+  function rafraichirBL() {
+    if (!B || !document.getElementById('lbl')) return;
+    const ok = B.lignes.filter((l) => Math.abs(((B.pointes[l.pid] || {}).u || 0) - l.qte) < 0.0001).length;
+    document.getElementById('nbl').textContent = ok;
+    document.getElementById('attl').textContent = '/ ' + B.lignes.length + ' ligne' + (B.lignes.length > 1 ? 's' : '') + ' complète' + (ok > 1 ? 's' : '');
+    document.getElementById('barre').style.width = B.lignes.length ? ok / B.lignes.length * 100 + '%' : '0';
+    const m = document.getElementById('msg');
+    m.innerHTML = B.message ? `<div class="alert ${B.message.type}"><b>${esc(B.message.titre)}</b><br>${esc(B.message.texte)}</div>` : '';
+    const d = document.getElementById('der');
+    if (!B.dernier) d.innerHTML = '<div class="c mut centre">Vise le code-barres de chaque carton (ou l\'étiquette d\'une palette pleine). Le bip confirme.</div>';
+    else {
+      const l = ligneBL(B.dernier.pid) || {}, p = B.pointes[B.dernier.pid] || { u: 0 };
+      d.innerHTML = `<div class="c dernier"><div class="mut">Dernier scan · ${heure(B.dernier.t)}</div>
+        <div class="art">${vignette(B.dernier.pid, rafraichirBL)}<div><b class="ref">${esc(l.ref)}</b><div class="nom">${esc(l.nom)}</div></div></div>
+        <div class="scanne">Scanné : <b>${esc(B.dernier.code)}</b> = ${B.dernier.k === 'palette' ? 'palette pleine, ' : ''}${nf(B.dernier.u)} unités</div>
+        <div class="total">Pointé : <b>${cartons(p.u, l.upc)}</b> sur ${cartons(l.qte, l.upc)}</div></div>`;
+    }
+    document.getElementById('lbl').innerHTML = B.lignes.map((l) => {
+      const p = B.pointes[l.pid] || { u: 0, man: 0 }, diff = Math.round((p.u - l.qte) * 1000) / 1000;
+      const st = Math.abs(diff) < 0.0001 ? ['ok', '✓'] : diff > 0 ? ['bad', 'en trop'] : p.u ? ['warn', 'manque ' + cartons(-diff, l.upc)] : ['info', 'à pointer'];
+      return `<div class="ligne"><div><b>${esc(l.ref)}</b><div class="mut">${esc(l.nom)}</div>
+        <div class="mut">${cartons(p.u, l.upc)} / ${cartons(l.qte, l.upc)}${l.upc && l.qte % l.upc ? ' · <span class="corr">quantité hors carton entier</span>' : ''}${p.man ? ' · <span class="corr">' + nf(p.man) + ' u sans scan</span>' : ''}</div></div>
+        <div class="actions"><span class="pill ${st[0]}">${st[1]}</span>${B.manuel && Math.abs(diff) >= 0.0001 ? `<button class="lien" data-man="${l.pid}">✍ à la main</button>` : ''}</div></div>`;
+    }).join('') || '<p class="mut">Aucune ligne.</p>';
+    document.querySelectorAll('[data-man]').forEach((b) => b.onclick = () => manuelBL(Number(b.dataset.man)));
+  }
+
+  /** Pointage à la main (article sans code carton) : marqué « sans scan » dans le PDF et le bilan. */
+  function manuelBL(pid) {
+    const l = ligneBL(pid), p = B.pointes[pid] || { u: 0, n: 0, man: 0 }, reste = Math.max(0, Math.round((l.qte - p.u) * 1000) / 1000);
+    const f = document.createElement('div'); f.className = 'modal';
+    f.innerHTML = `<div class="boite"><b>Pointer à la main : ${esc(l.ref)}</b><p class="mut">${esc(l.nom)}</p>
+      <label class="mut" for="qm">Unités chargées sans scan${l.upc ? ' (1 carton = ' + nf(l.upc) + ' u)' : ''}</label>
+      <input class="in" id="qm" type="number" inputmode="decimal" min="0" value="${reste}">
+      <p class="mut">Ce sera noté « sans scan » dans le contrôle.</p>
+      <div class="g2"><button class="btn sec" data-r="0">Annuler</button><button class="btn" data-r="1">Pointer</button></div></div>`;
+    document.body.append(f);
+    f.querySelectorAll('[data-r]').forEach((b) => b.onclick = () => {
+      const q = Number(f.querySelector('#qm').value);
+      f.remove();
+      if (b.dataset.r !== '1' || !(q > 0)) return;
+      const x = B.pointes[pid] || (B.pointes[pid] = { u: 0, n: 0, man: 0 });
+      x.u = Math.round((x.u + q) * 1000) / 1000; x.man = Math.round((x.man + q) * 1000) / 1000;
+      B.histo.push({ pid, u: q, man: true }); garderBL();
+      msgBL('warn', 'Pointé à la main', l.ref + ' : ' + nf(q) + ' unités sans scan.');
+    });
+  }
+
+  function terminerBL() {
+    const ko = B.lignes.filter((l) => Math.abs(((B.pointes[l.pid] || {}).u || 0) - l.qte) >= 0.0001);
+    if (!ko.length) return confirmer('BL conforme', 'Toutes les lignes sont pointées. Terminer le contrôle ?', 'Terminer', 'Continuer', (oui) => { if (oui) envoyerBL(); });
+    const f = document.createElement('div'); f.className = 'modal';
+    f.innerHTML = `<div class="boite liste"><b class="rouge">BL NON CONFORME</b>
+      <div>${ko.map((l) => { const u = (B.pointes[l.pid] || {}).u || 0; return `<div class="ligne"><div><b>${esc(l.ref)}</b><div class="mut">${cartons(u, l.upc)} pointés / ${cartons(l.qte, l.upc)}</div></div></div>`; }).join('')}</div>
+      <b>Motif (obligatoire)</b>
+      ${MOTIFS.map((m) => `<label class="motif"><input type="radio" name="motif" value="${m[0]}"> ${m[1]}</label>`).join('')}
+      <textarea class="in" id="txt" rows="2" placeholder="Précisions (obligatoire pour « Autre »)"></textarea>
+      <div class="err" id="errm"></div>
+      <div class="g2"><button class="btn sec" data-r="0">Continuer le pointage</button><button class="btn" data-r="1">Terminer non conforme</button></div></div>`;
+    document.body.append(f);
+    f.querySelectorAll('[data-r]').forEach((b) => b.onclick = () => {
+      if (b.dataset.r !== '1') return f.remove();
+      const m = (f.querySelector('input[name=motif]:checked') || {}).value, t = f.querySelector('#txt').value.trim();
+      if (!m) { f.querySelector('#errm').textContent = 'Choisis un motif.'; return; }
+      if (m === 'autre' && !t) { f.querySelector('#errm').textContent = 'Précise le motif « Autre ».'; return; }
+      f.remove(); envoyerBL(m, t);
+    });
+  }
+
+  async function envoyerBL(motif, texte) {
+    arreterCamera();
+    let r;
+    try { r = await attendre('Envoi du contrôle…', () => api('bl_terminer', { bl_id: B.bl.id, pointes: B.pointes, motif, texte, debut: B.debut })); }
+    catch (e) { alert('Envoi impossible : ' + (e.message === 'MOTIF' ? 'motif manquant' : e.message) + '. Rien n\'est perdu.'); return ecranPointage(); }
+    const bl = B.bl; stock.set('bl_' + bl.id, null); B = null;
+    const ok = r.statut === 'conforme';
+    A.innerHTML = entete('Contrôle terminé', bl.name) +
+      `<div class="scr"><div class="c centre"><div class="ok-rond" style="background:${ok ? 'var(--ok)' : 'var(--bad)'}">${ok ? '✓' : '!'}</div>
+        <b>${esc(bl.name)} ${ok ? 'CONFORME' : 'NON CONFORME'}</b><div class="mut">${esc(bl.client)}</div>
+        ${r.manuel ? `<div class="mut">${r.manuel} ligne(s) pointée(s) à la main</div>` : ''}</div>
+        ${ok ? '' : `<div class="alert warn">${r.erreur ? 'Attention : ' + esc(r.erreur) : 'Le responsable a reçu le détail par mail.'}</div>`}
+        <button class="btn grand" id="autre">Pointer un autre BL</button><button class="btn sec" id="acc">Accueil</button></div>`;
+    document.getElementById('autre').onclick = () => ecranBL();
+    document.getElementById('acc').onclick = () => accueil();
   }
 
   /* ---------- Caméra ---------- */
@@ -522,9 +817,9 @@
   /* ---------- Douchette Bluetooth (clavier) : prête pour plus tard ---------- */
   let tampon = '', tamponA = 0;
   document.addEventListener('keydown', (e) => {
-    if (!S || e.target.tagName === 'INPUT') return;
+    if ((!S && !B) || ['INPUT', 'TEXTAREA'].includes(e.target.tagName)) return;
     const t = Date.now(); if (t - tamponA > 100) tampon = ''; tamponA = t;
-    if (e.key === 'Enter') { if (tampon.length > 2) { filtre.oublier(); lu(tampon); } tampon = ''; }
+    if (e.key === 'Enter') { if (tampon.length > 2) { filtre.oublier(); B ? luBL(tampon) : lu(tampon); } tampon = ''; }
     else if (e.key.length === 1) tampon += e.key;
   });
 

@@ -23,37 +23,48 @@ function tableau_(titre, lignes, cols, couleur) {
     '</table>';
 }
 
+var STYLE_PDF_ = 'body{font-family:Arial,sans-serif;font-size:10pt;color:#222}h1{font-size:16pt;color:#714B67;margin:0}' +
+  'h2{font-size:12pt;margin:16px 0 4px}table{border-collapse:collapse;width:100%}th,td{border:1px solid #ccc;padding:3px 5px;text-align:left}' +
+  'th{background:#f2edf1}.k{display:inline-block;margin-right:18px}.essai{color:#c0392b;font-weight:bold;font-size:14pt;border:2px solid #c0392b;padding:4px 8px;display:inline-block}';
+
+function enTetePdf_(logo, titre, sous, essai) {
+  return '<table style="border:none"><tr><td style="border:none;width:70px">' + (logo ? '<img src="' + logo + '" width="60">' : '') + '</td>' +
+    '<td style="border:none"><h1>' + esc_(titre) + '</h1><div>' + esc_(sous) + '</div></td>' +
+    (essai ? '<td style="border:none;text-align:right"><span class="essai">ESSAI</span></td>' : '') + '</tr></table>';
+}
+
+function libelleInv_(inv) {
+  var zs = inv.zones ? JSON.parse(inv.zones) : [];
+  return 'Inventaire ' + inv.emplacement + ((inv.type || 'total') === 'zone' ? ' – zone' + (zs.length > 1 ? 's ' : ' ') + zs.join(', ') : '');
+}
+
 /** Construit le PDF du récap (blob). */
 function creerPdf_(inv, r) {
-  var essai = inv.mode !== 'reel', logo = logoData_();
+  var essai = inv.mode !== 'reel', logo = logoData_(), U = r.unite === 'carton' ? 'Cartons' : 'Palettes';
   var colsEcart = [['Réf.', function (l) { return l.ref; }], ['Article', function (l) { return l.nom; }],
-    ['Palettes Odoo', function (l) { return nb_(l.odooPal); }], ['Palettes comptées', function (l) { return nb_(l.comptePal); }],
+    [U + ' Odoo', function (l) { return nb_(l.odooPal); }], [U + ' comptés', function (l) { return nb_(l.comptePal); }],
     ['Unités Odoo', function (l) { return nb_(l.odooU); }], ['Unités comptées', function (l) { return nb_(l.compteU); }]];
-  var colsHors = colsEcart.slice(0, 2).concat([['Palettes', function (l) { return nb_(l.comptePal); }],
+  var colsHors = colsEcart.slice(0, 2).concat([[U, function (l) { return nb_(l.comptePal); }],
     ['Unités', function (l) { return nb_(l.compteU); }], ['Rangé dans Odoo à', function (l) { return l.rangeA || 'nulle part'; }]]);
-  var odoo = { envoye: 'Quantités comptées envoyées dans Odoo (à appliquer par un administrateur).',
+  var odoo = { envoye: 'Quantités comptées des articles scannés envoyées dans Odoo (à appliquer par un administrateur). Les articles non comptés n\'ont pas été touchés.',
     erreur: 'ÉCHEC de l\'envoi dans Odoo : ' + (inv.erreur || ''), essai: 'Mode ESSAI : rien envoyé dans Odoo.' }[inv.odoo] || '';
-  var html = '<html><head><meta charset="utf-8"><style>' +
-    'body{font-family:Arial,sans-serif;font-size:10pt;color:#222}h1{font-size:16pt;color:#714B67;margin:0}' +
-    'h2{font-size:12pt;margin:16px 0 4px}table{border-collapse:collapse;width:100%}th,td{border:1px solid #ccc;padding:3px 5px;text-align:left}' +
-    'th{background:#f2edf1}.k{display:inline-block;margin-right:18px}.essai{color:#c0392b;font-weight:bold;font-size:14pt;border:2px solid #c0392b;padding:4px 8px;display:inline-block}' +
-    '</style></head><body>' +
-    '<table style="border:none"><tr><td style="border:none;width:70px">' + (logo ? '<img src="' + logo + '" width="60">' : '') + '</td>' +
-    '<td style="border:none"><h1>Inventaire ' + esc_(inv.emplacement) + '</h1>' +
-    '<div>' + esc_(inv.id) + '</div></td>' + (essai ? '<td style="border:none;text-align:right"><span class="essai">ESSAI</span></td>' : '') + '</tr></table>' +
-    '<p><span class="k"><b>Magasinier :</b> ' + esc_(inv.nom) + '</span><span class="k"><b>Début :</b> ' + dateFr_(inv.debut) +
+  var html = '<html><head><meta charset="utf-8"><style>' + STYLE_PDF_ + '</style></head><body>' +
+    enTetePdf_(logo, libelleInv_(inv), inv.id, essai) +
+    '<p><span class="k"><b>Magasinier(s) :</b> ' + esc_(inv.nom) + '</span><span class="k"><b>Début :</b> ' + dateFr_(inv.debut) +
     '</span><span class="k"><b>Fin :</b> ' + dateFr_(inv.fin) + '</span><span class="k"><b>Durée :</b> ' + duree_(inv.debut, inv.fin) + '</span></p>' +
-    '<p><span class="k"><b>Palettes comptées :</b> ' + r.palettes + ' / ' + (r.attendu || '–') + ' attendues</span>' +
+    '<p><span class="k"><b>' + U + ' comptés :</b> ' + r.palettes + ' / ' + (r.attendu || '–') + ' attendus</span>' +
     '<span class="k"><b>Articles conformes :</b> ' + r.conformes + '</span><span class="k"><b>Points à voir :</b> ' + r.points + '</span></p>' +
     '<p>' + esc_(odoo) + '</p>' +
+    tableau_('Par zone', r.parZone || [], [['Zone', function (l) { return l.zone; }], ['Magasinier', function (l) { return l.nom; }], [U, function (l) { return nb_(l.n); }]], '#714B67') +
     tableau_('Écarts', r.ecarts, colsEcart, '#c0392b') +
-    tableau_('Attendus mais non scannés (envoyés à 0)', r.manquants, colsEcart, '#c0392b') +
+    tableau_('Non comptés (rien envoyé dans Odoo, à vérifier)', r.manquants, colsEcart, '#c0392b') +
     tableau_('Scannés ici mais rangés ailleurs dans Odoo', r.hors, colsHors, '#d35400') +
     tableau_('Mouvements Odoo pendant le comptage (à vérifier)', r.mouvements, colsEcart, '#017E84') +
     tableau_('Corrigés à la main par le magasinier (−/+ ou retrait)', r.corriges || [], colsEcart.slice(0, 2).concat([
-      ['Palettes finales', function (l) { return nb_(l.comptePal); }], ['Unités finales', function (l) { return nb_(l.compteU); }],
+      [U + ' finaux', function (l) { return nb_(l.comptePal); }], ['Unités finales', function (l) { return nb_(l.compteU); }],
       ['Corrections', function (l) { return nb_(l.corrections); }]]), '#7f6000') +
     (r.points ? '' : '<h2 style="color:#017E84">Aucun écart : tout est conforme.</h2>') +
+    (r.nonComptes90 ? '<p><b>Rappel :</b> ' + r.nonComptes90 + ' article(s) en stock dans ' + esc_(inv.emplacement) + ' n\'ont pas été comptés depuis plus de ' + NON_COMPTE_JOURS + ' jours (liste dans la page admin).</p>' : '') +
     '</body></html>';
   return Utilities.newBlob(html, 'text/html', 'recap.html').getAs('application/pdf')
     .setName(inv.id + (essai ? '-ESSAI' : '') + '.pdf');
@@ -69,11 +80,11 @@ function envoyerMail_(inv, r, pdf) {
   var essai = inv.mode !== 'reel';
   MailApp.sendEmail({
     to: dest,
-    subject: (essai ? '[ESSAI] ' : '') + 'Inventaire ' + inv.emplacement + ' – ' + inv.nom + ' – ' + dateFr_(inv.fin) +
-      ' – ' + r.palettes + '/' + (r.attendu || '?') + ' palettes, ' + r.points + ' point(s) à voir',
-    htmlBody: '<p>Inventaire <b>' + esc_(inv.emplacement) + '</b> terminé par <b>' + esc_(inv.nom) + '</b> le ' + dateFr_(inv.fin) + '.</p>' +
-      '<p>Palettes comptées : ' + r.palettes + ' / ' + (r.attendu || '–') + '. Écarts : ' + r.ecarts.length +
-      '. Non scannés : ' + r.manquants.length + '. Rangés ailleurs : ' + r.hors.length + '.</p>' +
+    subject: (essai ? '[ESSAI] ' : '') + libelleInv_(inv) + ' – ' + inv.nom + ' – ' + dateFr_(inv.fin) +
+      ' – ' + r.palettes + '/' + (r.attendu || '?') + (r.unite === 'carton' ? ' cartons, ' : ' palettes, ') + r.points + ' point(s) à voir',
+    htmlBody: '<p>' + esc_(libelleInv_(inv)) + ' terminé par <b>' + esc_(inv.nom) + '</b> le ' + dateFr_(inv.fin) + '.</p>' +
+      '<p>' + (r.unite === 'carton' ? 'Cartons' : 'Palettes') + ' comptés : ' + r.palettes + ' / ' + (r.attendu || '–') + '. Écarts : ' + r.ecarts.length +
+      '. Non comptés (rien envoyé) : ' + r.manquants.length + '. Rangés ailleurs : ' + r.hors.length + '.</p>' +
       '<p>' + (essai ? 'Mode ESSAI : rien n\'a été envoyé dans Odoo.' :
         inv.odoo === 'envoye' ? 'Les quantités comptées sont dans Odoo : Inventaire > Opérations > Ajustements > Inventaire physique, à vérifier puis « Appliquer ».' :
         'ATTENTION : l\'envoi dans Odoo a échoué (' + esc_(inv.erreur) + ').') + '</p><p>Le récap détaillé est en pièce jointe.</p>' + alerteCle_(),

@@ -1,0 +1,193 @@
+/**
+ * EJEM Inventaire – pointage des BL à la sortie du dépôt et bilan du soir.
+ * Lecture seule dans Odoo : rien n'est écrit, le résultat part par mail (PDF).
+ */
+
+var TYPE_BL_DEPOT = 2;        // « Dépôt principal Sidi sofiène: Bons de livraison »
+var STOCK_DEPOT = 26;         // SS/Stock (les BL du showroom du Lac sont exclus)
+var MOTIFS = { rupture: 'Rupture de stock', abime: 'Article abîmé', client: 'Client prévenu', autre: 'Autre' };
+var BILAN_HEURE = 16, BILAN_MINUTE = 30;
+
+function domaineBL_() { return [['picking_type_id', '=', TYPE_BL_DEPOT], ['location_id', 'child_of', STOCK_DEPOT], ['state', '!=', 'cancel']]; }
+function utcOdoo_(d) { return new Date(d).toISOString().replace('T', ' ').slice(0, 19); }
+function isoOdoo_(s) { return s ? String(s).replace(' ', 'T') + 'Z' : ''; }
+
+/** Trouve un BL par son code-barres (numéro complet) ou par les derniers chiffres tapés. */
+function blChercher_(m, q) {
+  var dom = domaineBL_(), code = String(q.code || '').trim().toUpperCase(), ch = String(q.chiffres || '').replace(/\D/g, '');
+  if (code) dom.push(['name', '=', code]);
+  else if (ch.length >= 3) dom.push(['name', 'ilike', ch], ['date', '>=', utcOdoo_(Date.now() - 15 * 86400000)]);
+  else throw new Error('Scanne le BL ou tape au moins 3 chiffres');
+  var l = odoo_('stock.picking', 'search_read', [dom], { fields: ['name', 'partner_id', 'date_done', 'state'], order: 'id desc', limit: 20 });
+  if (ch && !code) l = l.filter(function (p) { return String(p.name).replace(/\D/g, '').slice(-ch.length) === ch; });
+  var ctl = derniersControles_();
+  return { bls: l.map(function (p) {
+    var c = ctl[p.id];
+    return { id: p.id, name: p.name, client: Array.isArray(p.partner_id) ? p.partner_id[1] : '', date: isoOdoo_(p.date_done), etat: p.state,
+      controle: c ? { nom: c.nom, fin: c.fin, statut: c.statut } : null };
+  }) };
+}
+
+/** Lignes d'un BL en unités de l'article : [{pid, ref, nom, qte, upc}] */
+function lignesBL_(blId) {
+  var moves = odoo_('stock.move', 'search_read', [[['picking_id', '=', blId], ['state', '!=', 'cancel']]],
+    { fields: ['product_id', 'quantity', 'product_uom_qty', 'product_uom', 'state'] });
+  var pids = {}; moves.forEach(function (x) { pids[m2o_(x.product_id)] = true; });
+  var prods = {}, uomIds = {};
+  if (moves.length) odoo_('product.product', 'read', [Object.keys(pids).map(Number)], { fields: ['default_code', 'name', 'uom_id', 'x_studio_pcb'], context: { active_test: false } })
+    .forEach(function (p) { prods[p.id] = p; uomIds[m2o_(p.uom_id)] = true; });
+  moves.forEach(function (x) { uomIds[m2o_(x.product_uom)] = true; });
+  var f = {};
+  if (moves.length) odoo_('uom.uom', 'read', [Object.keys(uomIds).map(Number)], { fields: ['factor'] }).forEach(function (u) { f[u.id] = Number(u.factor || 1); });
+  var par = {};
+  moves.forEach(function (x) {
+    var pid = m2o_(x.product_id), p = prods[pid] || {}, q = Number(x.state === 'done' || x.quantity ? x.quantity : x.product_uom_qty) || 0;
+    var fm = f[m2o_(x.product_uom)] || 1, fp = f[m2o_(p.uom_id)] || 1;
+    var l = par[pid] || (par[pid] = { pid: pid, ref: p.default_code || '', nom: p.name || '', qte: 0, upc: Number(p.x_studio_pcb || 0) });
+    l.qte = Math.round((l.qte + q * fm / fp) * 1000) / 1000;
+  });
+  return Object.keys(par).map(function (k) { return par[k]; }).filter(function (l) { return l.qte > 0; })
+    .sort(function (a, b) { return String(a.ref).localeCompare(String(b.ref)); });
+}
+
+function blOuvrir_(m, q) {
+  var id = parseInt(q.bl_id, 10);
+  var p = odoo_('stock.picking', 'search_read', [domaineBL_().concat([['id', '=', id]])], { fields: ['name', 'partner_id', 'date_done', 'state'] })[0];
+  if (!p) throw new Error('BL introuvable (ou pas un BL du dépôt)');
+  var lignes = lignesBL_(id), codes = lignes.length ? conditionnements_(lignes.map(function (l) { return l.pid; })) : {};
+  var carton = {};
+  Object.keys(codes).forEach(function (k) { var c = codes[k]; if (c.k === 'carton' && (!carton[c.p] || c.u < carton[c.p])) carton[c.p] = c.u; });
+  lignes.forEach(function (l) { if (carton[l.pid]) l.upc = carton[l.pid]; });
+  var c = derniersControles_()[id];
+  return { bl: { id: id, name: p.name, client: Array.isArray(p.partner_id) ? p.partner_id[1] : '', date: isoOdoo_(p.date_done), etat: p.state },
+    lignes: lignes, codes: codes, manuel: manuelAutorise_(), essai: essai_(),
+    deja: c ? { nom: c.nom, fin: c.fin, statut: c.statut } : null };
+}
+
+function pointesPropres_(x) {
+  var r = {};
+  Object.keys(x || {}).forEach(function (k) {
+    var pid = parseInt(k, 10), v = x[k] || {}, u = Number(v.u), n = parseInt(v.n, 10) || 0, man = Number(v.man) || 0;
+    if (pid > 0 && isFinite(u) && u >= 0) r[pid] = { u: u, n: n, man: man >= 0 ? man : 0 };
+  });
+  return r;
+}
+
+/** Fin du contrôle d'un BL. Non conforme : motif obligatoire, PDF par mail tout de suite. */
+function blTerminer_(m, q) {
+  var o = blOuvrir_(m, q), pointes = pointesPropres_(q.pointes);
+  if (!manuelAutorise_()) Object.keys(pointes).forEach(function (k) {
+    if (pointes[k].man) throw new Error('Le pointage à la main est interdit : scanne les cartons');
+  });
+  o.lignes.forEach(function (l) { if (pointes[l.pid]) { pointes[l.pid].ref = l.ref; pointes[l.pid].nom = l.nom; } });
+  var r = conformiteBL_(o.lignes, pointes);
+  var motif = MOTIFS[q.motif] ? q.motif : '', texte = String(q.texte || '').trim().slice(0, 500);
+  if (!r.conforme && !motif) throw new Error('MOTIF');
+  if (motif === 'autre' && !texte) throw new Error('Précise le motif « Autre »');
+  var c = { id: 'CTL-' + Utilities.formatDate(new Date(), TZ, 'yyyyMMdd-HHmmss') + '-' + o.bl.id, bl_id: o.bl.id, bl: o.bl.name, client: o.bl.client,
+    magasinier_id: m.id, nom: m.nom, mode: essai_() ? 'essai' : 'reel', debut: q.debut || new Date().toISOString(), fin: new Date().toISOString(),
+    statut: r.conforme ? 'conforme' : 'non_conforme', motif: r.conforme ? '' : motif, texte: r.conforme ? '' : texte,
+    lignes: JSON.stringify(r.lignes), manuel: r.manuel, pdf_id: '' };
+  var erreur = '';
+  if (!r.conforme) {
+    try {
+      var pdf = pdfControle_(c, r);
+      try { c.pdf_id = enregistrerPdf_(pdf); } catch (e) { /* le mail part quand même */ }
+      mailControle_(c, r, pdf);
+    } catch (e) { erreur = 'mail non envoyé : ' + e.message; }
+  }
+  ajouter_('Controles', c);
+  return { statut: c.statut, ecarts: r.ecarts.length, manuel: r.manuel, erreur: erreur };
+}
+
+/** Dernier contrôle de chaque BL : {bl_id: ligne} */
+function derniersControles_() {
+  var r = {};
+  lire_('Controles').forEach(function (c) { if (!r[c.bl_id] || c.fin > r[c.bl_id].fin) r[c.bl_id] = c; });
+  return r;
+}
+
+function libelleMotif_(c) { return c.motif ? (MOTIFS[c.motif] || c.motif) + (c.texte ? ' : ' + c.texte : '') : ''; }
+
+function pdfControle_(c, r) {
+  var essai = c.mode !== 'reel', logo = logoData_();
+  var cols = [['Réf.', function (l) { return l.ref; }], ['Article', function (l) { return l.nom; }],
+    ['Attendu (u)', function (l) { return nb_(l.attenduU); }], ['Pointé (u)', function (l) { return nb_(l.pointeU); }],
+    ['Écart (u)', function (l) { return nb_(l.ecartU); }], ['Cartons att./pointés', function (l) { return l.upc ? nb_(l.attenduC) + ' / ' + nb_(l.pointeC) : '–'; }],
+    ['État', function (l) { return { ok: 'OK', manque: 'MANQUE', trop: 'EN TROP', pas_dans_bl: 'PAS DANS LE BL' }[l.statut] + (l.manU ? ' (dont ' + nb_(l.manU) + ' u sans scan)' : ''); }]];
+  var html = '<html><head><meta charset="utf-8"><style>' + STYLE_PDF_ + '</style></head><body>' +
+    enTetePdf_(logo, 'Contrôle BL ' + c.bl, c.client, essai) +
+    '<p><span class="k"><b>Magasinier :</b> ' + esc_(c.nom) + '</span><span class="k"><b>Contrôlé le :</b> ' + dateFr_(c.fin) + '</span></p>' +
+    '<p style="font-size:13pt;color:' + (r.conforme ? '#017E84' : '#c0392b') + '"><b>' + (r.conforme ? 'CONFORME' : 'NON CONFORME') + '</b>' +
+    (c.motif ? ' – motif : ' + esc_(libelleMotif_(c)) : '') + '</p>' +
+    (r.manuel ? '<p>' + r.manuel + ' ligne(s) pointée(s) à la main (sans scan).</p>' : '') +
+    tableau_('Lignes du BL', r.lignes, cols, '#714B67') + '</body></html>';
+  return Utilities.newBlob(html, 'text/html', 'bl.html').getAs('application/pdf').setName(c.bl.replace(/\W/g, '-') + (essai ? '-ESSAI' : '') + '.pdf');
+}
+
+function mailControle_(c, r, pdf) {
+  var dest = reglage_('destinataires', DESTINATAIRES_DEFAUT);
+  if (!dest) return;
+  var essai = c.mode !== 'reel';
+  MailApp.sendEmail({
+    to: dest,
+    subject: (essai ? '[ESSAI] ' : '') + 'BL NON CONFORME ' + c.bl + ' – ' + c.client + ' – ' + libelleMotif_(c),
+    htmlBody: '<p>Le BL <b>' + esc_(c.bl) + '</b> (' + esc_(c.client) + ') a été contrôlé NON CONFORME par <b>' + esc_(c.nom) + '</b> le ' + dateFr_(c.fin) + '.</p>' +
+      '<p>Motif : <b>' + esc_(libelleMotif_(c)) + '</b></p><ul>' +
+      r.ecarts.map(function (l) {
+        return '<li>' + esc_(l.ref) + ' : attendu ' + nb_(l.attenduU) + ' u, pointé ' + nb_(l.pointeU) + ' u (' +
+          { manque: 'manque', trop: 'en trop', pas_dans_bl: 'pas dans le BL' }[l.statut] + ' ' + nb_(Math.abs(l.ecartU)) + ' u)</li>';
+      }).join('') + '</ul>' +
+      '<p>Le BL est déjà validé dans Odoo : si la marchandise sortie est différente, le stock Odoo est faux et doit être corrigé (retour ou ajustement).</p>' +
+      '<p>Le détail est en pièce jointe.</p>' + alerteCle_(),
+    attachments: [pdf], name: 'EJEM Pointage BL'
+  });
+}
+
+/* ===================== Bilan du soir (16 h 30, lundi à samedi) ===================== */
+
+/** À lancer une fois dans l'éditeur : crée le déclencheur quotidien du bilan. */
+function activerBilan() {
+  ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction && t.getHandlerFunction() === 'bilanSoir') ScriptApp.deleteTrigger(t); });
+  ScriptApp.newTrigger('bilanSoir').timeBased().atHour(BILAN_HEURE).nearMinute(BILAN_MINUTE).everyDays(1).inTimezone(TZ).create();
+}
+
+function bilanSoir(maintenant) {
+  var now = maintenant ? new Date(maintenant) : new Date();
+  if (Utilities.formatDate(now, TZ, 'u') === '7') return null;   // dimanche
+  var depuis = reglage_('bilan_dernier', '') || new Date(now.getTime() - 86400000).toISOString();
+  var valides = odoo_('stock.picking', 'search_read', [domaineBL_().concat([['state', '=', 'done'], ['date_done', '>=', utcOdoo_(depuis)], ['date_done', '<', utcOdoo_(now)]])],
+    { fields: ['name', 'partner_id', 'date_done'], order: 'date_done asc' });
+  var ctl = derniersControles_(), lim30 = new Date(now.getTime() - 30 * 86400000).toISOString();
+  var tous = Object.keys(ctl).map(function (k) { return ctl[k]; }).filter(function (c) { return c.fin >= lim30; })
+    .map(function (c) { return { bl: c.bl, client: c.client, nom: c.nom, fin: c.fin, statut: c.statut, motif: libelleMotif_(c), manuel: Number(c.manuel || 0), mode: c.mode, lignes: JSON.parse(c.lignes || '[]') }; });
+  var periode = tous.filter(function (c) { return c.fin >= depuis; }).sort(function (a, b) { return a.fin < b.fin ? -1 : 1; });
+  var sans = valides.filter(function (p) { var c = ctl[p.id]; return !c; })
+    .map(function (p) { return { bl: p.name, client: Array.isArray(p.partner_id) ? p.partner_id[1] : '', date: isoOdoo_(p.date_done) }; });
+  var s = statsBilan_(tous, depuis);
+  var b = { depuis: depuis, jusqua: now.toISOString(), stats: s, controles: periode, sansControle: sans, valides: valides.length };
+  var dest = reglage_('destinataires', DESTINATAIRES_DEFAUT), essai = essai_();
+  if (dest) MailApp.sendEmail({
+    to: dest,
+    subject: (essai ? '[ESSAI] ' : '') + 'Bilan pointage BL du ' + Utilities.formatDate(now, TZ, 'dd/MM/yyyy') + ' – ' +
+      (s.tauxJour === null ? 'aucun contrôle' : s.tauxJour + ' % conformes') + ', ' + sans.length + ' BL sans contrôle',
+    htmlBody: htmlBilan_(b), attachments: [Utilities.newBlob(htmlBilan_(b, true), 'text/html', 'bilan.html').getAs('application/pdf').setName('Bilan-BL-' + Utilities.formatDate(now, TZ, 'yyyy-MM-dd') + '.pdf')],
+    name: 'EJEM Pointage BL'
+  });
+  setReglage_('bilan_dernier', now.toISOString());
+  return b;
+}
+
+function htmlBilan_(b, pdf) {
+  var s = b.stats, pc = function (x) { return x === null ? '–' : String(x).replace('.', ',') + ' %'; };
+  return '<html><head><meta charset="utf-8"><style>' + STYLE_PDF_ + '</style></head><body>' +
+    (pdf ? enTetePdf_(logoData_(), 'Bilan pointage BL', 'du ' + dateFr_(b.depuis) + ' au ' + dateFr_(b.jusqua), essai_()) : '<h1 style="color:#714B67">Bilan pointage BL</h1><p>Du ' + dateFr_(b.depuis) + ' au ' + dateFr_(b.jusqua) + '</p>') +
+    '<table><tr><th>BL conformes (période)</th><th>BL conformes (30 jours)</th><th>BL validés sans contrôle</th><th>Contrôles (période)</th></tr>' +
+    '<tr><td><b>' + pc(s.tauxJour) + '</b></td><td><b>' + pc(s.taux30) + '</b> (' + s.nb30 + ' contrôles)</td><td><b style="color:' + (b.sansControle.length ? '#c0392b' : '#017E84') + '">' + b.sansControle.length + '</b> sur ' + b.valides + '</td><td>' + s.nbJour + '</td></tr></table>' +
+    (s.top.length ? '<h2>Articles les plus souvent en écart (30 jours)</h2><ol>' + s.top.map(function (a) { return '<li>' + esc_(a.ref) + ' – ' + esc_(a.nom) + ' : ' + a.fois + ' fois</li>'; }).join('') + '</ol>' : '') +
+    tableau_('BL validés dans Odoo sans contrôle', b.sansControle, [['BL', function (l) { return l.bl; }], ['Client', function (l) { return l.client; }], ['Validé le', function (l) { return dateFr_(l.date); }]], '#c0392b') +
+    tableau_('Contrôles de la période', b.controles, [['BL', function (l) { return l.bl; }], ['Client', function (l) { return l.client; }], ['Magasinier', function (l) { return l.nom; }],
+      ['Heure', function (l) { return dateFr_(l.fin); }], ['Résultat', function (l) { return l.statut === 'conforme' ? 'Conforme' : 'NON CONFORME'; }],
+      ['Motif', function (l) { return l.motif; }], ['Sans scan', function (l) { return l.manuel ? l.manuel + ' ligne(s)' : ''; }]], '#714B67') +
+    (b.controles.length || b.sansControle.length ? '' : '<p>Aucun BL validé ni contrôlé sur la période.</p>') + alerteCle_() + '</body></html>';
+}

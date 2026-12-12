@@ -5,7 +5,7 @@
 
 var LECTURE = ['search_read', 'read', 'search_count', 'formatted_read_group'];
 var ECRITURE_QUANT = ['write', 'create'];
-var ZONES_ODOO = { 5: 'SS1', 15: 'SS2', 16: 'SS2BIS', 39: 'ZONE colorant' };
+var ZONES_ODOO = { 5: 'SS1', 15: 'SS2', 16: 'SS2BIS', 39: 'ZONE colorant', 19: 'SS3', 32: 'SS3 Production' };
 
 function cfgSans_() {
   var p = PropertiesService.getScriptProperties();
@@ -61,23 +61,43 @@ function occupationOdoo_() {
 }
 
 /**
+ * Conditionnements Odoo (product.uom) avec code-barres : {code: {p: id article, u: unités, k: 'palette'|'carton'}}.
+ * Le genre vient du nom de l'unité (« palette 48000 » = palette ; « carton 1000 », « sac 100 », « fardeau 500 » = carton).
+ */
+function conditionnements_(pids) {
+  var dom = [['barcode', '!=', false]];
+  if (pids) dom.push(['product_id', 'in', pids]);
+  var lignes = odoo_('product.uom', 'search_read', [dom], { fields: ['barcode', 'product_id', 'uom_id'] });
+  var uomIds = {}; lignes.forEach(function (x) { uomIds[m2o_(x.uom_id)] = true; });
+  var uoms = {};
+  if (Object.keys(uomIds).length) odoo_('uom.uom', 'read', [Object.keys(uomIds).map(Number)], { fields: ['factor', 'name'] })
+    .forEach(function (u) { uoms[u.id] = u; });
+  var r = {};
+  lignes.forEach(function (x) {
+    var u = uoms[m2o_(x.uom_id)] || {}, nom = String(u.name || (Array.isArray(x.uom_id) ? x.uom_id[1] : '') || '');
+    r[x.barcode] = { p: m2o_(x.product_id), u: Number(u.factor || 0), k: /^\s*palette/i.test(nom) ? 'palette' : 'carton' };
+  });
+  return r;
+}
+
+/**
  * Tout ce qu'il faut pour compter un emplacement :
- *  codes      : {texte du code palette: {p: id article, u: unités par palette}}
- *  cartons    : {code-barres article: id article} (pour dire « c'est un carton, scanne la palette »)
- *  produits   : {id: {ref, nom, upp}}
+ *  codes      : codes de l'unité comptée ici (palettes en SS1/SS2/SS2BIS, cartons en SS3) {code: {p, u}}
+ *  autres     : codes de l'autre unité (pour dire « c'est une palette / un carton »)
+ *  cartons    : {code-barres de la fiche article: id article}
+ *  produits   : {id: {ref, nom, upp}} (upp = unités par palette, ou par carton en SS3)
  *  attendusIci: [id article] rangés ici selon Odoo (sans quantités : comptage à l'aveugle)
  *  ailleurs   : {id: 'SS2'} où Odoo range les articles qui ne sont pas ici
  *  attendusDetail : pour le récap, avec quantités et lignes de stock
  */
-function referentielOdoo_(locId) {
-  var codes = {}, ids = {};
-  odoo_('product.uom', 'search_read', [[['barcode', '!=', false]]], { fields: ['barcode', 'product_id', 'uom_id'] })
-    .forEach(function (x) { ids[m2o_(x.product_id)] = true; x._uom = m2o_(x.uom_id); codes[x.barcode] = x; });
-  var uomIds = {}; Object.keys(codes).forEach(function (k) { uomIds[codes[k]._uom] = true; });
-  var facteurs = {};
-  odoo_('uom.uom', 'read', [Object.keys(uomIds).map(Number)], { fields: ['factor'] })
-    .forEach(function (u) { facteurs[u.id] = Number(u.factor || 0); });
-  Object.keys(codes).forEach(function (k) { var x = codes[k]; codes[k] = { p: m2o_(x.product_id), u: facteurs[x._uom] || 0 }; });
+function referentielOdoo_(locId, unite) {
+  unite = unite || 'palette';
+  var tous = conditionnements_(), codes = {}, autres = {}, ids = {}, taille = {};
+  Object.keys(tous).forEach(function (k) {
+    var x = tous[k]; ids[x.p] = true;
+    if (x.k === unite) { codes[k] = { p: x.p, u: x.u }; if (!taille[x.p] || x.u < taille[x.p]) taille[x.p] = x.u; }
+    else autres[k] = { p: x.p, u: x.u, k: x.k };
+  });
 
   var quants = odoo_('stock.quant', 'search_read',
     [[['location_id', 'in', Object.keys(ZONES_ODOO).map(Number)], ['quantity', '!=', 0]]],
@@ -86,9 +106,10 @@ function referentielOdoo_(locId) {
 
   var produits = {}, cartons = {};
   odoo_('product.product', 'read', [Object.keys(ids).map(Number)],
-    { fields: ['default_code', 'name', 'barcode', 'x_studio_unites_par_palette'], context: { active_test: false } })
+    { fields: ['default_code', 'name', 'barcode', 'x_studio_unites_par_palette', 'x_studio_pcb'], context: { active_test: false } })
     .forEach(function (p) {
-      produits[p.id] = { ref: p.default_code || '', nom: p.name || '', upp: Number(p.x_studio_unites_par_palette || 0) };
+      var upp = unite === 'carton' ? (taille[p.id] || Number(p.x_studio_pcb || 0)) : Number(p.x_studio_unites_par_palette || 0);
+      produits[p.id] = { ref: p.default_code || '', nom: p.name || '', upp: upp };
       if (p.barcode) cartons[p.barcode] = p.id;
     });
 
@@ -103,7 +124,7 @@ function referentielOdoo_(locId) {
   });
   var attendusDetail = Object.keys(detail).map(function (k) { return detail[k]; });
   attendusDetail.forEach(function (a) { delete ailleurs[a.pid]; });
-  return { codes: codes, cartons: cartons, produits: produits, ailleurs: ailleurs,
+  return { codes: codes, autres: autres, cartons: cartons, produits: produits, ailleurs: ailleurs,
     attendusIci: attendusDetail.map(function (a) { return a.pid; }), attendusDetail: attendusDetail };
 }
 

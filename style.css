@@ -3,7 +3,7 @@
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 Roboto,system-ui,-apple-system,"Segoe UI",sans-serif;-webkit-tap-highlight-color:transparent}
 main{max-width:520px;margin:0 auto;min-height:100dvh;display:flex;flex-direction:column}
-button,input{font:inherit;color:inherit}
+button,input,textarea{font:inherit;color:inherit}
 .top{background:var(--pri);color:#fff;padding:10px 14px;padding-top:max(10px,env(safe-area-inset-top));display:flex;align-items:center;gap:10px;position:sticky;top:0;z-index:3}
 .top img{width:34px;height:34px;border-radius:50%;background:#fff;padding:2px}
 .top b{font-size:17px}.top small{display:block;opacity:.85;font-size:13px}
@@ -70,3 +70,9 @@ html,body{overflow-x:hidden;max-width:100%}
 .corr{color:#7f6000;font-weight:600}
 .ligne .actions{display:flex;flex-direction:column;align-items:flex-end;gap:6px;flex:0 0 auto}
 .suppr{border:0;background:none;font-size:20px;padding:2px 6px}
+
+.choix{display:flex;flex-direction:column;align-items:center;gap:2px;padding:22px 14px;font-size:20px}.choix span{font-size:34px}.choix small{font-weight:400;font-size:14px;opacity:.85}
+.zl{margin-top:4px;font-size:13px}
+.type .btn{padding:11px}
+.motif{display:flex;gap:10px;align-items:center;padding:8px 4px;border-top:1px solid var(--line);font-size:16px}.motif input{width:22px;height:22px}
+textarea.in{resize:vertical}

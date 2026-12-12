@@ -20,7 +20,7 @@ test('installation : magasiniers du dépôt importés, PIN = CIN, noms propres',
   assert.ok(m.every((x) => !/11111111|22222222/.test(JSON.stringify(x))), 'le CIN n\'est jamais stocké en clair');
   assert.equal(accueil.magasinier.nom, 'Riadh Sassi');
   assert.equal(accueil.essai, true, 'démarre en mode essai');
-  assert.deepEqual(accueil.emplacements.map((z) => [z.code, z.attendu]), [['SS1', 4], ['SS2', 3], ['SS2BIS', null]]);
+  assert.deepEqual(accueil.emplacements.map((z) => [z.code, z.attendu]), [['SS1', 4], ['SS2', 3], ['SS2BIS', null], ['SS3', null]]);
 });
 
 test('sans droits RH : import des noms sans PIN', () => {
@@ -39,54 +39,94 @@ test('connexion : mauvais PIN compté, blocage après 5 essais', () => {
   assert.equal(g.appel({ action: 'accueil', jeton: 'faux' }).erreur, 'SESSION');
 });
 
-test('démarrage : référentiel, un seul magasinier par emplacement, reprise', () => {
+/** Démarre la zone, enregistre le comptage et la termine. Renvoie l'id de l'inventaire. */
+function compterZone(g, jeton, emp, zone, comptes, extra = {}) {
+  const d = g.appel({ action: 'demarrer', jeton, emplacement: emp, zone, ...extra });
+  assert.ok(d.ok, d.erreur);
+  const f = g.appel({ action: 'finir_zone', jeton, part_id: d.inventaire.part_id, comptes });
+  assert.ok(f.ok, f.erreur);
+  return { id: d.inventaire.id, d, f };
+}
+/** SS1 en entier par Riadh (zones A, B, C), le comptage dans la zone A. */
+function ss1(g, jeton, comptes) {
+  const a = compterZone(g, jeton, 'SS1', 'A', comptes);
+  compterZone(g, jeton, 'SS1', 'B', {}); compterZone(g, jeton, 'SS1', 'C', {});
+  return a.id;
+}
+
+test('démarrage : zone obligatoire, référentiel palettes, un magasinier par zone, plusieurs par emplacement', () => {
   const { g, riadh, louay } = pret();
-  const d = g.appel({ action: 'demarrer', jeton: riadh, emplacement: 'SS1' });
+  assert.match(g.appel({ action: 'demarrer', jeton: riadh, emplacement: 'SS1' }).erreur, /Choisis une zone/);
+  const d = g.appel({ action: 'demarrer', jeton: riadh, emplacement: 'SS1', zone: 'A' });
   assert.ok(d.ok, d.erreur);
   assert.deepEqual(d.codes['Palette de 48 CARTONS'], { p: 100, u: 48000 });
+  assert.equal(d.codes['Carton de 200 F'], undefined, 'pas de carton en SS1');
+  assert.equal(d.autres['Carton de 200 F'].k, 'carton');
   assert.equal(d.cartons['6191234567890'], 100);
   assert.deepEqual(d.attendus.sort(), [100, 101]);
   assert.equal(d.ailleurs[103], 'SS2');
   assert.equal(d.inventaire.attendu, 4);
-  const autre = g.appel({ action: 'demarrer', jeton: louay, emplacement: 'ss1' });
-  assert.match(autre.erreur, /en cours de comptage par Riadh Sassi/);
-  const reprise = g.appel({ action: 'demarrer', jeton: riadh, emplacement: 5 });
-  assert.equal(reprise.inventaire.id, d.inventaire.id);
+  assert.equal(d.inventaire.zone, 'A');
+  assert.match(g.appel({ action: 'demarrer', jeton: louay, emplacement: 'ss1', zone: 'A' }).erreur, /Zone A de SS1 : en cours de comptage par Riadh Sassi/);
+  const b = g.appel({ action: 'demarrer', jeton: louay, emplacement: 'SS1', zone: 'B' });
+  assert.ok(b.ok, b.erreur);
+  assert.equal(b.inventaire.id, d.inventaire.id, 'même inventaire, autre zone');
+  const reprise = g.appel({ action: 'demarrer', jeton: riadh, emplacement: 5, zone: 'A' });
+  assert.equal(reprise.inventaire.part_id, d.inventaire.part_id);
   const acc = g.appel({ action: 'accueil', jeton: louay });
-  assert.equal(acc.emplacements[0].enCours.nom, 'Riadh Sassi');
-  assert.equal(acc.emplacements[0].enCours.moi, false);
+  const z = acc.emplacements[0].enCours.zones;
+  assert.deepEqual(z.map((x) => [x.zone, x.statut, x.nom || '']), [['A', 'en_cours', 'Riadh Sassi'], ['B', 'en_cours', 'Louay Ben Hareb'], ['C', 'libre', '']]);
+  assert.equal(acc.emplacements[3].code, 'SS3');
+  assert.deepEqual(acc.emplacements[3].zones, ['A', 'B', 'C', 'Carton', 'Blanche']);
+  assert.equal(acc.emplacements[2].zones.length, 1, 'SS2 BIS = un seul bloc');
+  assert.ok(g.appel({ action: 'demarrer', jeton: louay, emplacement: 'SS2BIS' }).ok, 'pas de choix de zone en SS2 BIS');
 });
 
-test('récap : écart, non scanné (envoyé à 0), rangé ailleurs, mouvement', () => {
+test('zones : récap impossible tant qu\'une zone n\'est pas finie ; comptages additionnés', () => {
+  const { g, riadh, louay } = pret();
+  const a = compterZone(g, riadh, 'SS1', 'A', { 100: A(1) });
+  assert.equal(a.f.toutesFinies, false);
+  assert.match(g.appel({ action: 'recap', jeton: riadh, inventaire_id: a.id }).erreur, /pas encore terminées : B, C/);
+  compterZone(g, louay, 'SS1', 'B', { 100: A(1), 101: { u: 1000, n: 1 } });
+  const c = compterZone(g, louay, 'SS1', 'C', { 101: { u: 1000, n: 1 } });
+  assert.equal(c.f.toutesFinies, true);
+  const cl = g.appel({ action: 'cloturer', jeton: riadh, inventaire_id: a.id });
+  assert.deepEqual(cl.inventaire.comptes, { 100: A(2), 101: { u: 2000, n: 2 } });
+  const r = g.appel({ action: 'recap', jeton: riadh, inventaire_id: a.id }).recap;
+  assert.equal(r.conformes, 2); assert.equal(r.points, 0);
+  assert.deepEqual(r.parZone.map((x) => [x.zone, x.n]), [['A', 1], ['B', 2], ['C', 1]]);
+  assert.match(g.appel({ action: 'demarrer', jeton: riadh, emplacement: 'SS1', zone: 'A' }).erreur, /déjà terminée/);
+});
+
+test('récap : écart, non compté (pas envoyé), rangé ailleurs, mouvement', () => {
   const { g, riadh } = pret();
-  const d = g.appel({ action: 'demarrer', jeton: riadh, emplacement: 'SS1' });
   g.odoo.mouvements = [{ product_id: [101, 'B'] }];
-  // A : 1 palette au lieu de 2 ; B : rien ; D : 1 palette alors qu'elle est en SS2 ; C : 1 palette, pas en stock
-  const comptes = { 100: A(1), 103: { u: 500, n: 1 }, 102: { u: 1000, n: 1 } };
-  const r = g.appel({ action: 'recap', jeton: riadh, inventaire_id: d.inventaire.id, comptes }).recap;
+  const id = ss1(g, riadh, { 100: A(1), 103: { u: 500, n: 1 }, 102: { u: 1000, n: 1 } });
+  const r = g.appel({ action: 'recap', jeton: riadh, inventaire_id: id }).recap;
   assert.deepEqual(r.ecarts.map((x) => [x.ref, x.odooPal, x.comptePal]), [['REF-A', 2, 1]]);
   assert.deepEqual(r.manquants.map((x) => x.ref), ['REF-B']);
   assert.deepEqual(r.hors.map((x) => [x.ref, x.rangeA]), [['REF-C', ''], ['REF-D', 'SS2']]);
   assert.deepEqual(r.mouvements.map((x) => x.ref), ['REF-B']);
   assert.equal(r.palettes, 3);
   assert.deepEqual(r.aRecompter.sort(), [100, 101]);
-  const mvt = g.odoo.appels.find((a) => a.model === 'stock.move.line');
+  assert.ok(!r.envoi.some((e) => e.pid === 101), 'article non compté jamais envoyé');
+  const mvt = g.odoo.appels.find((x) => x.model === 'stock.move.line');
   assert.match(mvt.args[0][1][2], /^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d$/);
 });
 
 test('2e comptage : remplace le 1er seulement pour les articles recomptés', () => {
   const { g, riadh } = pret();
-  const d = g.appel({ action: 'demarrer', jeton: riadh, emplacement: 'SS1' });
-  const r = g.appel({ action: 'recap', jeton: riadh, inventaire_id: d.inventaire.id,
-    comptes: { 100: A(1), 101: { u: 2000, n: 2 } }, comptes2: { 100: A(2) } }).recap;
+  const id = ss1(g, riadh, { 100: A(1), 101: { u: 2000, n: 2 } });
+  const r = g.appel({ action: 'recap', jeton: riadh, inventaire_id: id, comptes2: { 100: A(2) } }).recap;
   assert.equal(r.ecarts.length, 0);
   assert.equal(r.conformes, 2);
+  assert.deepEqual(g.appel({ action: 'cloturer', jeton: riadh, inventaire_id: id }).inventaire.comptes2, { 100: A(2) });
 });
 
 test('fin en mode ESSAI : PDF + mail [ESSAI], aucune écriture Odoo, emplacement libéré', () => {
   const { g, riadh, louay } = pret();
-  const d = g.appel({ action: 'demarrer', jeton: riadh, emplacement: 'SS1' });
-  const f = g.appel({ action: 'terminer', jeton: riadh, inventaire_id: d.inventaire.id, comptes: { 100: A(2), 101: { u: 2000, n: 2 } } });
+  const id = ss1(g, riadh, { 100: A(2), 101: { u: 2000, n: 2 } });
+  const f = g.appel({ action: 'terminer', jeton: riadh, inventaire_id: id });
   assert.ok(f.ok, f.erreur);
   assert.equal(f.inventaire.odoo, 'essai');
   assert.equal(f.inventaire.statut, 'termine');
@@ -96,38 +136,73 @@ test('fin en mode ESSAI : PDF + mail [ESSAI], aucune écriture Odoo, emplacement
   assert.equal(g.mails[0].to, 'depot.ejem@gmail.com, emballages@ejem.tn');
   assert.match(g.mails[0].attachments[0].getName(), /ESSAI\.pdf$/);
   const html = String(g.mails[0].attachments[0].bytes);
-  assert.match(html, /Riadh Sassi/); assert.match(html, /ESSAI/); assert.match(html, /4 palettes|4 \/ 4/);
-  const p = g.appel({ action: 'pdf', jeton: riadh, inventaire_id: d.inventaire.id });
+  assert.match(html, /Riadh Sassi/); assert.match(html, /ESSAI/); assert.match(html, /4 \/ 4/); assert.match(html, /Par zone/);
+  const p = g.appel({ action: 'pdf', jeton: riadh, inventaire_id: id });
   assert.ok(p.base64.length > 100);
-  assert.ok(g.appel({ action: 'demarrer', jeton: louay, emplacement: 'SS1' }).ok, 'emplacement libre après la fin');
-  assert.equal(g.appel({ action: 'terminer', jeton: riadh, inventaire_id: d.inventaire.id }).deja, true);
+  assert.ok(g.appel({ action: 'demarrer', jeton: louay, emplacement: 'SS1', zone: 'A' }).ok, 'emplacement libre après la fin');
+  assert.equal(g.appel({ action: 'terminer', jeton: riadh, inventaire_id: id }).deja, true);
+  assert.equal(g.lire_('DernierComptage').length, 2, 'date du dernier comptage gardée');
 });
 
-test('fin en mode RÉEL : seule la colonne « Compté » des stock.quant est écrite', () => {
-  const { g, riadh } = pret();
-  const cle = g.props.ADMIN_KEY;
-  g.adminReglages(cle, { mode: 'reel' });
-  const d = g.appel({ action: 'demarrer', jeton: riadh, emplacement: 'SS1' });
-  assert.equal(d.inventaire.mode, 'reel');
-  const f = g.appel({ action: 'terminer', jeton: riadh, inventaire_id: d.inventaire.id, comptes: { 100: A(1), 102: { u: 1000, n: 1 } } });
+test('fin en mode RÉEL : seuls les articles scannés partent dans la colonne « Compté »', () => {
+  const { g, riadh, louay } = pret();
+  g.adminReglages(g.props.ADMIN_KEY, { mode: 'reel' });
+  const a = compterZone(g, riadh, 'SS1', 'A', { 100: A(1) });
+  assert.equal(a.d.inventaire.mode, 'reel');
+  compterZone(g, louay, 'SS1', 'B', { 102: { u: 1000, n: 1 } }); compterZone(g, louay, 'SS1', 'C', {});
+  const f = g.appel({ action: 'terminer', jeton: louay, inventaire_id: a.id });
   assert.equal(f.inventaire.odoo, 'envoye', f.inventaire.erreur);
   assert.ok(g.odoo.ecritures.every((e) => e.model === 'stock.quant' && e.kw.context.inventory_mode === true));
-  const w = g.odoo.ecritures.filter((e) => e.method === 'write').map((e) => [e.args[0], e.args[1].inventory_quantity]).sort((a, b) => a[1] - b[1]);
-  assert.deepEqual(w, [[[901], 0], [[900], 48000]]);
+  const w = g.odoo.ecritures.filter((e) => e.method === 'write').map((e) => [e.args[0], e.args[1].inventory_quantity]);
+  assert.deepEqual(w, [[[900], 48000]], 'B (non compté) n\'est pas mis à 0');
   const c = g.odoo.ecritures.filter((e) => e.method === 'create').map((e) => e.args[0]);
   assert.deepEqual(c, [{ product_id: 102, location_id: 5, inventory_quantity: 1000 }]);
   assert.doesNotMatch(g.mails[0].subject, /ESSAI/);
+  assert.match(g.mails[0].subject, /Riadh Sassi, Louay Ben Hareb/);
 });
 
 test('échec Odoo en mode réel : le PDF et le mail partent quand même, erreur signalée', () => {
   const { g, riadh } = pret();
   g.adminReglages(g.props.ADMIN_KEY, { mode: 'reel' });
-  const d = g.appel({ action: 'demarrer', jeton: riadh, emplacement: 'SS1' });
+  const id = ss1(g, riadh, { 100: A(2) });
   const ex = g.odoo.execute; g.odoo.execute = (m, meth, a, k) => { if (meth === 'write') throw new Error('Accès refusé'); return ex(m, meth, a, k); };
-  const f = g.appel({ action: 'terminer', jeton: riadh, inventaire_id: d.inventaire.id, comptes: { 100: A(2) } });
+  const f = g.appel({ action: 'terminer', jeton: riadh, inventaire_id: id });
   assert.equal(f.inventaire.odoo, 'erreur');
   assert.match(f.inventaire.erreur, /Accès refusé/);
   assert.equal(g.mails.length, 1);
+});
+
+test('SS3 : cartons, palette refusée, attendu en cartons, mémoire des zones puis comptage d\'une zone seule', () => {
+  const { g, riadh, louay } = pret();
+  const d = g.appel({ action: 'demarrer', jeton: riadh, emplacement: 'SS3CENTRAL', zone: 'B' });
+  assert.ok(d.ok, d.erreur);
+  assert.equal(d.inventaire.unite, 'carton');
+  assert.deepEqual(d.codes['6191111111111'], { p: 104, u: 1000 });
+  assert.equal(d.codes['Palette de 20 cartons E'], undefined);
+  assert.equal(d.autres['Palette de 20 cartons E'].k, 'palette');
+  assert.equal(d.inventaire.attendu, 15, '5 cartons E + 10 cartons F');
+  assert.equal(d.produits[105].upp, 200);
+  g.appel({ action: 'finir_zone', jeton: riadh, part_id: d.inventaire.part_id, comptes: { 104: { u: 5000, n: 5 } } });
+  compterZone(g, louay, 'SS3', 'Carton', { 105: { u: 1800, n: 9 } });
+  ['A', 'C', 'Blanche'].forEach((z) => compterZone(g, louay, 'SS3', z, {}));
+  const r = g.appel({ action: 'recap', jeton: riadh, inventaire_id: d.inventaire.id }).recap;
+  assert.equal(r.unite, 'carton');
+  assert.deepEqual(r.ecarts.map((x) => [x.ref, x.odooPal, x.comptePal]), [['REF-F', 10, 9]]);
+  g.appel({ action: 'terminer', jeton: riadh, inventaire_id: d.inventaire.id });
+  assert.deepEqual(g.memoireZones_(19), { 104: 'B', 105: 'Carton' });
+  assert.match(g.mails[0].subject, /cartons/);
+  // Comptage de la seule zone B : seuls ses articles sont attendus ; l'appli connaît la zone de chaque article
+  const z = g.appel({ action: 'demarrer', jeton: louay, emplacement: 'SS3', zone: 'B', type: 'zone' });
+  assert.equal(z.inventaire.type, 'zone');
+  assert.equal(z.inventaire.attendu, 5);
+  assert.equal(z.inventaire.attenduZone, 5);
+  assert.equal(z.zonesArticles[105], 'Carton');
+  assert.deepEqual(z.inventaire.zones.map((x) => x.zone), ['B'], 'les autres zones ne bloquent pas la clôture');
+  assert.match(g.appel({ action: 'demarrer', jeton: riadh, emplacement: 'SS3', zone: 'A', type: 'total' }).erreur, /comptage par zone \(B\) est en cours/);
+  g.appel({ action: 'finir_zone', jeton: louay, part_id: z.inventaire.part_id, comptes: {} });
+  const r2 = g.appel({ action: 'recap', jeton: louay, inventaire_id: z.inventaire.id }).recap;
+  assert.deepEqual(r2.manquants.map((x) => x.ref), ['REF-E'], 'seul l\'article de la zone B est listé non compté');
+  assert.equal(r2.envoi.length, 0);
 });
 
 test('liste blanche : impossible d\'appliquer l\'inventaire ou d\'écrire ailleurs', () => {
@@ -143,7 +218,7 @@ test('admin : clé obligatoire, PIN changé = ancien PIN refusé et téléphones
   assert.throws(() => g.adminDonnees('mauvaise'), /invalide/);
   assert.match(g.doGet({ parameter: { k: 'x' } }).html, /invalide/);
   assert.equal(g.doGet({ parameter: { k: cle } }).t.cle, cle);
-  const d = g.appel({ action: 'demarrer', jeton: riadh, emplacement: 'SS2' });
+  const d = g.appel({ action: 'demarrer', jeton: riadh, emplacement: 'SS2', zone: 'A' });
   let a = g.adminDonnees(cle);
   assert.equal(a.inventaires[0].statut, 'en_cours');
   assert.throws(() => g.adminMagasinier(cle, { id: 'M8', nom: 'Louay Ben Hareb', email: MAIL, pin: '11111111' }), /déjà utilisé/);
@@ -173,8 +248,8 @@ test('clé API : testée puis enregistrée, jamais renvoyée, compteur de jours,
   assert.ok(!JSON.stringify(d).includes('nouvelle-cle'), 'la clé n\'est jamais renvoyée');
   g.props.ODOO_KEY_DATE = new Date(Date.now() - 85 * 86400000).toISOString();
   assert.equal(g.adminDonnees(cle).odoo.jours, 5);
-  const inv = g.appel({ action: 'demarrer', jeton: riadh, emplacement: 'SS1' });
-  g.appel({ action: 'terminer', jeton: riadh, inventaire_id: inv.inventaire.id, comptes: {} });
+  const id = ss1(g, riadh, {});
+  g.appel({ action: 'terminer', jeton: riadh, inventaire_id: id });
   assert.match(g.mails[0].htmlBody, /expire dans 5 jour/);
   g.odoo.execute = ex;
 });
@@ -215,42 +290,113 @@ test('rappel de clé : un seul mail à contact@ejem.tn à 10 jours, avec mode d\
   assert.equal(g.verifierCle(), true, 'nouvelle clé = nouveau rappel');
 });
 
-test('pause après 15 min : un autre magasinier continue le même comptage ; l\'ancien téléphone est écarté', () => {
+test('pause après 15 min : un autre magasinier continue la même zone ; l\'ancien téléphone est écarté', () => {
   const { g, riadh, louay } = pret();
-  const d = g.appel({ action: 'demarrer', jeton: riadh, emplacement: 'SS1' });
-  g.appel({ action: 'sauver', jeton: riadh, inventaire_id: d.inventaire.id, comptes: { 100: A(1) } });
-  g.majLigne_('Inventaires', 'id', d.inventaire.id, { maj: new Date(Date.now() - 16 * 60000).toISOString() });
-  const acc = g.appel({ action: 'accueil', jeton: louay });
-  assert.equal(acc.emplacements[0].enCours.pause, true);
-  assert.equal(acc.emplacements[0].enCours.palettes, 1);
-  assert.equal(g.appel({ action: 'demarrer', jeton: louay, emplacement: 'SS1' }).erreur, 'REPRISE');
-  const r = g.appel({ action: 'demarrer', jeton: louay, emplacement: 'SS1', reprendre: true });
+  const d = g.appel({ action: 'demarrer', jeton: riadh, emplacement: 'SS1', zone: 'A' });
+  g.appel({ action: 'sauver', jeton: riadh, part_id: d.inventaire.part_id, comptes: { 100: A(1) } });
+  g.majLigne_('Parts', 'id', d.inventaire.part_id, { maj: new Date(Date.now() - 16 * 60000).toISOString() });
+  const z = g.appel({ action: 'accueil', jeton: louay }).emplacements[0].enCours.zones[0];
+  assert.equal(z.statut, 'pause'); assert.equal(z.n, 1);
+  assert.equal(g.appel({ action: 'demarrer', jeton: louay, emplacement: 'SS1', zone: 'A' }).erreur, 'REPRISE');
+  const r = g.appel({ action: 'demarrer', jeton: louay, emplacement: 'SS1', zone: 'A', reprendre: true });
   assert.ok(r.ok, r.erreur);
-  assert.equal(r.inventaire.id, d.inventaire.id);
+  assert.equal(r.inventaire.part_id, d.inventaire.part_id);
   assert.deepEqual(r.inventaire.comptes, { 100: A(1) });
-  assert.equal(g.trouver_('Inventaires', 'id', d.inventaire.id).nom, 'Riadh Sassi → Louay Ben Hareb');
-  assert.match(g.appel({ action: 'sauver', jeton: riadh, inventaire_id: d.inventaire.id, comptes: {} }).erreur, /introuvable/);
+  assert.equal(g.trouver_('Parts', 'id', d.inventaire.part_id).nom, 'Riadh Sassi → Louay Ben Hareb');
+  assert.match(g.appel({ action: 'sauver', jeton: riadh, part_id: d.inventaire.part_id, comptes: {} }).erreur, /introuvable/);
 });
 
-test('admin : libérer met le comptage en pause sans rien perdre', () => {
+test('admin : libérer met les zones en pause ; rouvrir une zone terminée', () => {
   const { g, riadh, louay } = pret();
-  const d = g.appel({ action: 'demarrer', jeton: riadh, emplacement: 'SS2' });
+  const d = g.appel({ action: 'demarrer', jeton: riadh, emplacement: 'SS2', zone: 'A' });
   const k = g.props.ADMIN_KEY;
   const v = g.appel({ action: 'admin', fn: 'liberer', k, args: [d.inventaire.id] });
   assert.ok(v.ok, v.erreur);
-  assert.equal(g.appel({ action: 'accueil', jeton: louay }).emplacements[1].enCours.pause, true);
-  assert.equal(g.trouver_('Inventaires', 'id', d.inventaire.id).statut, 'en_cours');
+  assert.equal(g.appel({ action: 'accueil', jeton: louay }).emplacements[1].enCours.zones[0].statut, 'pause');
+  g.appel({ action: 'finir_zone', jeton: riadh, part_id: d.inventaire.part_id, comptes: {} });
+  const w = g.appel({ action: 'admin', fn: 'rouvrir', k, args: [d.inventaire.id, 'A'] });
+  assert.ok(w.ok, w.erreur);
+  assert.ok(g.appel({ action: 'demarrer', jeton: louay, emplacement: 'SS2', zone: 'A', reprendre: true }).ok);
+});
+
+test('admin : zones modifiables, pointage manuel, articles non comptés depuis 90 jours', () => {
+  const { g, riadh } = pret();
+  const k = g.props.ADMIN_KEY;
+  let a = g.adminReglages(k, { zones: { SS1: 'A, B, C, D', SS2: 'A,B,C', SS2BIS: 'Bloc', SS3: 'A,B,C,Carton,Blanche' }, manuel: false });
+  assert.deepEqual(a.zones[0].zones, ['A', 'B', 'C', 'D']);
+  assert.equal(a.reglages.manuel, false);
+  assert.equal(g.appel({ action: 'accueil', jeton: riadh }).manuel, false);
+  assert.throws(() => g.adminReglages(k, { zones: { SS1: '', SS2: 'A', SS2BIS: 'Bloc', SS3: 'A' } }), /au moins une zone/);
+  g.appel({ action: 'demarrer', jeton: riadh, emplacement: 'SS1', zone: 'D' });
+  assert.throws(() => g.adminReglages(k, { zones: { SS1: 'A', SS2: 'A,B,C', SS2BIS: 'Bloc', SS3: 'A,B,C,Carton,Blanche' } }), /comptage en cours/);
+  const n = g.adminNonComptes(k);
+  assert.deepEqual(n.map((x) => [x.code, x.liste.length]), [['SS1', 2], ['SS2', 1], ['SS2BIS', 0], ['SS3', 2]]);
 });
 
 test('corrections à la main : gardées, listées dans le récap et le PDF', () => {
   const { g, riadh } = pret();
-  const d = g.appel({ action: 'demarrer', jeton: riadh, emplacement: 'SS1' });
-  const comptes = { 100: { u: 96000, n: 2, m: 1 }, 101: { u: 0, n: 0, m: 1 } };
-  const r = g.appel({ action: 'recap', jeton: riadh, inventaire_id: d.inventaire.id, comptes }).recap;
+  const id = ss1(g, riadh, { 100: { u: 96000, n: 2, m: 1 }, 101: { u: 0, n: 0, m: 1 } });
+  const r = g.appel({ action: 'recap', jeton: riadh, inventaire_id: id }).recap;
   assert.deepEqual(r.corriges.map((x) => [x.ref, x.comptePal, x.corrections]), [['REF-A', 2, 1], ['REF-B', 0, 1]]);
   assert.deepEqual(r.manquants.map((x) => x.ref), ['REF-B']);
-  const t = g.appel({ action: 'terminer', jeton: riadh, inventaire_id: d.inventaire.id, comptes });
+  const t = g.appel({ action: 'terminer', jeton: riadh, inventaire_id: id });
   assert.ok(t.ok, t.erreur);
+});
+
+test('pointage BL : recherche par code ou derniers chiffres, BL du dépôt seulement', () => {
+  const { g, riadh } = pret();
+  const c = g.appel({ action: 'bl_chercher', jeton: riadh, code: 'sh2612-04305' });
+  assert.ok(c.ok, c.erreur);
+  assert.deepEqual(c.bls.map((b) => [b.id, b.client]), [[500, 'CLIENT X']]);
+  const ch = g.appel({ action: 'bl_chercher', jeton: riadh, chiffres: '4306' });
+  assert.deepEqual(ch.bls.map((b) => b.name), ['SH2612-04306']);
+  const dom = g.odoo.appels.filter((a) => a.model === 'stock.picking').pop().args[0];
+  assert.ok(dom.some((t) => t[0] === 'picking_type_id' && t[2] === 2) && dom.some((t) => t[1] === 'child_of'), 'BL du dépôt seulement');
+  assert.match(g.appel({ action: 'bl_chercher', jeton: riadh, chiffres: '12' }).erreur, /au moins 3 chiffres/);
+});
+
+test('pointage BL : conforme sans mail ; non conforme = motif obligatoire, mail immédiat avec PDF', () => {
+  const { g, riadh } = pret();
+  const o = g.appel({ action: 'bl_ouvrir', jeton: riadh, bl_id: 500 });
+  assert.ok(o.ok, o.erreur);
+  assert.deepEqual(o.lignes.map((l) => [l.ref, l.qte, l.upc]), [['REF-E', 3000, 1000], ['REF-F', 400, 200]]);
+  assert.equal(o.codes['Palette de 20 cartons E'].k, 'palette');
+  assert.equal(o.deja, null);
+  const ok = g.appel({ action: 'bl_terminer', jeton: riadh, bl_id: 500, pointes: { 104: { u: 3000, n: 3 }, 105: { u: 400, n: 2 } } });
+  assert.equal(ok.statut, 'conforme');
+  assert.equal(g.mails.length, 0);
+  assert.equal(g.appel({ action: 'bl_ouvrir', jeton: riadh, bl_id: 500 }).deja.statut, 'conforme');
+  const ko = { action: 'bl_terminer', jeton: riadh, bl_id: 500, pointes: { 104: { u: 2000, n: 2 }, 105: { u: 400, n: 1, man: 400 } } };
+  assert.equal(g.appel(ko).erreur, 'MOTIF');
+  assert.match(g.appel({ ...ko, motif: 'autre' }).erreur, /Précise/);
+  const r = g.appel({ ...ko, motif: 'rupture' });
+  assert.equal(r.statut, 'non_conforme'); assert.equal(r.ecarts, 1); assert.equal(r.manuel, 1);
+  assert.equal(g.mails.length, 1);
+  assert.match(g.mails[0].subject, /^\[ESSAI\] BL NON CONFORME SH2612-04305 – CLIENT X – Rupture de stock/);
+  assert.match(g.mails[0].htmlBody, /REF-E : attendu 3000 u, pointé 2000 u \(manque 1000 u\)/);
+  assert.match(String(g.mails[0].attachments[0].bytes), /sans scan/);
+  g.adminReglages(g.props.ADMIN_KEY, { manuel: false });
+  assert.match(g.appel({ ...ko, motif: 'rupture' }).erreur, /interdit/);
+  assert.match(g.appel({ action: 'bl_ouvrir', jeton: riadh, bl_id: 502 }).erreur, /introuvable/);
+});
+
+test('bilan du soir : taux, BL sans contrôle, top articles ; déclencheur 16 h 30 ; rien le dimanche', () => {
+  const { g, riadh } = pret();
+  g.activerBilan(); assert.ok(g.declencheurs.includes('bilanSoir'));
+  g.appel({ action: 'bl_terminer', jeton: riadh, bl_id: 500, pointes: { 104: { u: 2000, n: 2 }, 105: { u: 400, n: 2 } }, motif: 'abime' });
+  g.setReglage_('bilan_dernier', '2026-12-12T00:00:00.000Z');
+  const maintenant = new Date(Date.now() + 1000);
+  const samedi = new Date('2026-12-12T15:30:00Z');
+  g.odoo.pickings.forEach((p) => { p.date_done = '2026-12-12 08:00:00'; });
+  const b = g.bilanSoir(samedi.getTime() < Date.now() ? maintenant : samedi);
+  assert.ok(b);
+  assert.equal(b.stats.tauxJour, 0);
+  assert.deepEqual(b.sansControle.map((x) => x.bl), ['SH2612-04306'], 'le BL du Lac est exclu, le BL contrôlé aussi');
+  assert.deepEqual(b.stats.top.map((x) => [x.ref, x.fois]), [['REF-E', 1]]);
+  const m = g.mails.pop();
+  assert.match(m.subject, /Bilan pointage BL du .* – 0 % conformes, 1 BL sans contrôle/);
+  assert.match(m.htmlBody, /SH2612-04306/);
+  assert.equal(g.bilanSoir(new Date('2026-12-13T15:30:00Z')), null, 'dimanche');
 });
 
 test('miniature produit : lue dans Odoo (image_128), réservée aux magasiniers connectés', () => {

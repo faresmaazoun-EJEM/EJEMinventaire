@@ -2,7 +2,7 @@
 <html lang="fr">
 <head>
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>EJEM Inventaire – Administration</title>
+<title>EJEM Stock – Administration</title>
 <link rel="icon" href="icon-192.png">
 <meta charset="utf-8">
 <style>
@@ -45,12 +45,14 @@
 <body>
 <header>
   <img src="logo-ejem.jpg" alt="EJEM">
-  <h1>Inventaire palettes · Administration</h1>
+  <h1>EJEM Stock · Inventaire et pointage BL · Administration</h1>
   <span id="compteur-cle" class="mode" title="Jours restants avant l'expiration de la clé API Odoo"></span>
   <span id="mode" class="mode"></span>
 </header>
 <nav>
   <button data-o="inv" class="on">Inventaires</button>
+  <button data-o="bl">Pointage BL</button>
+  <button data-o="nc">Non comptés (90 j)</button>
   <button data-o="mag">Magasiniers</button>
   <button data-o="reg">Réglages</button>
 </nav>
@@ -61,13 +63,28 @@
   <section id="o-inv">
     <div class="barre">
       <select id="f-mag"><option value="">Tous les magasiniers</option></select>
-      <select id="f-emp"><option value="">Tous les emplacements</option><option>SS1</option><option>SS2</option><option>SS2BIS</option></select>
+      <select id="f-emp"><option value="">Tous les emplacements</option><option>SS1</option><option>SS2</option><option>SS2BIS</option><option>SS3</option></select>
       <select id="f-st"><option value="">Tous les statuts</option><option value="en_cours">En cours</option><option value="termine">Terminé</option><option value="annule">Annulé</option></select>
       <button class="btn sec" onclick="charger()">Actualiser</button>
     </div>
-    <table><thead><tr><th>Date</th><th>Emplacement</th><th>Magasinier</th><th>Statut</th><th>Mode</th><th>Palettes</th><th>Durée</th><th>Écarts</th><th>Non scannés</th><th>Ailleurs</th><th>Odoo</th><th></th></tr></thead>
+    <table><thead><tr><th>Date</th><th>Emplacement</th><th>Magasinier</th><th>Statut</th><th>Mode</th><th>Comptés</th><th>Durée</th><th>Écarts</th><th>Non comptés</th><th>Ailleurs</th><th>Odoo</th><th></th></tr></thead>
       <tbody id="t-inv"></tbody></table>
     <div id="detail"></div>
+  </section>
+
+  <section id="o-bl" hidden>
+    <div class="barre">
+      <select id="f-bl"><option value="">Tous les contrôles</option><option value="non_conforme">Non conformes</option><option value="conforme">Conformes</option></select>
+      <button class="btn sec" onclick="charger()">Actualiser</button>
+      <span class="aide" id="bl-bilan"></span>
+    </div>
+    <table><thead><tr><th>Date</th><th>BL</th><th>Client</th><th>Magasinier</th><th>Résultat</th><th>Motif</th><th>Sans scan</th><th>Mode</th><th></th></tr></thead><tbody id="t-bl"></tbody></table>
+  </section>
+
+  <section id="o-nc" hidden>
+    <div class="barre"><button class="btn" onclick="nonComptes()">Calculer (lecture Odoo)</button>
+      <span class="aide">Articles en stock dans Odoo qui n'ont pas été scannés avec l'appli depuis plus de 90 jours, ou jamais.</span></div>
+    <div id="t-nc"></div>
   </section>
 
   <section id="o-mag" hidden>
@@ -86,7 +103,13 @@
         <select id="r-mode"><option value="essai">ESSAI : rien n'est envoyé dans Odoo, le PDF est marqué ESSAI</option><option value="reel">RÉEL : les quantités comptées sont envoyées dans Odoo (à appliquer par un administrateur)</option></select>
         <span class="aide">Le mode s'applique aux inventaires démarrés après le changement.</span>
       </div>
-      <h3>Destinataires du récap PDF</h3>
+      <h3>Pointage BL</h3>
+      <div class="champ"><label><input type="checkbox" id="r-manuel"> Pointage à la main autorisé (articles sans code carton)</label>
+        <span class="aide">Décoché : le magasinier doit scanner chaque carton ; les lignes sans code ne peuvent plus être pointées à la main.</span></div>
+      <h3>Zones de chaque emplacement</h3>
+      <div id="r-zones"></div>
+      <span class="aide">Séparer les zones par une virgule. Modifiable seulement quand aucun comptage n'est en cours sur l'emplacement.</span>
+      <h3>Destinataires des récaps, des BL non conformes et du bilan de 16 h 30</h3>
       <div class="champ">
         <input id="r-dest" placeholder="adresse1, adresse2">
         <span class="aide">Séparer les adresses par une virgule.</span>
@@ -113,7 +136,8 @@ function $(id) { return document.getElementById(id); }
 function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
 function msg(t, ok) { var m = $('msg'); m.textContent = t; m.className = 'msg ' + (ok ? 'ok' : 'ko'); if (ok) setTimeout(function () { m.className = 'msg'; }, 4000); }
 var FN = { adminDonnees: 'donnees', adminDetail: 'detail', adminPdf: 'pdf', adminMagasinier: 'magasinier', adminImporter: 'importer',
-  adminReglages: 'reglages', adminAnnuler: 'annuler', adminLiberer: 'liberer', adminCleOdoo: 'cle' };
+  adminReglages: 'reglages', adminAnnuler: 'annuler', adminLiberer: 'liberer', adminCleOdoo: 'cle', adminRouvrirZone: 'rouvrir',
+  adminNonComptes: 'nonComptes', adminPdfControle: 'pdfControle' };
 function appel(fn, args, suite) {
   if (!CLE) return msg('Lien d\'administration invalide : utiliser le bouton « Inventaire » dans Odoo.', false);
   fetch(window.RELAY_URL, { method: 'POST', body: JSON.stringify({ action: 'admin', fn: FN[fn], k: CLE, args: args || [] }) })
@@ -126,17 +150,25 @@ function date(iso) { if (!iso) return ''; var d = new Date(iso); return d.toLoca
 document.querySelectorAll('nav button').forEach(function (b) {
   b.onclick = function () {
     document.querySelectorAll('nav button').forEach(function (x) { x.classList.toggle('on', x === b); });
-    ['inv', 'mag', 'reg'].forEach(function (o) { $('o-' + o).hidden = o !== b.dataset.o; });
+    ['inv', 'bl', 'nc', 'mag', 'reg'].forEach(function (o) { $('o-' + o).hidden = o !== b.dataset.o; });
   };
 });
-['f-mag', 'f-emp', 'f-st'].forEach(function (i) { $(i).onchange = afficher; });
+['f-mag', 'f-emp', 'f-st', 'f-bl'].forEach(function (i) { $(i).onchange = afficher; });
 
 function charger() { appel('adminDonnees', [], function (d) { D = d; afficher(); }); }
 
 function afficher() {
   $('mode').textContent = D.reglages.mode === 'reel' ? 'MODE RÉEL' : 'MODE ESSAI';
   $('mode').className = 'mode ' + D.reglages.mode;
-  $('r-mode').value = D.reglages.mode; $('r-dest').value = D.reglages.destinataires;
+  $('r-mode').value = D.reglages.mode; $('r-dest').value = D.reglages.destinataires; $('r-manuel').checked = D.reglages.manuel;
+  $('r-zones').innerHTML = D.zones.map(function (z) { return '<div class="champ"><label><b>' + esc(z.code) + '</b>' + (z.rangement ? ' (articles rangés par zone)' : ' (zones pour partager le travail)') + '</label><input data-zc="' + esc(z.code) + '" value="' + esc(z.zones.join(', ')) + '"></div>'; }).join('');
+  var fb = $('f-bl').value, cl = D.controles.filter(function (c) { return !fb || c.statut === fb; });
+  $('bl-bilan').textContent = D.reglages.bilanDernier ? 'Dernier bilan envoyé le ' + date(D.reglages.bilanDernier) : 'Bilan de 16 h 30 : pas encore envoyé';
+  $('t-bl').innerHTML = cl.length ? cl.map(function (c) {
+    return '<tr><td>' + date(c.fin) + '</td><td>' + esc(c.bl) + '</td><td>' + esc(c.client) + '</td><td>' + esc(c.nom) + '</td><td>' + (c.statut === 'conforme' ? '<span class="vert">Conforme</span>' : '<span class="pill p-erreur">Non conforme</span>') +
+      '</td><td>' + esc(c.motif) + '</td><td>' + (c.manuel ? c.manuel + ' ligne(s)' : '') + '</td><td><span class="pill p-' + c.mode + '">' + (c.mode === 'reel' ? 'Réel' : 'Essai') + '</span></td><td>' +
+      (c.pdf ? '<button class="btn sec" onclick="pdfCtl(\'' + esc(c.id) + '\')">PDF</button>' : '') + '</td></tr>';
+  }).join('') : '<tr><td colspan="9" class="aide">Aucun contrôle.</td></tr>';
   var o = D.odoo, a = $('alerte-cle');
   if (!$('cle-login').value) $('cle-login').value = o.login || 'depot.ejem@gmail.com';
   $('cle-etat').innerHTML = o.presente ? (o.date ? 'Clé enregistrée le ' + date(o.date) + ', expire vers le ' + new Date(o.expire).toLocaleDateString('fr-FR') + ' (' + o.jours + ' jour(s)).' : 'Clé présente (date inconnue).') : '<span class="rouge">Aucune clé : l\'appli ne peut pas lire Odoo.</span>';
@@ -156,9 +188,11 @@ function afficher() {
     var n = i.nb || {};
     var st = { termine: 'Terminé', en_cours: 'En cours', annule: 'Annulé' }[i.statut] || i.statut;
     var od = { envoye: '<span class="vert">Envoyé</span>', erreur: '<span class="pill p-erreur">Échec</span>', essai: '–' }[i.odoo] || '';
-    return '<tr class="cl" onclick="detail(\'' + esc(i.id) + '\')"><td>' + date(i.debut) + '</td><td>' + esc(i.emplacement) + '</td><td>' + esc(i.nom) +
+    var zs = i.type === 'zone' ? ' <span class="aide">zone' + (i.zones.length > 1 ? 's ' : ' ') + esc(i.zones.join(', ')) + '</span>' : '';
+    var ze = i.zonesEtat ? '<div class="aide">' + i.zonesEtat.map(function (x) { return esc(x.zone) + ' : ' + ({ libre: 'libre', en_cours: 'en cours (' + esc(x.nom) + ')', pause: 'pause (' + esc(x.nom) + ')', terminee: '✓ ' + esc(x.nom) }[x.statut]); }).join(' · ') + '</div>' : '';
+    return '<tr class="cl" onclick="detail(\'' + esc(i.id) + '\')"><td>' + date(i.debut) + '</td><td>' + esc(i.emplacement) + zs + '</td><td>' + esc(i.nom) + ze +
       '</td><td><span class="pill p-' + i.statut + '">' + st + '</span></td><td><span class="pill p-' + i.mode + '">' + (i.mode === 'reel' ? 'Réel' : 'Essai') +
-      '</span></td><td>' + i.palettes + ' / ' + (i.attendu || '–') + '</td><td>' + esc(i.duree) + '</td><td' + (n.ecarts ? ' class="rouge"' : '') + '>' + (n.ecarts == null ? '' : n.ecarts) +
+      '</span></td><td>' + (i.zonesEtat ? i.zonesEtat.reduce(function (t, x) { return t + (x.n || 0); }, 0) : i.palettes) + ' / ' + (i.attendu || '–') + '</td><td>' + esc(i.duree) + '</td><td' + (n.ecarts ? ' class="rouge"' : '') + '>' + (n.ecarts == null ? '' : n.ecarts) +
       '</td><td' + (n.manquants ? ' class="rouge"' : '') + '>' + (n.manquants == null ? '' : n.manquants) + '</td><td>' + (n.hors == null ? '' : n.hors) + '</td><td>' + od + '</td><td>' +
       (i.statut === 'termine' ? '<button class="btn sec" onclick="event.stopPropagation();pdf(\'' + esc(i.id) + '\')">PDF</button>' : '') +
       (i.statut === 'en_cours' ? '<button class="btn" onclick="event.stopPropagation();liberer(\'' + esc(i.id) + '\')">Libérer</button> <button class="btn dang" onclick="event.stopPropagation();annuler(\'' + esc(i.id) + '\')">Annuler</button>' : '') + '</td></tr>';
@@ -171,15 +205,22 @@ function afficher() {
 
 function liste(titre, l, hors) {
   if (!l || !l.length) return '';
-  return '<h4>' + titre + ' (' + l.length + ')</h4><table><tr><th>Réf.</th><th>Article</th><th>Palettes Odoo</th><th>Palettes comptées</th><th>Unités Odoo</th><th>Unités comptées</th>' + (hors ? '<th>Rangé dans Odoo à</th>' : '') + '</tr>' +
+  var U = (D && D.uniteDetail === 'carton') ? 'Cartons' : 'Palettes';
+  return '<h4>' + titre + ' (' + l.length + ')</h4><table><tr><th>Réf.</th><th>Article</th><th>' + U + ' Odoo</th><th>' + U + ' comptés</th><th>Unités Odoo</th><th>Unités comptées</th>' + (hors ? '<th>Rangé dans Odoo à</th>' : '') + '</tr>' +
     l.map(function (x) { return '<tr><td>' + esc(x.ref) + '</td><td>' + esc(x.nom) + '</td><td>' + (x.odooPal == null ? '–' : x.odooPal) + '</td><td>' + x.comptePal + '</td><td>' + x.odooU + '</td><td>' + x.compteU + '</td>' + (hors ? '<td>' + esc(x.rangeA || 'nulle part') + '</td>' : '') + '</tr>'; }).join('') + '</table>';
 }
 
 function detail(id) {
   appel('adminDetail', [id], function (d) {
-    var i = d.inventaire, r = d.recap;
-    $('detail').innerHTML = '<div class="panneau"><h3>' + esc(i.id) + ' · ' + esc(i.nom) + '</h3><div class="aide">Début ' + date(i.debut) + (i.fin ? ' · fin ' + date(i.fin) : '') + ' · ' + esc(i.duree) + ' · ' + i.palettes + ' palettes sur ' + (i.attendu || '–') + ' attendues' + (i.erreur ? ' · <span class="rouge">' + esc(i.erreur) + '</span>' : '') + '</div>' +
-      (r ? (r.conformes != null ? '<p>' + r.conformes + ' article(s) conforme(s).</p>' : '') + liste('Écarts', r.ecarts) + liste('Attendus non scannés (envoyés à 0)', r.manquants) + liste('Scannés ici mais rangés ailleurs', r.hors, true) + liste('Mouvements Odoo pendant le comptage', r.mouvements)
+    var i = d.inventaire, r = d.recap; D.uniteDetail = i.unite;
+    var enc = D.inventaires.filter(function (x) { return x.id === i.id; })[0] || {};
+    var zones = enc.zonesEtat ? '<h4>Zones</h4><table><tr><th>Zone</th><th>État</th><th>Magasinier</th><th>Comptés</th><th></th></tr>' + enc.zonesEtat.map(function (x) {
+      return '<tr><td>' + esc(x.zone) + '</td><td>' + ({ libre: 'Libre', en_cours: 'En cours', pause: 'En pause', terminee: 'Terminée' }[x.statut]) + '</td><td>' + esc(x.nom || '') + '</td><td>' + (x.n || 0) + '</td><td>' +
+        (x.statut === 'terminee' ? '<button class="btn sec" onclick="rouvrir(\'' + esc(i.id) + '\',\'' + esc(x.zone) + '\')">Rouvrir</button>' : '') + '</td></tr>';
+    }).join('') + '</table>' : '';
+    $('detail').innerHTML = '<div class="panneau"><h3>' + esc(i.id) + ' · ' + esc(i.nom) + '</h3><div class="aide">Début ' + date(i.debut) + (i.fin ? ' · fin ' + date(i.fin) : '') + ' · ' + esc(i.duree) + ' · ' + i.palettes + (i.unite === 'carton' ? ' cartons' : ' palettes') + ' sur ' + (i.attendu || '–') + ' attendus' + (i.erreur ? ' · <span class="rouge">' + esc(i.erreur) + '</span>' : '') + '</div>' + zones +
+      (r ? (r.conformes != null ? '<p>' + r.conformes + ' article(s) conforme(s).</p>' : '') + (r.parZone ? '<p class="aide">' + r.parZone.map(function (x) { return 'Zone ' + esc(x.zone) + ' : ' + x.n + (x.nom ? ' (' + esc(x.nom) + ')' : ''); }).join(' · ') + '</p>' : '') +
+        liste('Écarts', r.ecarts) + liste('Non comptés (rien envoyé dans Odoo)', r.manquants) + liste('Scannés ici mais rangés ailleurs', r.hors, true) + liste('Mouvements Odoo pendant le comptage', r.mouvements)
         : '<p class="aide">Récap disponible quand l\'inventaire est terminé.</p>') + '</div>';
     $('detail').scrollIntoView({ behavior: 'smooth' });
   });
@@ -195,8 +236,27 @@ function pdf(id) {
 }
 
 function liberer(id) {
-  if (!confirm('Libérer cet emplacement ? Le comptage est gardé et pourra être continué par n\'importe quel magasinier.')) return;
-  appel('adminLiberer', [id], function (d) { D = d; afficher(); msg('Emplacement libéré : le comptage peut être repris.', true); });
+  if (!confirm('Libérer les zones en cours ? Leur comptage est gardé et pourra être continué par n\'importe quel magasinier.')) return;
+  appel('adminLiberer', [id], function (d) { D = d; afficher(); msg('Zones libérées : le comptage peut être repris.', true); });
+}
+function rouvrir(id, zone) {
+  if (!confirm('Rouvrir la zone ' + zone + ' ? Son comptage est gardé ; un magasinier pourra la continuer.')) return;
+  appel('adminRouvrirZone', [id, zone], function (d) { D = d; afficher(); detail(id); msg('Zone ' + zone + ' rouverte.', true); });
+}
+function telecharger(p) {
+  var b = atob(p.base64), a = new Uint8Array(b.length);
+  for (var k = 0; k < b.length; k++) a[k] = b.charCodeAt(k);
+  var l = document.createElement('a'); l.href = URL.createObjectURL(new Blob([a], { type: 'application/pdf' })); l.download = p.nom; l.click();
+}
+function pdfCtl(id) { msg('Préparation du PDF…', true); appel('adminPdfControle', [id], telecharger); }
+function nonComptes() {
+  $('t-nc').innerHTML = '<p class="aide">Lecture d\'Odoo…</p>';
+  appel('adminNonComptes', [], function (l) {
+    $('t-nc').innerHTML = l.map(function (e) {
+      return '<div class="panneau"><h3>' + esc(e.code) + ' : ' + e.liste.length + ' article(s) sur ' + e.total + ' en stock</h3>' + (e.liste.length ? '<table><tr><th>Réf.</th><th>Article</th><th>Dernier comptage</th></tr>' +
+        e.liste.map(function (x) { return '<tr><td>' + esc(x.ref) + '</td><td>' + esc(x.nom) + '</td><td>' + (x.dernier ? x.dernier.split('-').reverse().join('/') : '<span class="rouge">jamais</span>') + '</td></tr>'; }).join('') + '</table>' : '<p class="vert">Tout est compté depuis moins de 90 jours.</p>') + '</div>';
+    }).join('');
+  });
 }
 function annuler(id) {
   if (!confirm('Annuler ce comptage en cours ? L\'emplacement sera libéré et rien ne sera envoyé dans Odoo.')) return;
@@ -234,7 +294,8 @@ function enregistrerCle() {
 function enregistrerReglages() {
   var m = $('r-mode').value;
   if (m === 'reel' && D.reglages.mode !== 'reel' && !confirm('Passer en mode RÉEL ? Les prochains inventaires rempliront la quantité comptée dans Odoo.')) return;
-  appel('adminReglages', [{ mode: m, destinataires: $('r-dest').value }], function (d) { D = d; afficher(); msg('Réglages enregistrés.', true); });
+  var zones = {}; document.querySelectorAll('[data-zc]').forEach(function (x) { zones[x.dataset.zc] = x.value; });
+  appel('adminReglages', [{ mode: m, destinataires: $('r-dest').value, manuel: $('r-manuel').checked, zones: zones }], function (d) { D = d; afficher(); msg('Réglages enregistrés.', true); });
 }
 
 charger();

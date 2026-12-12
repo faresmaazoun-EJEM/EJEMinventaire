@@ -14,14 +14,20 @@ function adminDonnees(cle) {
     var r = resume_(i); r.magasinier_id = i.magasinier_id;
     var d = i.recap ? JSON.parse(i.recap) : null;
     r.nb = d ? { ecarts: d.ecarts.length, manquants: d.manquants.length, hors: d.hors.length, mouvements: d.mouvements.length, conformes: d.conformes } : null;
+    if (i.statut === 'en_cours') r.zonesEtat = etatZones_(i);
     return r;
   }).reverse();
+  var controles = lire_('Controles').map(function (c) {
+    return { id: c.id, bl: c.bl, client: c.client, nom: c.nom, fin: c.fin, statut: c.statut, motif: libelleMotif_(c), manuel: Number(c.manuel || 0), mode: c.mode, pdf: !!c.pdf_id };
+  }).reverse().slice(0, 300);
   return {
-    inventaires: invs,
+    inventaires: invs, controles: controles,
+    zones: EMPLACEMENTS.map(function (z) { return { code: z.code, zones: zonesDe_(z), rangement: !!z.rangeParZone }; }),
     magasiniers: lire_('Magasiniers').map(function (m) {
       return { id: m.id, nom: m.nom, email: m.email, pin: m.pin_hash ? (m.pin_source === 'CIN' ? 'CIN (Odoo)' : 'personnalisé') : 'aucun', actif: m.actif !== 'non' };
     }),
-    reglages: { mode: essai_() ? 'essai' : 'reel', destinataires: reglage_('destinataires', DESTINATAIRES_DEFAUT) },
+    reglages: { mode: essai_() ? 'essai' : 'reel', destinataires: reglage_('destinataires', DESTINATAIRES_DEFAUT), manuel: manuelAutorise_(),
+      bilanDernier: reglage_('bilan_dernier', '') },
     odoo: etatCle_()
   };
 }
@@ -113,16 +119,58 @@ function adminReglages(cle, x) {
   admin_(cle);
   if (x.mode === 'essai' || x.mode === 'reel') setReglage_('mode', x.mode);
   if (x.destinataires !== undefined) setReglage_('destinataires', String(x.destinataires).trim());
+  if (x.manuel === true || x.manuel === false) setReglage_('pointage_manuel', x.manuel ? 'oui' : 'non');
+  if (x.zones) {
+    var cfg = {};
+    EMPLACEMENTS.forEach(function (z) {
+      var l = String(x.zones[z.code] || '').split(',').map(function (s) { return s.trim(); }).filter(function (s, i, t) { return s && t.indexOf(s) === i; });
+      if (!l.length) throw new Error(z.code + ' : il faut au moins une zone');
+      var enCours = lire_('Inventaires').filter(function (i) { return Number(i.emplacement_id) === z.id && i.statut === 'en_cours' && i.zones; })[0];   // les comptages d'avant les zones (sans « zones ») sont ignorés
+      if (enCours && l.join(',') !== zonesDe_(z).join(',')) throw new Error(z.code + ' : comptage en cours, zones modifiables après sa fin');
+      cfg[z.code] = l;
+    });
+    setReglage_('zones', JSON.stringify(cfg));
+  }
   return adminDonnees(cle);
 }
 
-/** Met un comptage en pause tout de suite : l'emplacement peut être repris par un autre magasinier, rien n'est perdu. */
+/** Met en pause tout de suite les zones en cours d'un inventaire : elles peuvent être reprises par un autre magasinier, rien n'est perdu. */
 function adminLiberer(cle, id) {
   admin_(cle);
   var i = trouver_('Inventaires', 'id', id);
   if (!i || i.statut !== 'en_cours') throw new Error('Seul un inventaire en cours peut être libéré');
-  majLigne_('Inventaires', 'id', id, { maj: new Date(Date.now() - (PAUSE_MIN + 1) * 60000).toISOString() });
+  partsDe_(id).forEach(function (p) {
+    if (p.statut !== 'terminee') majLigne_('Parts', 'id', p.id, { maj: new Date(Date.now() - (PAUSE_MIN + 1) * 60000).toISOString() });
+  });
   return adminDonnees(cle);
+}
+
+/** Rouvre une zone terminée par erreur (le comptage de la zone est gardé). */
+function adminRouvrirZone(cle, id, zone) {
+  admin_(cle);
+  var i = trouver_('Inventaires', 'id', id);
+  if (!i || i.statut !== 'en_cours') throw new Error('Seul un inventaire en cours peut être modifié');
+  var p = partsDe_(id).filter(function (x) { return x.zone === zone; })[0];
+  if (!p) throw new Error('Zone pas commencée');
+  majLigne_('Parts', 'id', p.id, { statut: 'en_cours', fin: '', maj: new Date(Date.now() - (PAUSE_MIN + 1) * 60000).toISOString() });
+  return adminDonnees(cle);
+}
+
+/** Articles en stock non comptés avec l'appli depuis plus de 90 jours, par emplacement (lecture Odoo). */
+function adminNonComptes(cle) {
+  admin_(cle);
+  return EMPLACEMENTS.map(function (z) {
+    var ref = referentielOdoo_(z.id, z.unite), l = nonComptes_(z, ref);
+    return { code: z.code, total: ref.attendusDetail.length, liste: l };
+  });
+}
+
+function adminPdfControle(cle, id) {
+  admin_(cle);
+  var c = trouver_('Controles', 'id', id);
+  if (!c || !c.pdf_id) throw new Error('Pas de PDF pour ce contrôle (seuls les BL non conformes en ont un)');
+  var b = DriveApp.getFileById(c.pdf_id).getBlob();
+  return { nom: b.getName() || (c.bl + '.pdf'), base64: Utilities.base64Encode(b.getBytes()) };
 }
 
 /** Annule un comptage abandonné (rien n'est envoyé dans Odoo). */

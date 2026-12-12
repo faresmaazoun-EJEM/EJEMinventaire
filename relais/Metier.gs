@@ -26,10 +26,11 @@ function recap_(attendus, comptes, produits, ailleurs, mouvements) {
     var c = comptes[a.pid] || { u: 0, n: 0 };
     var ligne = { pid: a.pid, ref: a.ref, nom: a.nom, odooU: a.qte, compteU: c.u,
       odooPal: palettes_(a.qte, a.upp), comptePal: c.n || palettes_(c.u, a.upp) || 0 };
-    if (!c.u) manquants.push(ligne);
-    else if (Math.abs(c.u - a.qte) > 0.0001) ecarts.push(ligne);
+    if (!c.u) { manquants.push(ligne); if (mvt[a.pid]) bouges.push(ligne); return; }
+    if (Math.abs(c.u - a.qte) > 0.0001) ecarts.push(ligne);
     else ok++;
     if (mvt[a.pid]) bouges.push(ligne);
+    // Seuls les articles scannés partent dans Odoo (décision du 13/12) : un article non compté n'est jamais mis à 0.
     // Une seule ligne de stock porte la quantité comptée ; les éventuelles autres passent à 0.
     (a.quants || []).forEach(function (q, i) { envoi.push({ pid: a.pid, quantId: q.id, qte: i === 0 ? c.u : 0 }); });
     if (!(a.quants || []).length) envoi.push({ pid: a.pid, quantId: null, qte: c.u });
@@ -56,6 +57,80 @@ function recap_(attendus, comptes, produits, ailleurs, mouvements) {
   return { ecarts: ecarts, manquants: manquants, hors: hors, mouvements: bouges, envoi: envoi,
     conformes: ok, palettes: palettes, corriges: corriges, points: ecarts.length + manquants.length + hors.length + bouges.length,
     aRecompter: ecarts.concat(manquants).map(function (l) { return l.pid; }) };
+}
+
+/** Additionne les comptages des zones : {pid: {u, n, m}}. */
+function sommeComptes_(liste) {
+  var r = {};
+  (liste || []).forEach(function (c) {
+    Object.keys(c || {}).forEach(function (k) {
+      var v = c[k] || {}, t = r[k] || (r[k] = { u: 0, n: 0 });
+      t.u = Math.round((t.u + Number(v.u || 0)) * 1000) / 1000; t.n += Number(v.n || 0);
+      if (v.m) t.m = (t.m || 0) + Number(v.m);
+    });
+  });
+  return r;
+}
+
+/** Zone où chaque article a été le plus compté (pour la mémoire des zones). parts : [{zone, comptes}] */
+function zonesDominantes_(parts) {
+  var best = {};
+  (parts || []).forEach(function (p) {
+    Object.keys(p.comptes || {}).forEach(function (k) {
+      var n = Number((p.comptes[k] || {}).n || 0);
+      if (n > 0 && (!best[k] || n > best[k].n)) best[k] = { zone: p.zone, n: n };
+    });
+  });
+  var r = {}; Object.keys(best).forEach(function (k) { r[k] = best[k].zone; });
+  return r;
+}
+
+/**
+ * Contrôle d'un BL : compare ce qui a été pointé à ce que dit Odoo.
+ * lignes  : [{pid, ref, nom, qte (unités), upc (unités par carton)}]
+ * pointes : {pid: {u (unités pointées), n (scans), man (unités pointées à la main)}}
+ */
+function conformiteBL_(lignes, pointes) {
+  pointes = pointes || {};
+  var vus = {}, res = [], manuel = 0;
+  lignes.forEach(function (l) {
+    vus[l.pid] = true;
+    var p = pointes[l.pid] || {}, u = Number(p.u || 0), man = Number(p.man || 0);
+    if (man) manuel++;
+    var ecart = Math.round((u - l.qte) * 1000) / 1000;
+    res.push({ pid: l.pid, ref: l.ref, nom: l.nom, attenduU: l.qte, pointeU: u, ecartU: ecart, upc: l.upc || 0,
+      attenduC: l.upc ? Math.round(l.qte / l.upc * 100) / 100 : null, pointeC: l.upc ? Math.round(u / l.upc * 100) / 100 : null,
+      manU: man, statut: Math.abs(ecart) < 0.001 ? 'ok' : ecart < 0 ? 'manque' : 'trop' });
+  });
+  Object.keys(pointes).forEach(function (k) {
+    var pid = Number(k), p = pointes[k] || {};
+    if (vus[pid] || !Number(p.u)) return;
+    res.push({ pid: pid, ref: p.ref || String(pid), nom: p.nom || '', attenduU: 0, pointeU: Number(p.u), ecartU: Number(p.u), upc: 0,
+      attenduC: null, pointeC: null, manU: Number(p.man || 0), statut: 'pas_dans_bl' });
+  });
+  var ko = res.filter(function (x) { return x.statut !== 'ok'; });
+  return { conforme: !ko.length, lignes: res, ecarts: ko, manuel: manuel };
+}
+
+/**
+ * Chiffres du bilan du soir.
+ * controles : [{statut: 'conforme'|'non_conforme', fin, lignes: [{ref, nom, statut}]}] (30 derniers jours)
+ * jourIso   : début de la journée (ISO) pour le taux du jour
+ */
+function statsBilan_(controles, jourIso) {
+  var jour = controles.filter(function (c) { return c.fin >= jourIso; });
+  var taux = function (l) { return l.length ? Math.round(l.filter(function (c) { return c.statut === 'conforme'; }).length / l.length * 1000) / 10 : null; };
+  var parArticle = {};
+  controles.forEach(function (c) {
+    (c.lignes || []).forEach(function (l) {
+      if (l.statut === 'ok') return;
+      var a = parArticle[l.ref] || (parArticle[l.ref] = { ref: l.ref, nom: l.nom, fois: 0 });
+      a.fois++;
+    });
+  });
+  var top = Object.keys(parArticle).map(function (k) { return parArticle[k]; })
+    .sort(function (a, b) { return b.fois - a.fois || String(a.ref).localeCompare(String(b.ref)); }).slice(0, 3);
+  return { tauxJour: taux(jour), taux30: taux(controles), nbJour: jour.length, nb30: controles.length, top: top };
 }
 
 /** Applique le 2e comptage : pour chaque article recompté (au moins un scan), le 2e chiffre remplace le 1er. */
