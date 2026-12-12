@@ -24,6 +24,7 @@ const google = require('./google-simule');
   await p.waitForFunction(() => document.getElementById('nb').textContent === '1', null, { timeout: 15000 }).catch(() => {});
   console.log('BarcodeDetector :', await p.evaluate(() => 'BarcodeDetector' in window), '| compteur :', await p.textContent('#nb'), '| dernier :', (await p.textContent('#der')).replace(/\s+/g, ' ').slice(0, 80));
   await p.waitForTimeout(2500);
+  console.log('diag :', await p.evaluate(() => document.querySelector('.diag')?.textContent));
   console.log('après 2,5 s palette toujours visible :', await p.textContent('#nb'), '| erreurs :', err);
   await b.close();
 })();
