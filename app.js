@@ -839,11 +839,20 @@
   }
 
   /* Photos : prise avec l'appareil photo du téléphone, réduite (~200 Ko), envoyée tout de suite ; on garde une miniature. */
+  // Un seul champ « fichier » gardé dans la page : sur Android, un champ créé à la volée et non attaché
+  // peut être perdu pendant que l'appareil photo est ouvert, et « Utiliser » ne fait alors plus rien.
+  let champPhoto = null, attentePhoto = null;
   function choisirPhoto() {
-    return new Promise((ok) => {
-      const i = document.createElement('input'); i.type = 'file'; i.accept = 'image/*'; i.capture = 'environment';
-      i.onchange = () => ok(i.files && i.files[0]); i.click();
-    });
+    if (!champPhoto) {
+      champPhoto = document.createElement('input'); champPhoto.type = 'file'; champPhoto.accept = 'image/*';
+      champPhoto.setAttribute('capture', 'environment'); champPhoto.style.cssText = 'position:fixed;left:-9999px;width:1px;height:1px;opacity:0';
+      document.body.append(champPhoto);
+      const rendre = () => { const f = champPhoto.files && champPhoto.files[0]; if (attentePhoto && f) { const ok = attentePhoto; attentePhoto = null; ok(f); } };
+      champPhoto.addEventListener('change', rendre); champPhoto.addEventListener('input', rendre);
+    }
+    if (attentePhoto) attentePhoto(null);
+    champPhoto.value = '';
+    return new Promise((ok) => { attentePhoto = ok; champPhoto.click(); });
   }
   async function reduire(fichier, max, qualite) {
     const img = await createImageBitmap(fichier);
