@@ -19,7 +19,7 @@ const google = require('./google-simule');
     r.abort();
   });
   await p.goto('https://app.test/');
-  const shot = (n, full) => p.screenshot({ path: `${out}/${n}.png`, fullPage: !!full });
+  const shot = async (n, full) => { await p.evaluate(() => document.querySelectorAll('.flash').forEach(e => e.remove())); return p.screenshot({ path: `${out}/${n}.png`, fullPage: !!full }); };
   for (const k of '11111111') await p.click(`[data-k="${k}"]`);
   await p.waitForSelector('#rec'); await shot('r0-accueil');
   await p.click('#rec'); await p.waitForSelector('#q');
