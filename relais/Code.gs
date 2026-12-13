@@ -37,7 +37,7 @@ var ONGLETS = {
   ZonesArticles: ['cle', 'emplacement_id', 'pid', 'zone', 'date'],
   DernierComptage: ['cle', 'emplacement_id', 'pid', 'date'],
   Receptions: ['id', 'fournisseur_id', 'fournisseur', 'magasinier_id', 'nom', 'mode', 'debut', 'fin', 'signalement', 'remarque', 'nc',
-    'reponses', 'produits', 'docs', 'pdf_id', 'reception', 'reception_id', 'controle_id', 'rattache_le', 'odoo'],
+    'reponses', 'produits', 'docs', 'pdf_id', 'reception', 'reception_id', 'controle_id', 'rattache_le', 'odoo', 'score', 'points', 'detail'],
   Controles: ['id', 'bl_id', 'bl', 'client', 'magasinier_id', 'nom', 'mode', 'debut', 'fin', 'statut', 'motif', 'texte', 'lignes', 'manuel', 'pdf_id'],
   Reglages: ['cle', 'valeur']
 };
@@ -67,6 +67,8 @@ function doPost(e) {
       else if (a === 'bl_terminer') r = blTerminer_(m, q);
       else if (a === 'rec_debut') r = recDebut_(m);
       else if (a === 'rec_photo') r = recPhoto_(m, q);
+      else if (a === 'rec_produits') r = recProduits_(m, q);
+      else if (a === 'rec_chercher') r = recChercher_(m, q);
       else if (a === 'rec_terminer') r = recTerminer_(m, q);
       else throw new Error('Action inconnue');
     }
@@ -150,7 +152,7 @@ function accueil_(m) {
   var invs = lire_('Inventaires'), occ = {};
   try { occ = occupationOdoo_(); } catch (e) { occ = {}; }
   return {
-    magasinier: { id: m.id, nom: m.nom }, essai: essai_(), manuel: manuelAutorise_(),
+    magasinier: { id: m.id, nom: m.nom }, essai: essai_(), manuel: manuelAutorise_(), jauges: essai_() ? null : jaugesEquipe_(),
     emplacements: EMPLACEMENTS.map(function (z) {
       var enCours = invs.filter(function (i) { return Number(i.emplacement_id) === z.id && i.statut === 'en_cours' && i.zones; })[0];   // les comptages d'avant les zones (sans « zones ») sont ignorés
       var dernier = invs.filter(function (i) { return Number(i.emplacement_id) === z.id && i.statut === 'termine'; }).pop();

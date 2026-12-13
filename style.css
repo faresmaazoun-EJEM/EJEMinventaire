@@ -98,3 +98,12 @@ textarea.in{resize:vertical}
 @keyframes pop{0%{transform:scale(.3);opacity:0}100%{transform:scale(1);opacity:1}}
 @keyframes tourne{0%{transform:rotate(-12deg)}100%{transform:rotate(12deg) scale(1.1)}}
 @keyframes tombe{0%{transform:translateY(0) rotate(0)}100%{transform:translateY(120vh) rotate(540deg)}}
+.jauges{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.jauge{display:flex;flex-direction:column;align-items:center;text-align:center;gap:2px}
+.jauge b{font-size:13px}.jauge small{font-size:11px;color:var(--mut,#666)}
+.jg{width:100%;max-width:150px}
+.c .jg{display:block;margin:0 auto}
+.btn.art{text-align:left;font-weight:400;margin-bottom:8px}
+.colis{font-size:14px;margin:6px 0}.colis .rouge{font-size:13px}
+.score{font-size:22px;font-weight:700;margin:4px 0}.score small{font-size:13px;font-weight:400}
+.emp small{display:block}

@@ -14,8 +14,10 @@ const google = require('./google-simule');
   const PH = Buffer.from('x').toString('base64'), rid = 'REC-20261213-101500-adm';
   const ph = (type, produit) => ({ id: g.appel({ action: 'rec_photo', jeton: j, rec_id: rid, type, data: PH }).id, type, produit });
   const rep = {}; g.FICHE_RECEPTION.blocs.forEach((bb) => bb.lignes.forEach((l) => { rep[l[0]] = { v: 'C' }; }));
-  g.appel({ action: 'rec_terminer', jeton: j, rec_id: rid, fournisseur: { id: 40, nom: 'LARPLAST' }, reponses: rep, signalement: 'anomalie', remarque: 'cartons humides',
-    photos: [ph('doc'), ph('etiquette', 1), ph('produit', 1)] });
+  rep.b1_code = { v: 'NC', action: 'etiquette' };
+  const r1 = g.appel({ action: 'rec_terminer', jeton: j, rec_id: rid, fournisseur: { id: 40, nom: 'LARPLAST' }, reponses: rep, aSignaler: true, remarque: 'cartons humides',
+    produits: { 1: { pid: 105, qte: 1000 } }, photos: [ph('doc'), ph('etiquette', 1), ph('produit', 1)] });
+  if (!r1.ok) throw new Error(r1.erreur);
   const out = process.argv[2] || '/tmp', dir = path.join(__dirname, '..');
   const b = await chromium.launch();
   const p = await b.newPage({ viewport: { width: 1280, height: 800 } });
@@ -38,8 +40,9 @@ const google = require('./google-simule');
   await p.screenshot({ path: out + '/a5-receptions.png', fullPage: true });
   await p.click('#rattache .btn:not(.sec)'); await p.waitForTimeout(300);
   console.log('rattachée :', g.lire_('Receptions')[0].reception, g.lire_('Receptions')[0].odoo);
-  await p.click('[data-o="kpi"]'); await p.waitForSelector('#t-kpi table');
-  await p.fill('#c-k1', '30'); await p.click('#t-kpi tr:nth-child(2) .btn'); await p.waitForTimeout(300);
+  await p.click('[data-o="kpi"]'); await p.waitForSelector('#t-kpi .carte');
+  await p.fill('#c-k1', '30'); await p.click('#c-k1 + .btn'); await p.waitForTimeout(300);
+  await p.fill('#c-k7', '85'); await p.click('#c-k7 + .btn'); await p.waitForTimeout(300);
   await p.screenshot({ path: out + '/a6-kpi.png', fullPage: true });
   console.log('cibles :', g.lire_('Reglages').find((x) => x.cle === 'kpi_cibles').valeur);
   await p.click('[data-o="nc"]'); await p.click('#o-nc .btn'); await p.waitForSelector('#t-nc .panneau'); await p.screenshot({ path: out + '/a3-nc.png' });

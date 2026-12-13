@@ -55,6 +55,30 @@
     return { parMin: Math.round(parMin * 10) / 10, fin: reste > 0 ? new Date(maintenant + reste / parMin * 60000) : null };
   }
 
-  const api = { norm, indexCodes, filtreLecture, bouger, totalPalettes, cadence };
+  /** Colisage d'une réception : même calcul que colisage_ du relais (Metier.gs). */
+  function colisage(qte, pcb, upp) {
+    qte = Number(qte) || 0; pcb = Number(pcb) || 0; upp = Number(upp) || 0;
+    const r = { qte, pcb, upp, cartons: null, hors: 0, palettes: null, vrac: null, alertes: [] };
+    if (pcb > 0) {
+      r.cartons = Math.floor(qte / pcb); r.hors = qte - r.cartons * pcb;
+      if (r.hors) r.alertes.push('Quantité non multiple du PCB (' + pcb + ') : vérifier le PCB dans Odoo ou la quantité');
+    } else r.alertes.push('PCB (unités par carton) manquant dans Odoo');
+    if (upp > 0) {
+      if (pcb > 0) {
+        const cpp = Math.floor(upp / pcb);
+        if (upp % pcb) r.alertes.push('Unités par palette (' + upp + ') non multiple du PCB (' + pcb + ') : à vérifier dans Odoo');
+        if (cpp > 0) { r.palettes = Math.floor(r.cartons / cpp); r.vrac = r.cartons - r.palettes * cpp; }
+      } else r.palettes = Math.floor(qte / upp);
+    } else r.alertes.push('Unités par palette manquant dans Odoo');
+    return r;
+  }
+  function texteColisage(c) {
+    const s = [];
+    if (c.cartons !== null) s.push(c.cartons + ' carton' + (c.cartons > 1 ? 's' : '') + (c.hors ? ' + ' + c.hors + ' unité(s) hors carton' : ''));
+    if (c.palettes !== null) s.push(c.palettes + ' palette' + (c.palettes > 1 ? 's' : '') + (c.vrac !== null ? ' + ' + c.vrac + ' carton(s) en vrac' : ''));
+    return s.join(' · ');
+  }
+
+  const api = { norm, indexCodes, filtreLecture, bouger, totalPalettes, cadence, colisage, texteColisage };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else racine.Logique = api;
 })(this);

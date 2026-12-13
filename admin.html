@@ -40,6 +40,11 @@
   .msg { padding:10px 14px; border-radius:4px; margin-bottom:12px; display:none; }
   .msg.ok { background:#d4edda; display:block; } .msg.ko { background:#f8d7da; display:block; }
   .aide { color:var(--gris); font-size:13px; }
+  .cartes { display:grid; grid-template-columns:repeat(auto-fill, minmax(280px, 1fr)); gap:14px; }
+  .carte { background:#fff; border:1px solid var(--bord); border-radius:8px; padding:14px; display:flex; flex-direction:column; gap:8px; }
+  .carte-t b { color:var(--prune); }
+  .info { display:inline-block; width:18px; height:18px; border-radius:50%; background:#eee; text-align:center; font-size:12px; line-height:18px; cursor:pointer; }
+  .carte-c { border-top:1px solid var(--bord); padding-top:8px; }
 </style>
 </head>
 <body>
@@ -93,11 +98,11 @@
     <div class="barre">
       <input id="f-rfour" placeholder="Fournisseur…">
       <label class="aide">Du <input type="date" id="f-rdu"></label><label class="aide">au <input type="date" id="f-rau"></label>
-      <select id="f-rsig"><option value="">Toutes</option><option value="anomalie">Avec anomalie</option><option value="ras">RAS</option><option value="a_rattacher">À rattacher</option></select>
+      <select id="f-rsig"><option value="">Toutes</option><option value="signaler">À signaler</option><option value="rouge">Score rouge</option><option value="orange">Score orange</option><option value="vert">Score vert</option><option value="odoo">Infos Odoo à corriger</option><option value="a_rattacher">À rattacher</option></select>
       <button class="btn sec" onclick="charger()">Actualiser</button>
     </div>
-    <p class="aide">Journal des fiches de réception (FOR-LOG-02, procédure PRO-LOG-01). L'achat identifie les produits avec les photos, décide dans Odoo (contrôle qualité : Réussite / Échec) puis rattache la fiche à la réception Odoo.</p>
-    <table><thead><tr><th>Date</th><th>Fournisseur</th><th>Magasinier</th><th>Signalement</th><th>Points NC</th><th>Produits</th><th>Réception Odoo</th><th>Mode</th><th></th></tr></thead><tbody id="t-rec"></tbody></table>
+    <p class="aide">Journal des fiches de réception (FOR-LOG-02, procédure PRO-LOG-01), 90 derniers jours par défaut. Score pondéré : vert ≥ 90 %, orange ≥ 75 %, rouge en dessous. L'achat vérifie les produits avec le PDF, corrige les infos Odoo signalées, décide dans Odoo (contrôle qualité : Réussite / Échec) puis rattache la fiche à la réception Odoo.</p>
+    <table><thead><tr><th>Date</th><th>Fournisseur</th><th>Magasinier</th><th>Score</th><th>À signaler</th><th>Produits</th><th>Infos Odoo</th><th>Réception Odoo</th><th>Mode</th><th></th></tr></thead><tbody id="t-rec"></tbody></table>
     <div id="rattache"></div>
   </section>
 
@@ -182,6 +187,8 @@ document.querySelectorAll('nav button').forEach(function (b) {
     if (b.dataset.o === 'kpi' && !K) kpi();
   };
 });
+// Réceptions : 90 derniers jours par défaut (le champ « Du » peut être vidé pour tout voir).
+$('f-rdu').value = new Date(Date.now() - 90 * 86400000).toISOString().slice(0, 10);
 ['f-mag', 'f-emp', 'f-st', 'f-rdu', 'f-rau', 'f-rsig'].forEach(function (i) { $(i).onchange = afficher; });
 $('f-rfour').oninput = afficher;
 ['f-bl', 'f-blmode'].forEach(function (i) { $(i).onchange = afficherJournal; });
@@ -251,20 +258,22 @@ function afficherJournal() {
   }).join('') : '<tr><td colspan="6" class="aide">Aucun produit pointé à la main.</td></tr>';
 }
 
+var COUL = { vert: '#1e8449', orange: '#d68910', rouge: '#c0392b', gris: '#7f8c8d' };
 function afficherReceptions() {
   var f = $('f-rfour').value.trim().toLowerCase(), du = $('f-rdu').value, au = $('f-rau').value, sg = $('f-rsig').value;
   var l = (D.receptions || []).filter(function (r) {
-    var j = String(r.fin).slice(0, 10);
+    var j = String(r.fin).slice(0, 10), sig = !!r.signalement;
     return (!f || String(r.fournisseur).toLowerCase().indexOf(f) >= 0) && (!du || j >= du) && (!au || j <= au) &&
-      (!sg || (sg === 'a_rattacher' ? !r.reception : sg === 'anomalie' ? (r.signalement === 'anomalie' || r.nc > 0) : (r.signalement === 'ras' && !r.nc)));
+      (!sg || (sg === 'a_rattacher' ? !r.reception : sg === 'signaler' ? sig : sg === 'odoo' ? r.alertes > 0 : r.couleur === sg));
   });
   $('t-rec').innerHTML = l.length ? l.map(function (r) {
-    var ano = r.signalement === 'anomalie' || r.nc > 0;
-    return '<tr><td>' + date(r.fin) + '</td><td>' + esc(r.fournisseur) + '</td><td>' + esc(r.nom) + '</td><td>' + (ano ? '<span class="pill p-erreur">Anomalie</span>' : '<span class="vert">RAS</span>') +
-      (r.remarque ? '<div class="aide">' + esc(r.remarque) + '</div>' : '') + '</td><td' + (r.nc ? ' class="rouge"' : '') + '>' + r.nc + '</td><td>' + r.produits + '</td><td>' +
+    return '<tr><td>' + date(r.fin) + '</td><td>' + esc(r.fournisseur) + '</td><td>' + esc(r.nom) + '</td>' +
+      '<td><b style="color:' + (COUL[r.couleur] || COUL.gris) + ';font-size:16px">' + pc(r.score) + '</b>' + (r.points ? '<div class="aide">' + esc(r.points) + ' pts · ' + r.nc + ' NC</div>' : '') + '</td>' +
+      '<td>' + (r.signalement ? '<span class="rouge">Oui</span>' : '') + (r.remarque ? '<div class="aide">' + esc(r.remarque) + '</div>' : '') + '</td>' +
+      '<td>' + r.produits + '</td><td>' + (r.alertes ? '<span class="rouge">' + r.alertes + ' à corriger</span>' : (r.points ? '<span class="vert">OK</span>' : '')) + '</td><td>' +
       (r.reception ? esc(r.reception) + '<div class="aide">' + esc(r.odoo) + '</div>' : '<button class="btn sec" onclick="rattacher(\'' + esc(r.id) + '\')">Rattacher</button>') +
       '</td><td><span class="pill p-' + r.mode + '">' + (r.mode === 'reel' ? 'Réel' : 'Essai') + '</span></td><td><button class="btn sec" onclick="pdfRec(\'' + esc(r.id) + '\')">PDF</button></td></tr>';
-  }).join('') : '<tr><td colspan="9" class="aide">Aucune fiche.</td></tr>';
+  }).join('') : '<tr><td colspan="10" class="aide">Aucune fiche.</td></tr>';
 }
 function pdfRec(id) { msg('Préparation du PDF…', true); appel('adminPdfReception', [id], telecharger); }
 function rattacher(id) {
@@ -291,18 +300,42 @@ function kpi() {
   $('t-kpi').innerHTML = '<p class="aide">Lecture d\'Odoo…</p>';
   appel('adminKpi', [6], function (k) { K = k; afficherKpi(); });
 }
+/** Jauge demi-cercle : verte si la cible est atteinte, orange si à moins de 20 % de la cible, rouge sinon. */
+function couleurKpi(v, c) { return v === null || v === undefined ? '#bbb' : c === null || c === undefined ? '#714B67' : v >= c ? '#1e8449' : v >= c * 0.8 ? '#d68910' : '#c0392b'; }
+function jaugeSvg(v, c) {
+  var p = v === null || v === undefined ? 0 : Math.max(0, Math.min(100, v)), col = couleurKpi(v, c);
+  var pt = function (a, r) { return (50 - r * Math.cos(a * Math.PI)).toFixed(1) + ' ' + (50 - r * Math.sin(a * Math.PI)).toFixed(1); };
+  return '<svg viewBox="0 0 100 58" style="width:170px"><path d="M ' + pt(0, 40) + ' A 40 40 0 0 1 ' + pt(1, 40) + '" fill="none" stroke="#e6e1e5" stroke-width="10" stroke-linecap="round"/>' +
+    (p > 0 ? '<path d="M ' + pt(0, 40) + ' A 40 40 0 0 1 ' + pt(p / 100, 40) + '" fill="none" stroke="' + col + '" stroke-width="10" stroke-linecap="round"/>' : '') +
+    (c !== null && c !== undefined ? '<line x1="' + pt(c / 100, 33).split(' ')[0] + '" y1="' + pt(c / 100, 33).split(' ')[1] + '" x2="' + pt(c / 100, 49).split(' ')[0] + '" y2="' + pt(c / 100, 49).split(' ')[1] + '" stroke="#222" stroke-width="2.5"/>' : '') +
+    '<text x="50" y="50" text-anchor="middle" font-size="16" font-weight="700" fill="' + col + '">' + (v === null || v === undefined ? '–' : String(Math.round(v * 10) / 10).replace('.', ',') + '%') + '</text></svg>';
+}
+/** Courbe des 6 mois (du plus ancien au plus récent) avec la cible en pointillés. */
+function courbeSvg(pts) {
+  var W = 220, H = 60, n = pts.length, x = function (i) { return 10 + i * (W - 20) / Math.max(1, n - 1); }, y = function (v) { return H - 8 - v / 100 * (H - 16); };
+  var l = '', c = '', dots = '';
+  pts.forEach(function (p, i) {
+    if (p.v !== null && p.v !== undefined) { l += (l ? ' L ' : 'M ') + x(i).toFixed(1) + ' ' + y(p.v).toFixed(1); dots += '<circle cx="' + x(i).toFixed(1) + '" cy="' + y(p.v).toFixed(1) + '" r="3" fill="' + couleurKpi(p.v, p.cible) + '"><title>' + p.mois + ' : ' + pc(p.v) + (p.t ? ' (' + p.n + ' / ' + p.t + ')' : '') + '</title></circle>'; }
+    if (p.cible !== null && p.cible !== undefined) c += (c ? ' L ' : 'M ') + x(i).toFixed(1) + ' ' + y(p.cible).toFixed(1);
+  });
+  return '<svg viewBox="0 0 ' + W + ' ' + H + '" style="width:100%;max-width:260px"><line x1="10" y1="' + y(0) + '" x2="' + (W - 10) + '" y2="' + y(0) + '" stroke="#eee"/>' +
+    (c ? '<path d="' + c + '" fill="none" stroke="#999" stroke-dasharray="4 3"/>' : '') + (l ? '<path d="' + l + '" fill="none" stroke="#714B67" stroke-width="2"/>' : '') + dots + '</svg>' +
+    '<div class="aide" style="display:flex;justify-content:space-between;max-width:260px"><span>' + pts[0].mois.split('-').reverse().join('/') + '</span><span>' + pts[n - 1].mois.split('-').reverse().join('/') + '</span></div>';
+}
 function afficherKpi() {
-  var k = K;
+  var k = K, m0 = k.mois[0], hist6 = k.mois.slice().reverse();
   $('t-kpi').innerHTML = (k.erreurs.length ? '<div class="msg ko" style="display:block">' + k.erreurs.map(esc).join('<br>') + '</div>' : '') +
-    '<table><tr><th>Indicateur</th><th>Calcul</th>' + k.mois.map(function (m) { return '<th>' + m.mois.split('-').reverse().join('/') + '</th>'; }).join('') + '<th>Cible actuelle</th><th></th></tr>' +
-    k.def.map(function (d) {
-      var hist = k.cibles[d.k] || [], cur = hist.length ? hist[hist.length - 1].v : null;
-      return '<tr><td><b>' + esc(d.nom) + '</b><div class="aide">' + esc(d.iso) + '</div></td><td class="aide">' + esc(d.calcul) + '</td>' + k.mois.map(function (m) {
-        var x = m[d.k], ok = x.v !== null && x.cible !== null && x.cible !== undefined ? x.v >= x.cible : null;
-        return '<td class="' + (ok === null ? '' : ok ? 'vert' : 'rouge') + '"><b>' + pc(x.v) + '</b><div class="aide">' + (x.t ? x.n + ' / ' + x.t : '') + (x.cible != null ? ' · cible ' + pc(x.cible) : '') + '</div></td>';
-      }).join('') + '<td>' + pc(cur) + (hist.length ? '<div class="aide">depuis le ' + hist[hist.length - 1].d.split('-').reverse().join('/') + '</div>' : '') + '</td>' +
-        '<td><input id="c-' + d.k + '" style="width:70px" placeholder="%"> <button class="btn sec" onclick="cible(\'' + d.k + '\')">Fixer</button></td></tr>';
-    }).join('') + '</table><p class="aide">Vert : cible atteinte · rouge : en dessous. La couverture inventaire n\'est calculée que pour le mois en cours.</p>';
+    '<p class="aide">Mois en cours : ' + m0.mois.split('-').reverse().join('/') + '. Le trait noir sur la jauge = l\'objectif ; pointillés gris sur la courbe = objectif de chaque mois.</p>' +
+    '<div class="cartes">' + k.def.map(function (d) {
+      var x = m0[d.k], hist = k.cibles[d.k] || [], cur = hist.length ? hist[hist.length - 1].v : null;
+      var pts = hist6.map(function (m) { return { mois: m.mois, v: m[d.k].v, cible: m[d.k].cible, n: m[d.k].n, t: m[d.k].t }; });
+      return '<div class="carte"><div class="carte-t"><b>' + esc(d.nom) + '</b> <span class="info" title="' + esc(d.calcul + ' — ' + d.iso) + '" onclick="this.nextElementSibling.hidden=!this.nextElementSibling.hidden">?</span>' +
+        '<div class="aide" hidden>' + esc(d.calcul) + '<br>' + esc(d.iso) + '</div></div>' +
+        '<div style="text-align:center">' + jaugeSvg(x.v, x.cible) + '<div class="aide">' + (x.t ? x.n + ' / ' + x.t : 'pas de donnée') + ' · objectif ' + pc(cur) + '</div></div>' +
+        courbeSvg(pts) +
+        '<div class="carte-c"><input id="c-' + d.k + '" style="width:70px" placeholder="%"> <button class="btn sec" onclick="cible(\'' + d.k + '\')">Fixer l\'objectif</button>' +
+        (hist.length ? '<div class="aide">depuis le ' + hist[hist.length - 1].d.split('-').reverse().join('/') + '</div>' : '') + '</div></div>';
+    }).join('') + '</div><p class="aide">Vert : objectif atteint · orange : à moins de 20 % de l\'objectif · rouge : en dessous · gris : pas de donnée. La couverture inventaire n\'est calculée que pour le mois en cours.</p>';
 }
 function cible(k) {
   var v = $('c-' + k).value; if (v === '') return msg('Tape la cible en %.', false);

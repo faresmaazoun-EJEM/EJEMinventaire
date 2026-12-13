@@ -59,7 +59,10 @@ function odooFictif() {
     moves: [
       { id: 1, picking_id: 500, product_id: [104, 'E'], quantity: 3000, product_uom_qty: 3000, product_uom: [1, 'Unité(s)'], state: 'done' },
       { id: 2, picking_id: 500, product_id: [105, 'F'], quantity: 400, product_uom_qty: 400, product_uom: [1, 'Unité(s)'], state: 'done' },
-      { id: 3, picking_id: 501, product_id: [105, 'F'], quantity: 200, product_uom_qty: 200, product_uom: [1, 'Unité(s)'], state: 'done' }
+      { id: 3, picking_id: 501, product_id: [105, 'F'], quantity: 200, product_uom_qty: 200, product_uom: [1, 'Unité(s)'], state: 'done' },
+      { id: 4, picking_id: 600, product_id: [105, 'F'], quantity: 1000, product_uom_qty: 1000, product_uom: [1, 'Unité(s)'], state: 'done' },
+      { id: 5, picking_id: 600, product_id: [104, 'E'], quantity: 20000, product_uom_qty: 20000, product_uom: [1, 'Unité(s)'], state: 'done' },
+      { id: 6, picking_id: 600, product_id: [105, 'F'], quantity: 800, product_uom_qty: 800, product_uom: [1, 'Unité(s)'], state: 'done' }
     ],
     mouvements: [],
     fournisseurs: [{ id: 40, name: 'LARPLAST', supplier_rank: 3, is_company: true }, { id: 41, name: 'AUTRE FOURNISSEUR', supplier_rank: 1, is_company: true }, { id: 42, name: 'CLIENT', supplier_rank: 0, is_company: true }],
@@ -79,7 +82,11 @@ function odooFictif() {
     if (model === 'product.uom') return o.codes.filter((c) => filtre(c, dom));
     if (model === 'uom.uom') return args[0].map((id) => ({ id, factor: o.uoms[id][0], name: o.uoms[id][1] }));
     if (model === 'stock.quant') return o.quants.filter((q) => dom[0][2].includes(q.location_id[0]));
-    if (model === 'product.product') return args[0].map((id) => ({ id, uom_id: [1, 'Unité(s)'], ...o.produits[id] }));
+    if (model === 'product.product' && method === 'search_read') {
+      const s = String((dom.find((x) => Array.isArray(x) && x[0] === 'default_code') || [])[2] || '').toLowerCase();
+      return Object.keys(o.produits).map((id) => ({ id: Number(id), ...o.produits[id] })).filter((p) => !s || (p.default_code + ' ' + p.name).toLowerCase().includes(s));
+    }
+    if (model === 'product.product') return args[0].filter((id) => o.produits[id]).map((id) => ({ id, uom_id: [1, 'Unité(s)'], ...o.produits[id] }));
     if (model === 'stock.picking') return o.pickings.filter((p) => filtre(p, dom));
     if (model === 'stock.move') return o.moves.filter((m) => filtre(m, dom));
     if (model === 'stock.move.line') return o.mouvements;

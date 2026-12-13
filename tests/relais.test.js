@@ -416,7 +416,8 @@ function ficheComplete(g, jeton, recId, extra = {}) {
   const reponses = {};
   g.FICHE_RECEPTION.blocs.forEach((b) => b.lignes.forEach((l) => { reponses[l[0]] = { v: 'C' }; }));
   reponses.b2_cbsleeve = { v: 'NA' };
-  return { action: 'rec_terminer', jeton, rec_id: recId, fournisseur: { id: 40, nom: 'LARPLAST' }, reponses, signalement: 'ras', remarque: '',
+  return { action: 'rec_terminer', jeton, rec_id: recId, fournisseur: { id: 40, nom: 'LARPLAST' }, reponses, aSignaler: false, remarque: '',
+    produits: { 1: { pid: 104, qte: 45000 }, 2: { pid: 105, qte: 1000 } },
     photos: [ph('doc'), ph('doc'), ph('etiquette', 1), ph('produit', 1), ph('palette', 1), ph('etiquette', 2), ph('produit', 2)], ...extra };
 }
 
@@ -441,8 +442,11 @@ test('réception : contrôles avant envoi (réponses, action NC, photos, signale
   assert.match(essai({ reponses: { ...q.reponses, b2_etat: { v: 'NC', action: 'autre' } } }), /Écris l'action/);
   assert.match(essai({ photos: q.photos.filter((p) => p.type !== 'doc') }), /facture et le BL/);
   assert.match(essai({ photos: q.photos.filter((p) => !(p.produit === 2 && p.type === 'etiquette')) }), /Produit 2 : il manque la photo de l'étiquette/);
-  assert.match(essai({ signalement: '' }), /RAS ou anomalie/);
-  assert.match(essai({ signalement: 'anomalie' }), /Décris l'anomalie/);
+  assert.match(essai({ aSignaler: true }), /signaler à l'achat/);
+  assert.match(essai({ produits: { 1: q.produits[1] } }), /Produit 2 : choisis l'article Odoo/);
+  assert.match(essai({ produits: { ...q.produits, 2: { pid: 105, qte: '' } } }), /Produit 2 : indique la quantité/);
+  assert.match(essai({ produits: { ...q.produits, 2: { pid: 999, qte: 5 } } }), /Produit 2 : article introuvable/);
+  assert.match(essai({ photos: q.photos.filter((p) => !(p.produit === 1 && p.type === 'palette')) }), /Produit 1 : il manque la photo de la palette \(2 palette/);
   assert.equal(g.lire_('Receptions').length, 0);
 });
 
@@ -451,10 +455,14 @@ test('réception : PDF unique, mail aux 2 adresses, photos temporaires à la cor
   const id = 'REC-20261213-101500-abc', q = ficheComplete(g, riadh, id);
   q.reponses.b2_etat = { v: 'NC', action: 'carton' };
   const r = g.appel(q);
-  assert.ok(r.ok, r.erreur); assert.equal(r.anomalie, true, 'une ligne NC = anomalie');
+  assert.ok(r.ok, r.erreur);
+  // poids : 24 au total, N/A sur le code sleeve (1) → 23 comptés ; état du carton NC (2) → 21/23
+  assert.equal(r.points, '21/23'); assert.equal(r.score, 91.3); assert.equal(r.couleur, 'vert'); assert.equal(r.signale, false);
   const m = g.mails.pop();
   assert.equal(m.to, 'depot.ejem@gmail.com, emballages@ejem.tn');
-  assert.match(m.subject, /^\[ESSAI\] ANOMALIE – Réception fournisseur LARPLAST terminée, faite par Riadh Sassi le \d\d\/\d\d\/\d{4}$/);
+  assert.match(m.subject, /^\[ESSAI\] Réception fournisseur LARPLAST terminée, faite par Riadh Sassi le \d\d\/\d\d\/\d{4} – score 91,3 %$/);
+  assert.match(m.htmlBody, /REF-E/); assert.match(m.htmlBody, /45 cartons · 2 palettes \+ 5 carton\(s\) en vrac/);
+  assert.match(m.htmlBody, /5 cartons · 0 palette \+ 5 carton\(s\) en vrac/);
   assert.match(m.htmlBody, /Carton changé/);
   assert.equal(m.attachments.length, 1);
   const pdf = m.attachments[0];
@@ -463,11 +471,44 @@ test('réception : PDF unique, mail aux 2 adresses, photos temporaires à la cor
   assert.match(html, /FOR-LOG-02/); assert.match(html, /Version : 07/); assert.match(html, /PRO-LOG-01/);
   assert.equal((html.match(/data:image\/jpeg/g) || []).length, 7, 'toutes les photos sont dans le PDF');
   const l = g.lire_('Receptions')[0];
+  assert.match(html, /Score : <span style="color:#1e8449">91,3 %/); assert.match(html, /Produits reçus/);
+  assert.equal(l.score, '91.3'); assert.equal(JSON.parse(l.detail)[0].palettes, 2);
   assert.equal(l.fournisseur, 'LARPLAST'); assert.equal(l.nc, '1'); assert.equal(l.produits, '2'); assert.equal(l.docs, '2'); assert.equal(l.mode, 'essai');
   assert.ok(Object.values(g.dossiers).some((d) => /photos/.test(d.nom || '') && d.corbeille), 'dossier photos à la corbeille');
   assert.equal(g.appel(q).deja, true); assert.equal(g.lire_('Receptions').length, 1);
   assert.match(g.appel({ action: 'rec_photo', jeton: riadh, rec_id: id, type: 'doc', data: PHOTO }).erreur, /déjà terminée/);
   assert.ok(!g.odoo.ecritures.length, 'rien écrit dans Odoo');
+});
+
+test('réception : colisage (cartons, palettes, vrac) et infos Odoo manquantes', () => {
+  const { g } = pret();
+  const c = g.colisage_(1450, 500, 0);
+  assert.deepEqual([c.cartons, c.hors, c.palettes], [2, 450, null]);
+  assert.deepEqual(c.alertes, ['Quantité non multiple du PCB (500) : vérifier le PCB dans Odoo ou la quantité', 'Unités par palette manquant dans Odoo']);
+  assert.equal(g.texteColisage_(c), '2 cartons + 450 unité(s) hors carton');
+  const d = g.colisage_(45000, 1000, 20000);
+  assert.deepEqual([d.cartons, d.palettes, d.vrac, d.alertes.length], [45, 2, 5, 0]);
+  assert.deepEqual(g.colisage_(10, 0, 0).alertes.length, 2);
+  assert.deepEqual(g.colisage_(1000, 300, 1000).alertes, ['Quantité non multiple du PCB (300) : vérifier le PCB dans Odoo ou la quantité', 'Unités par palette (1000) non multiple du PCB (300) : à vérifier dans Odoo']);
+  const L = require('../logique.js');
+  [[1450, 500, 0], [45000, 1000, 20000], [10, 0, 0], [1000, 300, 1000], [5000, 0, 2000]].forEach((a) => assert.deepEqual(L.colisage(...a), JSON.parse(JSON.stringify(g.colisage_(...a)))));
+});
+
+test('réception : article libre, signalement, produits du fournisseur et recherche', () => {
+  const { g, riadh } = pret();
+  const q = ficheComplete(g, riadh, 'REC-20261213-101500-lib', { aSignaler: true, remarque: 'Odeur forte sur 2 palettes' });
+  q.produits[2] = { libre: 'XYZ-99', qte: 300 };
+  const r = g.appel(q);
+  assert.ok(r.ok, r.erreur); assert.equal(r.signale, true); assert.equal(r.alertes, 1);
+  const m = g.mails.pop();
+  assert.match(m.subject, /^\[ESSAI\] À SIGNALER – Réception fournisseur LARPLAST/);
+  assert.match(m.htmlBody, /Odeur forte/); assert.match(m.htmlBody, /XYZ-99 \(introuvable\)/);
+  const p = g.appel({ action: 'rec_produits', jeton: riadh, fournisseur_id: 40 });
+  assert.deepEqual(p.produits.map((x) => [x.ref, x.pcb, x.upp]), [['REF-F', 200, 4000], ['REF-E', 1000, 20000]], 'les plus reçus d\'abord');
+  assert.deepEqual(g.appel({ action: 'rec_chercher', jeton: riadh, t: 'ref-a' }).produits.map((x) => x.ref), ['REF-A']);
+  assert.deepEqual(g.appel({ action: 'rec_chercher', jeton: riadh, t: 'a' }).produits, []);
+  const d = g.adminDonnees(g.props.ADMIN_KEY).receptions[0];
+  assert.deepEqual([d.score, d.couleur, d.alertes, d.signalement], [100, 'vert', 1, 'signaler']);
 });
 
 test('réception RAS : sujet sans ANOMALIE ; admin : journal, réceptions Odoo du fournisseur, rattachement essai puis réel', () => {
@@ -477,7 +518,7 @@ test('réception RAS : sujet sans ANOMALIE ; admin : journal, réceptions Odoo d
   assert.match(g.mails.pop().subject, /^\[ESSAI\] Réception fournisseur LARPLAST/);
   const k = g.props.ADMIN_KEY;
   const d = g.adminDonnees(k);
-  assert.equal(d.receptions.length, 1); assert.equal(d.receptions[0].signalement, 'ras');
+  assert.equal(d.receptions.length, 1); assert.equal(d.receptions[0].signalement, '');
   const rec = g.adminReceptionsOdoo(k, id);
   assert.deepEqual(rec.map((p) => p.name), ['RCP2612-03021', 'RCP2612-03022']);
   g.adminRattacher(k, id, 600);
@@ -520,13 +561,20 @@ test('KPI : 6 indicateurs du mois, cibles datées modifiables dans l\'admin', ()
   let r = g.adminCible(k, 'k1', '50');
   assert.match(String(g.adminCible.length), /3/);
   const m = r.mois[0];
-  assert.equal(r.def.length, 6);
+  assert.equal(r.def.length, 7);
+  assert.deepEqual([r.mois[0].k7.v, r.mois[0].k7.n], [100, 1], 'score moyen des fiches');
   assert.deepEqual([m.k1.n, m.k1.t, m.k1.v, m.k1.cible], [1, 2, 50, 50], '1 BL pointé sur 2 validés (le Lac exclu)');
   assert.deepEqual([m.k2.n, m.k2.t], [1, 1]);
   assert.equal(m.k3.v, Math.round(2400 / 3400 * 1000) / 10);
   assert.deepEqual([m.k4.n, m.k4.t, m.k4.v], [1, 2, 50]);
   assert.deepEqual([m.k5.n, m.k5.t, m.k5.v], [1, 2, 50]);
   assert.ok(m.k6.t >= 4);
+  assert.equal(g.appel({ action: 'accueil', jeton: riadh }).jauges, null, 'essai : pas de jauges sur le téléphone');
+  g.setReglage_('mode', 'reel');
+  const jg = g.appel({ action: 'accueil', jeton: riadh }).jauges;
+  assert.deepEqual(jg.map((x) => [x.k, x.nom]), [['k1', 'BL pointés'], ['k3', 'Cartons scannés'], ['k4', 'Réceptions avec fiche'], ['k6', 'Inventaire à jour']]);
+  assert.deepEqual([jg[0].v, jg[0].cible], [50, 50]);
+  g.setReglage_('mode', 'essai');
   assert.throws(() => g.adminCible(k, 'k9', 10), /inconnu/);
   assert.throws(() => g.adminCible(k, 'k2', 150), /entre 0 et 100/);
   g.odoo.pasQualite = true;

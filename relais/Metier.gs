@@ -161,13 +161,55 @@ function duree_(debut, fin) {
 
 /* ===================== Réception, journal des pointages, KPI ===================== */
 
+/** Score pondéré d'une fiche : C = poids de la ligne, NC = 0, N/A ne compte pas. */
+function scoreFiche_(F, rep) {
+  var pts = 0, max = 0;
+  F.blocs.forEach(function (b) {
+    b.lignes.forEach(function (l) {
+      var x = (rep || {})[l[0]] || {}, p = Number(l[2] || 1);
+      if (x.v === 'C') { pts += p; max += p; } else if (x.v === 'NC') max += p;
+    });
+  });
+  return { points: pts, max: max, pct: max ? Math.round(pts / max * 1000) / 10 : null };
+}
+function couleurScore_(pct, seuils) {
+  if (pct === null || pct === undefined || pct === '') return 'gris';
+  pct = Number(pct);
+  return pct >= seuils.vert ? 'vert' : pct >= seuils.orange ? 'orange' : 'rouge';
+}
+
 /**
- * Vérifie et nettoie une fiche de réception envoyée par le téléphone. Lève une erreur lisible par le magasinier.
- * Règles : fournisseur choisi ; chaque ligne C / NC / N/A ; NC = action faite (« Autre » = texte) ; au moins une photo
- * de document ; au moins un produit, chacun avec une photo de l'étiquette et une du produit (palette facultative) ;
- * signalement RAS ou anomalie (anomalie = remarque obligatoire).
+ * Colisage déduit de la quantité reçue (en unités) et des infos Odoo (PCB = unités par carton, unités par palette).
+ * Même calcul que Logique.colisage côté téléphone. Les infos manquantes ou incohérentes deviennent des alertes pour l'achat.
  */
-function verifierFiche_(F, q) {
+function colisage_(qte, pcb, upp) {
+  qte = Number(qte) || 0; pcb = Number(pcb) || 0; upp = Number(upp) || 0;
+  var r = { qte: qte, pcb: pcb, upp: upp, cartons: null, hors: 0, palettes: null, vrac: null, alertes: [] };
+  if (pcb > 0) {
+    r.cartons = Math.floor(qte / pcb); r.hors = qte - r.cartons * pcb;
+    if (r.hors) r.alertes.push('Quantité non multiple du PCB (' + pcb + ') : vérifier le PCB dans Odoo ou la quantité');
+  } else r.alertes.push('PCB (unités par carton) manquant dans Odoo');
+  if (upp > 0) {
+    if (pcb > 0) {
+      var cpp = Math.floor(upp / pcb);
+      if (upp % pcb) r.alertes.push('Unités par palette (' + upp + ') non multiple du PCB (' + pcb + ') : à vérifier dans Odoo');
+      if (cpp > 0) { r.palettes = Math.floor(r.cartons / cpp); r.vrac = r.cartons - r.palettes * cpp; }
+    } else r.palettes = Math.floor(qte / upp);
+  } else r.alertes.push('Unités par palette manquant dans Odoo');
+  return r;
+}
+function texteColisage_(c) {
+  var s = [];
+  if (c.cartons !== null) s.push(c.cartons + ' carton' + (c.cartons > 1 ? 's' : '') + (c.hors ? ' + ' + c.hors + ' unité(s) hors carton' : ''));
+  if (c.palettes !== null) s.push(c.palettes + ' palette' + (c.palettes > 1 ? 's' : '') + (c.vrac !== null ? ' + ' + c.vrac + ' carton(s) en vrac' : ''));
+  return s.join(' · ');
+}
+
+/**
+ * Contrôle d'une fiche de réception avant le PDF (messages clairs pour le magasinier).
+ * q.produits : {n: {pid, libre, qte}} ; infos : {pid: {ref, nom, pcb, upp}} lus dans Odoo par le relais.
+ */
+function verifierFiche_(F, q, infos) {
   var f = q.fournisseur || {}, nom = String(f.nom || '').trim();
   if (!nom) throw new Error('Choisis le fournisseur');
   var rep = {}, nc = 0, actions = {};
@@ -192,18 +234,28 @@ function verifierFiche_(F, q) {
   if (!docs) throw new Error('Prends en photo la facture et le BL du fournisseur');
   var prods = {};
   photos.forEach(function (p) { if (p.type !== 'doc') (prods[p.produit] = prods[p.produit] || {})[p.type] = true; });
-  var nums = Object.keys(prods);
+  var nums = Object.keys(prods).map(Number).sort(function (a, b) { return a - b; });
   if (!nums.length) throw new Error('Ajoute au moins un produit avec ses photos');
-  nums.forEach(function (n) {
+  var detail = nums.map(function (n) {
+    var x = (q.produits || {})[n] || {}, pid = parseInt(x.pid, 10) || 0, libre = String(x.libre || '').trim().slice(0, 60);
+    if (!pid && !libre) throw new Error('Produit ' + n + ' : choisis l\'article Odoo (ou écris son code)');
+    var qte = Number(String(x.qte || '').replace(',', '.'));
+    if (!(qte > 0)) throw new Error('Produit ' + n + ' : indique la quantité totale reçue, en unités');
+    var info = pid ? (infos || {})[pid] : null;
+    if (pid && !info) throw new Error('Produit ' + n + ' : article introuvable dans Odoo');
+    var c = info ? colisage_(qte, info.pcb, info.upp) : { qte: qte, pcb: 0, upp: 0, cartons: null, hors: 0, palettes: null, vrac: null, alertes: ['Produit introuvable dans Odoo (code saisi : ' + libre + ')'] };
     if (!prods[n].etiquette) throw new Error('Produit ' + n + ' : il manque la photo de l\'étiquette');
     if (!prods[n].produit) throw new Error('Produit ' + n + ' : il manque la photo du produit');
+    if (c.palettes >= 1 && !prods[n].palette) throw new Error('Produit ' + n + ' : il manque la photo de la palette (' + c.palettes + ' palette(s) d\'après Odoo)');
+    c.n = n; c.pid = pid || ''; c.ref = info ? info.ref : libre; c.nom = info ? info.nom : ''; c.libre = !pid;
+    return c;
   });
-  var sig = q.signalement === 'anomalie' ? 'anomalie' : q.signalement === 'ras' ? 'ras' : '';
-  if (!sig) throw new Error('Choisis : RAS ou anomalie à signaler à l\'achat');
+  var signaler = q.aSignaler === true || q.aSignaler === 'oui';
   var remarque = String(q.remarque || '').trim().slice(0, 1000);
-  if (sig === 'anomalie' && !remarque) throw new Error('Décris l\'anomalie pour l\'achat');
+  if (signaler && !remarque) throw new Error('Écris ce qu\'il faut signaler à l\'achat');
+  var score = scoreFiche_(F, rep);
   return { fournisseur: { id: parseInt(f.id, 10) || '', nom: nom }, reponses: rep, nc: nc, photos: photos, docs: docs, produits: nums.length,
-    signalement: sig, remarque: remarque, anomalie: sig === 'anomalie' || nc > 0 };
+    detail: detail, signalement: signaler ? 'signaler' : '', remarque: remarque, score: score };
 }
 
 /** Mode de pointage d'un BL d'après ses lignes : 'scanne', 'main', 'mixte' ou 'vide' (rien de pointé). */
@@ -241,7 +293,8 @@ var KPI_DEF = [
   { k: 'k3', nom: 'Taux de scan', calcul: 'Unités scannées ÷ unités pointées (scan + à la main)', iso: 'Avancement de la pose des codes-barres' },
   { k: 'k4', nom: 'Taux de réceptions avec fiche', calcul: 'Fiches de réception ÷ réceptions du dépôt validées dans Odoo', iso: 'Couverture PRO-LOG-01' },
   { k: 'k5', nom: 'Taux de réceptions conformes', calcul: 'Contrôles qualité Réussite ÷ contrôles décidés (Réussite + Échec) dans Odoo', iso: 'Taux de conformité des réceptions (LOG) et des achats à la réception (ACH), EN-QUA-05' },
-  { k: 'k6', nom: 'Couverture inventaire', calcul: 'Articles en stock comptés depuis moins de 90 jours ÷ articles en stock', iso: 'Exactitude du stock (PRO-LOG-03)' }
+  { k: 'k6', nom: 'Couverture inventaire', calcul: 'Articles en stock comptés depuis moins de 90 jours ÷ articles en stock', iso: 'Exactitude du stock (PRO-LOG-03)' },
+  { k: 'k7', nom: 'Score moyen des réceptions', calcul: 'Moyenne des scores des fiches de réception du mois (points pondérés C ÷ C + NC)', iso: 'Qualité des livraisons fournisseurs (PRO-LOG-01, évaluation PRO-ACH-01)' }
 ];
 
 /**
@@ -262,6 +315,8 @@ function kpiMois_(d) {
     k3: { v: pc(scan, tot), n: Math.round(scan), t: Math.round(tot) },
     k4: { v: pc(Math.min(d.fiches, d.receptionsOdoo), d.receptionsOdoo), n: d.fiches, t: d.receptionsOdoo },
     k5: d.qualite ? { v: pc(d.qualite.pass, d.qualite.pass + d.qualite.fail), n: d.qualite.pass, t: d.qualite.pass + d.qualite.fail } : { v: null, n: 0, t: 0 },
-    k6: d.couverture ? { v: pc(d.couverture.comptes, d.couverture.total), n: d.couverture.comptes, t: d.couverture.total } : { v: null, n: 0, t: 0 }
+    k6: d.couverture ? { v: pc(d.couverture.comptes, d.couverture.total), n: d.couverture.comptes, t: d.couverture.total } : { v: null, n: 0, t: 0 },
+    k7: (function (s) { s = (s || []).filter(function (x) { return x !== null && x !== '' && isFinite(x); }).map(Number);
+      return { v: s.length ? Math.round(s.reduce(function (a, b) { return a + b; }, 0) / s.length * 10) / 10 : null, n: s.length, t: s.length }; })(d.scores)
   };
 }
