@@ -27,7 +27,7 @@
     const r = await fetch(window.RELAY_URL, { method: 'POST', body: JSON.stringify({ action, jeton, ...q }) });
     const j = await r.json();
     if (!j.ok) {
-      if (j.erreur === 'SESSION') { jeton = null; stock.set('jeton', null); arreterCamera(); S = null; B = null; login(); throw new Error('Session expirée : reconnecte-toi'); }
+      if (j.erreur === 'SESSION') { jeton = null; stock.set('jeton', null); arreterCamera(); S = null; B = null; document.querySelector('.wait')?.remove(); login(); throw new Error('Session expirée : reconnecte-toi'); }
       throw new Error(j.erreur);
     }
     return j;
@@ -55,6 +55,21 @@
     setTimeout(() => f.remove(), 550);
   }
   const bipOk = () => { ton(1760, 0, 0.12, 0.6); ton(2350, 0.14, 0.16, 0.6); flash('vert'); navigator.vibrate?.(60); };
+  /** Tâche terminée : petite mélodie joyeuse + message plein écran (2,5 s). */
+  function fete(titre, sous) {
+    activerSon();
+    if (audio) [[523, 0], [659, 0.12], [784, 0.24], [1047, 0.36], [784, 0.52], [1047, 0.64]].forEach(([f, t]) => {
+      const o = audio.createOscillator(), g = audio.createGain();
+      o.type = 'triangle'; o.frequency.value = f; g.gain.setValueAtTime(0.5, audio.currentTime + t); g.gain.exponentialRampToValueAtTime(0.01, audio.currentTime + t + 0.3);
+      o.connect(g); g.connect(audio.destination); o.start(audio.currentTime + t); o.stop(audio.currentTime + t + 0.32);
+    });
+    navigator.vibrate?.([80, 60, 80, 60, 160]);
+    const f = document.createElement('div'); f.className = 'fete';
+    f.innerHTML = `<div class="confettis">${'🎉✨🎊⭐'.repeat(6).match(/./gu).map((c, i) => `<span style="left:${(i * 37) % 100}%;animation-delay:${(i % 8) * 0.12}s">${c}</span>`).join('')}</div>
+      <div class="fete-boite"><div class="fete-emoji">🎉</div><b>${esc(titre)}</b>${sous ? `<div>${esc(sous)}</div>` : ''}</div>`;
+    f.onclick = () => f.remove(); document.body.append(f);
+    setTimeout(() => f.remove(), 2600);
+  }
   const bipAlerte = () => { ton(220, 0, 0.32, 0.7); ton(180, 0.36, 0.42, 0.7); flash('rouge'); navigator.vibrate?.([300, 120, 300]); };
 
   /* ---------- Déconnexion après 15 min sans activité ---------- */
@@ -139,9 +154,11 @@
       `<div class="scr">${d.essai ? '<div class="alert warn">MODE ESSAI : rien ne sera envoyé dans Odoo.</div>' : ''}
       <button class="btn grand choix" id="inv"><span>📦</span>Inventaire<small>${ec.length ? ec.map((z) => z.code).join(', ') + ' en cours' : 'SS1, SS2, SS2 BIS, SS3'}</small></button>
       <button class="btn grand choix sec" id="bl"><span>🚚</span>Pointage BL<small>Contrôle d'une commande avant le départ</small></button>
+      <button class="btn grand choix sec" id="rec"><span>📥</span>Réception<small>${stock.get('rec_courant') ? 'Une fiche est en cours' : 'Fiche de contrôle d\'une livraison fournisseur'}</small></button>
       <button class="lien" id="maj">Actualiser</button></div>`;
     document.getElementById('inv').onclick = () => ecranInventaire();
     document.getElementById('bl').onclick = () => ecranBL();
+    document.getElementById('rec').onclick = () => receptionDebut();
     document.getElementById('maj').onclick = () => accueil(true);
     document.getElementById('sortir').onclick = () => confirmer('Se déconnecter ?', 'Tu devras retaper ton code PIN.', 'Me déconnecter', 'Annuler', (oui) => { if (oui) { jeton = null; stock.set('jeton', null); accueilData = null; login(); } });
   }
@@ -372,6 +389,7 @@
     catch (e) { alert('Envoi impossible : ' + e.message + '. Rien n\'est perdu, réessaie.'); return ecranComptage(); }
     const s = S; stock.set(s.cle, null); S = null; accueilData = null;
     const reste = r.zones.filter((x) => x.statut !== 'terminee');
+    fete('Zone ' + s.inv.zone + ' terminée, bravo !', nf(L.totalPalettes(s.comptes)) + ' ' + U(2) + ' comptés');
     A.innerHTML = entete('Zone ' + s.inv.zone + ' terminée', s.inv.emplacement.code) +
       `<div class="scr"><div class="c centre"><div class="ok-rond">✓</div><b>${nf(L.totalPalettes(s.comptes))} ${U(2)} dans la zone ${esc(s.inv.zone)}</b></div>
       <div class="c"><h3>${esc(s.inv.emplacement.code)} : où en sont les zones</h3><div class="mut zl">${r.zones.map(libZone).join(' · ')}</div></div>
@@ -536,6 +554,7 @@
     catch (e) { alert('Envoi impossible : ' + e.message + '. Rien n\'est perdu, réessaie quand le réseau revient.'); return recap(); }
     const i = d.inventaire, invId = S.inv.id;
     const un = S.inv.unite === 'carton' ? 'cartons' : 'palettes';
+    fete('Inventaire ' + i.emplacement + ' terminé, champion !', nf(i.palettes) + ' ' + un + ' comptés');
     stock.set(S.cle, null); S = null; accueilData = null;
     const odoo = { envoye: '<div class="alert ok">Quantités comptées envoyées dans Odoo. Le responsable doit les vérifier puis cliquer « Appliquer ».</div>',
       erreur: `<div class="alert bad">L'envoi dans Odoo a échoué : ${esc(i.erreur)}. Préviens le responsable (le récap PDF est bien parti).</div>`,
@@ -733,6 +752,7 @@
     catch (e) { alert('Envoi impossible : ' + (e.message === 'MOTIF' ? 'motif manquant' : e.message) + '. Rien n\'est perdu.'); return ecranPointage(); }
     const bl = B.bl; stock.set('bl_' + bl.id, null); B = null;
     const ok = r.statut === 'conforme';
+    fete(ok ? 'Pointage BL terminé, super !' : 'Pointage terminé, merci !', ok ? bl.name + ' conforme' : 'Le responsable est prévenu');
     A.innerHTML = entete('Contrôle terminé', bl.name) +
       `<div class="scr"><div class="c centre"><div class="ok-rond" style="background:${ok ? 'var(--ok)' : 'var(--bad)'}">${ok ? '✓' : '!'}</div>
         <b>${esc(bl.name)} ${ok ? 'CONFORME' : 'NON CONFORME'}</b><div class="mut">${esc(bl.client)}</div>
@@ -740,6 +760,224 @@
         ${ok ? '' : `<div class="alert warn">${r.erreur ? 'Attention : ' + esc(r.erreur) : 'Le responsable a reçu le détail par mail.'}</div>`}
         <button class="btn grand" id="autre">Pointer un autre BL</button><button class="btn sec" id="acc">Accueil</button></div>`;
     document.getElementById('autre').onclick = () => ecranBL();
+    document.getElementById('acc').onclick = () => accueil();
+  }
+
+  /* ---------- Réception fournisseur (fiche FOR-LOG-02) ---------- */
+  // R = { id, debut, fournisseur:{id,nom}, reponses:{cle:{v,action,texte}}, photos:[{id,type,produit,mini}], nbProduits, signalement, remarque }
+  let R = null, recRef = null;   // recRef = { fiche, fournisseurs, essai } (lu une fois)
+  const garderRec = () => stock.set('rec_courant', R ? JSON.stringify(R) : null);
+  const etape = (n, txt) => `<div class="consigne"><span>Étape ${n} sur 6</span>${txt}</div>`;
+  const nouvelId = () => { const d = new Date(), p = (x) => String(x).padStart(2, '0');
+    return 'REC-' + d.getFullYear() + p(d.getMonth() + 1) + p(d.getDate()) + '-' + p(d.getHours()) + p(d.getMinutes()) + p(d.getSeconds()) + '-' + Math.random().toString(36).slice(2, 7); };
+
+  async function receptionDebut() {
+    arreterCamera(); S = null; B = null; activerSon(); activite();
+    try { recRef = recRef || await attendre('Chargement des fournisseurs…', () => api('rec_debut')); }
+    catch (e) { return erreurEcran(e, receptionDebut); }
+    const enCours = JSON.parse(stock.get('rec_courant') || 'null');
+    if (enCours) {
+      return confirmer('Fiche en cours', 'Une fiche de réception ' + (enCours.fournisseur ? 'pour ' + enCours.fournisseur.nom + ' ' : '') + 'n\'est pas terminée. La continuer ?', 'Continuer', 'Nouvelle fiche', (oui) => {
+        if (oui) { R = enCours; return recAller(); }
+        R = null; garderRec(); recFournisseur();
+      });
+    }
+    recFournisseur();
+  }
+  function recAller() {
+    if (!R.fournisseur) return recFournisseur();
+    const F = recRef.fiche, toutes = F.blocs.every((b) => b.lignes.every((l) => R.reponses[l[0]]));
+    if (!toutes) return recFiche();
+    if (!R.photos.some((p) => p.type === 'doc')) return recDocs();
+    recProduits();
+  }
+  function enteteRec(sous) { return entete('Réception', sous || (R && R.fournisseur ? R.fournisseur.nom : 'Fiche de contrôle'), '<button id="ret">Accueil</button>'); }
+  function retourAccueil() { document.getElementById('ret').onclick = () => accueil(); }
+
+  /** Étape 1 : le fournisseur. */
+  function recFournisseur() {
+    A.innerHTML = enteteRec('Nouvelle fiche') + `<div class="scr">${recRef.essai ? '<div class="alert warn">MODE ESSAI : la fiche est marquée ESSAI.</div>' : ''}
+      ${etape(1, 'Choisis le fournisseur qui livre. Tape le début de son nom.')}
+      <input class="in" id="q" placeholder="Nom du fournisseur" autocomplete="off"><div id="l"></div></div>`;
+    retourAccueil();
+    const q = document.getElementById('q'), l = document.getElementById('l');
+    const montrer = () => {
+      const t = q.value.trim().toLowerCase(), res = recRef.fournisseurs.filter((f) => !t || f.nom.toLowerCase().includes(t)).slice(0, 40);
+      l.innerHTML = res.length ? res.map((f) => `<button class="c emp" data-f="${f.id}"><b>${esc(f.nom)}</b></button>`).join('') : '<p class="mut centre">Aucun fournisseur ne correspond. Vérifie l\'orthographe.</p>';
+      l.querySelectorAll('[data-f]').forEach((b) => b.onclick = () => {
+        const f = recRef.fournisseurs.find((x) => String(x.id) === b.dataset.f);
+        R = { id: nouvelId(), debut: new Date().toISOString(), fournisseur: f, reponses: {}, photos: [], nbProduits: 1, signalement: '', remarque: '' };
+        garderRec(); recFiche();
+      });
+    };
+    q.oninput = montrer; montrer();
+  }
+
+  /** Étape 2 : la fiche C / NC / N/A. */
+  function recFiche() {
+    const F = recRef.fiche;
+    A.innerHTML = enteteRec() + `<div class="scr">${etape(2, 'Pour chaque point, touche <b>C</b> (conforme), <b>NC</b> (non conforme) ou <b>N/A</b> (ne s\'applique pas). Si NC, dis ce que tu as fait.')}
+      ${F.blocs.map((b) => `<div class="c"><h3>${esc(b.titre)}</h3><p class="mut">${esc(b.aide)}</p>${b.lignes.map(([k, lib]) => {
+        const x = R.reponses[k] || {};
+        return `<div class="q" id="q-${k}"><div class="q-lib">${esc(lib)}</div><div class="cnc">${[['C', 'C'], ['NC', 'NC'], ['NA', 'N/A']].map(([v, t]) => `<button data-k="${k}" data-v="${v}" class="${x.v === v ? 'on ' + v : ''}">${t}</button>`).join('')}</div>
+          ${x.v === 'NC' ? `<div class="nc-act"><select class="in" data-act="${k}"><option value="">Qu'as-tu fait ?</option>${F.actions.map(([a, t]) => `<option value="${a}" ${x.action === a ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select>
+            ${x.action === 'autre' ? `<input class="in" data-txt="${k}" placeholder="Écris ce que tu as fait" value="${esc(x.texte || '')}">` : ''}</div>` : ''}</div>`;
+      }).join('')}</div>`).join('')}
+      <div id="err"></div><button class="btn grand" id="suiv">Suivant : photos des documents</button></div>`;
+    retourAccueil();
+    A.querySelectorAll('[data-v]').forEach((b) => b.onclick = () => { const k = b.dataset.k; R.reponses[k] = { ...(R.reponses[k] || {}), v: b.dataset.v }; if (b.dataset.v !== 'NC') R.reponses[k] = { v: b.dataset.v }; garderRec(); const y = scrollY; recFiche(); scrollTo(0, y); });
+    A.querySelectorAll('[data-act]').forEach((x) => x.onchange = () => { R.reponses[x.dataset.act].action = x.value; garderRec(); const y = scrollY; recFiche(); scrollTo(0, y); });
+    A.querySelectorAll('[data-txt]').forEach((x) => x.oninput = () => { R.reponses[x.dataset.txt].texte = x.value; garderRec(); });
+    document.getElementById('suiv').onclick = () => {
+      for (const b of F.blocs) for (const [k, lib] of b.lignes) {
+        const x = R.reponses[k];
+        const pb = !x ? 'Réponds à : ' + lib : x.v === 'NC' && !x.action ? 'Dis ce que tu as fait pour : ' + lib : x.v === 'NC' && x.action === 'autre' && !(x.texte || '').trim() ? 'Écris ce que tu as fait pour : ' + lib : '';
+        if (pb) { bipAlerte(); document.getElementById('err').innerHTML = `<div class="alert bad">${esc(pb)}</div>`; document.getElementById('q-' + k).scrollIntoView({ behavior: 'smooth', block: 'center' }); return; }
+      }
+      recDocs();
+    };
+  }
+
+  /* Photos : prise avec l'appareil photo du téléphone, réduite (~200 Ko), envoyée tout de suite ; on garde une miniature. */
+  function choisirPhoto() {
+    return new Promise((ok) => {
+      const i = document.createElement('input'); i.type = 'file'; i.accept = 'image/*'; i.capture = 'environment';
+      i.onchange = () => ok(i.files && i.files[0]); i.click();
+    });
+  }
+  async function reduire(fichier, max, qualite) {
+    const img = await createImageBitmap(fichier);
+    const e = Math.min(1, max / Math.max(img.width, img.height)), c = document.createElement('canvas');
+    c.width = Math.round(img.width * e); c.height = Math.round(img.height * e);
+    c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+    return c.toDataURL('image/jpeg', qualite);
+  }
+  async function prendrePhoto(type, produit) {
+    const f = await choisirPhoto(); if (!f) return null;
+    activite();
+    try {
+      return await attendre('Envoi de la photo…', async () => {
+        const grande = await reduire(f, type === 'doc' ? 1800 : 1400, 0.72), mini = await reduire(f, 220, 0.6);
+        let r; try { r = await api('rec_photo', { rec_id: R.id, type, data: grande }); } catch (e) { r = await api('rec_photo', { rec_id: R.id, type, data: grande }); }
+        const p = { id: r.id, type, produit: type === 'doc' ? 0 : produit, mini };
+        R.photos.push(p); garderRec(); bipOk(); return p;
+      });
+    } catch (e) { bipAlerte(); alert('Photo non envoyée : ' + e.message + '. Vérifie le réseau et recommence.'); return null; }
+  }
+  const vig = (p, attr) => `<button class="ph" ${attr}><img src="${p.mini}" alt=""></button>`;
+
+  /** Étape 3 : documents (facture, BL). */
+  function recDocs() {
+    const docs = R.photos.filter((p) => p.type === 'doc');
+    A.innerHTML = enteteRec() + `<div class="scr">${etape(3, 'Prends en photo la <b>facture</b> et le <b>BL du fournisseur</b>. Une photo par page, bien à plat et lisible.')}
+      <div class="c"><h3>Documents (${docs.length})</h3><div class="phs">${docs.map((p) => vig(p, `data-id="${p.id}"`)).join('')}
+        <button class="ph ajout" id="aj">📷<small>Ajouter une page</small></button></div></div>
+      <div id="err"></div><div class="g2"><button class="btn sec" id="prec">Retour</button><button class="btn" id="suiv">Suivant : produits</button></div></div>`;
+    retourAccueil();
+    document.getElementById('aj').onclick = async () => { if (await prendrePhoto('doc')) recDocs(); };
+    A.querySelectorAll('[data-id]').forEach((b) => b.onclick = () => editerPhoto(b.dataset.id, recDocs));
+    document.getElementById('prec').onclick = recFiche;
+    document.getElementById('suiv').onclick = () => {
+      if (!docs.length) { bipAlerte(); document.getElementById('err').innerHTML = '<div class="alert bad">Prends au moins une photo de la facture ou du BL.</div>'; return; }
+      recProduits();
+    };
+  }
+
+  const SLOTS = [['etiquette', 'Étiquette', 'l\'étiquette du carton'], ['produit', 'Produit', 'le produit, carton ouvert'], ['palette', 'Palette', 'la palette avec son étiquette EJEM']];
+  /** Étape 4 : 3 photos par produit. */
+  function recProduits() {
+    const n = Math.max(R.nbProduits || 1, ...R.photos.filter((p) => p.type !== 'doc').map((p) => p.produit));
+    R.nbProduits = n;
+    let html = '';
+    for (let i = 1; i <= n; i++) {
+      html += `<div class="c"><h3>Produit ${i}</h3><div class="phs">${SLOTS.map(([t, lib]) => {
+        const p = R.photos.find((x) => x.type === t && x.produit === i);
+        return p ? `<div class="slot">${vig(p, `data-id="${p.id}"`)}<small>${lib} ✓</small></div>` : `<div class="slot"><button class="ph ajout" data-t="${t}" data-n="${i}">📷</button><small>${lib}${t === 'palette' ? ' (si palette entière)' : ''}</small></div>`;
+      }).join('')}</div></div>`;
+    }
+    A.innerHTML = enteteRec() + `<div class="scr">${etape(4, 'Pour <b>chaque produit</b> reçu, prends 3 photos : 1. l\'étiquette du carton, 2. le produit (carton ouvert), 3. la palette avec son étiquette EJEM, seulement si la quantité fait une palette entière.')}
+      ${html}<button class="btn sec grand" id="plus">+ Produit suivant</button>
+      <div id="err"></div><div class="g2"><button class="btn sec" id="prec">Retour</button><button class="btn" id="suiv">Suivant : vérifier</button></div></div>`;
+    retourAccueil();
+    A.querySelectorAll('[data-t]').forEach((b) => b.onclick = async () => { if (await prendrePhoto(b.dataset.t, Number(b.dataset.n))) { const y = scrollY; recProduits(); scrollTo(0, y); } });
+    A.querySelectorAll('[data-id]').forEach((b) => b.onclick = () => editerPhoto(b.dataset.id, recProduits));
+    document.getElementById('plus').onclick = () => {
+      const vide = !R.photos.some((p) => p.produit === n && p.type !== 'doc');
+      if (vide) { bipAlerte(); document.getElementById('err').innerHTML = `<div class="alert warn">Prends d'abord les photos du produit ${n}.</div>`; return; }
+      R.nbProduits = n + 1; garderRec(); recProduits(); scrollTo(0, document.body.scrollHeight);
+    };
+    document.getElementById('prec').onclick = recDocs;
+    document.getElementById('suiv').onclick = () => {
+      const pb = produitsIncomplets();
+      if (pb) { bipAlerte(); document.getElementById('err').innerHTML = `<div class="alert bad">${esc(pb)}</div>`; return; }
+      recRevue();
+    };
+  }
+  function produitsIncomplets() {
+    const nums = [...new Set(R.photos.filter((p) => p.type !== 'doc').map((p) => p.produit))].sort((a, b) => a - b);
+    if (!nums.length) return 'Prends les photos d\'au moins un produit.';
+    for (const n of nums) for (const [t, lib] of SLOTS.slice(0, 2)) if (!R.photos.some((p) => p.produit === n && p.type === t)) return 'Produit ' + n + ' : il manque la photo « ' + lib + ' ».';
+    return '';
+  }
+
+  /** Touche une photo : la refaire ou la supprimer. */
+  function editerPhoto(id, suite) {
+    const p = R.photos.find((x) => x.id === id); if (!p) return suite();
+    const f = document.createElement('div'); f.className = 'modal';
+    f.innerHTML = `<div class="boite"><img src="${p.mini}" style="width:100%;max-height:45dvh;object-fit:contain;border-radius:8px" alt="">
+      <button class="btn" id="refaire">📷 Refaire la photo</button><button class="btn sec" id="suppr" style="color:var(--bad);border-color:var(--bad)">Supprimer</button><button class="lien" id="ann">Annuler</button></div>`;
+    document.body.append(f);
+    const enlever = () => { R.photos = R.photos.filter((x) => x.id !== id); garderRec(); };
+    f.querySelector('#ann').onclick = () => f.remove();
+    f.querySelector('#suppr').onclick = () => { enlever(); f.remove(); suite(); };
+    f.querySelector('#refaire').onclick = async () => { f.remove(); const n = await prendrePhoto(p.type, p.produit); if (n) enlever(); suite(); };
+  }
+
+  /** Étapes 5 et 6 : tout vérifier, signaler, valider. */
+  function recRevue() {
+    const F = recRef.fiche, nc = [];
+    F.blocs.forEach((b) => b.lignes.forEach(([k, lib]) => { const x = R.reponses[k]; if (x && x.v === 'NC') nc.push(lib); }));
+    const docs = R.photos.filter((p) => p.type === 'doc');
+    const nums = [...new Set(R.photos.filter((p) => p.type !== 'doc').map((p) => p.produit))].sort((a, b) => a - b);
+    A.innerHTML = enteteRec() + `<div class="scr">${etape(5, 'Vérifie tout. <b>Touche une photo</b> pour la refaire ou la supprimer.')}
+      <div class="c"><div class="row"><b>${esc(R.fournisseur.nom)}</b><button class="lien" id="fiche">Modifier la fiche</button></div>
+        <div class="mut">${nc.length ? `<span class="rouge">${nc.length} point(s) NC</span> : ${esc(nc.join(', '))}` : 'Tous les points sont C ou N/A.'}</div></div>
+      <div class="c"><div class="row"><h3>Documents (${docs.length})</h3><button class="lien" id="docs">Ajouter</button></div><div class="phs">${docs.map((p) => vig(p, `data-id="${p.id}"`)).join('')}</div></div>
+      ${nums.map((n) => `<div class="c"><h3>Produit ${n}</h3><div class="phs">${R.photos.filter((p) => p.produit === n && p.type !== 'doc').map((p) => vig(p, `data-id="${p.id}"`)).join('')}</div></div>`).join('')}
+      <button class="lien" id="prods">Ajouter ou compléter un produit</button>
+      ${etape(6, 'Dis à l\'achat si tout va bien, puis valide.')}
+      <div class="c"><label class="motif"><input type="radio" name="sig" value="ras" ${R.signalement === 'ras' ? 'checked' : ''}> RAS : rien à signaler</label>
+        <label class="motif"><input type="radio" name="sig" value="anomalie" ${R.signalement === 'anomalie' ? 'checked' : ''}> Anomalie à signaler à l'achat</label>
+        <textarea class="in" id="rem" rows="3" placeholder="${R.signalement === 'anomalie' ? 'Décris l\'anomalie (obligatoire)' : 'Remarque (facultatif)'}">${esc(R.remarque || '')}</textarea></div>
+      <div id="err"></div><button class="btn grand" id="valider">✓ Valider la réception</button></div>`;
+    retourAccueil();
+    A.querySelectorAll('[data-id]').forEach((b) => b.onclick = () => editerPhoto(b.dataset.id, recRevue));
+    document.getElementById('fiche').onclick = recFiche;
+    document.getElementById('docs').onclick = recDocs;
+    document.getElementById('prods').onclick = recProduits;
+    A.querySelectorAll('input[name=sig]').forEach((x) => x.onchange = () => { R.signalement = x.value; R.remarque = document.getElementById('rem').value; garderRec(); recRevue(); });
+    document.getElementById('rem').oninput = (e) => { R.remarque = e.target.value; garderRec(); };
+    document.getElementById('valider').onclick = () => {
+      const pb = !docs.length ? 'Prends au moins une photo de la facture ou du BL.' : produitsIncomplets() || (!R.signalement ? 'Choisis : RAS ou anomalie.' : R.signalement === 'anomalie' && !(R.remarque || '').trim() ? 'Décris l\'anomalie pour l\'achat.' : '');
+      if (pb) { bipAlerte(); document.getElementById('err').innerHTML = `<div class="alert bad">${esc(pb)}</div>`; return; }
+      recEnvoyer();
+    };
+  }
+
+  async function recEnvoyer() {
+    let r;
+    try {
+      r = await attendre('Création de la fiche et envoi du mail…', () => api('rec_terminer', { rec_id: R.id, debut: R.debut, fournisseur: R.fournisseur, reponses: R.reponses,
+        signalement: R.signalement, remarque: R.remarque, photos: R.photos.map(({ id, type, produit }) => ({ id, type, produit })) }));
+    } catch (e) { bipAlerte(); alert('Envoi impossible : ' + e.message + '. Rien n\'est perdu, réessaie.'); return recRevue(); }
+    const fournisseur = R.fournisseur.nom; R = null; garderRec();
+    fete(r.anomalie ? 'Réception terminée, merci !' : 'Réception conforme, ouppiiii !', r.anomalie ? 'L\'achat est prévenu de l\'anomalie' : fournisseur);
+    A.innerHTML = entete('Réception terminée', fournisseur) +
+      `<div class="scr"><div class="c centre"><div class="ok-rond" style="background:${r.anomalie ? 'var(--warn)' : 'var(--ok)'}">${r.anomalie ? '!' : '✓'}</div>
+        <b>${esc(fournisseur)}</b><div class="mut">${r.anomalie ? 'Anomalie signalée à l\'achat' : 'Rien à signaler'}</div></div>
+        ${r.erreur ? `<div class="alert warn">Attention : ${esc(r.erreur)}</div>` : '<p class="mut centre">La fiche PDF a été envoyée par mail au dépôt et aux emballages.</p>'}
+        <button class="btn grand" id="autre">Nouvelle réception</button><button class="btn sec" id="acc">Accueil</button></div>`;
+    document.getElementById('autre').onclick = () => receptionDebut();
     document.getElementById('acc').onclick = () => accueil();
   }
 

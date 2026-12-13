@@ -1,10 +1,13 @@
 /**
  * EJEM Inventaire – accès Odoo (JSON-RPC, clé API du compte magasinier).
- * Liste blanche : lecture partout ; écriture UNIQUEMENT sur stock.quant (colonne « Compté »).
+ * Liste blanche : lecture partout ; écriture UNIQUEMENT sur stock.quant (colonne « Compté ») et, pour la réception,
+ * une pièce jointe sur un contrôle qualité ou une réception.
  */
 
 var LECTURE = ['search_read', 'read', 'search_count', 'formatted_read_group'];
 var ECRITURE_QUANT = ['write', 'create'];
+// Réception : seule autre écriture, une pièce jointe (PDF de la fiche) sur le contrôle qualité ou la réception.
+var PIECE_JOINTE_SUR = ['quality.check', 'stock.picking'];
 var ZONES_ODOO = { 5: 'SS1', 15: 'SS2', 16: 'SS2BIS', 39: 'ZONE colorant', 19: 'SS3', 32: 'SS3 Production' };
 
 function cfgSans_() {
@@ -40,10 +43,11 @@ function uid_(c) {
 
 /** Seul point d'appel à Odoo : contrôle la liste blanche avant d'envoyer. */
 function odoo_(model, method, args, kwargs) {
-  var ok = LECTURE.indexOf(method) >= 0 || (model === 'stock.quant' && ECRITURE_QUANT.indexOf(method) >= 0);
+  var ok = LECTURE.indexOf(method) >= 0 || (model === 'stock.quant' && ECRITURE_QUANT.indexOf(method) >= 0) ||
+    (model === 'ir.attachment' && method === 'create' && args && args[0] && PIECE_JOINTE_SUR.indexOf(args[0].res_model) >= 0);
   if (!ok) throw new Error('Opération Odoo interdite : ' + model + '.' + method);
   kwargs = kwargs || {};
-  if (ECRITURE_QUANT.indexOf(method) >= 0) {
+  if (model === 'stock.quant' && ECRITURE_QUANT.indexOf(method) >= 0) {
     kwargs.context = { inventory_mode: true };
   }
   var c = cfg_();
@@ -162,4 +166,9 @@ function employesOdoo_() {
   } catch (e) {
     return odoo_('hr.employee.public', 'search_read', dom, { fields: ['name'] });
   }
+}
+
+/** Joint un PDF à un enregistrement Odoo (contrôle qualité ou réception). */
+function joindreOdoo_(model, id, nom, base64) {
+  return odoo_('ir.attachment', 'create', [{ name: nom, datas: base64, res_model: model, res_id: id, mimetype: 'application/pdf' }]);
 }

@@ -21,7 +21,7 @@ function adminDonnees(cle) {
     return { id: c.id, bl: c.bl, client: c.client, nom: c.nom, fin: c.fin, statut: c.statut, motif: libelleMotif_(c), manuel: Number(c.manuel || 0), mode: c.mode, pdf: !!c.pdf_id };
   }).reverse().slice(0, 300);
   return {
-    inventaires: invs, controles: controles,
+    inventaires: invs, controles: controles, receptions: receptionsListe_(),
     zones: EMPLACEMENTS.map(function (z) { return { code: z.code, zones: zonesDe_(z), rangement: !!z.rangeParZone }; }),
     magasiniers: lire_('Magasiniers').map(function (m) {
       return { id: m.id, nom: m.nom, email: m.email, pin: m.pin_hash ? (m.pin_source === 'CIN' ? 'CIN (Odoo)' : 'personnalisé') : 'aucun', actif: m.actif !== 'non' };

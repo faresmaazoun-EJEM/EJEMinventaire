@@ -166,6 +166,7 @@ function bilanSoir(maintenant) {
     .map(function (p) { return { bl: p.name, client: Array.isArray(p.partner_id) ? p.partner_id[1] : '', date: isoOdoo_(p.date_done) }; });
   var s = statsBilan_(tous, depuis);
   var b = { depuis: depuis, jusqua: now.toISOString(), stats: s, controles: periode, sansControle: sans, valides: valides.length };
+  try { b.kpi = kpi_(1, now); } catch (e) { b.kpi = null; }
   var dest = reglage_('destinataires', DESTINATAIRES_DEFAUT), essai = essai_();
   if (dest) MailApp.sendEmail({
     to: dest,
@@ -189,5 +190,16 @@ function htmlBilan_(b, pdf) {
     tableau_('Contrôles de la période', b.controles, [['BL', function (l) { return l.bl; }], ['Client', function (l) { return l.client; }], ['Magasinier', function (l) { return l.nom; }],
       ['Heure', function (l) { return dateFr_(l.fin); }], ['Résultat', function (l) { return l.statut === 'conforme' ? 'Conforme' : 'NON CONFORME'; }],
       ['Motif', function (l) { return l.motif; }], ['Sans scan', function (l) { return l.manuel ? l.manuel + ' ligne(s)' : ''; }]], '#714B67') +
-    (b.controles.length || b.sansControle.length ? '' : '<p>Aucun BL validé ni contrôlé sur la période.</p>') + alerteCle_() + '</body></html>';
+    (b.controles.length || b.sansControle.length ? '' : '<p>Aucun BL validé ni contrôlé sur la période.</p>') + htmlKpi_(b.kpi) + alerteCle_() + '</body></html>';
+}
+
+/** Tableau des 6 KPI du mois en cours (réalisé / cible). */
+function htmlKpi_(k) {
+  if (!k || !k.mois || !k.mois.length) return '';
+  var m = k.mois[0], pc = function (x) { return x === null || x === undefined ? '–' : String(x).replace('.', ',') + ' %'; };
+  return '<h2>Indicateurs du mois (' + m.mois + ')</h2><table><tr><th>Indicateur</th><th>Réalisé</th><th>Détail</th><th>Cible</th></tr>' +
+    k.def.map(function (d) {
+      var x = m[d.k], ok = x.v !== null && x.cible !== null && x.cible !== undefined ? x.v >= x.cible : null;
+      return '<tr><td>' + esc_(d.nom) + '</td><td style="color:' + (ok === null ? '#222' : ok ? '#017E84' : '#c0392b') + '"><b>' + pc(x.v) + '</b></td><td>' + x.n + ' / ' + x.t + '</td><td>' + pc(x.cible) + '</td></tr>';
+    }).join('') + '</table>';
 }

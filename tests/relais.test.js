@@ -385,10 +385,10 @@ test('bilan du soir : taux, BL sans contrôle, top articles ; déclencheur 16 h 
   g.activerBilan(); assert.ok(g.declencheurs.includes('bilanSoir'));
   g.appel({ action: 'bl_terminer', jeton: riadh, bl_id: 500, pointes: { 104: { u: 2000, n: 2 }, 105: { u: 400, n: 2 } }, motif: 'abime' });
   g.setReglage_('bilan_dernier', '2026-12-12T00:00:00.000Z');
-  const maintenant = new Date(Date.now() + 1000);
-  const samedi = new Date('2026-12-12T15:30:00Z');
+  // un samedi après le contrôle (indépendant du jour où les tests tournent)
+  let samedi = new Date(Date.now() + 86400000); while (samedi.getUTCDay() !== 6) samedi = new Date(samedi.getTime() + 86400000);
   g.odoo.pickings.forEach((p) => { p.date_done = '2026-12-12 08:00:00'; });
-  const b = g.bilanSoir(samedi.getTime() < Date.now() ? maintenant : samedi);
+  const b = g.bilanSoir(samedi);
   assert.ok(b);
   assert.equal(b.stats.tauxJour, 0);
   assert.deepEqual(b.sansControle.map((x) => x.bl), ['SH2612-04306'], 'le BL du Lac est exclu, le BL contrôlé aussi');
@@ -396,7 +396,7 @@ test('bilan du soir : taux, BL sans contrôle, top articles ; déclencheur 16 h 
   const m = g.mails.pop();
   assert.match(m.subject, /Bilan pointage BL du .* – 0 % conformes, 1 BL sans contrôle/);
   assert.match(m.htmlBody, /SH2612-04306/);
-  assert.equal(g.bilanSoir(new Date('2026-12-13T15:30:00Z')), null, 'dimanche');
+  assert.equal(g.bilanSoir(new Date(samedi.getTime() + 86400000)), null, 'dimanche');
 });
 
 test('miniature produit : lue dans Odoo (image_128), réservée aux magasiniers connectés', () => {
@@ -407,4 +407,131 @@ test('miniature produit : lue dans Odoo (image_128), réservée aux magasiniers 
   assert.equal(g.appel({ action: 'photo', jeton: riadh, pid: 101 }).img, '');
   assert.equal(g.appel({ action: 'photo', jeton: 'faux', pid: 100 }).erreur, 'SESSION');
   assert.ok(g.odoo.appels.some((a) => a.model === 'product.product' && a.method === 'read'));
+});
+
+/* ---------- Réception fournisseur ---------- */
+const PHOTO = Buffer.from('jpeg-factice').toString('base64');
+function ficheComplete(g, jeton, recId, extra = {}) {
+  const ph = (type, produit) => { const r = g.appel({ action: 'rec_photo', jeton, rec_id: recId, type, data: 'data:image/jpeg;base64,' + PHOTO }); assert.ok(r.ok, r.erreur); return { id: r.id, type, produit }; };
+  const reponses = {};
+  g.FICHE_RECEPTION.blocs.forEach((b) => b.lignes.forEach((l) => { reponses[l[0]] = { v: 'C' }; }));
+  reponses.b2_cbsleeve = { v: 'NA' };
+  return { action: 'rec_terminer', jeton, rec_id: recId, fournisseur: { id: 40, nom: 'LARPLAST' }, reponses, signalement: 'ras', remarque: '',
+    photos: [ph('doc'), ph('doc'), ph('etiquette', 1), ph('produit', 1), ph('palette', 1), ph('etiquette', 2), ph('produit', 2)], ...extra };
+}
+
+test('réception : fournisseurs Odoo, fiche figée FOR-LOG-02 v07, photos une par une', () => {
+  const { g, riadh } = pret();
+  const d = g.appel({ action: 'rec_debut', jeton: riadh });
+  assert.deepEqual(d.fournisseurs.map((f) => f.nom), ['LARPLAST', 'AUTRE FOURNISSEUR'], 'seulement les fournisseurs');
+  assert.equal(d.fiche.code, 'FOR-LOG-02'); assert.equal(d.fiche.version, '07');
+  assert.equal(d.fiche.blocs.reduce((t, b) => t + b.lignes.length, 0), 11);
+  assert.equal(d.essai, true);
+  assert.match(g.appel({ action: 'rec_photo', jeton: riadh, rec_id: '../x', type: 'doc', data: PHOTO }).erreur, /Fiche inconnue/);
+  assert.equal(g.appel({ action: 'rec_photo', jeton: 'faux', rec_id: 'REC-20261213-101500-abc', type: 'doc', data: PHOTO }).erreur, 'SESSION');
+});
+
+test('réception : contrôles avant envoi (réponses, action NC, photos, signalement)', () => {
+  const { g, riadh } = pret();
+  const id = 'REC-20261213-101500-abc', q = ficheComplete(g, riadh, id);
+  const essai = (modif) => g.appel({ ...q, ...modif }).erreur;
+  assert.match(essai({ fournisseur: {} }), /Choisis le fournisseur/);
+  assert.match(essai({ reponses: { ...q.reponses, b1_code: {} } }), /Réponds à : Code produit/);
+  assert.match(essai({ reponses: { ...q.reponses, b2_etat: { v: 'NC' } } }), /action faite/);
+  assert.match(essai({ reponses: { ...q.reponses, b2_etat: { v: 'NC', action: 'autre' } } }), /Écris l'action/);
+  assert.match(essai({ photos: q.photos.filter((p) => p.type !== 'doc') }), /facture et le BL/);
+  assert.match(essai({ photos: q.photos.filter((p) => !(p.produit === 2 && p.type === 'etiquette')) }), /Produit 2 : il manque la photo de l'étiquette/);
+  assert.match(essai({ signalement: '' }), /RAS ou anomalie/);
+  assert.match(essai({ signalement: 'anomalie' }), /Décris l'anomalie/);
+  assert.equal(g.lire_('Receptions').length, 0);
+});
+
+test('réception : PDF unique, mail aux 2 adresses, photos temporaires à la corbeille, envoi en double sans effet', () => {
+  const { g, riadh } = pret();
+  const id = 'REC-20261213-101500-abc', q = ficheComplete(g, riadh, id);
+  q.reponses.b2_etat = { v: 'NC', action: 'carton' };
+  const r = g.appel(q);
+  assert.ok(r.ok, r.erreur); assert.equal(r.anomalie, true, 'une ligne NC = anomalie');
+  const m = g.mails.pop();
+  assert.equal(m.to, 'depot.ejem@gmail.com, emballages@ejem.tn');
+  assert.match(m.subject, /^\[ESSAI\] ANOMALIE – Réception fournisseur LARPLAST terminée, faite par Riadh Sassi le \d\d\/\d\d\/\d{4}$/);
+  assert.match(m.htmlBody, /Carton changé/);
+  assert.equal(m.attachments.length, 1);
+  const pdf = m.attachments[0];
+  assert.match(pdf.name, /^Reception-LARPLAST-.*-ESSAI\.pdf$/);
+  const html = Buffer.from(pdf.bytes).toString();
+  assert.match(html, /FOR-LOG-02/); assert.match(html, /Version : 07/); assert.match(html, /PRO-LOG-01/);
+  assert.equal((html.match(/data:image\/jpeg/g) || []).length, 7, 'toutes les photos sont dans le PDF');
+  const l = g.lire_('Receptions')[0];
+  assert.equal(l.fournisseur, 'LARPLAST'); assert.equal(l.nc, '1'); assert.equal(l.produits, '2'); assert.equal(l.docs, '2'); assert.equal(l.mode, 'essai');
+  assert.ok(Object.values(g.dossiers).some((d) => /photos/.test(d.nom || '') && d.corbeille), 'dossier photos à la corbeille');
+  assert.equal(g.appel(q).deja, true); assert.equal(g.lire_('Receptions').length, 1);
+  assert.match(g.appel({ action: 'rec_photo', jeton: riadh, rec_id: id, type: 'doc', data: PHOTO }).erreur, /déjà terminée/);
+  assert.ok(!g.odoo.ecritures.length, 'rien écrit dans Odoo');
+});
+
+test('réception RAS : sujet sans ANOMALIE ; admin : journal, réceptions Odoo du fournisseur, rattachement essai puis réel', () => {
+  const { g, riadh, louay } = pret();
+  const id = 'REC-20261213-101500-xyz';
+  assert.ok(g.appel(ficheComplete(g, riadh, id)).ok);
+  assert.match(g.mails.pop().subject, /^\[ESSAI\] Réception fournisseur LARPLAST/);
+  const k = g.props.ADMIN_KEY;
+  const d = g.adminDonnees(k);
+  assert.equal(d.receptions.length, 1); assert.equal(d.receptions[0].signalement, 'ras');
+  const rec = g.adminReceptionsOdoo(k, id);
+  assert.deepEqual(rec.map((p) => p.name), ['RCP2612-03021', 'RCP2612-03022']);
+  g.adminRattacher(k, id, 600);
+  let l = g.lire_('Receptions')[0];
+  assert.equal(l.reception, 'RCP2612-03021'); assert.equal(l.odoo, 'essai'); assert.equal(l.controle_id, '486');
+  assert.ok(!g.odoo.ecritures.length, 'essai : rien écrit dans Odoo');
+  g.setReglage_('mode', 'reel');
+  const id2 = 'REC-20261213-111500-abc';
+  assert.ok(g.appel(ficheComplete(g, louay, id2)).ok);
+  g.adminRattacher(k, id2, 600);
+  l = g.lire_('Receptions').find((x) => x.id === id2);
+  assert.equal(l.odoo, 'joint au contrôle QC00486');
+  const w = g.odoo.ecritures.pop();
+  assert.equal(w.model, 'ir.attachment'); assert.equal(w.args[0].res_model, 'quality.check'); assert.equal(w.args[0].res_id, 486);
+  assert.match(g.adminPdfReception(k, id2).nom, /^Reception-LARPLAST-.*\.pdf$/);
+  assert.throws(() => g.odoo_('ir.attachment', 'create', [{ res_model: 'res.partner', res_id: 1 }]), /interdite/);
+  assert.throws(() => g.odoo_('quality.check', 'write', [[486], { quality_state: 'pass' }]), /interdite/);
+});
+
+test('journal des pointages : mode scanné / à la main / mixte / pas pointé ; produits à la main avec code carton', () => {
+  const { g, riadh } = pret();
+  g.odoo.pickings.forEach((p) => { p.date_done = new Date().toISOString().replace('T', ' ').slice(0, 19); });
+  g.appel({ action: 'bl_terminer', jeton: riadh, bl_id: 500, pointes: { 104: { u: 3000, n: 3, man: 1000 }, 105: { u: 400, n: 2 } } });
+  const j = g.adminJournalBL(g.props.ADMIN_KEY, 7);
+  assert.deepEqual(j.lignes.map((x) => [x.bl, x.mode]).sort(), [['SH2612-04305', 'mixte'], ['SH2612-04306', 'pas_pointe']]);
+  assert.deepEqual(j.produitsMain.map((x) => [x.ref, x.fois, x.unites, x.codes]), [['REF-E', 1, 1000, ['6191111111111']]]);
+  assert.equal(g.modeScan_([{ pointeU: 10, manU: 10 }]), 'main');
+  assert.equal(g.modeScan_([{ pointeU: 10, manU: 0 }]), 'scanne');
+  assert.equal(g.modeScan_([]), 'vide');
+});
+
+test('KPI : 6 indicateurs du mois, cibles datées modifiables dans l\'admin', () => {
+  const { g, riadh } = pret();
+  const now = new Date().toISOString().replace('T', ' ').slice(0, 19);
+  g.odoo.pickings.forEach((p) => { p.date_done = now; });
+  g.odoo.qualite.forEach((c) => { c.control_date = now; });
+  g.appel({ action: 'bl_terminer', jeton: riadh, bl_id: 500, pointes: { 104: { u: 3000, n: 3, man: 1000 }, 105: { u: 400, n: 2 } } });
+  assert.ok(g.appel(ficheComplete(g, riadh, 'REC-20261213-101500-kpi')).ok);
+  const k = g.props.ADMIN_KEY;
+  let r = g.adminCible(k, 'k1', '50');
+  assert.match(String(g.adminCible.length), /3/);
+  const m = r.mois[0];
+  assert.equal(r.def.length, 6);
+  assert.deepEqual([m.k1.n, m.k1.t, m.k1.v, m.k1.cible], [1, 2, 50, 50], '1 BL pointé sur 2 validés (le Lac exclu)');
+  assert.deepEqual([m.k2.n, m.k2.t], [1, 1]);
+  assert.equal(m.k3.v, Math.round(2400 / 3400 * 1000) / 10);
+  assert.deepEqual([m.k4.n, m.k4.t, m.k4.v], [1, 2, 50]);
+  assert.deepEqual([m.k5.n, m.k5.t, m.k5.v], [1, 2, 50]);
+  assert.ok(m.k6.t >= 4);
+  assert.throws(() => g.adminCible(k, 'k9', 10), /inconnu/);
+  assert.throws(() => g.adminCible(k, 'k2', 150), /entre 0 et 100/);
+  g.odoo.pasQualite = true;
+  r = g.adminKpi(k, 3);
+  assert.equal(r.mois.length, 3); assert.equal(r.mois[0].k5.v, null); assert.ok(r.erreurs.length);
+  assert.equal(g.cibleA_([{ d: '2026-12-01', v: 50 }, { d: '2027-01-15', v: 80 }], '2027-01-31'), 80);
+  assert.equal(g.cibleA_([{ d: '2026-12-01', v: 50 }, { d: '2027-01-15', v: 80 }], '2026-12-31'), 50);
 });

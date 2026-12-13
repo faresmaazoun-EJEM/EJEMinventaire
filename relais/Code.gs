@@ -36,6 +36,8 @@ var ONGLETS = {
   Parts: ['id', 'inventaire_id', 'zone', 'magasinier_id', 'nom', 'statut', 'debut', 'maj', 'fin', 'comptes'],
   ZonesArticles: ['cle', 'emplacement_id', 'pid', 'zone', 'date'],
   DernierComptage: ['cle', 'emplacement_id', 'pid', 'date'],
+  Receptions: ['id', 'fournisseur_id', 'fournisseur', 'magasinier_id', 'nom', 'mode', 'debut', 'fin', 'signalement', 'remarque', 'nc',
+    'reponses', 'produits', 'docs', 'pdf_id', 'reception', 'reception_id', 'controle_id', 'rattache_le', 'odoo'],
   Controles: ['id', 'bl_id', 'bl', 'client', 'magasinier_id', 'nom', 'mode', 'debut', 'fin', 'statut', 'motif', 'texte', 'lignes', 'manuel', 'pdf_id'],
   Reglages: ['cle', 'valeur']
 };
@@ -63,6 +65,9 @@ function doPost(e) {
       else if (a === 'bl_chercher') r = blChercher_(m, q);
       else if (a === 'bl_ouvrir') r = blOuvrir_(m, q);
       else if (a === 'bl_terminer') r = blTerminer_(m, q);
+      else if (a === 'rec_debut') r = recDebut_(m);
+      else if (a === 'rec_photo') r = recPhoto_(m, q);
+      else if (a === 'rec_terminer') r = recTerminer_(m, q);
       else throw new Error('Action inconnue');
     }
     r.ok = true;
@@ -457,7 +462,8 @@ function lienAdmin() { Logger.log(PAGE_ADMIN + '#k=' + PropertiesService.getScri
 function adminAppel_(q) {
   var f = { donnees: adminDonnees, detail: adminDetail, pdf: adminPdf, magasinier: adminMagasinier, importer: adminImporter,
     reglages: adminReglages, annuler: adminAnnuler, liberer: adminLiberer, cle: adminCleOdoo, rouvrir: adminRouvrirZone,
-    nonComptes: adminNonComptes, pdfControle: adminPdfControle }[q.fn];
+    nonComptes: adminNonComptes, pdfControle: adminPdfControle, pdfReception: adminPdfReception, receptionsOdoo: adminReceptionsOdoo,
+    rattacher: adminRattacher, kpi: adminKpi, cible: adminCible, journalBL: adminJournalBL }[q.fn];
   if (!f) throw new Error('Fonction admin inconnue');
   return { v: f.apply(null, [String(q.k || '')].concat(q.args || [])) };
 }

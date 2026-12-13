@@ -12,6 +12,7 @@ function filtre(o, dom) {
       case '=': return v === t[2]; case '!=': return t[2] === false ? !!v : v !== t[2];
       case 'in': return t[2].includes(v); case 'ilike': return String(v).toLowerCase().includes(String(t[2]).toLowerCase());
       case '>=': return v === undefined || v >= t[2]; case '<': return v === undefined || v < t[2];
+      case '>': return v === undefined || v > t[2];
       default: return true;
     }
   });
@@ -51,7 +52,9 @@ function odooFictif() {
     pickings: [
       { id: 500, name: 'SH2612-04305', partner_id: [1, 'CLIENT X'], date_done: '2026-12-12 08:00:00', state: 'done', picking_type_id: 2 },
       { id: 501, name: 'SH2612-04306', partner_id: [2, 'CLIENT Y'], date_done: '2026-12-12 09:00:00', state: 'done', picking_type_id: 2 },
-      { id: 502, name: 'SHLAC2612-02664', partner_id: [3, 'LAC'], date_done: '2026-12-12 09:30:00', state: 'done', picking_type_id: 11 }
+      { id: 502, name: 'SHLAC2612-02664', partner_id: [3, 'LAC'], date_done: '2026-12-12 09:30:00', state: 'done', picking_type_id: 11 },
+      { id: 600, name: 'RCP2612-03021', partner_id: [40, 'LARPLAST'], date_done: '2026-12-12 10:00:00', state: 'done', picking_type_id: 1, origin: 'PO123' },
+      { id: 601, name: 'RCP2612-03022', partner_id: [41, 'AUTRE FOURNISSEUR'], date_done: '2026-12-12 11:00:00', state: 'done', picking_type_id: 1 }
     ],
     moves: [
       { id: 1, picking_id: 500, product_id: [104, 'E'], quantity: 3000, product_uom_qty: 3000, product_uom: [1, 'Unité(s)'], state: 'done' },
@@ -59,6 +62,9 @@ function odooFictif() {
       { id: 3, picking_id: 501, product_id: [105, 'F'], quantity: 200, product_uom_qty: 200, product_uom: [1, 'Unité(s)'], state: 'done' }
     ],
     mouvements: [],
+    fournisseurs: [{ id: 40, name: 'LARPLAST', supplier_rank: 3, is_company: true }, { id: 41, name: 'AUTRE FOURNISSEUR', supplier_rank: 1, is_company: true }, { id: 42, name: 'CLIENT', supplier_rank: 0, is_company: true }],
+    qualite: [{ id: 486, name: 'QC00486', picking_id: [600, 'RCP2612-03021'], quality_state: 'pass', control_date: '2026-12-12 12:00:00' },
+      { id: 487, name: 'QC00487', picking_id: [601, 'RCP2612-03022'], quality_state: 'fail', control_date: '2026-12-12 12:30:00' }],
     employes: [
       { id: 3, name: 'RIADH SASSI', identification_id: '11111111' },
       { id: 8, name: 'louay ben hareb', identification_id: '22222222' },
@@ -77,6 +83,8 @@ function odooFictif() {
     if (model === 'stock.picking') return o.pickings.filter((p) => filtre(p, dom));
     if (model === 'stock.move') return o.moves.filter((m) => filtre(m, dom));
     if (model === 'stock.move.line') return o.mouvements;
+    if (model === 'res.partner') return o.fournisseurs.filter((p) => p.supplier_rank > 0);
+    if (model === 'quality.check') { if (o.pasQualite) throw new Error('Accès refusé'); return o.qualite.filter((c) => filtre(c, dom.filter((t) => !String(t[0]).includes('.')))); }
     if (model === 'hr.employee') { if (o.pasRH) throw new Error('Accès refusé'); return o.employes; }
     if (model === 'hr.employee.public') return o.employes.map((e) => ({ id: e.id, name: e.name }));
     throw new Error('modèle non simulé ' + model);
@@ -105,21 +113,27 @@ function google() {
     return f;
   };
   const ss = { getId: () => 'SS', setSpreadsheetTimeZone() {}, getSheetByName: (n) => feuilles[n], insertSheet: (n) => (feuilles[n] = feuille(n)), getSheets: () => Object.values(feuilles), deleteSheet() {} };
+  const cache = {}, dossiers = {};
+  const dossier = (id) => (dossiers[id] = dossiers[id] || { id, corbeille: false, getId: () => id,
+    createFolder: (n) => { const nid = 'DIR' + Object.keys(dossiers).length; dossier(nid).nom = n; return dossiers[nid]; },
+    createFile: (b) => { const fid = 'F' + Object.keys(fichiers).length; fichiers[fid] = b; b.dossier = id; return { getId: () => fid }; },
+    setTrashed: (t) => { dossiers[id].corbeille = t; } });
   const blob = (bytes, type, name) => { const b = { bytes, type, name, getBytes: () => Buffer.from(bytes), getAs: (t) => blob(bytes, t, name), setName: (n) => { b.name = n; return b; }, getName: () => b.name }; return b; };
   const ctx = {
     console, JSON, Math, Date, String, Number, Object, Array, parseFloat, parseInt, isNaN, isFinite, Error,
     SpreadsheetApp: { create: () => ss, openById: () => ss },
     PropertiesService: { getScriptProperties: () => ({ getProperty: (k) => props[k] || null, setProperty: (k, v) => { props[k] = v; } }) },
     DriveApp: {
-      createFolder: () => ({ getId: () => 'D' }),
-      getFolderById: () => ({ createFile: (b) => { const id = 'F' + Object.keys(fichiers).length; fichiers[id] = b; return { getId: () => id }; } }),
+      createFolder: () => dossier('D'),
+      getFolderById: (id) => dossier(id),
       getFileById: (id) => ({ getBlob: () => fichiers[id] })
     },
+    CacheService: { getScriptCache: () => ({ get: (k) => cache[k] || null, put: (k, v) => { cache[k] = v; } }) },
     LockService: { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) },
     Utilities: {
-      getUuid: () => crypto.randomUUID(), base64Encode: (b) => Buffer.from(b).toString('base64'),
+      getUuid: () => crypto.randomUUID(), base64Encode: (b) => Buffer.from(b).toString('base64'), base64Decode: (s) => [...Buffer.from(s, 'base64')],
       newBlob: blob, DigestAlgorithm: { SHA_256: 'sha256' }, computeDigest: (a, s) => crypto.createHash(a).update(s).digest(),
-      formatDate: (d, tz, f) => f === 'u' ? String(d.getUTCDay() || 7) : f === 'yyyy-MM-dd' ? d.toISOString().slice(0, 10) : f === 'dd/MM/yyyy' ? d.toISOString().slice(0, 10).split('-').reverse().join('/') : f === 'yyyyMMdd-HHmmss' ? d.toISOString().replace(/\D/g, '').slice(0, 14).replace(/^(\d{8})/, '$1-') + Math.random().toString().slice(2, 5) : d.toISOString().slice(0, 16)
+      formatDate: (d, tz, f) => f === 'yyyy-MM' ? d.toISOString().slice(0, 7) : f === 'yyyy' ? d.toISOString().slice(0, 4) : f === 'MM' ? d.toISOString().slice(5, 7) : f === 'u' ? String(d.getUTCDay() || 7) : f === 'yyyy-MM-dd' ? d.toISOString().slice(0, 10) : f === 'dd/MM/yyyy' ? d.toISOString().slice(0, 10).split('-').reverse().join('/') : f === 'yyyyMMdd-HHmmss' ? d.toISOString().replace(/\D/g, '').slice(0, 14).replace(/^(\d{8})/, '$1-') + Math.random().toString().slice(2, 5) : d.toISOString().slice(0, 16)
     },
     MailApp: { sendEmail: (m) => mails.push(m) },
     ContentService: { MimeType: { JSON: 'json' }, createTextOutput: (t) => ({ t, setMimeType() { return this; } }) },
@@ -139,9 +153,9 @@ function google() {
     Logger: { log() {} }
   };
   vm.createContext(ctx);
-  ['Metier.gs', 'Code.gs', 'Odoo.gs', 'Pdf.gs', 'Admin.gs', 'Controle.gs', 'Rappel.gs'].forEach((f) => vm.runInContext(fs.readFileSync(__dirname + '/../relais/' + f, 'utf8'), ctx));
+  ['Metier.gs', 'Code.gs', 'Odoo.gs', 'Pdf.gs', 'Admin.gs', 'Controle.gs', 'Reception.gs', 'Kpi.gs', 'Rappel.gs'].forEach((f) => vm.runInContext(fs.readFileSync(__dirname + '/../relais/' + f, 'utf8'), ctx));
   ctx.appel = (q) => JSON.parse(ctx.doPost({ postData: { contents: JSON.stringify(q) } }).t);
-  Object.assign(ctx, { mails, feuilles, props, odoo, fichiers });
+  Object.assign(ctx, { mails, feuilles, props, odoo, fichiers, dossiers });
   return ctx;
 }
 
