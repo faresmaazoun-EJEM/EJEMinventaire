@@ -99,7 +99,7 @@ function referentielOdoo_(locId, unite) {
   var tous = conditionnements_(), codes = {}, autres = {}, ids = {}, taille = {};
   Object.keys(tous).forEach(function (k) {
     var x = tous[k]; ids[x.p] = true;
-    if (x.k === unite) { codes[k] = { p: x.p, u: x.u }; if (!taille[x.p] || x.u < taille[x.p]) taille[x.p] = x.u; }
+    if (x.k === unite) { codes[k] = { p: x.p, u: x.u }; if (!taille[x.p] || x.u > taille[x.p]) taille[x.p] = x.u; }
     else autres[k] = { p: x.p, u: x.u, k: x.k };
   });
 
@@ -112,7 +112,7 @@ function referentielOdoo_(locId, unite) {
   odoo_('product.product', 'read', [Object.keys(ids).map(Number)],
     { fields: ['default_code', 'name', 'barcode', 'x_studio_unites_par_palette', 'x_studio_pcb'], context: { active_test: false } })
     .forEach(function (p) {
-      var upp = unite === 'carton' ? (taille[p.id] || Number(p.x_studio_pcb || 0)) : Number(p.x_studio_unites_par_palette || 0);
+      var upp = unite === 'carton' ? (Number(p.x_studio_pcb || 0) || taille[p.id] || 0) : Number(p.x_studio_unites_par_palette || 0);
       produits[p.id] = { ref: p.default_code || '', nom: p.name || '', upp: upp };
       if (p.barcode) cartons[p.barcode] = p.id;
     });

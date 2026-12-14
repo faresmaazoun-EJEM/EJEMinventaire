@@ -30,9 +30,10 @@ function odooFictif() {
       { id: 4, barcode: 'Palette SS2 article D', product_id: [103, 'D'], uom_id: [149, 'PALETTE 500'] },
       { id: 5, barcode: '6191111111111', product_id: [104, 'E'], uom_id: [35, 'carton 1000'] },
       { id: 6, barcode: 'Carton de 200 F', product_id: [105, 'F'], uom_id: [49, 'carton 200'] },
-      { id: 7, barcode: 'Palette de 20 cartons E', product_id: [104, 'E'], uom_id: [38, 'palette 20000'] }
+      { id: 7, barcode: 'Palette de 20 cartons E', product_id: [104, 'E'], uom_id: [38, 'palette 20000'] },
+      { id: 8, barcode: 'Sac de 25 F', product_id: [105, 'F'], uom_id: [63, 'sac 25'] }
     ],
-    uoms: { 147: [48000, 'PALETTE 48000'], 148: [1000, 'palette 1000'], 149: [500, 'palette 500'], 35: [1000, 'carton 1000'], 49: [200, 'carton 200'], 38: [20000, 'palette 20000'], 1: [1, 'Unité(s)'] },
+    uoms: { 147: [48000, 'PALETTE 48000'], 148: [1000, 'palette 1000'], 149: [500, 'palette 500'], 35: [1000, 'carton 1000'], 49: [200, 'carton 200'], 38: [20000, 'palette 20000'], 63: [25, 'sac 25'], 1: [1, 'Unité(s)'] },
     produits: {
       100: { default_code: 'REF-A', name: 'Article A', barcode: '6191234567890', x_studio_unites_par_palette: 48000 },
       101: { default_code: 'REF-B', name: 'Article B', barcode: false, x_studio_unites_par_palette: 1000 },

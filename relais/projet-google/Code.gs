@@ -942,7 +942,7 @@ function referentielOdoo_(locId, unite) {
   var tous = conditionnements_(), codes = {}, autres = {}, ids = {}, taille = {};
   Object.keys(tous).forEach(function (k) {
     var x = tous[k]; ids[x.p] = true;
-    if (x.k === unite) { codes[k] = { p: x.p, u: x.u }; if (!taille[x.p] || x.u < taille[x.p]) taille[x.p] = x.u; }
+    if (x.k === unite) { codes[k] = { p: x.p, u: x.u }; if (!taille[x.p] || x.u > taille[x.p]) taille[x.p] = x.u; }
     else autres[k] = { p: x.p, u: x.u, k: x.k };
   });
 
@@ -955,7 +955,7 @@ function referentielOdoo_(locId, unite) {
   odoo_('product.product', 'read', [Object.keys(ids).map(Number)],
     { fields: ['default_code', 'name', 'barcode', 'x_studio_unites_par_palette', 'x_studio_pcb'], context: { active_test: false } })
     .forEach(function (p) {
-      var upp = unite === 'carton' ? (taille[p.id] || Number(p.x_studio_pcb || 0)) : Number(p.x_studio_unites_par_palette || 0);
+      var upp = unite === 'carton' ? (Number(p.x_studio_pcb || 0) || taille[p.id] || 0) : Number(p.x_studio_unites_par_palette || 0);
       produits[p.id] = { ref: p.default_code || '', nom: p.name || '', upp: upp };
       if (p.barcode) cartons[p.barcode] = p.id;
     });
@@ -1370,9 +1370,10 @@ function blOuvrir_(m, q) {
   var p = odoo_('stock.picking', 'search_read', [domaineBL_().concat([['id', '=', id]])], { fields: ['name', 'partner_id', 'date_done', 'state'] })[0];
   if (!p) throw new Error('BL introuvable (ou pas un BL du dépôt)');
   var lignes = lignesBL_(id), codes = lignes.length ? conditionnements_(lignes.map(function (l) { return l.pid; })) : {};
+  // Carton = PCB de la fiche article ; sinon le plus GRAND conditionnement hors palette (un sac ou un pack n'est pas un carton).
   var carton = {};
-  Object.keys(codes).forEach(function (k) { var c = codes[k]; if (c.k === 'carton' && (!carton[c.p] || c.u < carton[c.p])) carton[c.p] = c.u; });
-  lignes.forEach(function (l) { if (carton[l.pid]) l.upc = carton[l.pid]; });
+  Object.keys(codes).forEach(function (k) { var c = codes[k]; if (c.k === 'carton' && (!carton[c.p] || c.u > carton[c.p])) carton[c.p] = c.u; });
+  lignes.forEach(function (l) { if (!(l.upc > 0) && carton[l.pid]) l.upc = carton[l.pid]; });
   var c = derniersControles_()[id];
   return { bl: { id: id, name: p.name, client: Array.isArray(p.partner_id) ? p.partner_id[1] : '', date: isoOdoo_(p.date_done), etat: p.state },
     lignes: lignes, codes: codes, manuel: manuelAutorise_(), essai: essai_(),

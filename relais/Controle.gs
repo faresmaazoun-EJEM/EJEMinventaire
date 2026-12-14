@@ -55,9 +55,10 @@ function blOuvrir_(m, q) {
   var p = odoo_('stock.picking', 'search_read', [domaineBL_().concat([['id', '=', id]])], { fields: ['name', 'partner_id', 'date_done', 'state'] })[0];
   if (!p) throw new Error('BL introuvable (ou pas un BL du dépôt)');
   var lignes = lignesBL_(id), codes = lignes.length ? conditionnements_(lignes.map(function (l) { return l.pid; })) : {};
+  // Carton = PCB de la fiche article ; sinon le plus GRAND conditionnement hors palette (un sac ou un pack n'est pas un carton).
   var carton = {};
-  Object.keys(codes).forEach(function (k) { var c = codes[k]; if (c.k === 'carton' && (!carton[c.p] || c.u < carton[c.p])) carton[c.p] = c.u; });
-  lignes.forEach(function (l) { if (carton[l.pid]) l.upc = carton[l.pid]; });
+  Object.keys(codes).forEach(function (k) { var c = codes[k]; if (c.k === 'carton' && (!carton[c.p] || c.u > carton[c.p])) carton[c.p] = c.u; });
+  lignes.forEach(function (l) { if (!(l.upc > 0) && carton[l.pid]) l.upc = carton[l.pid]; });
   var c = derniersControles_()[id];
   return { bl: { id: id, name: p.name, client: Array.isArray(p.partner_id) ? p.partner_id[1] : '', date: isoOdoo_(p.date_done), etat: p.state },
     lignes: lignes, codes: codes, manuel: manuelAutorise_(), essai: essai_(),

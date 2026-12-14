@@ -361,6 +361,7 @@ test('pointage BL : conforme sans mail ; non conforme = motif obligatoire, mail 
   assert.ok(o.ok, o.erreur);
   assert.deepEqual(o.lignes.map((l) => [l.ref, l.qte, l.upc]), [['REF-E', 3000, 1000], ['REF-F', 400, 200]]);
   assert.equal(o.codes['Palette de 20 cartons E'].k, 'palette');
+  assert.equal(o.codes['Sac de 25 F'].u, 25, 'un scan de sac = 25 u, mais le carton reste le PCB (200)');
   assert.equal(o.deja, null);
   const ok = g.appel({ action: 'bl_terminer', jeton: riadh, bl_id: 500, pointes: { 104: { u: 3000, n: 3 }, 105: { u: 400, n: 2 } } });
   assert.equal(ok.statut, 'conforme');
