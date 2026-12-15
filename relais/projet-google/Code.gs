@@ -555,11 +555,15 @@ function recap_(attendus, comptes, produits, ailleurs, mouvements) {
     var c = comptes[a.pid] || { u: 0, n: 0 };
     var ligne = { pid: a.pid, ref: a.ref, nom: a.nom, odooU: a.qte, compteU: c.u,
       odooPal: palettes_(a.qte, a.upp), comptePal: c.n || palettes_(c.u, a.upp) || 0 };
-    if (!c.u) { manquants.push(ligne); if (mvt[a.pid]) bouges.push(ligne); return; }
+    if (!c.u) {
+      manquants.push(ligne); if (mvt[a.pid]) bouges.push(ligne);
+      // Décision du 15/12 (Fares) : un article attendu mais non scanné part aussi, à 0 (le zéro sert d'alerte avant « Appliquer »).
+      (a.quants || []).forEach(function (q) { envoi.push({ pid: a.pid, quantId: q.id, qte: 0 }); });
+      return;
+    }
     if (Math.abs(c.u - a.qte) > 0.0001) ecarts.push(ligne);
     else ok++;
     if (mvt[a.pid]) bouges.push(ligne);
-    // Seuls les articles scannés partent dans Odoo (décision du 13/12) : un article non compté n'est jamais mis à 0.
     // Une seule ligne de stock porte la quantité comptée ; les éventuelles autres passent à 0.
     (a.quants || []).forEach(function (q, i) { envoi.push({ pid: a.pid, quantId: q.id, qte: i === 0 ? c.u : 0 }); });
     if (!(a.quants || []).length) envoi.push({ pid: a.pid, quantId: null, qte: c.u });
@@ -1335,6 +1339,23 @@ function adminAnnuler(cle, id) {
   if (!i || i.statut !== 'en_cours') throw new Error('Seul un inventaire en cours peut être annulé');
   majLigne_('Inventaires', 'id', id, { statut: 'annule', fin: new Date().toISOString() });
   return adminDonnees(cle);
+}
+
+/**
+ * Go live (15/12, demande de Fares) : efface les inventaires d'essai (faits ou commencés) pour repartir de zéro.
+ * À lancer UNE fois depuis l'éditeur. Chaque onglet est d'abord copié en « Sauvegarde … » (rien n'est perdu),
+ * puis vidé (en-têtes gardés). Ne touche ni aux réceptions, ni aux pointages BL, ni aux magasiniers, ni à Odoo.
+ */
+function remiseAZeroInventaires() {
+  var ss = SpreadsheetApp.openById(PropertiesService.getScriptProperties().getProperty('SHEET_ID'));
+  var jour = Utilities.formatDate(new Date(), TZ, 'dd-MM-yyyy HH.mm'), r = {};
+  ['Inventaires', 'Parts', 'DernierComptage', 'ZonesArticles'].forEach(function (nom) {
+    var f = feuille_(nom), n = f.getLastRow() - 1;
+    if (n > 0) { f.copyTo(ss).setName('Sauvegarde ' + nom + ' ' + jour); f.deleteRows(2, n); }
+    r[nom] = Math.max(n, 0);
+  });
+  Logger.log('Lignes effacées (copie gardée dans les onglets « Sauvegarde … ») : ' + JSON.stringify(r));
+  return r;
 }
 
 /* ===== Controle.gs ===== */

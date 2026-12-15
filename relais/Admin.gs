@@ -181,3 +181,20 @@ function adminAnnuler(cle, id) {
   majLigne_('Inventaires', 'id', id, { statut: 'annule', fin: new Date().toISOString() });
   return adminDonnees(cle);
 }
+
+/**
+ * Go live (15/12, demande de Fares) : efface les inventaires d'essai (faits ou commencés) pour repartir de zéro.
+ * À lancer UNE fois depuis l'éditeur. Chaque onglet est d'abord copié en « Sauvegarde … » (rien n'est perdu),
+ * puis vidé (en-têtes gardés). Ne touche ni aux réceptions, ni aux pointages BL, ni aux magasiniers, ni à Odoo.
+ */
+function remiseAZeroInventaires() {
+  var ss = SpreadsheetApp.openById(PropertiesService.getScriptProperties().getProperty('SHEET_ID'));
+  var jour = Utilities.formatDate(new Date(), TZ, 'dd-MM-yyyy HH.mm'), r = {};
+  ['Inventaires', 'Parts', 'DernierComptage', 'ZonesArticles'].forEach(function (nom) {
+    var f = feuille_(nom), n = f.getLastRow() - 1;
+    if (n > 0) { f.copyTo(ss).setName('Sauvegarde ' + nom + ' ' + jour); f.deleteRows(2, n); }
+    r[nom] = Math.max(n, 0);
+  });
+  Logger.log('Lignes effacées (copie gardée dans les onglets « Sauvegarde … ») : ' + JSON.stringify(r));
+  return r;
+}

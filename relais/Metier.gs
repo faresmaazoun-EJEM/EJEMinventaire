@@ -26,11 +26,15 @@ function recap_(attendus, comptes, produits, ailleurs, mouvements) {
     var c = comptes[a.pid] || { u: 0, n: 0 };
     var ligne = { pid: a.pid, ref: a.ref, nom: a.nom, odooU: a.qte, compteU: c.u,
       odooPal: palettes_(a.qte, a.upp), comptePal: c.n || palettes_(c.u, a.upp) || 0 };
-    if (!c.u) { manquants.push(ligne); if (mvt[a.pid]) bouges.push(ligne); return; }
+    if (!c.u) {
+      manquants.push(ligne); if (mvt[a.pid]) bouges.push(ligne);
+      // Décision du 15/12 (Fares) : un article attendu mais non scanné part aussi, à 0 (le zéro sert d'alerte avant « Appliquer »).
+      (a.quants || []).forEach(function (q) { envoi.push({ pid: a.pid, quantId: q.id, qte: 0 }); });
+      return;
+    }
     if (Math.abs(c.u - a.qte) > 0.0001) ecarts.push(ligne);
     else ok++;
     if (mvt[a.pid]) bouges.push(ligne);
-    // Seuls les articles scannés partent dans Odoo (décision du 13/12) : un article non compté n'est jamais mis à 0.
     // Une seule ligne de stock porte la quantité comptée ; les éventuelles autres passent à 0.
     (a.quants || []).forEach(function (q, i) { envoi.push({ pid: a.pid, quantId: q.id, qte: i === 0 ? c.u : 0 }); });
     if (!(a.quants || []).length) envoi.push({ pid: a.pid, quantId: null, qte: c.u });

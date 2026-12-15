@@ -227,7 +227,7 @@
     A.innerHTML = entete(z.code + (ec ? ' · comptage en cours' : ''), 'Choisis ta zone', '<button id="ret">Retour</button>') +
       `<div class="scr">
       ${z.zonesRangement && !ec ? `<div class="g2 type"><button class="btn ${type === 'total' ? '' : 'sec'}" data-t="total">Inventaire total</button><button class="btn ${type === 'zone' ? '' : 'sec'}" data-t="zone">Une zone seule</button></div>
-        <p class="mut">${type === 'total' ? 'Toutes les zones de ' + esc(z.code) + ' : chacun prend une zone. Clôture quand les ' + z.zones.length + ' zones sont finies.' : 'Seulement la zone choisie. Seuls les articles scannés partent dans Odoo.'}</p>` : ''}
+        <p class="mut">${type === 'total' ? 'Toutes les zones de ' + esc(z.code) + ' : chacun prend une zone. Clôture quand les ' + z.zones.length + ' zones sont finies.' : 'Seulement la zone choisie : ses articles non scannés partent à 0 dans Odoo.'}</p>` : ''}
       ${ec && ec.type === 'zone' ? '<p class="mut">Comptage par zone en cours. Tu peux prendre une autre zone : elle s\'ajoute à ce comptage.</p>' : ''}
       ${zones.map((n) => {
         const x = etat[n] || { statut: 'libre' }, pris = x.statut === 'en_cours' && !x.moi, fini = x.statut === 'terminee';
