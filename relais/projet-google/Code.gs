@@ -318,6 +318,8 @@ function calculRecap_(inv) {
   }
   var r = recap_(attendus, comptes, ref.produits, ref.ailleurs, mouvementsOdoo_(z.id, inv.debut));
   r.attendu = Number(inv.attendu || 0); r.unite = z.unite;
+  r.produits = {}; Object.keys(ref.produits || {}).forEach(function (k) { r.produits[k] = ref.produits[k]; });
+  attendus.forEach(function (a) { if (!r.produits[a.pid]) r.produits[a.pid] = { ref: a.ref, nom: a.nom }; });
   r.parZone = etatZones_(inv).map(function (x) { return { zone: x.zone, nom: x.nom || '', n: x.n || 0 }; });
   try { r.nonComptes90 = nonComptes_(z, ref).length; } catch (e) { r.nonComptes90 = null; }
   return r;
@@ -334,6 +336,11 @@ function terminer_(m, q) {
   if (inv.mode === 'reel') {
     try { ecrireComptes_(Number(inv.emplacement_id), r.envoi); odoo = 'envoye'; }
     catch (e) { odoo = 'erreur'; erreur = String(e.message || e); }
+    if (odoo === 'envoye') {
+      try { r.controle = controleEnvoi_(Number(inv.emplacement_id), r.envoi, r.produits); }
+      catch (e) { r.controle = ['contrôle impossible : ' + (e.message || e)]; }
+      if (r.controle.length) { odoo = 'anomalie'; erreur = r.controle.length + ' anomalie(s) au contrôle Odoo'; try { mailAnomalieEnvoi_(inv, r.controle); } catch (e) { /* le récap la signale aussi */ } }
+    }
   }
   inv.odoo = odoo; inv.erreur = erreur;
   try { memoriserComptage_(inv); } catch (e) { erreur = (erreur ? erreur + ' ; ' : '') + 'mémoire des zones non mise à jour'; }
@@ -1010,6 +1017,44 @@ function mouvementsOdoo_(locId, debutIso) {
  * Remplit la colonne « Compté » d'Odoo (inventory_quantity). Ne touche PAS au stock :
  * un administrateur doit ensuite cliquer « Appliquer » dans Inventaire physique.
  */
+/**
+ * Contrôle après envoi : relit Odoo et compare, article par article, la quantité comptée et la date écrites
+ * avec ce que le magasinier a scanné. Renvoie la liste des anomalies (vide = tout est conforme).
+ */
+function controleEnvoi_(locId, envoi, refs) {
+  var jour = Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd'), parPid = {}, anomalies = [];
+  envoi.forEach(function (e) { parPid[e.pid] = (parPid[e.pid] || 0) + Number(e.qte); });
+  var pids = Object.keys(parPid).map(Number);
+  if (!pids.length) return anomalies;
+  var lus = odoo_('stock.quant', 'search_read', [[['location_id', 'in', [locId]], ['product_id', 'in', pids], ['inventory_quantity_set', '=', true]]],
+    { fields: ['product_id', 'quantity', 'inventory_quantity', 'inventory_date', 'inventory_quantity_set'] });
+  var odoo = {};
+  lus.forEach(function (q) {
+    var pid = q.product_id[0], o = odoo[pid] || (odoo[pid] = { qte: 0, dates: [], n: 0 });
+    o.qte += Number(q.inventory_quantity || 0); o.n++; o.dates.push(String(q.inventory_date || ''));
+  });
+  var nom = function (pid) { var r = refs && refs[pid]; return r ? (r.ref || '') + (r.nom ? ' ' + r.nom : '') : 'article ' + pid; };
+  pids.forEach(function (pid) {
+    var o = odoo[pid];
+    if (!o) anomalies.push(nom(pid) + ' : rien trouvé dans Odoo (attendu ' + nb_(parPid[pid]) + ' u comptées)');
+    else {
+      if (Math.abs(o.qte - parPid[pid]) > 0.001) anomalies.push(nom(pid) + ' : Odoo affiche ' + nb_(o.qte) + ' u comptées, scanné ' + nb_(parPid[pid]) + ' u');
+      if (o.dates.some(function (d) { return d !== jour; })) anomalies.push(nom(pid) + ' : date de comptage dans Odoo ' + o.dates.join(', ') + ' au lieu du ' + jour);
+    }
+  });
+  return anomalies;
+}
+
+/** Mail immédiat si le contrôle après envoi trouve une anomalie. */
+function mailAnomalieEnvoi_(inv, anomalies) {
+  var dest = reglage_('destinataires', DESTINATAIRES_DEFAUT);
+  if (!dest || !anomalies.length) return;
+  MailApp.sendEmail({ to: dest, name: 'EJEM Inventaire',
+    subject: 'ANOMALIE – ' + libelleInv_(inv) + ' – contrôle Odoo après envoi : ' + anomalies.length + ' point(s)',
+    htmlBody: '<p>Après l\'envoi de <b>' + esc_(libelleInv_(inv)) + '</b> (' + esc_(inv.nom) + '), l\'appli a relu Odoo et trouvé des différences avec ce qui a été scanné :</p><ul>' +
+      anomalies.map(function (a) { return '<li>' + esc_(a) + '</li>'; }).join('') + '</ul><p><b>Ne pas faire « Appliquer »</b> sur ces articles avant de vérifier dans Odoo (Inventaire physique).</p>' });
+}
+
 function ecrireComptes_(locId, envoi) {
   // Date du comptage dans la colonne « Date prévue » (inventory_date) : elle reste visible jusqu'à « Appliquer ».
   // Un « Compté » non appliqué est simplement remplacé par la nouvelle valeur.
@@ -1139,6 +1184,7 @@ function creerPdf_(inv, r) {
   var colsHors = colsEcart.slice(0, 2).concat([[U, function (l) { return nb_(l.comptePal); }],
     ['Unités', function (l) { return nb_(l.compteU); }], ['Rangé dans Odoo à', function (l) { return l.rangeA || 'nulle part'; }]]);
   var odoo = { envoye: 'Quantités comptées des articles scannés envoyées dans Odoo (à appliquer par un administrateur). Les articles non comptés n\'ont pas été touchés.',
+    anomalie: 'Quantités comptées envoyées dans Odoo, mais le CONTRÔLE après envoi a trouvé des différences (liste ci-dessous) : ne pas « Appliquer » ces articles avant vérification.',
     erreur: 'ÉCHEC de l\'envoi dans Odoo : ' + (inv.erreur || ''), essai: 'Mode ESSAI : rien envoyé dans Odoo.' }[inv.odoo] || '';
   var html = '<html><head><meta charset="utf-8"><style>' + stylePdf_('inventaire', inv.nom, essai) + '</style></head><body>' + bandeauEssai_(essai) +
     '<h1>' + esc_(libelleInv_(inv)) + '</h1><p>Inventaire n° ' + esc_(inv.id) + '</p>' +
@@ -1146,7 +1192,8 @@ function creerPdf_(inv, r) {
     '</span><span class="k"><b>Fin :</b> ' + dateFr_(inv.fin) + '</span><span class="k"><b>Durée :</b> ' + duree_(inv.debut, inv.fin) + '</span></p>' +
     '<p><span class="k"><b>' + U + ' comptés :</b> ' + r.palettes + ' / ' + (r.attendu || '–') + ' attendus</span>' +
     '<span class="k"><b>Articles conformes :</b> ' + r.conformes + '</span><span class="k"><b>Points à voir :</b> ' + r.points + '</span></p>' +
-    '<p>' + esc_(odoo) + '</p>' +
+    '<p>' + esc_(odoo) + (inv.odoo === 'envoye' ? ' Contrôle après envoi : Odoo relu, quantités et dates conformes.' : '') + '</p>' +
+    (r.controle && r.controle.length ? '<h2 style="color:#c0392b">Anomalies du contrôle Odoo après envoi (' + r.controle.length + ')</h2><ul>' + r.controle.map(function (a) { return '<li>' + esc_(a) + '</li>'; }).join('') + '</ul>' : '') +
     tableau_('Par zone', r.parZone || [], [['Zone', function (l) { return l.zone; }], ['Magasinier', function (l) { return l.nom; }], [U, function (l) { return nb_(l.n); }]], '#714B67') +
     tableau_('Écarts', r.ecarts, colsEcart, '#c0392b') +
     tableau_('Non comptés (rien envoyé dans Odoo, à vérifier)', r.manquants, colsEcart, '#c0392b') +
@@ -1178,7 +1225,8 @@ function envoyerMail_(inv, r, pdf) {
       '<p>' + (r.unite === 'carton' ? 'Cartons' : 'Palettes') + ' comptés : ' + r.palettes + ' / ' + (r.attendu || '–') + '. Écarts : ' + r.ecarts.length +
       '. Non comptés (rien envoyé) : ' + r.manquants.length + '. Rangés ailleurs : ' + r.hors.length + '.</p>' +
       '<p>' + (essai ? 'Mode ESSAI : rien n\'a été envoyé dans Odoo.' :
-        inv.odoo === 'envoye' ? 'Les quantités comptées sont dans Odoo : Inventaire > Opérations > Ajustements > Inventaire physique, à vérifier puis « Appliquer ».' :
+        inv.odoo === 'envoye' ? 'Les quantités comptées sont dans Odoo : Inventaire > Opérations > Ajustements > Inventaire physique, à vérifier puis « Appliquer ». Contrôle après envoi : Odoo relu, tout est conforme.' :
+        inv.odoo === 'anomalie' ? '<b style="color:#c0392b">ANOMALIE : le contrôle après envoi a trouvé ' + (r.controle || []).length + ' différence(s) avec Odoo</b> (détail dans le mail « ANOMALIE » et le PDF). Ne pas « Appliquer » ces articles avant vérification.' :
         'ATTENTION : l\'envoi dans Odoo a échoué (' + esc_(inv.erreur) + ').') + '</p><p>Le récap détaillé est en pièce jointe.</p>' + alerteCle_(),
     attachments: [pdf], name: 'EJEM Inventaire'
   });

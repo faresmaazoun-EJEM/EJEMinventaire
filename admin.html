@@ -234,7 +234,7 @@ function afficher() {
   $('t-inv').innerHTML = l.length ? l.map(function (i) {
     var n = i.nb || {};
     var st = { termine: 'Terminé', en_cours: 'En cours', annule: 'Annulé' }[i.statut] || i.statut;
-    var od = { envoye: '<span class="vert">Envoyé</span>', erreur: '<span class="pill p-erreur">Échec</span>', essai: '–' }[i.odoo] || '';
+    var od = { envoye: '<span class="vert">Envoyé, contrôlé</span>', anomalie: '<span class="pill p-erreur">Anomalie</span>', erreur: '<span class="pill p-erreur">Échec</span>', essai: '–' }[i.odoo] || '';
     var zs = i.type === 'zone' ? ' <span class="aide">zone' + (i.zones.length > 1 ? 's ' : ' ') + esc(i.zones.join(', ')) + '</span>' : '';
     var ze = i.zonesEtat ? '<div class="aide">' + i.zonesEtat.map(function (x) { return esc(x.zone) + ' : ' + ({ libre: 'libre', en_cours: 'en cours (' + esc(x.nom) + ')', pause: 'pause (' + esc(x.nom) + ')', terminee: '✓ ' + esc(x.nom) }[x.statut]); }).join(' · ') + '</div>' : '';
     return '<tr class="cl" onclick="detail(\'' + esc(i.id) + '\')"><td>' + date(i.debut) + '</td><td>' + esc(i.emplacement) + zs + '</td><td>' + esc(i.nom) + ze +

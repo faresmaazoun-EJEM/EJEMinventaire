@@ -553,6 +553,24 @@ test('réception RAS : sujet sans ANOMALIE ; admin : journal, réceptions Odoo d
   assert.throws(() => g.odoo_('quality.check', 'write', [[486], { quality_state: 'pass' }]), /interdite/);
 });
 
+test('contrôle après envoi : Odoo relu ; conforme = rien ; différence = statut anomalie + mail ANOMALIE', () => {
+  for (const casse of [false, true]) {
+    const { g, riadh } = pret();
+    g.setReglage_('mode', 'reel');
+    const id = ss1(g, riadh, { 100: A(1) });
+    g.odoo.ignorerEcritures = casse;
+    g.mails.length = 0;
+    const t = g.appel({ action: 'terminer', jeton: riadh, inventaire_id: id });
+    const l = g.lire_('Inventaires').find((x) => x.id === id);
+    if (!casse) { assert.equal(l.odoo, 'envoye', JSON.stringify(t)); assert.ok(!g.mails.some((m) => /^ANOMALIE/.test(m.subject))); }
+    else {
+      assert.equal(l.odoo, 'anomalie');
+      const m = g.mails.find((x) => /^ANOMALIE/.test(x.subject));
+      assert.ok(m, 'mail ANOMALIE'); assert.match(m.htmlBody, /REF-A.*rien trouvé dans Odoo/);
+    }
+  }
+});
+
 test('admin : effacer complètement une fiche de réception (PDF à la corbeille, hors KPI), refaisable ; PDF qualité', () => {
   const { g, riadh } = pret();
   const id = 'REC-20261213-101500-del';

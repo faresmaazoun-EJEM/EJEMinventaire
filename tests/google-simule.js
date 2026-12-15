@@ -21,7 +21,7 @@ function filtre(o, dom) {
 /** Petit Odoo de test : 2 emplacements remplis, quelques codes palettes. */
 function odooFictif() {
   const o = {
-    appels: [], ecritures: [],
+    appels: [], ecritures: [], comptes: {}, crees: [],
     locations: { 5: { id: 5, x_studio_palettes_occupees: 4 }, 15: { id: 15, x_studio_palettes_occupees: 3 }, 16: { id: 16, x_studio_palettes_occupees: 0 }, 19: { id: 19, x_studio_palettes_occupees: 435 } },
     codes: [
       { id: 1, barcode: 'Palette de 48 CARTONS', product_id: [100, 'A'], uom_id: [147, 'PALETTE 48000'] },
@@ -77,8 +77,21 @@ function odooFictif() {
   };
   o.execute = (model, method, args, kw) => {
     o.appels.push({ model, method, args, kw });
-    if (method === 'write' || method === 'create') { o.ecritures.push({ model, method, args, kw }); return method === 'create' ? 999 : true; }
+    if (method === 'write' || method === 'create') {
+      o.ecritures.push({ model, method, args, kw });
+      if (model === 'stock.quant' && method === 'write') args[0].forEach((id) => { o.comptes[id] = Object.assign({}, o.comptes[id], args[1]); });
+      if (model === 'stock.quant' && method === 'create') { const id = 5000 + o.crees.length; o.crees.push(Object.assign({ id, product_id: [args[0].product_id, 'P'], location_id: [args[0].location_id, 'L'], quantity: 0 }, args[0], { product_id: [args[0].product_id, 'P'], location_id: [args[0].location_id, 'L'] })); }
+      return method === 'create' ? 999 : true;
+    }
     const dom = args[0];
+    // Contrôle après envoi : Odoo relu avec les quantités comptées écrites (sauf si o.ignorerEcritures).
+    if (model === 'stock.quant' && dom.some((t) => t[0] === 'inventory_quantity_set')) {
+      const locs = dom.find((t) => t[0] === 'location_id')[2], pids = dom.find((t) => t[0] === 'product_id')[2];
+      if (o.ignorerEcritures) return [];
+      return o.quants.map((q) => Object.assign({}, q, o.comptes[q.id] || {})).concat(o.crees)
+        .filter((q) => locs.includes(q.location_id[0]) && pids.includes(q.product_id[0]) && q.inventory_quantity !== undefined)
+        .map((q) => Object.assign({ inventory_quantity_set: true }, q));
+    }
     if (model === 'stock.location') return args[0].map((id) => o.locations[id]);
     if (model === 'product.uom') return o.codes.filter((c) => filtre(c, dom));
     if (model === 'uom.uom') return args[0].map((id) => ({ id, factor: o.uoms[id][0], name: o.uoms[id][1] }));

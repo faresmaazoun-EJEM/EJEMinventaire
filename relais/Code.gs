@@ -317,6 +317,8 @@ function calculRecap_(inv) {
   }
   var r = recap_(attendus, comptes, ref.produits, ref.ailleurs, mouvementsOdoo_(z.id, inv.debut));
   r.attendu = Number(inv.attendu || 0); r.unite = z.unite;
+  r.produits = {}; Object.keys(ref.produits || {}).forEach(function (k) { r.produits[k] = ref.produits[k]; });
+  attendus.forEach(function (a) { if (!r.produits[a.pid]) r.produits[a.pid] = { ref: a.ref, nom: a.nom }; });
   r.parZone = etatZones_(inv).map(function (x) { return { zone: x.zone, nom: x.nom || '', n: x.n || 0 }; });
   try { r.nonComptes90 = nonComptes_(z, ref).length; } catch (e) { r.nonComptes90 = null; }
   return r;
@@ -333,6 +335,11 @@ function terminer_(m, q) {
   if (inv.mode === 'reel') {
     try { ecrireComptes_(Number(inv.emplacement_id), r.envoi); odoo = 'envoye'; }
     catch (e) { odoo = 'erreur'; erreur = String(e.message || e); }
+    if (odoo === 'envoye') {
+      try { r.controle = controleEnvoi_(Number(inv.emplacement_id), r.envoi, r.produits); }
+      catch (e) { r.controle = ['contrôle impossible : ' + (e.message || e)]; }
+      if (r.controle.length) { odoo = 'anomalie'; erreur = r.controle.length + ' anomalie(s) au contrôle Odoo'; try { mailAnomalieEnvoi_(inv, r.controle); } catch (e) { /* le récap la signale aussi */ } }
+    }
   }
   inv.odoo = odoo; inv.erreur = erreur;
   try { memoriserComptage_(inv); } catch (e) { erreur = (erreur ? erreur + ' ; ' : '') + 'mémoire des zones non mise à jour'; }

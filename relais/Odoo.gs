@@ -147,6 +147,44 @@ function mouvementsOdoo_(locId, debutIso) {
  * Remplit la colonne « Compté » d'Odoo (inventory_quantity). Ne touche PAS au stock :
  * un administrateur doit ensuite cliquer « Appliquer » dans Inventaire physique.
  */
+/**
+ * Contrôle après envoi : relit Odoo et compare, article par article, la quantité comptée et la date écrites
+ * avec ce que le magasinier a scanné. Renvoie la liste des anomalies (vide = tout est conforme).
+ */
+function controleEnvoi_(locId, envoi, refs) {
+  var jour = Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd'), parPid = {}, anomalies = [];
+  envoi.forEach(function (e) { parPid[e.pid] = (parPid[e.pid] || 0) + Number(e.qte); });
+  var pids = Object.keys(parPid).map(Number);
+  if (!pids.length) return anomalies;
+  var lus = odoo_('stock.quant', 'search_read', [[['location_id', 'in', [locId]], ['product_id', 'in', pids], ['inventory_quantity_set', '=', true]]],
+    { fields: ['product_id', 'quantity', 'inventory_quantity', 'inventory_date', 'inventory_quantity_set'] });
+  var odoo = {};
+  lus.forEach(function (q) {
+    var pid = q.product_id[0], o = odoo[pid] || (odoo[pid] = { qte: 0, dates: [], n: 0 });
+    o.qte += Number(q.inventory_quantity || 0); o.n++; o.dates.push(String(q.inventory_date || ''));
+  });
+  var nom = function (pid) { var r = refs && refs[pid]; return r ? (r.ref || '') + (r.nom ? ' ' + r.nom : '') : 'article ' + pid; };
+  pids.forEach(function (pid) {
+    var o = odoo[pid];
+    if (!o) anomalies.push(nom(pid) + ' : rien trouvé dans Odoo (attendu ' + nb_(parPid[pid]) + ' u comptées)');
+    else {
+      if (Math.abs(o.qte - parPid[pid]) > 0.001) anomalies.push(nom(pid) + ' : Odoo affiche ' + nb_(o.qte) + ' u comptées, scanné ' + nb_(parPid[pid]) + ' u');
+      if (o.dates.some(function (d) { return d !== jour; })) anomalies.push(nom(pid) + ' : date de comptage dans Odoo ' + o.dates.join(', ') + ' au lieu du ' + jour);
+    }
+  });
+  return anomalies;
+}
+
+/** Mail immédiat si le contrôle après envoi trouve une anomalie. */
+function mailAnomalieEnvoi_(inv, anomalies) {
+  var dest = reglage_('destinataires', DESTINATAIRES_DEFAUT);
+  if (!dest || !anomalies.length) return;
+  MailApp.sendEmail({ to: dest, name: 'EJEM Inventaire',
+    subject: 'ANOMALIE – ' + libelleInv_(inv) + ' – contrôle Odoo après envoi : ' + anomalies.length + ' point(s)',
+    htmlBody: '<p>Après l\'envoi de <b>' + esc_(libelleInv_(inv)) + '</b> (' + esc_(inv.nom) + '), l\'appli a relu Odoo et trouvé des différences avec ce qui a été scanné :</p><ul>' +
+      anomalies.map(function (a) { return '<li>' + esc_(a) + '</li>'; }).join('') + '</ul><p><b>Ne pas faire « Appliquer »</b> sur ces articles avant de vérifier dans Odoo (Inventaire physique).</p>' });
+}
+
 function ecrireComptes_(locId, envoi) {
   // Date du comptage dans la colonne « Date prévue » (inventory_date) : elle reste visible jusqu'à « Appliquer ».
   // Un « Compté » non appliqué est simplement remplacé par la nouvelle valeur.

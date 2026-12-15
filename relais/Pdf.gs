@@ -98,6 +98,7 @@ function creerPdf_(inv, r) {
   var colsHors = colsEcart.slice(0, 2).concat([[U, function (l) { return nb_(l.comptePal); }],
     ['Unités', function (l) { return nb_(l.compteU); }], ['Rangé dans Odoo à', function (l) { return l.rangeA || 'nulle part'; }]]);
   var odoo = { envoye: 'Quantités comptées des articles scannés envoyées dans Odoo (à appliquer par un administrateur). Les articles non comptés n\'ont pas été touchés.',
+    anomalie: 'Quantités comptées envoyées dans Odoo, mais le CONTRÔLE après envoi a trouvé des différences (liste ci-dessous) : ne pas « Appliquer » ces articles avant vérification.',
     erreur: 'ÉCHEC de l\'envoi dans Odoo : ' + (inv.erreur || ''), essai: 'Mode ESSAI : rien envoyé dans Odoo.' }[inv.odoo] || '';
   var html = '<html><head><meta charset="utf-8"><style>' + stylePdf_('inventaire', inv.nom, essai) + '</style></head><body>' + bandeauEssai_(essai) +
     '<h1>' + esc_(libelleInv_(inv)) + '</h1><p>Inventaire n° ' + esc_(inv.id) + '</p>' +
@@ -105,7 +106,8 @@ function creerPdf_(inv, r) {
     '</span><span class="k"><b>Fin :</b> ' + dateFr_(inv.fin) + '</span><span class="k"><b>Durée :</b> ' + duree_(inv.debut, inv.fin) + '</span></p>' +
     '<p><span class="k"><b>' + U + ' comptés :</b> ' + r.palettes + ' / ' + (r.attendu || '–') + ' attendus</span>' +
     '<span class="k"><b>Articles conformes :</b> ' + r.conformes + '</span><span class="k"><b>Points à voir :</b> ' + r.points + '</span></p>' +
-    '<p>' + esc_(odoo) + '</p>' +
+    '<p>' + esc_(odoo) + (inv.odoo === 'envoye' ? ' Contrôle après envoi : Odoo relu, quantités et dates conformes.' : '') + '</p>' +
+    (r.controle && r.controle.length ? '<h2 style="color:#c0392b">Anomalies du contrôle Odoo après envoi (' + r.controle.length + ')</h2><ul>' + r.controle.map(function (a) { return '<li>' + esc_(a) + '</li>'; }).join('') + '</ul>' : '') +
     tableau_('Par zone', r.parZone || [], [['Zone', function (l) { return l.zone; }], ['Magasinier', function (l) { return l.nom; }], [U, function (l) { return nb_(l.n); }]], '#714B67') +
     tableau_('Écarts', r.ecarts, colsEcart, '#c0392b') +
     tableau_('Non comptés (rien envoyé dans Odoo, à vérifier)', r.manquants, colsEcart, '#c0392b') +
@@ -137,7 +139,8 @@ function envoyerMail_(inv, r, pdf) {
       '<p>' + (r.unite === 'carton' ? 'Cartons' : 'Palettes') + ' comptés : ' + r.palettes + ' / ' + (r.attendu || '–') + '. Écarts : ' + r.ecarts.length +
       '. Non comptés (rien envoyé) : ' + r.manquants.length + '. Rangés ailleurs : ' + r.hors.length + '.</p>' +
       '<p>' + (essai ? 'Mode ESSAI : rien n\'a été envoyé dans Odoo.' :
-        inv.odoo === 'envoye' ? 'Les quantités comptées sont dans Odoo : Inventaire > Opérations > Ajustements > Inventaire physique, à vérifier puis « Appliquer ».' :
+        inv.odoo === 'envoye' ? 'Les quantités comptées sont dans Odoo : Inventaire > Opérations > Ajustements > Inventaire physique, à vérifier puis « Appliquer ». Contrôle après envoi : Odoo relu, tout est conforme.' :
+        inv.odoo === 'anomalie' ? '<b style="color:#c0392b">ANOMALIE : le contrôle après envoi a trouvé ' + (r.controle || []).length + ' différence(s) avec Odoo</b> (détail dans le mail « ANOMALIE » et le PDF). Ne pas « Appliquer » ces articles avant vérification.' :
         'ATTENTION : l\'envoi dans Odoo a échoué (' + esc_(inv.erreur) + ').') + '</p><p>Le récap détaillé est en pièce jointe.</p>' + alerteCle_(),
     attachments: [pdf], name: 'EJEM Inventaire'
   });

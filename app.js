@@ -608,6 +608,7 @@
     const un = unite === 'carton' ? 'cartons' : 'palettes';
     fete('Inventaire ' + i.emplacement + ' terminé, champion !', nf(i.palettes) + ' ' + un + ' comptés');
     const odoo = { envoye: '<div class="alert ok">Quantités comptées envoyées dans Odoo. Le responsable doit les vérifier puis cliquer « Appliquer ».</div>',
+      anomalie: '<div class="alert warn">Quantités envoyées dans Odoo, mais le contrôle a trouvé une différence : le responsable est prévenu par mail.</div>',
       erreur: `<div class="alert bad">L'envoi dans Odoo a échoué : ${esc(i.erreur)}. Préviens le responsable (le récap PDF est bien parti).</div>`,
       essai: '<div class="alert warn">Mode essai : rien n\'a été envoyé dans Odoo.</div>' }[i.odoo] || '';
     A.innerHTML = entete('Inventaire terminé', i.emplacement) +
