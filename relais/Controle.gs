@@ -168,6 +168,12 @@ function bilanSoir(maintenant) {
   var s = statsBilan_(tous, depuis);
   var b = { depuis: depuis, jusqua: now.toISOString(), stats: s, controles: periode, sansControle: sans, valides: valides.length };
   try { b.kpi = kpi_(1, now); } catch (e) { b.kpi = null; }
+  try {
+    b.attente = lire_('Inventaires').filter(function (i) { return i.statut === 'en_cours'; }).map(function (i) {
+      var ez = etatZones_(i), finies = ez.filter(function (x) { return x.statut === 'terminee'; }).length;
+      return { emp: i.emplacement, debut: i.debut, finies: finies, total: ez.length, nom: i.nom, mode: i.mode };
+    });
+  } catch (e) { b.attente = []; }
   var dest = reglage_('destinataires', DESTINATAIRES_DEFAUT), essai = essai_();
   if (dest) MailApp.sendEmail({
     to: dest,
@@ -191,7 +197,10 @@ function htmlBilan_(b, pdf) {
     tableau_('Contrôles de la période', b.controles, [['BL', function (l) { return l.bl; }], ['Client', function (l) { return l.client; }], ['Magasinier', function (l) { return l.nom; }],
       ['Heure', function (l) { return dateFr_(l.fin); }], ['Résultat', function (l) { return l.statut === 'conforme' ? 'Conforme' : 'NON CONFORME'; }],
       ['Motif', function (l) { return l.motif; }], ['Sans scan', function (l) { return l.manuel ? l.manuel + ' ligne(s)' : ''; }]], '#714B67') +
-    (b.controles.length || b.sansControle.length ? '' : '<p>Aucun BL validé ni contrôlé sur la période.</p>') + htmlKpi_(b.kpi) + alerteCle_() + '</body></html>';
+    (b.controles.length || b.sansControle.length ? '' : '<p>Aucun BL validé ni contrôlé sur la période.</p>') +
+    tableau_('Inventaires non terminés', b.attente || [], [['Emplacement', function (l) { return l.emp; }], ['Commencé le', function (l) { return dateFr_(l.debut); }],
+      ['Zones finies', function (l) { return l.finies + ' / ' + l.total; }], ['État', function (l) { return l.finies === l.total ? 'EN ATTENTE D\'ENVOI (Terminer non fait)' : 'Comptage en cours'; }],
+      ['Mode', function (l) { return l.mode === 'reel' ? 'réel' : 'essai'; }]], '#c0392b') + htmlKpi_(b.kpi) + alerteCle_() + '</body></html>';
 }
 
 /** Tableau des 6 KPI du mois en cours (réalisé / cible). */

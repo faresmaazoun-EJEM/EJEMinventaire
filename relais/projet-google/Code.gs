@@ -71,6 +71,7 @@ function doPost(e) {
       else if (a === 'rec_produits') r = recProduits_(m, q);
       else if (a === 'rec_chercher') r = recChercher_(m, q);
       else if (a === 'rec_terminer') r = recTerminer_(m, q);
+      else if (a === 'verifier') r = verifier_(m, q);
       else throw new Error('Action inconnue');
     }
     r.ok = true;
@@ -256,7 +257,16 @@ function finirZone_(m, q) {
   var p = partDe_(m, q.part_id);
   majLigne_('Parts', 'id', p.id, { statut: 'terminee', fin: new Date().toISOString(), maj: new Date().toISOString() });
   var inv = inventaireDe_(p.inventaire_id), ez = etatZones_(inv, m);
-  return { zones: ez, toutesFinies: ez.every(function (x) { return x.statut === 'terminee'; }), inventaire_id: inv.id };
+  var finies = ez.every(function (x) { return x.statut === 'terminee'; }), r = { zones: ez, toutesFinies: finies, inventaire_id: inv.id, essai: inv.mode !== 'reel' };
+  var rec = null;
+  if (finies) {
+    try { rec = calculRecap_(inv); r.ecarts = rec.ecarts.length; r.points = rec.points; r.palettes = rec.palettes; r.attendu = rec.attendu; r.unite = rec.unite; }
+    catch (e) { r.ecarts = null; }
+  }
+  var cp = sommeComptes_([JSON.parse((trouver_('Parts', 'id', p.id) || {}).comptes || '{}')]), n = 0;
+  Object.keys(cp).forEach(function (k) { n += Number(cp[k].n || 0); });
+  try { mailZone_(inv, p.zone, m.nom, n, ez, rec); } catch (e) { r.mail = 'mail non envoyé : ' + e.message; }
+  return r;
 }
 
 /** Ouvre la clôture (récap, 2e comptage, fin) d'un inventaire dont toutes les zones sont terminées. */
@@ -1111,6 +1121,21 @@ function envoyerMail_(inv, r, pdf) {
   });
 }
 
+/** Mail court à chaque zone finie ; à la dernière zone : inventaire complet, en attente d'envoi (écarts à voir). */
+function mailZone_(inv, zone, nom, n, zones, rec) {
+  var dest = reglage_('destinataires', DESTINATAIRES_DEFAUT);
+  if (!dest) return;
+  var essai = inv.mode !== 'reel', un = (inv.unite === 'carton' || (rec && rec.unite === 'carton')) ? 'cartons' : 'palettes';
+  var sujet = (essai ? '[ESSAI] ' : '') + inv.emplacement + ' – zone ' + zone + ' terminée par ' + nom + ' – ' + n + ' ' + un +
+    (rec ? ' – TOUTES LES ZONES FINIES, ' + rec.ecarts.length + ' écart(s), en attente d\'envoi' : '');
+  var html = '<p>Zone <b>' + esc_(zone) + '</b> de <b>' + esc_(inv.emplacement) + '</b> terminée par <b>' + esc_(nom) + '</b> le ' + dateFr_(new Date().toISOString()) + ' : ' + n + ' ' + un + ' scannés.</p>' +
+    '<p>Zones : ' + zones.map(function (x) { return esc_(x.zone) + ' ' + (x.statut === 'terminee' ? '✓' : x.statut === 'libre' ? '(pas commencée)' : '(en cours' + (x.nom ? ', ' + esc_(x.nom) : '') + ')'); }).join(' · ') + '</p>' +
+    (rec ? '<p><b>Toutes les zones sont finies.</b> ' + rec.palettes + ' / ' + (rec.attendu || '–') + ' ' + un + ' ; ' + rec.ecarts.length + ' écart(s), ' +
+      rec.manquants.length + ' non compté(s), ' + rec.hors.length + ' rangé(s) ailleurs. Le magasinier doit maintenant ' +
+      (essai ? 'terminer l\'inventaire (mode essai : rien ne part dans Odoo).' : 'valider l\'envoi dans Odoo (ou plus tard) : un mail suivra à l\'envoi.') + '</p>' : '');
+  MailApp.sendEmail({ to: dest, subject: sujet, htmlBody: html + alerteCle_(), name: 'EJEM Inventaire' });
+}
+
 /** Rappel dans chaque mail quand la clé API Odoo expire dans 7 jours ou moins. */
 function alerteCle_() {
   var e = etatCle_();
@@ -1483,6 +1508,12 @@ function bilanSoir(maintenant) {
   var s = statsBilan_(tous, depuis);
   var b = { depuis: depuis, jusqua: now.toISOString(), stats: s, controles: periode, sansControle: sans, valides: valides.length };
   try { b.kpi = kpi_(1, now); } catch (e) { b.kpi = null; }
+  try {
+    b.attente = lire_('Inventaires').filter(function (i) { return i.statut === 'en_cours'; }).map(function (i) {
+      var ez = etatZones_(i), finies = ez.filter(function (x) { return x.statut === 'terminee'; }).length;
+      return { emp: i.emplacement, debut: i.debut, finies: finies, total: ez.length, nom: i.nom, mode: i.mode };
+    });
+  } catch (e) { b.attente = []; }
   var dest = reglage_('destinataires', DESTINATAIRES_DEFAUT), essai = essai_();
   if (dest) MailApp.sendEmail({
     to: dest,
@@ -1506,7 +1537,10 @@ function htmlBilan_(b, pdf) {
     tableau_('Contrôles de la période', b.controles, [['BL', function (l) { return l.bl; }], ['Client', function (l) { return l.client; }], ['Magasinier', function (l) { return l.nom; }],
       ['Heure', function (l) { return dateFr_(l.fin); }], ['Résultat', function (l) { return l.statut === 'conforme' ? 'Conforme' : 'NON CONFORME'; }],
       ['Motif', function (l) { return l.motif; }], ['Sans scan', function (l) { return l.manuel ? l.manuel + ' ligne(s)' : ''; }]], '#714B67') +
-    (b.controles.length || b.sansControle.length ? '' : '<p>Aucun BL validé ni contrôlé sur la période.</p>') + htmlKpi_(b.kpi) + alerteCle_() + '</body></html>';
+    (b.controles.length || b.sansControle.length ? '' : '<p>Aucun BL validé ni contrôlé sur la période.</p>') +
+    tableau_('Inventaires non terminés', b.attente || [], [['Emplacement', function (l) { return l.emp; }], ['Commencé le', function (l) { return dateFr_(l.debut); }],
+      ['Zones finies', function (l) { return l.finies + ' / ' + l.total; }], ['État', function (l) { return l.finies === l.total ? 'EN ATTENTE D\'ENVOI (Terminer non fait)' : 'Comptage en cours'; }],
+      ['Mode', function (l) { return l.mode === 'reel' ? 'réel' : 'essai'; }]], '#c0392b') + htmlKpi_(b.kpi) + alerteCle_() + '</body></html>';
 }
 
 /** Tableau des 6 KPI du mois en cours (réalisé / cible). */
@@ -1588,10 +1622,38 @@ function recProduits_(m, q) {
 
 /** Recherche dans tout le catalogue des articles achetés (code ou nom). */
 function recChercher_(m, q) {
-  var s = String(q.t || '').trim();
-  if (s.length < 2) return { produits: [] };
-  return { produits: odoo_('product.product', 'search_read', [[['purchase_ok', '=', true], '|', ['default_code', 'ilike', s], ['name', 'ilike', s]]],
-    { fields: CHAMPS_ARTICLE, limit: 30, order: 'default_code asc' }).map(article_) };
+  var mots = motsRecherche_(q.t);
+  if (!mots.length) return { produits: [] };
+  // Chaque mot peut être dans le code ou le nom ; on prend tout ce qui contient au moins un mot,
+  // puis on classe par nombre de mots trouvés (fautes de frappe, _ au lieu d'espace, × au lieu de x…).
+  var dom = [['purchase_ok', '=', true]], ou = [];
+  mots.forEach(function (w) { ou.push(['default_code', 'ilike', w], ['name', 'ilike', w]); });
+  for (var i = 1; i < ou.length; i++) dom.push('|');
+  dom = dom.concat(ou);
+  var l = odoo_('product.product', 'search_read', [dom], { fields: CHAMPS_ARTICLE, limit: 400, order: 'default_code asc' });
+  var compact = normRecherche_(q.t).replace(/ /g, '');
+  var note = function (p) {
+    var t = normRecherche_((p.default_code || '') + ' ' + (p.name || '')), c = normRecherche_(p.default_code || '').replace(/ /g, ''), n = 0;
+    mots.forEach(function (w) { if (t.indexOf(w) >= 0) n++; });
+    if (c && (c === compact || c === mots.join(''))) n += 10;          // code exact (espaces, _ et - ignorés)
+    return n;
+  };
+  l.forEach(function (p) { p._n = note(p); });
+  l = l.filter(function (p) { return p._n > 0; }).sort(function (a, b) { return (b._n - a._n) || String(a.default_code).localeCompare(String(b.default_code)); });
+  var max = l.length ? l[0]._n : 0, seuil = max >= 10 ? 10 : Math.min(max, Math.max(1, mots.length - 2));
+  return { produits: l.filter(function (p) { return p._n >= seuil; }).slice(0, 30).map(article_) };
+}
+function normRecherche_(s) {
+  return String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[×*]/g, 'x').replace(/[^a-z0-9]+/g, ' ').trim();
+}
+var MOTS_VIDES_ = ['en', 'de', 'du', 'la', 'le', 'les', 'des', 'et', 'avec', 'pour', 'par', 'un', 'une'];
+function motsRecherche_(t) {
+  var v = [];
+  normRecherche_(t).split(' ').forEach(function (w) {
+    if (!w || MOTS_VIDES_.indexOf(w) >= 0 || (w.length < 2 && !/\d/.test(w)) || v.indexOf(w) >= 0) return;
+    v.push(w);
+  });
+  return v.slice(0, 8);
 }
 
 /** Infos Odoo des articles de la fiche, relues au moment de la valider. */
@@ -1721,9 +1783,10 @@ function pdfReception_(r, photos) {
   var F = FICHE_RECEPTION, rep = JSON.parse(r.reponses || '{}'), essai = r.mode !== 'reel';
   var coche = function (x, v) { return '<td style="text-align:center;width:38px">' + (x && x.v === v ? '<b>X</b>' : '') + '</td>'; };
   var fiche = F.blocs.map(function (b) {
-    return '<tr><th colspan="6" style="background:#e9e2e7">' + esc_(b.titre) + '</th></tr>' + b.lignes.map(function (l) {
-      var x = rep[l[0]] || {};
-      return '<tr><td>' + esc_(l[1]) + '</td><td style="text-align:center">' + (l[2] || 1) + '</td>' + coche(x, 'NA') + coche(x, 'C') + coche(x, 'NC') + '<td>' + esc_(x.v === 'NC' ? libelleAction_(x) : '') + '</td></tr>';
+    return '<tr><th colspan="7" style="background:#e9e2e7">' + esc_(b.titre) + '</th></tr>' + b.lignes.map(function (l) {
+      var x = rep[l[0]] || {}, pts = x.v === 'C' ? (l[2] || 1) + '/' + (l[2] || 1) : x.v === 'NC' ? '<b style="color:#c0392b">0/' + (l[2] || 1) + '</b>' : '–';
+      return '<tr><td>' + esc_(l[1]) + '</td><td style="text-align:center">' + (l[2] || 1) + '</td>' + coche(x, 'NA') + coche(x, 'C') + coche(x, 'NC') +
+        '<td style="text-align:center">' + pts + '</td><td>' + esc_(x.v === 'NC' ? libelleAction_(x) : '') + '</td></tr>';
     }).join('');
   }).join('');
   var img = function (p, larg) { return '<img src="' + p.data + '" style="width:' + larg + ';max-height:230px;object-fit:contain;border:1px solid #ccc">'; };
@@ -1745,7 +1808,7 @@ function pdfReception_(r, photos) {
     '<span class="k"><b>Date :</b> ' + dateFr_(r.fin) + '</span><span class="k"><b>Fiche :</b> ' + esc_(r.id) + '</span></p>' +
     '<p style="font-size:15pt;margin:6px 0"><b>Score : <span style="color:' + coul + '">' + scoreTexte_(r) + '</span></b> <small>(' + esc_(r.points || '') +
     ' points ; C = poids, NC = 0, N/A non compté ; vert ≥ ' + F.seuils.vert + ' %, orange ≥ ' + F.seuils.orange + ' %, rouge en dessous)</small></p>' +
-    '<table><tr><th>Contrôles</th><th>Poids</th><th>N/A</th><th>C</th><th>NC</th><th>Action faite (si NC)</th></tr>' + fiche + '</table>' +
+    '<table><tr><th>Contrôles</th><th>Poids</th><th>N/A</th><th>C</th><th>NC</th><th>Points</th><th>Action faite (si NC)</th></tr>' + fiche + '</table>' + pourquoiScore_(F, rep, r) +
     (r.signalement ? '<p style="color:#c0392b"><b>À signaler à l\'achat :</b> ' + esc_(r.remarque) + '</p>' : (r.remarque ? '<p><b>Remarque :</b> ' + esc_(r.remarque) + '</p>' : '')) +
     '<h2>Produits reçus</h2>' + tableProduits_(detail) +
     '<table><tr><th>Décision de l\'achat (dans Odoo, contrôle qualité de la réception)</th><th>Visa magasinier</th></tr>' +
@@ -1757,6 +1820,23 @@ function pdfReception_(r, photos) {
     .setName('Reception-' + String(r.fournisseur).replace(/[^\w]+/g, '-').slice(0, 40) + '-' + Utilities.formatDate(new Date(r.fin), TZ, 'yyyy-MM-dd') + (essai ? '-ESSAI' : '') + '.pdf');
 }
 
+/** Encadré « Pourquoi ce score » : calcul pas à pas et points perdus. */
+function pourquoiScore_(F, rep, r) {
+  var tot = 0, max = 0, perdus = [], na = [];
+  F.blocs.forEach(function (b) { b.lignes.forEach(function (l) {
+    var x = rep[l[0]] || {}, p = l[2] || 1;
+    if (x.v === 'C') { tot += p; max += p; } else if (x.v === 'NC') { max += p; perdus.push([l[1], p, libelleAction_(x)]); } else na.push(l[1]);
+  }); });
+  if (!max) return '<div style="border:2px solid #999;padding:6px 10px;margin:8px 0"><b>Pourquoi ce score ?</b> Toutes les lignes sont en N/A : pas de score.</div>';
+  var pct = Math.round(tot * 1000 / max) / 10;
+  return '<div style="border:2px solid ' + COULEURS_SCORE[couleurScore_(pct, F.seuils)] + ';padding:6px 10px;margin:8px 0;page-break-inside:avoid">' +
+    '<b>Pourquoi ce score ?</b><br>Points obtenus ' + tot + ' sur ' + max + ' points possibles = ' + tot + ' ÷ ' + max + ' = <b>' + String(pct).replace('.', ',') + ' %</b>.' +
+    (perdus.length ? '<br>Points perdus (' + (max - tot) + ') :<ul style="margin:2px 0">' + perdus.map(function (x) {
+      return '<li>' + esc_(x[0]) + ' : non conforme, −' + x[1] + ' point' + (x[1] > 1 ? 's' : '') + (x[2] ? ' (action : ' + esc_(x[2]) + ')' : '') + '</li>'; }).join('') + '</ul>'
+      : '<br>Aucun point perdu : tout est conforme.') +
+    (na.length ? '<small>Non comptés (N/A, ne baissent pas le score) : ' + na.map(esc_).join(', ') + '.</small>' : '') + '</div>';
+}
+
 /* ===================== Admin : journal et rattachement ===================== */
 
 function receptionsListe_() {
@@ -1765,8 +1845,15 @@ function receptionsListe_() {
       nc: Number(r.nc || 0), produits: Number(r.produits || 0), docs: Number(r.docs || 0), remarque: r.remarque,
       score: r.score === '' || r.score === undefined ? null : Number(r.score), points: r.points || '', couleur: couleurScore_(r.score, FICHE_RECEPTION.seuils),
       alertes: (function () { try { return JSON.parse(r.detail || '[]').reduce(function (s, d) { return s + d.alertes.length; }, 0); } catch (e) { return 0; } })(),
-      reception: r.reception, rattache_le: r.rattache_le, odoo: r.odoo };
+      reception: r.reception, rattache_le: r.rattache_le, odoo: r.odoo, ncs: lignesNC_(r.reponses) };
   }).reverse();
+}
+/** Libellés des contrôles non conformes d'une fiche (pour les points faibles par fournisseur). */
+function lignesNC_(reponses) {
+  var rep = {}, l = [];
+  try { rep = JSON.parse(reponses || '{}'); } catch (e) { return l; }
+  FICHE_RECEPTION.blocs.forEach(function (b) { b.lignes.forEach(function (x) { if ((rep[x[0]] || {}).v === 'NC') l.push(x[1]); }); });
+  return l;
 }
 
 function adminPdfReception(cle, id) {
@@ -1939,4 +2026,57 @@ function produitsMainAvecCode_() {
   } catch (e) { return l; }
   l.forEach(function (x) { x.codes = codes[x.pid] || []; });
   return l;
+}
+
+/* ===== Verif.gs ===== */
+/**
+ * EJEM Inventaire – vérificateur de code-barres (lecture seule).
+ * Un code scanné → l'article, les unités de ce code, tous ses conditionnements, sa photo
+ * et les emplacements (noms seulement) où Odoo le range.
+ */
+
+function verifier_(m, q) {
+  var code = String(q.code || '').trim();
+  if (!code) throw new Error('Scanne un code-barres');
+  var type = 'conditionnement', pid = null, scan = null;
+  var c = odoo_('product.uom', 'search_read', [[['barcode', '=', code]]], { fields: ['product_id', 'uom_id', 'barcode'], limit: 1 })[0];
+  if (!c) c = odoo_('product.uom', 'search_read', [[['barcode', '=ilike', code]]], { fields: ['product_id', 'uom_id', 'barcode'], limit: 1 })[0];
+  if (c) { pid = m2o_(c.product_id); scan = { uom: m2o_(c.uom_id) }; }
+  else {
+    var p0 = odoo_('product.product', 'search_read', [[['barcode', '=', code]]], { fields: ['id'], limit: 1, context: { active_test: false } })[0];
+    if (!p0) return { trouve: false, code: code };
+    pid = p0.id; type = 'article';
+  }
+  var p = odoo_('product.product', 'read', [[pid]], { fields: ['default_code', 'name', 'x_studio_pcb', 'x_studio_unites_par_palette', 'product_tmpl_id', 'image_128', 'barcode', 'active'], context: { active_test: false } })[0];
+  var tmpl = odoo_('product.template', 'read', [[m2o_(p.product_tmpl_id)]], { fields: ['uom_ids'] })[0] || {};
+  var codes = odoo_('product.uom', 'search_read', [[['product_id', '=', pid]]], { fields: ['uom_id', 'barcode'] });
+  var uomIds = {};
+  (tmpl.uom_ids || []).forEach(function (id) { uomIds[id] = true; });
+  codes.forEach(function (x) { uomIds[m2o_(x.uom_id)] = true; });
+  var uoms = {};
+  if (Object.keys(uomIds).length) odoo_('uom.uom', 'read', [Object.keys(uomIds).map(Number)], { fields: ['name', 'factor'] })
+    .forEach(function (u) { uoms[u.id] = u; });
+  var codeDe = {}; codes.forEach(function (x) { if (x.barcode) codeDe[m2o_(x.uom_id)] = x.barcode; });
+  var conds = Object.keys(uoms).map(function (id) {
+    var u = uoms[id], nom = String(u.name || '');
+    return { nom: nom, u: Number(u.factor || 0), code: codeDe[id] || '', palette: /^\s*palette/i.test(nom), scanne: !!(scan && scan.uom === Number(id)) };
+  }).sort(function (a, b) { return a.u - b.u; });
+  var unites = type === 'article' ? 1 : ((uoms[scan.uom] || {}).factor || 0);
+  var nomScan = type === 'article' ? 'Unité (code de l\'article)' : String((uoms[scan.uom] || {}).name || '');
+  var quants = odoo_('stock.quant', 'search_read', [[['product_id', '=', pid], ['location_id.usage', '=', 'internal'], ['quantity', '>', 0]]],
+    { fields: ['location_id'] });
+  var emp = [];
+  quants.forEach(function (x) {
+    var n = Array.isArray(x.location_id) ? String(x.location_id[1]).replace(/^SS\/Stock\//, '') : '';
+    if (n && emp.indexOf(n) < 0) emp.push(n);
+  });
+  emp.sort();
+  var pcb = Number(p.x_studio_pcb || 0), manque = [];
+  if (!pcb) manque.push('PCB vide sur la fiche article');
+  if (!conds.some(function (x) { return x.palette && x.code; })) manque.push('Pas de code-barres palette');
+  if (!p.image_128) manque.push('Pas de photo dans Odoo');
+  if (pcb && !conds.some(function (x) { return !x.palette && x.u === pcb; })) manque.push('Aucun conditionnement carton de ' + pcb + ' u (PCB)');
+  return { trouve: true, code: code, type: type, scan: { nom: nomScan, u: Number(unites) },
+    article: { id: pid, ref: p.default_code || '', nom: p.name || '', pcb: pcb, upp: Number(p.x_studio_unites_par_palette || 0), img: p.image_128 || '', archive: p.active === false },
+    conditionnements: conds, emplacements: emp, manque: manque };
 }

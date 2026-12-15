@@ -70,6 +70,7 @@ function doPost(e) {
       else if (a === 'rec_produits') r = recProduits_(m, q);
       else if (a === 'rec_chercher') r = recChercher_(m, q);
       else if (a === 'rec_terminer') r = recTerminer_(m, q);
+      else if (a === 'verifier') r = verifier_(m, q);
       else throw new Error('Action inconnue');
     }
     r.ok = true;
@@ -255,7 +256,16 @@ function finirZone_(m, q) {
   var p = partDe_(m, q.part_id);
   majLigne_('Parts', 'id', p.id, { statut: 'terminee', fin: new Date().toISOString(), maj: new Date().toISOString() });
   var inv = inventaireDe_(p.inventaire_id), ez = etatZones_(inv, m);
-  return { zones: ez, toutesFinies: ez.every(function (x) { return x.statut === 'terminee'; }), inventaire_id: inv.id };
+  var finies = ez.every(function (x) { return x.statut === 'terminee'; }), r = { zones: ez, toutesFinies: finies, inventaire_id: inv.id, essai: inv.mode !== 'reel' };
+  var rec = null;
+  if (finies) {
+    try { rec = calculRecap_(inv); r.ecarts = rec.ecarts.length; r.points = rec.points; r.palettes = rec.palettes; r.attendu = rec.attendu; r.unite = rec.unite; }
+    catch (e) { r.ecarts = null; }
+  }
+  var cp = sommeComptes_([JSON.parse((trouver_('Parts', 'id', p.id) || {}).comptes || '{}')]), n = 0;
+  Object.keys(cp).forEach(function (k) { n += Number(cp[k].n || 0); });
+  try { mailZone_(inv, p.zone, m.nom, n, ez, rec); } catch (e) { r.mail = 'mail non envoyé : ' + e.message; }
+  return r;
 }
 
 /** Ouvre la clôture (récap, 2e comptage, fin) d'un inventaire dont toutes les zones sont terminées. */

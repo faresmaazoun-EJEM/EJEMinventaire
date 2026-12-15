@@ -1,6 +1,8 @@
 const test = require('node:test');
 const assert = require('node:assert');
 const google = require('./google-simule');
+const finaux = (g) => g.mails.filter((m) => !/ – zone .* terminée par /.test(m.subject));
+const zones = (g) => g.mails.filter((m) => / – zone .* terminée par /.test(m.subject));
 
 const MAIL = 'depot.ejem@gmail.com';
 function pret() {
@@ -131,11 +133,11 @@ test('fin en mode ESSAI : PDF + mail [ESSAI], aucune écriture Odoo, emplacement
   assert.equal(f.inventaire.odoo, 'essai');
   assert.equal(f.inventaire.statut, 'termine');
   assert.equal(g.odoo.ecritures.length, 0);
-  assert.equal(g.mails.length, 1);
-  assert.match(g.mails[0].subject, /^\[ESSAI\] Inventaire SS1 – Riadh Sassi/);
-  assert.equal(g.mails[0].to, 'depot.ejem@gmail.com, emballages@ejem.tn');
-  assert.match(g.mails[0].attachments[0].getName(), /ESSAI\.pdf$/);
-  const html = String(g.mails[0].attachments[0].bytes);
+  assert.equal(finaux(g).length, 1);
+  assert.match(finaux(g)[0].subject, /^\[ESSAI\] Inventaire SS1 – Riadh Sassi/);
+  assert.equal(finaux(g)[0].to, 'depot.ejem@gmail.com, emballages@ejem.tn');
+  assert.match(finaux(g)[0].attachments[0].getName(), /ESSAI\.pdf$/);
+  const html = String(finaux(g)[0].attachments[0].bytes);
   assert.match(html, /Riadh Sassi/); assert.match(html, /ESSAI/); assert.match(html, /4 \/ 4/); assert.match(html, /Par zone/);
   const p = g.appel({ action: 'pdf', jeton: riadh, inventaire_id: id });
   assert.ok(p.base64.length > 100);
@@ -157,8 +159,8 @@ test('fin en mode RÉEL : seuls les articles scannés partent dans la colonne «
   assert.deepEqual(w, [[[900], 48000]], 'B (non compté) n\'est pas mis à 0');
   const c = g.odoo.ecritures.filter((e) => e.method === 'create').map((e) => e.args[0]);
   assert.deepEqual(c, [{ product_id: 102, location_id: 5, inventory_quantity: 1000 }]);
-  assert.doesNotMatch(g.mails[0].subject, /ESSAI/);
-  assert.match(g.mails[0].subject, /Riadh Sassi, Louay Ben Hareb/);
+  assert.doesNotMatch(finaux(g)[0].subject, /ESSAI/);
+  assert.match(finaux(g)[0].subject, /Riadh Sassi, Louay Ben Hareb/);
 });
 
 test('échec Odoo en mode réel : le PDF et le mail partent quand même, erreur signalée', () => {
@@ -169,7 +171,7 @@ test('échec Odoo en mode réel : le PDF et le mail partent quand même, erreur 
   const f = g.appel({ action: 'terminer', jeton: riadh, inventaire_id: id });
   assert.equal(f.inventaire.odoo, 'erreur');
   assert.match(f.inventaire.erreur, /Accès refusé/);
-  assert.equal(g.mails.length, 1);
+  assert.equal(finaux(g).length, 1);
 });
 
 test('SS3 : cartons, palette refusée, attendu en cartons, mémoire des zones puis comptage d\'une zone seule', () => {
@@ -190,7 +192,7 @@ test('SS3 : cartons, palette refusée, attendu en cartons, mémoire des zones pu
   assert.deepEqual(r.ecarts.map((x) => [x.ref, x.odooPal, x.comptePal]), [['REF-F', 10, 9]]);
   g.appel({ action: 'terminer', jeton: riadh, inventaire_id: d.inventaire.id });
   assert.deepEqual(g.memoireZones_(19), { 104: 'B', 105: 'Carton' });
-  assert.match(g.mails[0].subject, /cartons/);
+  assert.match(finaux(g)[0].subject, /cartons/);
   // Comptage de la seule zone B : seuls ses articles sont attendus ; l'appli connaît la zone de chaque article
   const z = g.appel({ action: 'demarrer', jeton: louay, emplacement: 'SS3', zone: 'B', type: 'zone' });
   assert.equal(z.inventaire.type, 'zone');
@@ -250,7 +252,7 @@ test('clé API : testée puis enregistrée, jamais renvoyée, compteur de jours,
   assert.equal(g.adminDonnees(cle).odoo.jours, 5);
   const id = ss1(g, riadh, {});
   g.appel({ action: 'terminer', jeton: riadh, inventaire_id: id });
-  assert.match(g.mails[0].htmlBody, /expire dans 5 jour/);
+  assert.match(finaux(g)[0].htmlBody, /expire dans 5 jour/);
   g.odoo.execute = ex;
 });
 
@@ -280,7 +282,7 @@ test('rappel de clé : un seul mail à contact@ejem.tn à 10 jours, avec mode d\
   g.props.ODOO_KEY_DATE = new Date(Date.now() - 80 * 864e5).toISOString();
   assert.equal(g.verifierCle(), true);
   assert.equal(g.verifierCle(), false, 'pas de doublon le lendemain');
-  const m = g.mails[0];
+  const m = finaux(g)[0];
   assert.equal(m.to, 'contact@ejem.tn');
   assert.match(m.subject, /renouveler la clé API Odoo avant le \d\d\/\d\d\/\d{4} \(10 jours\)/);
   assert.match(m.htmlBody, /Sécurité du compte/); assert.match(m.htmlBody, /Tester et enregistrer la clé/);
@@ -473,6 +475,11 @@ test('réception : PDF unique, mail aux 2 adresses, photos temporaires à la cor
   assert.equal((html.match(/data:image\/jpeg/g) || []).length, 7, 'toutes les photos sont dans le PDF');
   const l = g.lire_('Receptions')[0];
   assert.match(html, /Score : <span style="color:#1e8449">91,3 %/); assert.match(html, /Produits reçus/);
+  // score expliqué : colonne Points + encadré « Pourquoi ce score »
+  assert.match(html, /<th>Points<\/th>/); assert.match(html, /0\/2<\/b>/);
+  assert.match(html, /Pourquoi ce score \?<\/b><br>Points obtenus 21 sur 23 points possibles = 21 ÷ 23 = <b>91,3 %/);
+  assert.match(html, /État du carton[^<]* : non conforme, −2 points \(action : Carton changé\)/);
+  assert.match(html, /Non comptés \(N\/A[^<]*: Code à barres sur le sleeve/);
   assert.equal(l.score, '91.3'); assert.equal(JSON.parse(l.detail)[0].palettes, 2);
   assert.equal(l.fournisseur, 'LARPLAST'); assert.equal(l.nc, '1'); assert.equal(l.produits, '2'); assert.equal(l.docs, '2'); assert.equal(l.mode, 'essai');
   assert.ok(Object.values(g.dossiers).some((d) => /photos/.test(d.nom || '') && d.corbeille), 'dossier photos à la corbeille');
@@ -508,6 +515,11 @@ test('réception : article libre, signalement, produits du fournisseur et recher
   assert.deepEqual(p.produits.map((x) => [x.ref, x.pcb, x.upp]), [['REF-F', 200, 4000], ['REF-E', 1000, 20000]], 'les plus reçus d\'abord');
   assert.deepEqual(g.appel({ action: 'rec_chercher', jeton: riadh, t: 'ref-a' }).produits.map((x) => x.ref), ['REF-A']);
   assert.deepEqual(g.appel({ action: 'rec_chercher', jeton: riadh, t: 'a' }).produits, []);
+  // recherche tolérante : espace, _ ou - au lieu du séparateur du code, accents, × au lieu de x
+  assert.deepEqual(g.appel({ action: 'rec_chercher', jeton: riadh, t: 'REF E' }).produits.map((x) => x.ref), ['REF-E']);
+  assert.deepEqual(g.appel({ action: 'rec_chercher', jeton: riadh, t: 'ref_f' }).produits.map((x) => x.ref), ['REF-F']);
+  assert.deepEqual(g.motsRecherche_('DPL04 H65×H75 pour Sac_Frite'), ['dpl04', 'h65xh75', 'sac', 'frite']);
+  assert.equal(g.normRecherche_('Dévidoir LAR_5214'), 'devidoir lar 5214');
   const d = g.adminDonnees(g.props.ADMIN_KEY).receptions[0];
   assert.deepEqual([d.score, d.couleur, d.alertes, d.signalement], [100, 'vert', 1, 'signaler']);
 });
@@ -583,4 +595,44 @@ test('KPI : 6 indicateurs du mois, cibles datées modifiables dans l\'admin', ()
   assert.equal(r.mois.length, 3); assert.equal(r.mois[0].k5.v, null); assert.ok(r.erreurs.length);
   assert.equal(g.cibleA_([{ d: '2026-12-01', v: 50 }, { d: '2027-01-15', v: 80 }], '2027-01-31'), 80);
   assert.equal(g.cibleA_([{ d: '2026-12-01', v: 50 }, { d: '2027-01-15', v: 80 }], '2026-12-31'), 50);
+});
+
+test('vérificateur : code carton, code article, code inconnu ; emplacements sans quantités ; infos manquantes', () => {
+  const { g, riadh } = pret();
+  const c = g.appel({ action: 'verifier', jeton: riadh, code: 'Carton de 200 F' });
+  assert.ok(c.ok, c.erreur);
+  assert.equal(c.trouve, true); assert.equal(c.type, 'conditionnement');
+  assert.deepEqual([c.article.ref, c.scan.u, c.scan.nom], ['REF-F', 200, 'carton 200']);
+  assert.deepEqual(c.conditionnements.map((x) => [x.nom, x.u, x.scanne]), [['sac 25', 25, false], ['carton 200', 200, true]]);
+  assert.ok(c.emplacements.length >= 1 && c.emplacements.every((e) => !/\d{3,}/.test(e)), 'noms seulement');
+  assert.ok(c.manque.includes('Pas de code-barres palette'));
+  assert.ok(c.manque.includes('Pas de photo dans Odoo'));
+  const minus = g.appel({ action: 'verifier', jeton: riadh, code: 'carton de 200 f' });
+  assert.equal(minus.article.ref, 'REF-F', 'casse ignorée si pas de code exact');
+  const a = g.appel({ action: 'verifier', jeton: riadh, code: '6191234567890' });
+  assert.deepEqual([a.type, a.scan.u, a.article.ref], ['article', 1, 'REF-A']);
+  const x = g.appel({ action: 'verifier', jeton: riadh, code: 'N-EXISTE-PAS' });
+  assert.equal(x.trouve, false);
+  assert.equal(g.odoo.ecritures.length, 0, 'lecture seule');
+});
+
+test('mail à chaque zone finie ; à la dernière : toutes les zones finies, écarts, en attente d\'envoi', () => {
+  const { g, riadh } = pret();
+  const d = g.appel({ action: 'demarrer', jeton: riadh, emplacement: 'SS1', zone: 'A' });
+  const r1 = g.appel({ action: 'finir_zone', jeton: riadh, part_id: d.inventaire.part_id, comptes: { 100: A(2) } });
+  assert.equal(r1.toutesFinies, false);
+  assert.equal(zones(g).length, 1);
+  assert.match(zones(g)[0].subject, /^\[ESSAI\] SS1 – zone A terminée par Riadh Sassi – 2 palettes$/);
+  for (const z of ['B', 'C']) {
+    const dz = g.appel({ action: 'demarrer', jeton: riadh, emplacement: 'SS1', zone: z });
+    var rz = g.appel({ action: 'finir_zone', jeton: riadh, part_id: dz.inventaire.part_id, comptes: {} });
+  }
+  assert.equal(rz.toutesFinies, true); assert.equal(rz.essai, true);
+  assert.equal(typeof rz.ecarts, 'number');
+  assert.equal(zones(g).length, 3);
+  assert.match(zones(g)[2].subject, /TOUTES LES ZONES FINIES, \d+ écart\(s\), en attente d'envoi/);
+  assert.equal(finaux(g).length, 0, 'pas de mail final avant Terminer');
+  const t = g.appel({ action: 'terminer', jeton: riadh, inventaire_id: rz.inventaire_id });
+  assert.ok(t.ok, t.erreur);
+  assert.equal(finaux(g).length, 1);
 });

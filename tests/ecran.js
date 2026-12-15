@@ -42,7 +42,10 @@ const google = require('./google-simule');
     await p.waitForSelector(`[data-n="${z}"]`); await p.click(`[data-n="${z}"]`); await p.waitForSelector('#nb');
     await p.click('#fin'); await oui(); await p.waitForSelector('#autre');
   }
-  await p.click('#clot'); await p.waitForSelector('#deux'); await shot('06-recap');
+  // dernière zone : fenêtre « SS1 fini : N écarts. Envoyer à Odoo ? » → Voir les écarts (2e comptage)
+  await p.waitForSelector('.modal [data-r="voir"]', { timeout: 8000 }); await shot('05b-envoyer-odoo');
+  console.log('fenêtre fin :', (await p.textContent('.modal .boite')).replace(/\s+/g, ' ').trim());
+  await p.click('.modal [data-r="voir"]'); await p.waitForSelector('#deux'); await shot('06-recap');
   console.log('récap 1 :', (await p.textContent('.g3')).replace(/\s+/g, ' ').trim());
   await p.click('#deux'); await p.waitForSelector('#l2');
   await scan('Palette de 48 CARTONS'); await scan('Palette de 48 CARTONS');

@@ -102,6 +102,10 @@
       <button class="btn sec" onclick="charger()">Actualiser</button>
     </div>
     <p class="aide">Journal des fiches de réception (FOR-LOG-02, procédure PRO-LOG-01), 90 derniers jours par défaut. Score pondéré : vert ≥ 90 %, orange ≥ 75 %, rouge en dessous. L'achat vérifie les produits avec le PDF, corrige les infos Odoo signalées, décide dans Odoo (contrôle qualité : Réussite / Échec) puis rattache la fiche à la réception Odoo.</p>
+    <h3 style="margin:14px 0 6px">Score par fournisseur <span class="aide" style="font-weight:normal">(période choisie ci-dessus ; du plus mauvais au meilleur ; clic = détail)</span></h3>
+    <table><thead><tr><th>Fournisseur</th><th>Réceptions</th><th>Score moyen</th><th>Dernière réception</th><th>Points faibles</th></tr></thead><tbody id="t-four"></tbody></table>
+    <div id="d-four"></div>
+    <h3 style="margin:18px 0 6px">Journal des fiches</h3>
     <table><thead><tr><th>Date</th><th>Fournisseur</th><th>Magasinier</th><th>Score</th><th>À signaler</th><th>Produits</th><th>Infos Odoo</th><th>Réception Odoo</th><th>Mode</th><th></th></tr></thead><tbody id="t-rec"></tbody></table>
     <div id="rattache"></div>
   </section>
@@ -261,6 +265,10 @@ function afficherJournal() {
 var COUL = { vert: '#1e8449', orange: '#d68910', rouge: '#c0392b', gris: '#7f8c8d' };
 function afficherReceptions() {
   var f = $('f-rfour').value.trim().toLowerCase(), du = $('f-rdu').value, au = $('f-rau').value, sg = $('f-rsig').value;
+  afficherFournisseurs((D.receptions || []).filter(function (r) {
+    var j = String(r.fin).slice(0, 10);
+    return (!f || String(r.fournisseur).toLowerCase().indexOf(f) >= 0) && (!du || j >= du) && (!au || j <= au);
+  }));
   var l = (D.receptions || []).filter(function (r) {
     var j = String(r.fin).slice(0, 10), sig = !!r.signalement;
     return (!f || String(r.fournisseur).toLowerCase().indexOf(f) >= 0) && (!du || j >= du) && (!au || j <= au) &&
@@ -274,6 +282,42 @@ function afficherReceptions() {
       (r.reception ? esc(r.reception) + '<div class="aide">' + esc(r.odoo) + '</div>' : '<button class="btn sec" onclick="rattacher(\'' + esc(r.id) + '\')">Rattacher</button>') +
       '</td><td><span class="pill p-' + r.mode + '">' + (r.mode === 'reel' ? 'Réel' : 'Essai') + '</span></td><td><button class="btn sec" onclick="pdfRec(\'' + esc(r.id) + '\')">PDF</button></td></tr>';
   }).join('') : '<tr><td colspan="10" class="aide">Aucune fiche.</td></tr>';
+}
+function scoresFournisseurs(l) {
+  var p = {};
+  l.forEach(function (r) {
+    var k = r.fournisseur || '?', x = p[k] || (p[k] = { nom: k, n: 0, notes: [], dernier: '', nc: {}, l: [] });
+    x.n++; x.l.push(r); if (r.score !== null && r.score !== undefined) x.notes.push(r.score);
+    if (String(r.fin) > x.dernier) x.dernier = String(r.fin);
+    (r.ncs || []).forEach(function (c) { x.nc[c] = (x.nc[c] || 0) + 1; });
+  });
+  return Object.keys(p).map(function (k) {
+    var x = p[k];
+    x.moy = x.notes.length ? Math.round(x.notes.reduce(function (a, b) { return a + b; }, 0) / x.notes.length * 10) / 10 : null;
+    x.faibles = Object.keys(x.nc).map(function (c) { return { c: c, f: x.nc[c] }; }).sort(function (a, b) { return b.f - a.f; });
+    return x;
+  }).sort(function (a, b) { return (a.moy === null) - (b.moy === null) || a.moy - b.moy || b.n - a.n; });
+}
+function couleurDe(s) { return s === null || s === undefined ? 'gris' : s >= 90 ? 'vert' : s >= 75 ? 'orange' : 'rouge'; }
+function afficherFournisseurs(l) {
+  FOURS = scoresFournisseurs(l);
+  $('t-four').innerHTML = FOURS.length ? FOURS.map(function (x, i) {
+    return '<tr style="cursor:pointer" onclick="detailFournisseur(' + i + ')"><td><b>' + esc(x.nom) + '</b></td><td>' + x.n + '</td>' +
+      '<td><b style="color:' + COUL[couleurDe(x.moy)] + ';font-size:16px">' + pc(x.moy) + '</b></td><td>' + date(x.dernier) + '</td><td>' +
+      (x.faibles.length ? x.faibles.slice(0, 2).map(function (y) { return esc(y.c) + ' <span class="aide">(' + y.f + ' fois sur ' + x.n + ')</span>'; }).join('<br>') : '<span class="vert">Aucun NC</span>') + '</td></tr>';
+  }).join('') : '<tr><td colspan="5" class="aide">Aucune réception sur la période.</td></tr>';
+}
+var FOURS = [];
+function detailFournisseur(i) {
+  var x = FOURS[i];
+  $('d-four').innerHTML = '<div class="panneau"><h3>' + esc(x.nom) + ' : score moyen <span style="color:' + COUL[couleurDe(x.moy)] + '">' + pc(x.moy) + '</span> sur ' + x.n + ' réception(s)</h3>' +
+    '<h4>Critères le plus souvent non conformes</h4>' + (x.faibles.length ? '<ul>' + x.faibles.map(function (y) {
+      return '<li>' + esc(y.c) + ' : <b>' + y.f + ' fois sur ' + x.n + '</b></li>'; }).join('') + '</ul>' : '<p class="vert">Aucun critère non conforme sur la période.</p>') +
+    '<h4>Ses réceptions</h4><table><tr><th>Date</th><th>Magasinier</th><th>Score</th><th>Non conformes</th><th></th></tr>' + x.l.map(function (r) {
+      return '<tr><td>' + date(r.fin) + '</td><td>' + esc(r.nom) + '</td><td><b style="color:' + (COUL[r.couleur] || COUL.gris) + '">' + pc(r.score) + '</b></td><td>' +
+        esc((r.ncs || []).join(' · ')) + '</td><td><button class="btn sec" onclick="pdfRec(\'' + esc(r.id) + '\')">PDF</button></td></tr>';
+    }).join('') + '</table><p><button class="btn sec" onclick="$(\'d-four\').innerHTML=\'\'">Fermer</button></p></div>';
+  $('d-four').scrollIntoView({ behavior: 'smooth' });
 }
 function pdfRec(id) { msg('Préparation du PDF…', true); appel('adminPdfReception', [id], telecharger); }
 function rattacher(id) {

@@ -18,6 +18,7 @@
   let B = null;        // pointage BL en cours : { bl, lignes, codes(fn), pointes, histo, debut, manuel, dernier, message }
   const U = (n) => S && S.inv.unite === 'carton' ? (n > 1 ? 'cartons' : 'carton') : (n > 1 ? 'palettes' : 'palette');
   const UC = (n) => S && S.inv.unite === 'carton' ? (n > 1 ? 'cartons' : 'carton') : (n > 1 ? 'pal.' : 'pal.');
+  let V = null;        // vérificateur ouvert : { dernier, quand, occupe }
   let cam = null;      // { stream, video, timer, detecteur, zxing, torche }
   let filtre = L.filtreLecture();
 
@@ -27,7 +28,7 @@
     const r = await fetch(window.RELAY_URL, { method: 'POST', body: JSON.stringify({ action, jeton, ...q }) });
     const j = await r.json();
     if (!j.ok) {
-      if (j.erreur === 'SESSION') { jeton = null; stock.set('jeton', null); arreterCamera(); S = null; B = null; document.querySelector('.wait')?.remove(); login(); throw new Error('Session expirée : reconnecte-toi'); }
+      if (j.erreur === 'SESSION') { jeton = null; stock.set('jeton', null); arreterCamera(); S = null; B = null; V = null; document.querySelector('.wait')?.remove(); login(); throw new Error('Session expirée : reconnecte-toi'); }
       throw new Error(j.erreur);
     }
     return j;
@@ -79,7 +80,7 @@
   ['pointerdown', 'keydown'].forEach((t) => document.addEventListener(t, activite, true));
   async function deconnexionAuto() {
     garderLocal(); garderBL(); try { await sauverServeur(true); } catch { }
-    arreterCamera(); S = null; B = null; jeton = null; stock.set('jeton', null); accueilData = null; pin = '';
+    arreterCamera(); S = null; B = null; V = null; jeton = null; stock.set('jeton', null); accueilData = null; pin = '';
     err = 'Déconnecté après 15 minutes sans activité. Ton comptage est sauvegardé : reconnecte-toi pour le reprendre.';
     document.querySelectorAll('.modal').forEach((m) => m.remove());
     login();
@@ -162,7 +163,7 @@
 
   /** Accueil : Inventaire, Pointage BL, Réception (et les jauges de l'équipe en mode production). */
   async function accueil(recharger) {
-    arreterCamera(); S = null; B = null;
+    arreterCamera(); S = null; B = null; V = null;
     let d; try { d = await chargerAccueil(recharger); } catch (e) { return erreurEcran(e, () => accueil(true)); }
     const ec = d.emplacements.filter((z) => z.enCours);
     A.innerHTML = entete('Bonjour ' + d.magasinier.nom.split(' ')[0], 'Que veux-tu faire ?', '<button id="sortir">Quitter</button>') +
@@ -171,10 +172,12 @@
       <button class="btn grand choix" id="inv"><span>📦</span>Inventaire<small>${ec.length ? ec.map((z) => z.code).join(', ') + ' en cours' : 'SS1, SS2, SS2 BIS, SS3'}</small></button>
       <button class="btn grand choix sec" id="bl"><span>🚚</span>Pointage BL<small>Contrôle d'une commande avant le départ</small></button>
       <button class="btn grand choix sec" id="rec"><span>📥</span>Réception<small>${stock.get('rec_courant') ? 'Une fiche est en cours' : 'Fiche de contrôle d\'une livraison fournisseur'}</small></button>
+      <button class="btn grand choix sec" id="verif"><span>🔍</span>Vérificateur de code-barres<small>Scanne un code : article, unités, emplacements</small></button>
       <button class="lien" id="maj">Actualiser</button></div>`;
     document.getElementById('inv').onclick = () => ecranInventaire();
     document.getElementById('bl').onclick = () => ecranBL();
     document.getElementById('rec').onclick = () => receptionDebut();
+    document.getElementById('verif').onclick = () => ecranVerif();
     document.getElementById('maj').onclick = () => accueil(true);
     document.getElementById('sortir').onclick = () => confirmer('Se déconnecter ?', 'Tu devras retaper ton code PIN.', 'Me déconnecter', 'Annuler', (oui) => { if (oui) { jeton = null; stock.set('jeton', null); accueilData = null; login(); } });
   }
@@ -413,6 +416,34 @@
       <button class="btn ${r.toutesFinies ? 'sec' : ''} grand" id="autre">Prendre une autre zone</button></div>`;
     if (r.toutesFinies) document.getElementById('clot').onclick = () => cloturer(r.inventaire_id);
     document.getElementById('autre').onclick = () => ecranInventaire(true);
+    if (r.toutesFinies) setTimeout(() => demanderEnvoi(s.inv.emplacement.code, r), 2700);
+  }
+
+  /** Dernière zone finie : envoyer maintenant, voir les écarts, ou plus tard. */
+  function demanderEnvoi(code, r) {
+    const f = document.createElement('div'); f.className = 'modal';
+    const ec = r.ecarts == null ? '' : r.ecarts ? `<b class="rouge">${r.ecarts} écart(s)</b> à vérifier.` : 'Aucun écart.';
+    f.innerHTML = `<div class="boite"><b>${esc(code)} fini</b><p>Toutes les zones sont comptées. ${ec}</p>
+      <p>${r.essai ? 'Terminer l\'inventaire (mode essai : rien ne part dans Odoo) ?' : 'Envoyer les quantités comptées à Odoo maintenant ?'}</p>
+      <button class="btn grand" data-r="oui">Oui, ${r.essai ? 'terminer' : 'envoyer à Odoo'}</button>
+      ${r.ecarts ? '<button class="btn sec grand" data-r="voir">Voir les écarts (2e comptage)</button>' : ''}
+      <button class="btn sec" data-r="tard">Plus tard</button></div>`;
+    document.body.append(f);
+    f.querySelectorAll('[data-r]').forEach((b) => b.onclick = () => {
+      f.remove();
+      if (b.dataset.r === 'oui') terminerDirect(r.inventaire_id, r.unite);
+      else if (b.dataset.r === 'voir') cloturer(r.inventaire_id);
+      else ecranInventaire(true);
+    });
+  }
+
+  async function terminerDirect(invId, unite) {
+    activerSon(); activite();
+    let d;
+    try { d = await attendre('Envoi du récap…', () => api('terminer', { inventaire_id: invId })); }
+    catch (e) { alert('Envoi impossible : ' + e.message + '. Rien n\'est perdu : rouvre l\'emplacement pour réessayer.'); return ecranInventaire(true); }
+    stock.set('clo_' + invId, null); accueilData = null;
+    ecranTermine(d.inventaire, invId, unite);
   }
 
   function rafraichir() {
@@ -568,10 +599,14 @@
     let d;
     try { d = await attendre('Envoi du récap…', () => api('terminer', { inventaire_id: S.inv.id, comptes2: S.comptes2 })); }
     catch (e) { alert('Envoi impossible : ' + e.message + '. Rien n\'est perdu, réessaie quand le réseau revient.'); return recap(); }
-    const i = d.inventaire, invId = S.inv.id;
-    const un = S.inv.unite === 'carton' ? 'cartons' : 'palettes';
-    fete('Inventaire ' + i.emplacement + ' terminé, champion !', nf(i.palettes) + ' ' + un + ' comptés');
+    const i = d.inventaire, invId = S.inv.id, unite = S.inv.unite;
     stock.set(S.cle, null); S = null; accueilData = null;
+    ecranTermine(i, invId, unite);
+  }
+
+  function ecranTermine(i, invId, unite) {
+    const un = unite === 'carton' ? 'cartons' : 'palettes';
+    fete('Inventaire ' + i.emplacement + ' terminé, champion !', nf(i.palettes) + ' ' + un + ' comptés');
     const odoo = { envoye: '<div class="alert ok">Quantités comptées envoyées dans Odoo. Le responsable doit les vérifier puis cliquer « Appliquer ».</div>',
       erreur: `<div class="alert bad">L'envoi dans Odoo a échoué : ${esc(i.erreur)}. Préviens le responsable (le récap PDF est bien parti).</div>`,
       essai: '<div class="alert warn">Mode essai : rien n\'a été envoyé dans Odoo.</div>' }[i.odoo] || '';
@@ -597,7 +632,7 @@
   const dateHeure = (d) => d ? new Date(d).toLocaleString('fr-FR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '';
 
   function ecranBL(msg) {
-    arreterCamera(); S = null; B = null;
+    arreterCamera(); S = null; B = null; V = null;
     A.innerHTML = entete('Pointage BL', 'Scanne le code-barres du BL', '<button id="ret">Accueil</button>') +
       `<div class="scr"><div class="cam"><video id="video" playsinline muted></video><div class="viseur"></div><button id="torche" class="torche" hidden>🔦</button></div>
       <div id="msg">${msg ? `<div class="alert bad">${esc(msg)}</div>` : ''}</div>
@@ -789,7 +824,7 @@
     return 'REC-' + d.getFullYear() + p(d.getMonth() + 1) + p(d.getDate()) + '-' + p(d.getHours()) + p(d.getMinutes()) + p(d.getSeconds()) + '-' + Math.random().toString(36).slice(2, 7); };
 
   async function receptionDebut() {
-    arreterCamera(); S = null; B = null; activerSon(); activite();
+    arreterCamera(); S = null; B = null; V = null; activerSon(); activite();
     try { recRef = recRef || await attendre('Chargement des fournisseurs…', () => api('rec_debut')); }
     catch (e) { return erreurEcran(e, receptionDebut); }
     const enCours = JSON.parse(stock.get('rec_courant') || 'null');
@@ -1010,24 +1045,31 @@
     const qa = f.querySelector('#qa'), la = f.querySelector('#la');
     const choisir = (a) => { R.produits[n] = { ...(R.produits[n] || {}), pid: a.id, ref: a.ref, nom: a.nom, pcb: a.pcb, upp: a.upp, libre: '' }; garderRec(); f.remove(); const y = scrollY; recProduits(); scrollTo(0, y); };
     const ligne = (a) => `<button class="c emp" data-a="${a.id}"><b>${esc(a.ref || '—')}</b> <span>${esc(a.nom)}</span><small class="mut">${a.pcb ? 'PCB ' + a.pcb : 'PCB manquant'}${a.upp ? ' · ' + a.upp + ' u/palette' : ''}</small></button>`;
-    let catalogue = [];
-    const montrer = () => {
-      const s = qa.value.trim().toLowerCase(), loc = recRef.prods[fid].filter((a) => !s || (a.ref + ' ' + a.nom).toLowerCase().includes(s)).slice(0, 40);
-      la.innerHTML = (loc.length ? `<p class="mut">Déjà reçus de ${esc(R.fournisseur.nom)} :</p>${loc.map(ligne).join('')}` : `<p class="mut">${recRef.prods[fid].length ? 'Aucun article de ce fournisseur ne correspond.' : 'Aucun article déjà reçu de ce fournisseur.'}</p>`) +
-        (catalogue.length ? `<p class="mut">Tout le catalogue :</p>${catalogue.map(ligne).join('')}` : '') +
-        (s.length >= 2 ? `<button class="btn sec" id="cat">🔎 Chercher « ${esc(qa.value.trim())} » dans tout le catalogue</button>
-          <button class="btn sec" id="lib">Introuvable : garder le code « ${esc(qa.value.trim())} »</button>` : '<p class="mut">Tape au moins 2 lettres pour chercher dans tout le catalogue.</p>');
-      la.querySelectorAll('[data-a]').forEach((b) => b.onclick = () => choisir(recRef.prods[fid].concat(catalogue).find((a) => String(a.id) === b.dataset.a)));
-      const cat = la.querySelector('#cat');
-      if (cat) cat.onclick = async () => {
-        try { catalogue = (await api('rec_chercher', { t: qa.value.trim() })).produits; } catch (e) { catalogue = []; }
-        if (!catalogue.length) { bipAlerte(); }
-        montrer();
-      };
-      const lib = la.querySelector('#lib');
-      if (lib) lib.onclick = () => { R.produits[n] = { ...(R.produits[n] || {}), pid: '', ref: '', nom: '', pcb: 0, upp: 0, libre: qa.value.trim().slice(0, 60) }; garderRec(); f.remove(); recProduits(); };
+    let catalogue = [], cherche = '', enCours = false, minuteur = null;
+    const chercher = async () => {
+      const t = qa.value.trim();
+      if (t.length < 2 || t === cherche) return;
+      enCours = true; montrer();
+      let l = [];
+      try { l = (await api('rec_chercher', { t })).produits; } catch (e) { l = []; }
+      if (qa.value.trim() !== t) return;            // le magasinier a continué de taper
+      catalogue = l; cherche = t; enCours = false;
+      montrer();
     };
-    qa.oninput = () => { catalogue = []; montrer(); };
+    const montrer = () => {
+      const brut = qa.value.trim(), s = brut.toLowerCase(), loc = recRef.prods[fid].filter((a) => !s || (a.ref + ' ' + a.nom).toLowerCase().includes(s)).slice(0, 40);
+      const fait = cherche === brut && !enCours, cat = catalogue.filter((a) => !loc.some((b) => b.id === a.id));
+      la.innerHTML = (loc.length ? `<p class="mut">Déjà reçus de ${esc(R.fournisseur.nom)} :</p>${loc.map(ligne).join('')}` : `<p class="mut">${recRef.prods[fid].length ? 'Aucun article de ce fournisseur ne correspond.' : 'Aucun article déjà reçu de ce fournisseur.'}</p>`) +
+        (brut.length < 2 ? '<p class="mut">Tape au moins 2 lettres ou chiffres : la recherche se fait aussi dans tout le catalogue.</p>'
+          : !fait ? '<p class="mut">🔎 Recherche dans tout le catalogue…</p>'
+          : cat.length ? `<p class="mut">Tout le catalogue :</p>${cat.map(ligne).join('')}`
+          : catalogue.length ? '' : `<div class="alert warn">Rien trouvé dans tout le catalogue pour « ${esc(brut)} ». Essaie un autre mot (ex. seulement le code, ou « sac frite brun »).</div>
+            <button class="btn sec" id="lib">Introuvable dans Odoo : garder le code « ${esc(brut)} »</button>`);
+      la.querySelectorAll('[data-a]').forEach((b) => b.onclick = () => choisir(recRef.prods[fid].concat(catalogue).find((a) => String(a.id) === b.dataset.a)));
+      const lib = la.querySelector('#lib');
+      if (lib) lib.onclick = () => { R.produits[n] = { ...(R.produits[n] || {}), pid: '', ref: '', nom: '', pcb: 0, upp: 0, libre: brut.slice(0, 60) }; garderRec(); f.remove(); recProduits(); };
+    };
+    qa.oninput = () => { clearTimeout(minuteur); if (qa.value.trim() !== cherche) { catalogue = []; cherche = ''; } montrer(); minuteur = setTimeout(chercher, 450); };
     f.querySelector('#ann').onclick = () => f.remove();
     montrer(); qa.focus();
   }
@@ -1098,18 +1140,129 @@
   }
 
   /* ---------- Caméra ---------- */
-  async function demarrerCamera(video, surCode) {
+  /* ---------- Vérificateur de code-barres (lecture seule) ---------- */
+  function ecranVerif() {
+    arreterCamera(); S = null; B = null; V = { dernier: '', quand: 0, occupe: false };
+    A.innerHTML = entete('Vérificateur', 'Scanne un code-barres', '<button id="ret">Accueil</button>') +
+      `<div class="scr"><div class="cam"><video id="video" playsinline muted></video><div class="viseur"></div><button id="torche" class="torche" hidden>🔦</button></div>
+      <div id="msg"></div>
+      <div class="c"><label class="mut" for="cv">Code illisible ? Tape-le :</label>
+        <div class="g2"><input class="in" id="cv" autocomplete="off" placeholder="Code-barres"><button class="btn" id="go">Vérifier</button></div></div>
+      <div id="res"><p class="mut" style="text-align:center">Vise un code palette, carton, sac ou le code de l'article.</p></div></div>`;
+    document.getElementById('ret').onclick = () => accueil();
+    const go = () => { const v = document.getElementById('cv').value.trim(); if (v) verifierCode(v, true); };
+    document.getElementById('go').onclick = go;
+    document.getElementById('cv').onkeydown = (e) => { if (e.key === 'Enter') go(); };
+    demarrerCamera(document.getElementById('video'), (code) => verifierCode(code));
+  }
+
+  async function verifierCode(code, tape) {
+    if (!V || V.occupe) return;
+    const t = Date.now();
+    if (!tape && code === V.dernier && t - V.quand < 4000) return;
+    V.dernier = code; V.quand = t; V.occupe = true;
+    activerSon(); activite();
+    const res = document.getElementById('res');
+    if (res) res.innerHTML = '<div class="c"><p class="mut">Recherche de « ' + esc(code) + ' »…</p></div>';
+    let r;
+    try { r = await api('verifier', { code }); }
+    catch (e) { if (V) V.occupe = false; bipAlerte(); if (res) res.innerHTML = `<div class="alert bad">${esc(e.message)}</div>`; return; }
+    if (!V) return;
+    V.occupe = false;
+    const z = document.getElementById('res'); if (!z) return;
+    if (!r.trouve) { bipAlerte(); z.innerHTML = `<div class="alert bad"><b>Code inconnu dans Odoo</b><br>${esc(r.code)}<br><small>Ni conditionnement, ni code-barres d'article.</small></div>`; return; }
+    bipOk();
+    const a = r.article;
+    z.innerHTML = `<div class="c verif">
+        <div class="row" style="gap:10px;align-items:flex-start">
+          ${a.img ? `<img src="data:image/png;base64,${a.img}" alt="" style="width:84px;height:84px;object-fit:contain;border-radius:8px;background:#fff;flex:none">` : '<div class="mut" style="width:84px;height:84px;flex:none;display:flex;align-items:center;justify-content:center;border:1px dashed #bbb;border-radius:8px;font-size:12px;text-align:center">pas de photo</div>'}
+          <div style="flex:1;min-width:0"><div class="big" style="font-size:22px;line-height:1.1">${esc(a.ref || '—')}</div><div>${esc(a.nom)}</div>${a.archive ? '<div class="pill bad">Article archivé dans Odoo</div>' : ''}</div>
+        </div>
+        <div class="alert ok" style="margin-top:10px"><b style="font-size:20px">1 scan = ${nf(r.scan.u)} u</b><br>${esc(r.scan.nom)}<br><small>Code : ${esc(r.code)}</small></div>
+        <h3>Conditionnements</h3>
+        ${r.conditionnements.length ? r.conditionnements.map((c) => `<div class="row" style="${c.scanne ? 'font-weight:bold' : ''}"><span>${c.scanne ? '▶ ' : ''}${esc(c.nom)}</span><span>${nf(c.u)} u${c.code ? '' : ' <small class="mut">(sans code)</small>'}</span></div>`).join('') : '<p class="mut">Aucun conditionnement dans Odoo.</p>'}
+        <div class="row"><span>PCB</span><b>${a.pcb ? nf(a.pcb) + ' u / carton' : '?'}</b></div>
+        ${a.upp ? `<div class="row"><span>Par palette</span><b>${nf(a.upp)} u</b></div>` : ''}
+        <h3>Emplacements</h3>
+        ${r.emplacements.length ? r.emplacements.map((e) => `<div class="pill info" style="margin:2px">${esc(e)}</div>`).join(' ') : '<p class="mut">Aucun stock de cet article dans Odoo.</p>'}
+        ${r.manque.length ? `<div class="alert warn" style="margin-top:10px"><b>À compléter dans Odoo</b><br>${r.manque.map(esc).join('<br>')}</div>` : ''}
+      </div>`;
+  }
+
+  /** Ouvre la caméra : celle qui a marché la dernière fois, sinon la caméra arrière par défaut. */
+  async function ouvrirFlux(devId) {
+    const taille = { width: { ideal: 1920 }, height: { ideal: 1080 } };
+    if (devId) {
+      try { return await navigator.mediaDevices.getUserMedia({ audio: false, video: { ...taille, deviceId: { exact: devId } } }); }
+      catch (e) { stock.set('cam_id', null); }
+    }
+    try { return await navigator.mediaDevices.getUserMedia({ audio: false, video: { ...taille, facingMode: { ideal: 'environment' }, focusMode: { ideal: 'continuous' } } }); }
+    catch (e) { return navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: 'environment' } }); }
+  }
+  /** Image noire pendant 2 s (ex. capteur de profondeur de certains Android, Infinix) : ce n'est pas la bonne caméra. */
+  async function cameraNoire(video, c) {
+    const t = document.createElement('canvas'); t.width = 24; t.height = 24;
+    const x = t.getContext('2d', { willReadFrequently: true });
+    for (let i = 0; i < 4; i++) {
+      await new Promise((r) => setTimeout(r, 600));
+      if (cam !== c) return false;
+      if (!video.videoWidth) continue;
+      try {
+        x.drawImage(video, 0, 0, 24, 24);
+        const d = x.getImageData(0, 0, 24, 24).data; let max = 0;
+        for (let k = 0; k < d.length; k += 4) max = Math.max(max, d[k], d[k + 1], d[k + 2]);
+        if (max > 14) return false;
+      } catch { return false; }
+    }
+    return true;
+  }
+  async function camerasArriere() {
+    try {
+      const l = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === 'videoinput');
+      const arr = l.filter((d) => !/front|avant|user|face/i.test(d.label));
+      return arr.length ? arr : l;
+    } catch { return []; }
+  }
+  async function camSuivante(video, surCode, essais) {
+    const l = await camerasArriere(), cur = stock.get('cam_id') || (cam && cam.devId) || '';
+    if (l.length < 2) return false;
+    const i = l.findIndex((d) => d.deviceId === cur), suiv = l[(i + 1) % l.length];
+    stock.set('cam_id', suiv.deviceId);
+    demarrerCamera(video, surCode, essais);
+    return true;
+  }
+
+  async function demarrerCamera(video, surCode, essais = 0) {
     arreterCamera();
     filtre = L.filtreLecture();
     const c = cam = { video, surCode, timer: null, stream: null };
     try {
-      c.stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 }, focusMode: { ideal: 'continuous' } } });
+      c.stream = await ouvrirFlux(stock.get('cam_id'));
     } catch (e) {
       if (cam === c) message('bad', 'Caméra indisponible', /iPhone|iPad/.test(navigator.userAgent) ? 'iPhone : Réglages › Safari › Caméra › Autoriser, puis recharge la page.' : 'Autorise la caméra pour ce site (cadenas à côté de l\'adresse), puis recharge la page.');
       return;
     }
     if (cam !== c) { c.stream.getTracks().forEach((t) => t.stop()); return; }
     video.srcObject = c.stream; await video.play().catch(() => { });
+    c.devId = c.stream.getVideoTracks()[0]?.getSettings?.().deviceId || '';
+    // Bouton « changer de caméra » quand le téléphone en a plusieurs à l'arrière.
+    camerasArriere().then((l) => {
+      if (cam !== c || l.length < 2 || !video.parentElement) return;
+      let b = video.parentElement.querySelector('.chcam');
+      if (!b) { b = document.createElement('button'); b.className = 'torche chcam'; b.style.right = 'auto'; b.style.left = '10px'; b.textContent = '🔄'; b.title = 'Changer de caméra'; video.parentElement.append(b); }
+      b.onclick = () => { if (!stock.get('cam_id') && c.devId) stock.set('cam_id', c.devId); camSuivante(video, surCode, 0); };
+    });
+    // Image noire : on essaie automatiquement la caméra arrière suivante (une fois chacune).
+    cameraNoire(video, c).then(async (noire) => {
+      if (cam !== c) return;
+      if (!noire) { if (c.devId) stock.set('cam_id', c.devId); return; }
+      const l = await camerasArriere();
+      if (essais + 1 < l.length) { if (!stock.get('cam_id') && c.devId) stock.set('cam_id', c.devId); camSuivante(video, surCode, essais + 1); }
+      else {
+        const t = 'Aucune caméra ne donne d\'image. Touche 🔄 pour changer de caméra, ou ferme les autres applis qui utilisent la caméra.', z = document.getElementById('msg');
+        if (S) message('bad', 'Image noire', t); else if (z) z.innerHTML = '<div class="alert bad"><b>Image noire</b><br>' + t + '</div>';
+      }
+    });
     try { navigator.wakeLock?.request('screen').then((w) => { c.wake = w; }).catch(() => { }); } catch { }
     const piste = c.stream.getVideoTracks()[0], cap = piste.getCapabilities?.() || {};
     const bt = document.getElementById('torche');
@@ -1171,9 +1324,9 @@
   /* ---------- Douchette Bluetooth (clavier) : prête pour plus tard ---------- */
   let tampon = '', tamponA = 0;
   document.addEventListener('keydown', (e) => {
-    if ((!S && !B) || ['INPUT', 'TEXTAREA'].includes(e.target.tagName)) return;
+    if ((!S && !B && !V) || ['INPUT', 'TEXTAREA'].includes(e.target.tagName)) return;
     const t = Date.now(); if (t - tamponA > 100) tampon = ''; tamponA = t;
-    if (e.key === 'Enter') { if (tampon.length > 2) { filtre.oublier(); B ? luBL(tampon) : lu(tampon); } tampon = ''; }
+    if (e.key === 'Enter') { if (tampon.length > 2) { filtre.oublier(); V ? verifierCode(tampon, true) : B ? luBL(tampon) : lu(tampon); } tampon = ''; }
     else if (e.key.length === 1) tampon += e.key;
   });
 

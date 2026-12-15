@@ -92,6 +92,21 @@ function envoyerMail_(inv, r, pdf) {
   });
 }
 
+/** Mail court à chaque zone finie ; à la dernière zone : inventaire complet, en attente d'envoi (écarts à voir). */
+function mailZone_(inv, zone, nom, n, zones, rec) {
+  var dest = reglage_('destinataires', DESTINATAIRES_DEFAUT);
+  if (!dest) return;
+  var essai = inv.mode !== 'reel', un = (inv.unite === 'carton' || (rec && rec.unite === 'carton')) ? 'cartons' : 'palettes';
+  var sujet = (essai ? '[ESSAI] ' : '') + inv.emplacement + ' – zone ' + zone + ' terminée par ' + nom + ' – ' + n + ' ' + un +
+    (rec ? ' – TOUTES LES ZONES FINIES, ' + rec.ecarts.length + ' écart(s), en attente d\'envoi' : '');
+  var html = '<p>Zone <b>' + esc_(zone) + '</b> de <b>' + esc_(inv.emplacement) + '</b> terminée par <b>' + esc_(nom) + '</b> le ' + dateFr_(new Date().toISOString()) + ' : ' + n + ' ' + un + ' scannés.</p>' +
+    '<p>Zones : ' + zones.map(function (x) { return esc_(x.zone) + ' ' + (x.statut === 'terminee' ? '✓' : x.statut === 'libre' ? '(pas commencée)' : '(en cours' + (x.nom ? ', ' + esc_(x.nom) : '') + ')'); }).join(' · ') + '</p>' +
+    (rec ? '<p><b>Toutes les zones sont finies.</b> ' + rec.palettes + ' / ' + (rec.attendu || '–') + ' ' + un + ' ; ' + rec.ecarts.length + ' écart(s), ' +
+      rec.manquants.length + ' non compté(s), ' + rec.hors.length + ' rangé(s) ailleurs. Le magasinier doit maintenant ' +
+      (essai ? 'terminer l\'inventaire (mode essai : rien ne part dans Odoo).' : 'valider l\'envoi dans Odoo (ou plus tard) : un mail suivra à l\'envoi.') + '</p>' : '');
+  MailApp.sendEmail({ to: dest, subject: sujet, htmlBody: html + alerteCle_(), name: 'EJEM Inventaire' });
+}
+
 /** Rappel dans chaque mail quand la clé API Odoo expire dans 7 jours ou moins. */
 function alerteCle_() {
   var e = etatCle_();

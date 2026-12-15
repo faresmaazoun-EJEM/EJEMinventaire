@@ -10,7 +10,7 @@ function filtre(o, dom) {
     let v = o[t[0]]; if (Array.isArray(v)) v = v[0];
     switch (t[1]) {
       case '=': return v === t[2]; case '!=': return t[2] === false ? !!v : v !== t[2];
-      case 'in': return t[2].includes(v); case 'ilike': return String(v).toLowerCase().includes(String(t[2]).toLowerCase());
+      case 'in': return t[2].includes(v); case '=ilike': return String(v).toLowerCase() === String(t[2]).toLowerCase(); case 'ilike': return String(v).toLowerCase().includes(String(t[2]).toLowerCase());
       case '>=': return v === undefined || v >= t[2]; case '<': return v === undefined || v < t[2];
       case '>': return v === undefined || v > t[2];
       default: return true;
@@ -82,12 +82,16 @@ function odooFictif() {
     if (model === 'stock.location') return args[0].map((id) => o.locations[id]);
     if (model === 'product.uom') return o.codes.filter((c) => filtre(c, dom));
     if (model === 'uom.uom') return args[0].map((id) => ({ id, factor: o.uoms[id][0], name: o.uoms[id][1] }));
+    if (model === 'stock.quant' && dom[0][0] === 'product_id') return o.quants.filter((q) => q.product_id[0] === dom[0][2] && q.quantity > 0);
     if (model === 'stock.quant') return o.quants.filter((q) => dom[0][2].includes(q.location_id[0]));
+    if (model === 'product.template') return args[0].map((id) => ({ id, uom_ids: (o.produits[id] || {}).uom_ids || [] }));
     if (model === 'product.product' && method === 'search_read') {
+      const bc = dom.find((x) => Array.isArray(x) && x[0] === 'barcode');
+      if (bc) return Object.keys(o.produits).filter((id) => o.produits[id].barcode === bc[2]).map((id) => ({ id: Number(id) }));
       const s = String((dom.find((x) => Array.isArray(x) && x[0] === 'default_code') || [])[2] || '').toLowerCase();
       return Object.keys(o.produits).map((id) => ({ id: Number(id), ...o.produits[id] })).filter((p) => !s || (p.default_code + ' ' + p.name).toLowerCase().includes(s));
     }
-    if (model === 'product.product') return args[0].filter((id) => o.produits[id]).map((id) => ({ id, uom_id: [1, 'Unité(s)'], ...o.produits[id] }));
+    if (model === 'product.product') return args[0].filter((id) => o.produits[id]).map((id) => ({ id, uom_id: [1, 'Unité(s)'], product_tmpl_id: [id, 'T'], ...o.produits[id] }));
     if (model === 'stock.picking') return o.pickings.filter((p) => filtre(p, dom));
     if (model === 'stock.move') return o.moves.filter((m) => filtre(m, dom));
     if (model === 'stock.move.line') return o.mouvements;
@@ -161,7 +165,7 @@ function google() {
     Logger: { log() {} }
   };
   vm.createContext(ctx);
-  ['Metier.gs', 'Code.gs', 'Odoo.gs', 'Pdf.gs', 'Admin.gs', 'Controle.gs', 'Reception.gs', 'Kpi.gs', 'Rappel.gs'].forEach((f) => vm.runInContext(fs.readFileSync(__dirname + '/../relais/' + f, 'utf8'), ctx));
+  ['Metier.gs', 'Code.gs', 'Odoo.gs', 'Pdf.gs', 'Admin.gs', 'Controle.gs', 'Reception.gs', 'Kpi.gs', 'Rappel.gs', 'Verif.gs'].forEach((f) => vm.runInContext(fs.readFileSync(__dirname + '/../relais/' + f, 'utf8'), ctx));
   ctx.appel = (q) => JSON.parse(ctx.doPost({ postData: { contents: JSON.stringify(q) } }).t);
   Object.assign(ctx, { mails, feuilles, props, odoo, fichiers, dossiers });
   return ctx;

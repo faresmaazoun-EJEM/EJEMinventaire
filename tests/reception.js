@@ -48,7 +48,8 @@ const google = require('./google-simule');
   await p.click('[data-t="palette"][data-n="1"]'); await p.waitForFunction(() => document.querySelectorAll('.slot img').length === 3);
   // produit 2 : recherche dans tout le catalogue
   await p.click('#plus'); await p.waitForSelector('[data-art="2"]');
-  await p.click('[data-art="2"]'); await p.waitForSelector('#qa'); await p.fill('#qa', 'ref-c'); await p.click('#cat'); await p.waitForSelector('[data-a="102"]');
+  await p.click('[data-art="2"]'); await p.waitForSelector('#qa'); await p.fill('#qa', 'ref c'); await p.waitForSelector('[data-a="102"]'); // recherche auto, espace au lieu du tiret
+  console.log('bouton Introuvable avant résultat vide :', await p.$('#lib') ? 'visible (ERREUR)' : 'absent');
   await p.click('[data-a="102"]'); await p.waitForSelector('#qte-2');
   await p.fill('#qte-2', '1450'); await p.dispatchEvent('#qte-2', 'change'); await p.waitForTimeout(200);
   console.log('colisage 2 :', (await p.textContent('#col-2')).trim().replace(/\s+/g, ' '));
@@ -57,7 +58,7 @@ const google = require('./google-simule');
   await p.click('[data-t="palette"][data-n="2"]'); await p.waitForFunction(() => document.querySelectorAll('.slot img').length === 6);
   // produit 3 : code introuvable
   await p.click('#plus'); await p.waitForSelector('[data-art="3"]');
-  await p.click('[data-art="3"]'); await p.waitForSelector('#qa'); await p.fill('#qa', 'ZZ-404'); await p.click('#lib'); await p.waitForSelector('#qte-3');
+  await p.click('[data-art="3"]'); await p.waitForSelector('#qa'); await p.fill('#qa', 'ZZ-404'); await p.waitForSelector('#lib'); await shot('r3b-introuvable'); await p.click('#lib'); await p.waitForSelector('#qte-3');
   await p.fill('#qte-3', '300'); await p.dispatchEvent('#qte-3', 'change'); await p.waitForTimeout(200);
   await p.click('[data-t="etiquette"][data-n="3"]'); await p.waitForFunction(() => document.querySelectorAll('.slot img').length === 7);
   await p.click('[data-t="produit"][data-n="3"]'); await p.waitForFunction(() => document.querySelectorAll('.slot img').length === 8);
