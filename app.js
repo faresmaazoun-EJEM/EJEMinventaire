@@ -1192,12 +1192,33 @@
   /** Ouvre la caméra : celle qui a marché la dernière fois, sinon la caméra arrière par défaut. */
   async function ouvrirFlux(devId) {
     const taille = { width: { ideal: 1920 }, height: { ideal: 1080 } };
-    if (devId) {
-      try { return await navigator.mediaDevices.getUserMedia({ audio: false, video: { ...taille, deviceId: { exact: devId } } }); }
-      catch (e) { stock.set('cam_id', null); }
+    const gum = (v) => navigator.mediaDevices.getUserMedia({ audio: false, video: v });
+    const essais = [];
+    if (devId) essais.push({ ...taille, deviceId: { exact: devId } });
+    essais.push({ ...taille, facingMode: { ideal: 'environment' } }, { facingMode: 'environment' }, true);
+    let err = null;
+    // Android : une caméra fermée juste avant peut rester « occupée » un court instant → on réessaie (3 tours).
+    for (let tour = 0; tour < 3; tour++) {
+      for (const v of essais) {
+        try { return await gum(v); }
+        catch (e) {
+          if (e.name === 'NotAllowedError' || e.name === 'SecurityError') throw e;
+          if (v.deviceId) stock.set('cam_id', null);
+          err = e;
+        }
+      }
+      // dernière chance : chaque caméra arrière une par une
+      for (const d of await camerasArriere()) { try { return await gum({ deviceId: { exact: d.deviceId } }); } catch (e) { err = e; } }
+      await new Promise((r) => setTimeout(r, 900));
     }
-    try { return await navigator.mediaDevices.getUserMedia({ audio: false, video: { ...taille, facingMode: { ideal: 'environment' }, focusMode: { ideal: 'continuous' } } }); }
-    catch (e) { return navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: 'environment' } }); }
+    throw err || new Error('Caméra');
+  }
+  function texteErreurCamera(e) {
+    const n = (e && e.name) || '';
+    if (n === 'NotAllowedError' || n === 'SecurityError') return ['Caméra refusée', /iPhone|iPad/.test(navigator.userAgent) ? 'iPhone : Réglages › Safari › Caméra › Autoriser, puis recharge la page.' : 'Autorise la caméra pour ce site (cadenas à côté de l\'adresse › Autorisations › Caméra), puis touche Réessayer.'];
+    if (n === 'NotReadableError' || n === 'AbortError' || n === 'TrackStartError') return ['Caméra occupée', 'Une autre appli utilise la caméra (Appareil photo, WhatsApp, scanner…). Ferme-la complètement (bouton carré › glisser), puis touche Réessayer.'];
+    if (n === 'NotFoundError' || n === 'OverconstrainedError') return ['Caméra introuvable', 'Le téléphone ne propose aucune caméra à l\'appli. Redémarre le téléphone puis touche Réessayer.'];
+    return ['Caméra indisponible', 'Erreur ' + (n || (e && e.message) || '?') + '. Ferme les autres applis puis touche Réessayer.'];
   }
   /** Image noire pendant 2 s (ex. capteur de profondeur de certains Android, Infinix) : ce n'est pas la bonne caméra. */
   async function cameraNoire(video, c) {
@@ -1239,7 +1260,16 @@
     try {
       c.stream = await ouvrirFlux(stock.get('cam_id'));
     } catch (e) {
-      if (cam === c) message('bad', 'Caméra indisponible', /iPhone|iPad/.test(navigator.userAgent) ? 'iPhone : Réglages › Safari › Caméra › Autoriser, puis recharge la page.' : 'Autorise la caméra pour ce site (cadenas à côté de l\'adresse), puis recharge la page.');
+      if (cam !== c) return;
+      const [titre, texte] = texteErreurCamera(e), z = document.getElementById('msg');
+      if (S) message('bad', titre, texte); else if (z) z.innerHTML = '<div class="alert bad"><b>' + esc(titre) + '</b><br>' + esc(texte) + '</div>';
+      // bouton « Réessayer » directement sur l'image de la caméra
+      if (video.parentElement && !video.parentElement.querySelector('.recam')) {
+        const b = document.createElement('button'); b.className = 'btn recam'; b.textContent = '🔄 Réessayer la caméra';
+        b.style.cssText = 'position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:3';
+        b.onclick = () => { b.remove(); demarrerCamera(video, surCode, 0); };
+        video.parentElement.append(b);
+      }
       return;
     }
     if (cam !== c) { c.stream.getTracks().forEach((t) => t.stop()); return; }
