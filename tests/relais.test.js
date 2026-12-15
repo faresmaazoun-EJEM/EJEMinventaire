@@ -100,7 +100,7 @@ test('zones : récap impossible tant qu\'une zone n\'est pas finie ; comptages a
   assert.match(g.appel({ action: 'demarrer', jeton: riadh, emplacement: 'SS1', zone: 'A' }).erreur, /déjà terminée/);
 });
 
-test('récap : écart, non compté (envoyé à 0), rangé ailleurs, mouvement', () => {
+test('récap : écart, non compté (pas envoyé), rangé ailleurs, mouvement', () => {
   const { g, riadh } = pret();
   g.odoo.mouvements = [{ product_id: [101, 'B'] }];
   const id = ss1(g, riadh, { 100: A(1), 103: { u: 500, n: 1 }, 102: { u: 1000, n: 1 } });
@@ -111,7 +111,7 @@ test('récap : écart, non compté (envoyé à 0), rangé ailleurs, mouvement', 
   assert.deepEqual(r.mouvements.map((x) => x.ref), ['REF-B']);
   assert.equal(r.palettes, 3);
   assert.deepEqual(r.aRecompter.sort(), [100, 101]);
-  assert.deepEqual(r.envoi.filter((e) => e.pid === 101).map((e) => e.qte), [0], 'article attendu non compté envoyé à 0 (décision du 15/12)');
+  assert.ok(!r.envoi.some((e) => e.pid === 101), 'article non compté jamais envoyé');
   const mvt = g.odoo.appels.find((x) => x.model === 'stock.move.line');
   assert.match(mvt.args[0][1][2], /^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d$/);
 });
@@ -146,7 +146,7 @@ test('fin en mode ESSAI : PDF + mail [ESSAI], aucune écriture Odoo, emplacement
   assert.equal(g.lire_('DernierComptage').length, 2, 'date du dernier comptage gardée');
 });
 
-test('fin en mode RÉEL : les articles scannés et les attendus non scannés (à 0) partent dans la colonne « Compté »', () => {
+test('fin en mode RÉEL : seuls les articles scannés partent dans la colonne « Compté »', () => {
   const { g, riadh, louay } = pret();
   g.adminReglages(g.props.ADMIN_KEY, { mode: 'reel' });
   const a = compterZone(g, riadh, 'SS1', 'A', { 100: A(1) });
@@ -156,9 +156,10 @@ test('fin en mode RÉEL : les articles scannés et les attendus non scannés (à
   assert.equal(f.inventaire.odoo, 'envoye', f.inventaire.erreur);
   assert.ok(g.odoo.ecritures.every((e) => e.model === 'stock.quant' && e.kw.context.inventory_mode === true));
   const w = g.odoo.ecritures.filter((e) => e.method === 'write').map((e) => [e.args[0], e.args[1].inventory_quantity]);
-  assert.deepEqual(w.map((x) => [x[0][0], x[1]]).sort((a, b) => a[0] - b[0]), [[900, 48000], [901, 0]], 'A compté, B (non compté) mis à 0');
+  assert.deepEqual(w, [[[900], 48000]], 'B (non compté) n\'est pas mis à 0');
   const c = g.odoo.ecritures.filter((e) => e.method === 'create').map((e) => e.args[0]);
-  assert.deepEqual(c, [{ product_id: 102, location_id: 5, inventory_quantity: 1000 }]);
+  assert.deepEqual(c, [{ product_id: 102, location_id: 5, inventory_quantity: 1000, inventory_date: g.Utilities.formatDate(new Date(), 'Africa/Tunis', 'yyyy-MM-dd') }]);
+  assert.ok(g.odoo.ecritures.filter((e) => e.method === 'write').every((e) => /^\d{4}-\d\d-\d\d$/.test(e.args[1].inventory_date)), 'date de comptage envoyée');
   assert.doesNotMatch(finaux(g)[0].subject, /ESSAI/);
   assert.match(finaux(g)[0].subject, /Riadh Sassi, Louay Ben Hareb/);
 });
@@ -204,7 +205,7 @@ test('SS3 : cartons, palette refusée, attendu en cartons, mémoire des zones pu
   g.appel({ action: 'finir_zone', jeton: louay, part_id: z.inventaire.part_id, comptes: {} });
   const r2 = g.appel({ action: 'recap', jeton: louay, inventaire_id: z.inventaire.id }).recap;
   assert.deepEqual(r2.manquants.map((x) => x.ref), ['REF-E'], 'seul l\'article de la zone B est listé non compté');
-  assert.deepEqual(r2.envoi.map((e) => [e.pid, e.qte]), [[104, 0]], 'seul l\'article de la zone B part, à 0');
+  assert.equal(r2.envoi.length, 0);
 });
 
 test('liste blanche : impossible d\'appliquer l\'inventaire ou d\'écrire ailleurs', () => {

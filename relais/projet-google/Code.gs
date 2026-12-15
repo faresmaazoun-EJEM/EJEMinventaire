@@ -555,15 +555,11 @@ function recap_(attendus, comptes, produits, ailleurs, mouvements) {
     var c = comptes[a.pid] || { u: 0, n: 0 };
     var ligne = { pid: a.pid, ref: a.ref, nom: a.nom, odooU: a.qte, compteU: c.u,
       odooPal: palettes_(a.qte, a.upp), comptePal: c.n || palettes_(c.u, a.upp) || 0 };
-    if (!c.u) {
-      manquants.push(ligne); if (mvt[a.pid]) bouges.push(ligne);
-      // Décision du 15/12 (Fares) : un article attendu mais non scanné part aussi, à 0 (le zéro sert d'alerte avant « Appliquer »).
-      (a.quants || []).forEach(function (q) { envoi.push({ pid: a.pid, quantId: q.id, qte: 0 }); });
-      return;
-    }
+    if (!c.u) { manquants.push(ligne); if (mvt[a.pid]) bouges.push(ligne); return; }
     if (Math.abs(c.u - a.qte) > 0.0001) ecarts.push(ligne);
     else ok++;
     if (mvt[a.pid]) bouges.push(ligne);
+    // Seuls les articles scannés partent dans Odoo (décision du 13/12) : un article non compté n'est jamais mis à 0.
     // Une seule ligne de stock porte la quantité comptée ; les éventuelles autres passent à 0.
     (a.quants || []).forEach(function (q, i) { envoi.push({ pid: a.pid, quantId: q.id, qte: i === 0 ? c.u : 0 }); });
     if (!(a.quants || []).length) envoi.push({ pid: a.pid, quantId: null, qte: c.u });
@@ -1005,13 +1001,15 @@ function mouvementsOdoo_(locId, debutIso) {
  * un administrateur doit ensuite cliquer « Appliquer » dans Inventaire physique.
  */
 function ecrireComptes_(locId, envoi) {
-  var parQte = {};
+  // Date du comptage dans la colonne « Date prévue » (inventory_date) : elle reste visible jusqu'à « Appliquer ».
+  // Un « Compté » non appliqué est simplement remplacé par la nouvelle valeur.
+  var parQte = {}, jour = Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd');
   envoi.forEach(function (e) {
     if (e.quantId) (parQte[e.qte] = parQte[e.qte] || []).push(e.quantId);
-    else odoo_('stock.quant', 'create', [{ product_id: e.pid, location_id: locId, inventory_quantity: e.qte }]);
+    else odoo_('stock.quant', 'create', [{ product_id: e.pid, location_id: locId, inventory_quantity: e.qte, inventory_date: jour }]);
   });
   Object.keys(parQte).forEach(function (q) {
-    odoo_('stock.quant', 'write', [parQte[q], { inventory_quantity: Number(q) }]);
+    odoo_('stock.quant', 'write', [parQte[q], { inventory_quantity: Number(q), inventory_date: jour }]);
   });
 }
 

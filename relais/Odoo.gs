@@ -148,13 +148,15 @@ function mouvementsOdoo_(locId, debutIso) {
  * un administrateur doit ensuite cliquer « Appliquer » dans Inventaire physique.
  */
 function ecrireComptes_(locId, envoi) {
-  var parQte = {};
+  // Date du comptage dans la colonne « Date prévue » (inventory_date) : elle reste visible jusqu'à « Appliquer ».
+  // Un « Compté » non appliqué est simplement remplacé par la nouvelle valeur.
+  var parQte = {}, jour = Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd');
   envoi.forEach(function (e) {
     if (e.quantId) (parQte[e.qte] = parQte[e.qte] || []).push(e.quantId);
-    else odoo_('stock.quant', 'create', [{ product_id: e.pid, location_id: locId, inventory_quantity: e.qte }]);
+    else odoo_('stock.quant', 'create', [{ product_id: e.pid, location_id: locId, inventory_quantity: e.qte, inventory_date: jour }]);
   });
   Object.keys(parQte).forEach(function (q) {
-    odoo_('stock.quant', 'write', [parQte[q], { inventory_quantity: Number(q) }]);
+    odoo_('stock.quant', 'write', [parQte[q], { inventory_quantity: Number(q), inventory_date: jour }]);
   });
 }
 
