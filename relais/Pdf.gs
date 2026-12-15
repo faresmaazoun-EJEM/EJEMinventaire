@@ -84,12 +84,6 @@ function bandeauEssai_(essai) {
   return essai ? '<p><span class="essai">ESSAI : document de test, rien n\'est enregistré dans Odoo</span></p>' : '';
 }
 
-function enTetePdf_(logo, titre, sous, essai) {
-  return '<table style="border:none"><tr><td style="border:none;width:70px">' + (logo ? '<img src="' + logo + '" width="60">' : '') + '</td>' +
-    '<td style="border:none"><h1>' + esc_(titre) + '</h1><div>' + esc_(sous) + '</div></td>' +
-    (essai ? '<td style="border:none;text-align:right"><span class="essai">ESSAI</span></td>' : '') + '</tr></table>';
-}
-
 function libelleInv_(inv) {
   var zs = inv.zones ? JSON.parse(inv.zones) : [];
   return 'Inventaire ' + inv.emplacement + ((inv.type || 'total') === 'zone' ? ' – zone' + (zs.length > 1 ? 's ' : ' ') + zs.join(', ') : '');
@@ -97,7 +91,7 @@ function libelleInv_(inv) {
 
 /** Construit le PDF du récap (blob). */
 function creerPdf_(inv, r) {
-  var essai = inv.mode !== 'reel', logo = logoData_(), U = r.unite === 'carton' ? 'Cartons' : 'Palettes';
+  var essai = inv.mode !== 'reel', U = r.unite === 'carton' ? 'Cartons' : 'Palettes';
   var colsEcart = [['Réf.', function (l) { return l.ref; }], ['Article', function (l) { return l.nom; }],
     [U + ' Odoo', function (l) { return nb_(l.odooPal); }], [U + ' comptés', function (l) { return nb_(l.comptePal); }],
     ['Unités Odoo', function (l) { return nb_(l.odooU); }], ['Unités comptées', function (l) { return nb_(l.compteU); }]];
@@ -105,8 +99,8 @@ function creerPdf_(inv, r) {
     ['Unités', function (l) { return nb_(l.compteU); }], ['Rangé dans Odoo à', function (l) { return l.rangeA || 'nulle part'; }]]);
   var odoo = { envoye: 'Quantités comptées des articles scannés envoyées dans Odoo (à appliquer par un administrateur). Les articles non comptés n\'ont pas été touchés.',
     erreur: 'ÉCHEC de l\'envoi dans Odoo : ' + (inv.erreur || ''), essai: 'Mode ESSAI : rien envoyé dans Odoo.' }[inv.odoo] || '';
-  var html = '<html><head><meta charset="utf-8"><style>' + STYLE_PDF_ + '</style></head><body>' +
-    enTetePdf_(logo, libelleInv_(inv), inv.id, essai) +
+  var html = '<html><head><meta charset="utf-8"><style>' + stylePdf_('inventaire', inv.nom, essai) + '</style></head><body>' + bandeauEssai_(essai) +
+    '<h1>' + esc_(libelleInv_(inv)) + '</h1><p>Inventaire n° ' + esc_(inv.id) + '</p>' +
     '<p><span class="k"><b>Magasinier(s) :</b> ' + esc_(inv.nom) + '</span><span class="k"><b>Début :</b> ' + dateFr_(inv.debut) +
     '</span><span class="k"><b>Fin :</b> ' + dateFr_(inv.fin) + '</span><span class="k"><b>Durée :</b> ' + duree_(inv.debut, inv.fin) + '</span></p>' +
     '<p><span class="k"><b>' + U + ' comptés :</b> ' + r.palettes + ' / ' + (r.attendu || '–') + ' attendus</span>' +

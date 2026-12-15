@@ -1125,12 +1125,6 @@ function bandeauEssai_(essai) {
   return essai ? '<p><span class="essai">ESSAI : document de test, rien n\'est enregistré dans Odoo</span></p>' : '';
 }
 
-function enTetePdf_(logo, titre, sous, essai) {
-  return '<table style="border:none"><tr><td style="border:none;width:70px">' + (logo ? '<img src="' + logo + '" width="60">' : '') + '</td>' +
-    '<td style="border:none"><h1>' + esc_(titre) + '</h1><div>' + esc_(sous) + '</div></td>' +
-    (essai ? '<td style="border:none;text-align:right"><span class="essai">ESSAI</span></td>' : '') + '</tr></table>';
-}
-
 function libelleInv_(inv) {
   var zs = inv.zones ? JSON.parse(inv.zones) : [];
   return 'Inventaire ' + inv.emplacement + ((inv.type || 'total') === 'zone' ? ' – zone' + (zs.length > 1 ? 's ' : ' ') + zs.join(', ') : '');
@@ -1138,7 +1132,7 @@ function libelleInv_(inv) {
 
 /** Construit le PDF du récap (blob). */
 function creerPdf_(inv, r) {
-  var essai = inv.mode !== 'reel', logo = logoData_(), U = r.unite === 'carton' ? 'Cartons' : 'Palettes';
+  var essai = inv.mode !== 'reel', U = r.unite === 'carton' ? 'Cartons' : 'Palettes';
   var colsEcart = [['Réf.', function (l) { return l.ref; }], ['Article', function (l) { return l.nom; }],
     [U + ' Odoo', function (l) { return nb_(l.odooPal); }], [U + ' comptés', function (l) { return nb_(l.comptePal); }],
     ['Unités Odoo', function (l) { return nb_(l.odooU); }], ['Unités comptées', function (l) { return nb_(l.compteU); }]];
@@ -1146,8 +1140,8 @@ function creerPdf_(inv, r) {
     ['Unités', function (l) { return nb_(l.compteU); }], ['Rangé dans Odoo à', function (l) { return l.rangeA || 'nulle part'; }]]);
   var odoo = { envoye: 'Quantités comptées des articles scannés envoyées dans Odoo (à appliquer par un administrateur). Les articles non comptés n\'ont pas été touchés.',
     erreur: 'ÉCHEC de l\'envoi dans Odoo : ' + (inv.erreur || ''), essai: 'Mode ESSAI : rien envoyé dans Odoo.' }[inv.odoo] || '';
-  var html = '<html><head><meta charset="utf-8"><style>' + STYLE_PDF_ + '</style></head><body>' +
-    enTetePdf_(logo, libelleInv_(inv), inv.id, essai) +
+  var html = '<html><head><meta charset="utf-8"><style>' + stylePdf_('inventaire', inv.nom, essai) + '</style></head><body>' + bandeauEssai_(essai) +
+    '<h1>' + esc_(libelleInv_(inv)) + '</h1><p>Inventaire n° ' + esc_(inv.id) + '</p>' +
     '<p><span class="k"><b>Magasinier(s) :</b> ' + esc_(inv.nom) + '</span><span class="k"><b>Début :</b> ' + dateFr_(inv.debut) +
     '</span><span class="k"><b>Fin :</b> ' + dateFr_(inv.fin) + '</span><span class="k"><b>Durée :</b> ' + duree_(inv.debut, inv.fin) + '</span></p>' +
     '<p><span class="k"><b>' + U + ' comptés :</b> ' + r.palettes + ' / ' + (r.attendu || '–') + ' attendus</span>' +
@@ -1547,13 +1541,13 @@ function derniersControles_() {
 function libelleMotif_(c) { return c.motif ? (MOTIFS[c.motif] || c.motif) + (c.texte ? ' : ' + c.texte : '') : ''; }
 
 function pdfControle_(c, r) {
-  var essai = c.mode !== 'reel', logo = logoData_();
+  var essai = c.mode !== 'reel';
   var cols = [['Réf.', function (l) { return l.ref; }], ['Article', function (l) { return l.nom; }],
     ['Attendu (u)', function (l) { return nb_(l.attenduU); }], ['Pointé (u)', function (l) { return nb_(l.pointeU); }],
     ['Écart (u)', function (l) { return nb_(l.ecartU); }], ['Cartons att./pointés', function (l) { return l.upc ? nb_(l.attenduC) + ' / ' + nb_(l.pointeC) : '–'; }],
     ['État', function (l) { return { ok: 'OK', manque: 'MANQUE', trop: 'EN TROP', pas_dans_bl: 'PAS DANS LE BL' }[l.statut] + (l.manU ? ' (dont ' + nb_(l.manU) + ' u sans scan)' : ''); }]];
-  var html = '<html><head><meta charset="utf-8"><style>' + STYLE_PDF_ + '</style></head><body>' +
-    enTetePdf_(logo, 'Contrôle BL ' + c.bl, c.client, essai) +
+  var html = '<html><head><meta charset="utf-8"><style>' + stylePdf_('pointage', c.nom, essai) + '</style></head><body>' + bandeauEssai_(essai) +
+    '<h1>Bon de livraison ' + esc_(c.bl) + '</h1><p>Client : ' + esc_(c.client) + '</p>' +
     '<p><span class="k"><b>Magasinier :</b> ' + esc_(c.nom) + '</span><span class="k"><b>Contrôlé le :</b> ' + dateFr_(c.fin) + '</span></p>' +
     '<p style="font-size:13pt;color:' + (r.conforme ? '#017E84' : '#c0392b') + '"><b>' + (r.conforme ? 'CONFORME' : 'NON CONFORME') + '</b>' +
     (c.motif ? ' – motif : ' + esc_(libelleMotif_(c)) : '') + '</p>' +
@@ -1624,8 +1618,8 @@ function bilanSoir(maintenant) {
 
 function htmlBilan_(b, pdf) {
   var s = b.stats, pc = function (x) { return x === null ? '–' : String(x).replace('.', ',') + ' %'; };
-  return '<html><head><meta charset="utf-8"><style>' + STYLE_PDF_ + '</style></head><body>' +
-    (pdf ? enTetePdf_(logoData_(), 'Bilan pointage BL', 'du ' + dateFr_(b.depuis) + ' au ' + dateFr_(b.jusqua), essai_()) : '<h1 style="color:#714B67">Bilan pointage BL</h1><p>Du ' + dateFr_(b.depuis) + ' au ' + dateFr_(b.jusqua) + '</p>') +
+  return '<html><head><meta charset="utf-8"><style>' + (pdf ? stylePdf_('bilan', '', essai_()) : STYLE_PDF_) + '</style></head><body>' +
+    (pdf ? bandeauEssai_(essai_()) + '<h1>Bilan pointage BL</h1><p>Du ' + dateFr_(b.depuis) + ' au ' + dateFr_(b.jusqua) + '</p>' : '<h1 style="color:#714B67">Bilan pointage BL</h1><p>Du ' + dateFr_(b.depuis) + ' au ' + dateFr_(b.jusqua) + '</p>') +
     '<table><tr><th>BL conformes (période)</th><th>BL conformes (30 jours)</th><th>BL validés sans contrôle</th><th>Contrôles (période)</th></tr>' +
     '<tr><td><b>' + pc(s.tauxJour) + '</b></td><td><b>' + pc(s.taux30) + '</b> (' + s.nb30 + ' contrôles)</td><td><b style="color:' + (b.sansControle.length ? '#c0392b' : '#017E84') + '">' + b.sansControle.length + '</b> sur ' + b.valides + '</td><td>' + s.nbJour + '</td></tr></table>' +
     (s.top.length ? '<h2>Articles les plus souvent en écart (30 jours)</h2><ol>' + s.top.map(function (a) { return '<li>' + esc_(a.ref) + ' – ' + esc_(a.nom) + ' : ' + a.fois + ' fois</li>'; }).join('') + '</ol>' : '') +
@@ -1928,7 +1922,7 @@ function pourquoiScore_(F, rep, r) {
     '<b>Pourquoi ce score ?</b><br>Points obtenus ' + tot + ' sur ' + max + ' points possibles = ' + tot + ' ÷ ' + max + ' = <b>' + String(pct).replace('.', ',') + ' %</b>.' +
     (perdus.length ? '<br>Points perdus (' + (max - tot) + ') :<ul style="margin:2px 0">' + perdus.map(function (x) {
       return '<li>' + esc_(x[0]) + ' : non conforme, −' + x[1] + ' point' + (x[1] > 1 ? 's' : '') + (x[2] ? ' (action : ' + esc_(x[2]) + ')' : '') + '</li>'; }).join('') + '</ul>'
-      : '<br>Aucun point perdu : tout est conforme.') +
+      : '<br>Aucun point perdu : tout est conforme. ') +
     (na.length ? '<small>Non comptés (N/A, ne baissent pas le score) : ' + na.map(esc_).join(', ') + '.</small>' : '') + '</div>';
 }
 

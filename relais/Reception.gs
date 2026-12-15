@@ -275,7 +275,7 @@ function pourquoiScore_(F, rep, r) {
     '<b>Pourquoi ce score ?</b><br>Points obtenus ' + tot + ' sur ' + max + ' points possibles = ' + tot + ' ÷ ' + max + ' = <b>' + String(pct).replace('.', ',') + ' %</b>.' +
     (perdus.length ? '<br>Points perdus (' + (max - tot) + ') :<ul style="margin:2px 0">' + perdus.map(function (x) {
       return '<li>' + esc_(x[0]) + ' : non conforme, −' + x[1] + ' point' + (x[1] > 1 ? 's' : '') + (x[2] ? ' (action : ' + esc_(x[2]) + ')' : '') + '</li>'; }).join('') + '</ul>'
-      : '<br>Aucun point perdu : tout est conforme.') +
+      : '<br>Aucun point perdu : tout est conforme. ') +
     (na.length ? '<small>Non comptés (N/A, ne baissent pas le score) : ' + na.map(esc_).join(', ') + '.</small>' : '') + '</div>';
 }
 

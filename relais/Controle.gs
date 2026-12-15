@@ -111,13 +111,13 @@ function derniersControles_() {
 function libelleMotif_(c) { return c.motif ? (MOTIFS[c.motif] || c.motif) + (c.texte ? ' : ' + c.texte : '') : ''; }
 
 function pdfControle_(c, r) {
-  var essai = c.mode !== 'reel', logo = logoData_();
+  var essai = c.mode !== 'reel';
   var cols = [['Réf.', function (l) { return l.ref; }], ['Article', function (l) { return l.nom; }],
     ['Attendu (u)', function (l) { return nb_(l.attenduU); }], ['Pointé (u)', function (l) { return nb_(l.pointeU); }],
     ['Écart (u)', function (l) { return nb_(l.ecartU); }], ['Cartons att./pointés', function (l) { return l.upc ? nb_(l.attenduC) + ' / ' + nb_(l.pointeC) : '–'; }],
     ['État', function (l) { return { ok: 'OK', manque: 'MANQUE', trop: 'EN TROP', pas_dans_bl: 'PAS DANS LE BL' }[l.statut] + (l.manU ? ' (dont ' + nb_(l.manU) + ' u sans scan)' : ''); }]];
-  var html = '<html><head><meta charset="utf-8"><style>' + STYLE_PDF_ + '</style></head><body>' +
-    enTetePdf_(logo, 'Contrôle BL ' + c.bl, c.client, essai) +
+  var html = '<html><head><meta charset="utf-8"><style>' + stylePdf_('pointage', c.nom, essai) + '</style></head><body>' + bandeauEssai_(essai) +
+    '<h1>Bon de livraison ' + esc_(c.bl) + '</h1><p>Client : ' + esc_(c.client) + '</p>' +
     '<p><span class="k"><b>Magasinier :</b> ' + esc_(c.nom) + '</span><span class="k"><b>Contrôlé le :</b> ' + dateFr_(c.fin) + '</span></p>' +
     '<p style="font-size:13pt;color:' + (r.conforme ? '#017E84' : '#c0392b') + '"><b>' + (r.conforme ? 'CONFORME' : 'NON CONFORME') + '</b>' +
     (c.motif ? ' – motif : ' + esc_(libelleMotif_(c)) : '') + '</p>' +
@@ -188,8 +188,8 @@ function bilanSoir(maintenant) {
 
 function htmlBilan_(b, pdf) {
   var s = b.stats, pc = function (x) { return x === null ? '–' : String(x).replace('.', ',') + ' %'; };
-  return '<html><head><meta charset="utf-8"><style>' + STYLE_PDF_ + '</style></head><body>' +
-    (pdf ? enTetePdf_(logoData_(), 'Bilan pointage BL', 'du ' + dateFr_(b.depuis) + ' au ' + dateFr_(b.jusqua), essai_()) : '<h1 style="color:#714B67">Bilan pointage BL</h1><p>Du ' + dateFr_(b.depuis) + ' au ' + dateFr_(b.jusqua) + '</p>') +
+  return '<html><head><meta charset="utf-8"><style>' + (pdf ? stylePdf_('bilan', '', essai_()) : STYLE_PDF_) + '</style></head><body>' +
+    (pdf ? bandeauEssai_(essai_()) + '<h1>Bilan pointage BL</h1><p>Du ' + dateFr_(b.depuis) + ' au ' + dateFr_(b.jusqua) + '</p>' : '<h1 style="color:#714B67">Bilan pointage BL</h1><p>Du ' + dateFr_(b.depuis) + ' au ' + dateFr_(b.jusqua) + '</p>') +
     '<table><tr><th>BL conformes (période)</th><th>BL conformes (30 jours)</th><th>BL validés sans contrôle</th><th>Contrôles (période)</th></tr>' +
     '<tr><td><b>' + pc(s.tauxJour) + '</b></td><td><b>' + pc(s.taux30) + '</b> (' + s.nb30 + ' contrôles)</td><td><b style="color:' + (b.sansControle.length ? '#c0392b' : '#017E84') + '">' + b.sansControle.length + '</b> sur ' + b.valides + '</td><td>' + s.nbJour + '</td></tr></table>' +
     (s.top.length ? '<h2>Articles les plus souvent en écart (30 jours)</h2><ol>' + s.top.map(function (a) { return '<li>' + esc_(a.ref) + ' – ' + esc_(a.nom) + ' : ' + a.fois + ' fois</li>'; }).join('') + '</ol>' : '') +
