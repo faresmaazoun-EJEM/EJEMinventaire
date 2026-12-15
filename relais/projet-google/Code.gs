@@ -476,7 +476,7 @@ function adminAppel_(q) {
   var f = { donnees: adminDonnees, detail: adminDetail, pdf: adminPdf, magasinier: adminMagasinier, importer: adminImporter,
     reglages: adminReglages, annuler: adminAnnuler, liberer: adminLiberer, cle: adminCleOdoo, rouvrir: adminRouvrirZone,
     nonComptes: adminNonComptes, pdfControle: adminPdfControle, pdfReception: adminPdfReception, receptionsOdoo: adminReceptionsOdoo,
-    rattacher: adminRattacher, kpi: adminKpi, cible: adminCible, journalBL: adminJournalBL }[q.fn];
+    rattacher: adminRattacher, supprimerReception: adminSupprimerReception, kpi: adminKpi, cible: adminCible, journalBL: adminJournalBL }[q.fn];
   if (!f) throw new Error('Fonction admin inconnue');
   return { v: f.apply(null, [String(q.k || '')].concat(q.args || [])) };
 }
@@ -519,6 +519,16 @@ function majLigne_(nom, col, val, champs) {
     return true;
   }
   return false;
+}
+
+/** Supprime la ligne dont la colonne col vaut val (première trouvée). */
+function supprimerLigne_(nom, col, val) {
+  var f = feuille_(nom), v = LockService.getScriptLock(); v.waitLock(20000);
+  try {
+    var d = f.getDataRange().getValues(), ic = d[0].map(String).indexOf(col);
+    for (var i = 1; i < d.length; i++) if (String(d[i][ic]) === String(val)) { f.deleteRow(i + 1); return true; }
+    return false;
+  } finally { v.releaseLock(); }
 }
 
 function norm_(e) { return String(e || '').trim().toLowerCase(); }
@@ -1058,6 +1068,63 @@ var STYLE_PDF_ = 'body{font-family:Arial,sans-serif;font-size:10pt;color:#222}h1
   'h2{font-size:12pt;margin:16px 0 4px}table{border-collapse:collapse;width:100%}th,td{border:1px solid #ccc;padding:3px 5px;text-align:left}' +
   'th{background:#f2edf1}.k{display:inline-block;margin-right:18px}.essai{color:#c0392b;font-weight:bold;font-size:14pt;border:2px solid #c0392b;padding:4px 8px;display:inline-block}';
 
+/* ===================== Mise en page « document qualité » (ISO) ===================== */
+// Codes PROVISOIRES (sauf réception), modifiables dans admin › Réglages ; à aligner sur le projet ISO.
+var DOCS_ISO_DEFAUT = {
+  reception: { titre: 'Fiche de réception & contrôle', code: 'FOR-LOG-02', version: '07', procedure: 'PRO-LOG-01', date: '13/12/2026' },
+  inventaire: { titre: 'Rapport d\'inventaire', code: 'FOR-LOG-10', version: '01', procedure: 'PRO-LOG-02', date: '15/12/2026' },
+  pointage: { titre: 'Pointage du bon de livraison', code: 'FOR-LOG-11', version: '01', procedure: 'PRO-LOG-03', date: '15/12/2026' },
+  bilan: { titre: 'Bilan journalier du pointage BL', code: 'FOR-LOG-12', version: '01', procedure: 'PRO-LOG-03', date: '15/12/2026' }
+};
+var LOGO_PDF_URL = 'https://faresmaazoun-ejem.github.io/EJEMinventaire/logo-ejem-pdf.jpg';
+
+/** Fiche d'identification d'un document (défaut + réglage « docs_iso » de l'admin). */
+function docIso_(cle) {
+  var d = {}, def = DOCS_ISO_DEFAUT[cle] || {}, perso = {};
+  try { perso = JSON.parse(reglage_('docs_iso', '{}') || '{}')[cle] || {}; } catch (e) { perso = {}; }
+  Object.keys(def).forEach(function (k) { d[k] = perso[k] ? String(perso[k]) : def[k]; });
+  return d;
+}
+
+var logoPdfCache_ = null;
+/** Petit logo (75 px) pour l'en-tête des pages : le moteur PDF l'affiche à sa taille en pixels. */
+function logoPdf_() {
+  if (logoPdfCache_ !== null) return logoPdfCache_;
+  logoPdfCache_ = '';
+  try {
+    var b = UrlFetchApp.fetch(LOGO_PDF_URL, { muteHttpExceptions: true });
+    if (b.getResponseCode() === 200) logoPdfCache_ = 'data:image/jpeg;base64,' + Utilities.base64Encode(b.getContent());
+  } catch (e) { /* sans logo */ }
+  return logoPdfCache_;
+}
+
+/** Texte entre guillemets pour « content » CSS (\A = retour à la ligne). */
+function cssStr_(s) { return '"' + String(s == null ? '' : s).replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/\r?\n/g, '\\A ') + '"'; }
+
+/**
+ * Style complet d'un PDF qualité : en-tête répété sur chaque page (logo, titre, code, version, procédure,
+ * date d'application) et pied (émis le, par, pagination « Page X / Y »).
+ */
+function stylePdf_(cle, emisPar, essai) {
+  var d = docIso_(cle), logo = logoPdf_(), bord = 'border-bottom:1.5px solid #714B67;';
+  var emis = 'Émis le ' + Utilities.formatDate(new Date(), TZ, 'dd/MM/yyyy à HH:mm') + (emisPar ? ' par ' + emisPar : '') + ' (appli EJEM Stock)' +
+    '\nDocument maîtrisé : toute copie imprimée n\'est valable que le jour de son impression.';
+  return STYLE_PDF_ + 'thead{display:table-header-group}tr{page-break-inside:avoid}' +
+    '@page{size:A4;margin:32mm 12mm 18mm 12mm;' +
+    '@top-left{content:' + (logo ? 'url(' + logo + ')' : cssStr_('EJEM')) + ';width:28mm;vertical-align:middle;' + bord + '}' +
+    '@top-center{content:' + cssStr_(d.titre + (essai ? ' – ESSAI' : '') + '\nEnregistrement qualité – EJEM') + ';white-space:pre;font-family:Arial,sans-serif;' +
+      'font-size:13pt;font-weight:bold;color:' + (essai ? '#c0392b' : '#714B67') + ';vertical-align:middle;' + bord + '}' +
+    '@top-right{content:' + cssStr_('Code : ' + d.code + '\nVersion : ' + d.version + '\nProcédure : ' + d.procedure + '\nDate d\'application : ' + d.date) +
+      ';white-space:pre;font-family:Arial,sans-serif;font-size:7.5pt;text-align:right;width:48mm;vertical-align:middle;' + bord + '}' +
+    '@bottom-left{content:' + cssStr_(emis) + ';white-space:pre;font-family:Arial,sans-serif;font-size:7pt;color:#666;border-top:1px solid #ccc}' +
+    '@bottom-right{content:"Page " counter(page) " / " counter(pages);font-family:Arial,sans-serif;font-size:8pt;font-weight:bold;width:25mm;text-align:right;border-top:1px solid #ccc}}';
+}
+
+/** Bandeau ESSAI en haut du corps (le titre est déjà dans l'en-tête de page). */
+function bandeauEssai_(essai) {
+  return essai ? '<p><span class="essai">ESSAI : document de test, rien n\'est enregistré dans Odoo</span></p>' : '';
+}
+
 function enTetePdf_(logo, titre, sous, essai) {
   return '<table style="border:none"><tr><td style="border:none;width:70px">' + (logo ? '<img src="' + logo + '" width="60">' : '') + '</td>' +
     '<td style="border:none"><h1>' + esc_(titre) + '</h1><div>' + esc_(sous) + '</div></td>' +
@@ -1184,7 +1251,8 @@ function adminDonnees(cle) {
       return { id: m.id, nom: m.nom, email: m.email, pin: m.pin_hash ? (m.pin_source === 'CIN' ? 'CIN (Odoo)' : 'personnalisé') : 'aucun', actif: m.actif !== 'non' };
     }),
     reglages: { mode: essai_() ? 'essai' : 'reel', destinataires: reglage_('destinataires', DESTINATAIRES_DEFAUT), manuel: manuelAutorise_(),
-      bilanDernier: reglage_('bilan_dernier', '') },
+      bilanDernier: reglage_('bilan_dernier', ''),
+      docs: Object.keys(DOCS_ISO_DEFAUT).map(function (c) { var d = docIso_(c); d.cle = c; return d; }) },
     odoo: etatCle_()
   };
 }
@@ -1277,6 +1345,15 @@ function adminReglages(cle, x) {
   if (x.mode === 'essai' || x.mode === 'reel') setReglage_('mode', x.mode);
   if (x.destinataires !== undefined) setReglage_('destinataires', String(x.destinataires).trim());
   if (x.manuel === true || x.manuel === false) setReglage_('pointage_manuel', x.manuel ? 'oui' : 'non');
+  if (x.docs) {
+    var docs = {};
+    Object.keys(DOCS_ISO_DEFAUT).forEach(function (c) {
+      var d = x.docs[c] || {}, o = {};
+      ['titre', 'code', 'version', 'procedure', 'date'].forEach(function (k) { var v = String(d[k] || '').trim().slice(0, 80); if (v && v !== DOCS_ISO_DEFAUT[c][k]) o[k] = v; });
+      if (Object.keys(o).length) docs[c] = o;
+    });
+    setReglage_('docs_iso', JSON.stringify(docs));
+  }
   if (x.zones) {
     var cfg = {};
     EMPLACEMENTS.forEach(function (z) {
@@ -1786,7 +1863,7 @@ function mailReception_(r, pdf) {
       (r.signalement ? '<p style="color:#c0392b"><b>À signaler à l\'achat :</b> ' + esc_(r.remarque) + '</p>' : (r.remarque ? '<p>Remarque : ' + esc_(r.remarque) + '</p>' : '')) +
       '<p><b>Produits reçus</b></p>' + tableProduits_(detail).replace(/<table>/, '<table border="1" cellpadding="4" style="border-collapse:collapse;font-size:13px">') +
       (nc.length ? '<p>Points non conformes :</p><ul>' + nc.map(function (x) { return '<li>' + esc_(x) + '</li>'; }).join('') + '</ul>' : '') +
-      '<p>' + r.docs + ' photo(s) de documents, ' + r.produits + ' produit(s). Tout est dans le PDF joint (' + FICHE_RECEPTION.code + ' v' + FICHE_RECEPTION.version + ').</p>' +
+      '<p>' + r.docs + ' photo(s) de documents, ' + r.produits + ' produit(s). Tout est dans le PDF joint (' + docIso_('reception').code + ' v' + docIso_('reception').version + ').</p>' +
       '<p><b>Achat :</b> vérifier les produits avec les documents et les photos, compléter dans Odoo les infos signalées en rouge, décider dans Odoo (contrôle qualité de la réception : Réussite ou Échec, consignes dans la note), puis rattacher cette fiche à la réception dans la page admin.</p>' +
       (r.mode !== 'reel' ? '<p>Mode ESSAI.</p>' : '') + alerteCle_(),
     attachments: [pdf]
@@ -1821,19 +1898,18 @@ function pdfReception_(r, photos) {
       (d ? '<p>' + String(d.qte) + ' unités · ' + esc_(texteColisage_(d)) + (d.alertes.length ? '<br><span style="color:#c0392b">' + d.alertes.map(esc_).join(' · ') + '</span>' : '') + '</p>' : '') + '<table style="border:none"><tr>' +
       cell('etiquette', 'Étiquette') + cell('produit', 'Produit') + cell('palette', 'Palette (étiquette EJEM)') + '</tr></table></div>';
   }).join('');
-  var html = '<html><head><meta charset="utf-8"><style>' + STYLE_PDF_ + '</style></head><body>' +
-    enTetePdf_(logoData_(), F.titre, 'Code : ' + F.code + ' · Version : ' + F.version + ' · Procédure ' + F.procedure, essai) +
+  var html = '<html><head><meta charset="utf-8"><style>' + stylePdf_('reception', r.nom, essai) + '</style></head><body>' + bandeauEssai_(essai) +
     '<p><span class="k"><b>Fournisseur :</b> ' + esc_(r.fournisseur) + '</span><span class="k"><b>Magasinier :</b> ' + esc_(r.nom) + '</span>' +
     '<span class="k"><b>Date :</b> ' + dateFr_(r.fin) + '</span><span class="k"><b>Fiche :</b> ' + esc_(r.id) + '</span></p>' +
     '<p style="font-size:15pt;margin:6px 0"><b>Score : <span style="color:' + coul + '">' + scoreTexte_(r) + '</span></b> <small>(' + esc_(r.points || '') +
     ' points ; C = poids, NC = 0, N/A non compté ; vert ≥ ' + F.seuils.vert + ' %, orange ≥ ' + F.seuils.orange + ' %, rouge en dessous)</small></p>' +
-    '<table><tr><th>Contrôles</th><th>Poids</th><th>N/A</th><th>C</th><th>NC</th><th>Points</th><th>Action faite (si NC)</th></tr>' + fiche + '</table>' + pourquoiScore_(F, rep, r) +
+    '<table><thead><tr><th>Contrôles</th><th>Poids</th><th>N/A</th><th>C</th><th>NC</th><th>Points</th><th>Action faite (si NC)</th></tr></thead>' + fiche + '</table>' + pourquoiScore_(F, rep, r) +
     (r.signalement ? '<p style="color:#c0392b"><b>À signaler à l\'achat :</b> ' + esc_(r.remarque) + '</p>' : (r.remarque ? '<p><b>Remarque :</b> ' + esc_(r.remarque) + '</p>' : '')) +
     '<h2>Produits reçus</h2>' + tableProduits_(detail) +
     '<table><tr><th>Décision de l\'achat (dans Odoo, contrôle qualité de la réception)</th><th>Visa magasinier</th></tr>' +
     '<tr><td style="height:40px">Réussite / Échec et consignes : voir Odoo</td><td>' + esc_(r.nom) + ' (connecté par code personnel)</td></tr></table>' +
     '<div style="page-break-before:always"></div><h2>Documents (facture, BL fournisseur)</h2>' +
-    docs.map(function (p) { return '<div style="page-break-inside:avoid;margin-bottom:8px">' + img(p, '90%').replace('max-height:230px', 'max-height:900px') + '</div>'; }).join('') +
+    docs.map(function (p) { return '<div style="page-break-inside:avoid;margin-bottom:8px">' + img(p, '90%').replace('max-height:230px', 'max-height:820px') + '</div>'; }).join('') +
     '<div style="page-break-before:always"></div>' + produits + '</body></html>';
   return Utilities.newBlob(html, 'text/html', 'reception.html').getAs('application/pdf')
     .setName('Reception-' + String(r.fournisseur).replace(/[^\w]+/g, '-').slice(0, 40) + '-' + Utilities.formatDate(new Date(r.fin), TZ, 'yyyy-MM-dd') + (essai ? '-ESSAI' : '') + '.pdf');
@@ -1881,6 +1957,23 @@ function adminPdfReception(cle, id) {
   if (!r || !r.pdf_id) throw new Error('Fiche introuvable');
   var b = DriveApp.getFileById(r.pdf_id).getBlob();
   return { nom: b.getName() || (id + '.pdf'), base64: Utilities.base64Encode(b.getBytes()) };
+}
+
+/**
+ * Efface complètement une fiche (erreur du magasinier, à refaire) : ligne du journal supprimée (donc hors scores et KPI),
+ * PDF et éventuel dossier photos mis à la corbeille Drive. Un PDF déjà joint dans Odoo (mode réel) y reste.
+ */
+function adminSupprimerReception(cle, id) {
+  admin_(cle);
+  var r = trouver_('Receptions', 'id', id);
+  if (!r) throw new Error('Fiche introuvable');
+  try { if (r.pdf_id) DriveApp.getFileById(r.pdf_id).setTrashed(true); } catch (e) { /* déjà supprimé à la main */ }
+  try {
+    var pp = PropertiesService.getScriptProperties(), dk = 'RECPH_' + id, did = pp.getProperty(dk);
+    if (did) { DriveApp.getFolderById(did).setTrashed(true); pp.deleteProperty(dk); }
+  } catch (e) { /* sans gravité */ }
+  supprimerLigne_('Receptions', 'id', id);
+  return adminDonnees(cle);
 }
 
 /** Réceptions Odoo du dépôt pour ce fournisseur (120 derniers jours), pour choisir où rattacher la fiche. */

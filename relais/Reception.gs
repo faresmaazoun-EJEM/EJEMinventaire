@@ -210,7 +210,7 @@ function mailReception_(r, pdf) {
       (r.signalement ? '<p style="color:#c0392b"><b>À signaler à l\'achat :</b> ' + esc_(r.remarque) + '</p>' : (r.remarque ? '<p>Remarque : ' + esc_(r.remarque) + '</p>' : '')) +
       '<p><b>Produits reçus</b></p>' + tableProduits_(detail).replace(/<table>/, '<table border="1" cellpadding="4" style="border-collapse:collapse;font-size:13px">') +
       (nc.length ? '<p>Points non conformes :</p><ul>' + nc.map(function (x) { return '<li>' + esc_(x) + '</li>'; }).join('') + '</ul>' : '') +
-      '<p>' + r.docs + ' photo(s) de documents, ' + r.produits + ' produit(s). Tout est dans le PDF joint (' + FICHE_RECEPTION.code + ' v' + FICHE_RECEPTION.version + ').</p>' +
+      '<p>' + r.docs + ' photo(s) de documents, ' + r.produits + ' produit(s). Tout est dans le PDF joint (' + docIso_('reception').code + ' v' + docIso_('reception').version + ').</p>' +
       '<p><b>Achat :</b> vérifier les produits avec les documents et les photos, compléter dans Odoo les infos signalées en rouge, décider dans Odoo (contrôle qualité de la réception : Réussite ou Échec, consignes dans la note), puis rattacher cette fiche à la réception dans la page admin.</p>' +
       (r.mode !== 'reel' ? '<p>Mode ESSAI.</p>' : '') + alerteCle_(),
     attachments: [pdf]
@@ -245,19 +245,18 @@ function pdfReception_(r, photos) {
       (d ? '<p>' + String(d.qte) + ' unités · ' + esc_(texteColisage_(d)) + (d.alertes.length ? '<br><span style="color:#c0392b">' + d.alertes.map(esc_).join(' · ') + '</span>' : '') + '</p>' : '') + '<table style="border:none"><tr>' +
       cell('etiquette', 'Étiquette') + cell('produit', 'Produit') + cell('palette', 'Palette (étiquette EJEM)') + '</tr></table></div>';
   }).join('');
-  var html = '<html><head><meta charset="utf-8"><style>' + STYLE_PDF_ + '</style></head><body>' +
-    enTetePdf_(logoData_(), F.titre, 'Code : ' + F.code + ' · Version : ' + F.version + ' · Procédure ' + F.procedure, essai) +
+  var html = '<html><head><meta charset="utf-8"><style>' + stylePdf_('reception', r.nom, essai) + '</style></head><body>' + bandeauEssai_(essai) +
     '<p><span class="k"><b>Fournisseur :</b> ' + esc_(r.fournisseur) + '</span><span class="k"><b>Magasinier :</b> ' + esc_(r.nom) + '</span>' +
     '<span class="k"><b>Date :</b> ' + dateFr_(r.fin) + '</span><span class="k"><b>Fiche :</b> ' + esc_(r.id) + '</span></p>' +
     '<p style="font-size:15pt;margin:6px 0"><b>Score : <span style="color:' + coul + '">' + scoreTexte_(r) + '</span></b> <small>(' + esc_(r.points || '') +
     ' points ; C = poids, NC = 0, N/A non compté ; vert ≥ ' + F.seuils.vert + ' %, orange ≥ ' + F.seuils.orange + ' %, rouge en dessous)</small></p>' +
-    '<table><tr><th>Contrôles</th><th>Poids</th><th>N/A</th><th>C</th><th>NC</th><th>Points</th><th>Action faite (si NC)</th></tr>' + fiche + '</table>' + pourquoiScore_(F, rep, r) +
+    '<table><thead><tr><th>Contrôles</th><th>Poids</th><th>N/A</th><th>C</th><th>NC</th><th>Points</th><th>Action faite (si NC)</th></tr></thead>' + fiche + '</table>' + pourquoiScore_(F, rep, r) +
     (r.signalement ? '<p style="color:#c0392b"><b>À signaler à l\'achat :</b> ' + esc_(r.remarque) + '</p>' : (r.remarque ? '<p><b>Remarque :</b> ' + esc_(r.remarque) + '</p>' : '')) +
     '<h2>Produits reçus</h2>' + tableProduits_(detail) +
     '<table><tr><th>Décision de l\'achat (dans Odoo, contrôle qualité de la réception)</th><th>Visa magasinier</th></tr>' +
     '<tr><td style="height:40px">Réussite / Échec et consignes : voir Odoo</td><td>' + esc_(r.nom) + ' (connecté par code personnel)</td></tr></table>' +
     '<div style="page-break-before:always"></div><h2>Documents (facture, BL fournisseur)</h2>' +
-    docs.map(function (p) { return '<div style="page-break-inside:avoid;margin-bottom:8px">' + img(p, '90%').replace('max-height:230px', 'max-height:900px') + '</div>'; }).join('') +
+    docs.map(function (p) { return '<div style="page-break-inside:avoid;margin-bottom:8px">' + img(p, '90%').replace('max-height:230px', 'max-height:820px') + '</div>'; }).join('') +
     '<div style="page-break-before:always"></div>' + produits + '</body></html>';
   return Utilities.newBlob(html, 'text/html', 'reception.html').getAs('application/pdf')
     .setName('Reception-' + String(r.fournisseur).replace(/[^\w]+/g, '-').slice(0, 40) + '-' + Utilities.formatDate(new Date(r.fin), TZ, 'yyyy-MM-dd') + (essai ? '-ESSAI' : '') + '.pdf');
@@ -305,6 +304,23 @@ function adminPdfReception(cle, id) {
   if (!r || !r.pdf_id) throw new Error('Fiche introuvable');
   var b = DriveApp.getFileById(r.pdf_id).getBlob();
   return { nom: b.getName() || (id + '.pdf'), base64: Utilities.base64Encode(b.getBytes()) };
+}
+
+/**
+ * Efface complètement une fiche (erreur du magasinier, à refaire) : ligne du journal supprimée (donc hors scores et KPI),
+ * PDF et éventuel dossier photos mis à la corbeille Drive. Un PDF déjà joint dans Odoo (mode réel) y reste.
+ */
+function adminSupprimerReception(cle, id) {
+  admin_(cle);
+  var r = trouver_('Receptions', 'id', id);
+  if (!r) throw new Error('Fiche introuvable');
+  try { if (r.pdf_id) DriveApp.getFileById(r.pdf_id).setTrashed(true); } catch (e) { /* déjà supprimé à la main */ }
+  try {
+    var pp = PropertiesService.getScriptProperties(), dk = 'RECPH_' + id, did = pp.getProperty(dk);
+    if (did) { DriveApp.getFolderById(did).setTrashed(true); pp.deleteProperty(dk); }
+  } catch (e) { /* sans gravité */ }
+  supprimerLigne_('Receptions', 'id', id);
+  return adminDonnees(cle);
 }
 
 /** Réceptions Odoo du dépôt pour ce fournisseur (120 derniers jours), pour choisir où rattacher la fiche. */

@@ -149,6 +149,9 @@
         <input id="r-dest" placeholder="adresse1, adresse2">
         <span class="aide">Séparer les adresses par une virgule.</span>
       </div>
+      <h3>Identification des documents PDF (qualité)</h3>
+      <table><thead><tr><th>Document</th><th>Titre</th><th>Code</th><th>Version</th><th>Procédure</th><th>Date d'application</th></tr></thead><tbody id="r-docs"></tbody></table>
+      <span class="aide">Repris dans l'en-tête de chaque page des PDF. Codes provisoires (sauf réception) : à aligner sur le système documentaire ISO.</span>
       <button class="btn" onclick="enregistrerReglages()">Enregistrer</button>
     </div>
     <div class="panneau">
@@ -173,7 +176,7 @@ function msg(t, ok) { var m = $('msg'); m.textContent = t; m.className = 'msg ' 
 var FN = { adminDonnees: 'donnees', adminDetail: 'detail', adminPdf: 'pdf', adminMagasinier: 'magasinier', adminImporter: 'importer',
   adminReglages: 'reglages', adminAnnuler: 'annuler', adminLiberer: 'liberer', adminCleOdoo: 'cle', adminRouvrirZone: 'rouvrir',
   adminNonComptes: 'nonComptes', adminPdfControle: 'pdfControle', adminPdfReception: 'pdfReception', adminReceptionsOdoo: 'receptionsOdoo',
-  adminRattacher: 'rattacher', adminKpi: 'kpi', adminCible: 'cible', adminJournalBL: 'journalBL' };
+  adminRattacher: 'rattacher', adminSupprimerReception: 'supprimerReception', adminKpi: 'kpi', adminCible: 'cible', adminJournalBL: 'journalBL' };
 function appel(fn, args, suite) {
   if (!CLE) return msg('Lien d\'administration invalide : utiliser le bouton « Inventaire » dans Odoo.', false);
   fetch(window.RELAY_URL, { method: 'POST', body: JSON.stringify({ action: 'admin', fn: FN[fn], k: CLE, args: args || [] }) })
@@ -206,6 +209,11 @@ function afficher() {
   $('mode').className = 'mode ' + D.reglages.mode;
   $('r-mode').value = D.reglages.mode; $('r-dest').value = D.reglages.destinataires; $('r-manuel').checked = D.reglages.manuel;
   $('r-zones').innerHTML = D.zones.map(function (z) { return '<div class="champ"><label><b>' + esc(z.code) + '</b>' + (z.rangement ? ' (articles rangés par zone)' : ' (zones pour partager le travail)') + '</label><input data-zc="' + esc(z.code) + '" value="' + esc(z.zones.join(', ')) + '"></div>'; }).join('');
+  var NOMS_DOCS = { reception: 'Réception', inventaire: 'Inventaire', pointage: 'Pointage BL', bilan: 'Bilan 16 h 30' };
+  $('r-docs').innerHTML = (D.reglages.docs || []).map(function (d) {
+    return '<tr><td>' + esc(NOMS_DOCS[d.cle] || d.cle) + '</td>' + ['titre', 'code', 'version', 'procedure', 'date'].map(function (k) {
+      return '<td><input data-doc="' + esc(d.cle) + '" data-k="' + k + '" value="' + esc(d[k]) + '" style="width:100%"></td>'; }).join('') + '</tr>';
+  }).join('');
   $('bl-bilan').textContent = D.reglages.bilanDernier ? 'Dernier bilan envoyé le ' + date(D.reglages.bilanDernier) : 'Bilan de 16 h 30 : pas encore envoyé';
   afficherReceptions();
   var o = D.odoo, a = $('alerte-cle');
@@ -280,7 +288,7 @@ function afficherReceptions() {
       '<td>' + (r.signalement ? '<span class="rouge">Oui</span>' : '') + (r.remarque ? '<div class="aide">' + esc(r.remarque) + '</div>' : '') + '</td>' +
       '<td>' + r.produits + '</td><td>' + (r.alertes ? '<span class="rouge">' + r.alertes + ' à corriger</span>' : (r.points ? '<span class="vert">OK</span>' : '')) + '</td><td>' +
       (r.reception ? esc(r.reception) + '<div class="aide">' + esc(r.odoo) + '</div>' : '<button class="btn sec" onclick="rattacher(\'' + esc(r.id) + '\')">Rattacher</button>') +
-      '</td><td><span class="pill p-' + r.mode + '">' + (r.mode === 'reel' ? 'Réel' : 'Essai') + '</span></td><td><button class="btn sec" onclick="pdfRec(\'' + esc(r.id) + '\')">PDF</button></td></tr>';
+      '</td><td><span class="pill p-' + r.mode + '">' + (r.mode === 'reel' ? 'Réel' : 'Essai') + '</span></td><td><button class="btn sec" onclick="pdfRec(\'' + esc(r.id) + '\')">PDF</button> <button class="btn sec" style="color:#c0392b" title="Effacer la fiche pour que le magasinier la refasse" onclick="supprimerRec(\'' + esc(r.id) + '\')">Supprimer</button></td></tr>';
   }).join('') : '<tr><td colspan="10" class="aide">Aucune fiche.</td></tr>';
 }
 function scoresFournisseurs(l) {
@@ -315,11 +323,20 @@ function detailFournisseur(i) {
       return '<li>' + esc(y.c) + ' : <b>' + y.f + ' fois sur ' + x.n + '</b></li>'; }).join('') + '</ul>' : '<p class="vert">Aucun critère non conforme sur la période.</p>') +
     '<h4>Ses réceptions</h4><table><tr><th>Date</th><th>Magasinier</th><th>Score</th><th>Non conformes</th><th></th></tr>' + x.l.map(function (r) {
       return '<tr><td>' + date(r.fin) + '</td><td>' + esc(r.nom) + '</td><td><b style="color:' + (COUL[r.couleur] || COUL.gris) + '">' + pc(r.score) + '</b></td><td>' +
-        esc((r.ncs || []).join(' · ')) + '</td><td><button class="btn sec" onclick="pdfRec(\'' + esc(r.id) + '\')">PDF</button></td></tr>';
+        esc((r.ncs || []).join(' · ')) + '</td><td><button class="btn sec" onclick="pdfRec(\'' + esc(r.id) + '\')">PDF</button> <button class="btn sec" style="color:#c0392b" title="Effacer la fiche pour que le magasinier la refasse" onclick="supprimerRec(\'' + esc(r.id) + '\')">Supprimer</button></td></tr>';
     }).join('') + '</table><p><button class="btn sec" onclick="$(\'d-four\').innerHTML=\'\'">Fermer</button></p></div>';
   $('d-four').scrollIntoView({ behavior: 'smooth' });
 }
 function pdfRec(id) { msg('Préparation du PDF…', true); appel('adminPdfReception', [id], telecharger); }
+function supprimerRec(id) {
+  var r = D.receptions.filter(function (x) { return x.id === id; })[0];
+  if (!r) return;
+  if (!confirm('Effacer complètement la fiche ' + r.fournisseur + ' du ' + date(r.fin) + ' (' + r.nom + ') ?\n\n' +
+    'La fiche, son PDF et ses photos disparaissent, et elle sort des scores et des KPI. Le magasinier pourra refaire la réception.' +
+    (r.reception && r.mode === 'reel' ? '\n\nAttention : le PDF déjà joint dans Odoo (' + r.reception + ') y reste ; l\'effacer dans Odoo si besoin.' : '') +
+    '\n\nCette action ne peut pas être annulée depuis l\'appli.')) return;
+  appel('adminSupprimerReception', [id], function (d) { D = d; afficher(); msg('Fiche effacée. Le magasinier peut refaire la réception.', true); });
+}
 function rattacher(id) {
   var r = D.receptions.filter(function (x) { return x.id === id; })[0];
   $('rattache').innerHTML = '<div class="panneau"><h3>Rattacher la fiche ' + esc(r.fournisseur) + ' du ' + date(r.fin) + '</h3><p class="aide">Lecture des réceptions Odoo du fournisseur…</p></div>';
@@ -478,7 +495,8 @@ function enregistrerReglages() {
   var m = $('r-mode').value;
   if (m === 'reel' && D.reglages.mode !== 'reel' && !confirm('Passer en mode RÉEL ? Les prochains inventaires rempliront la quantité comptée dans Odoo.')) return;
   var zones = {}; document.querySelectorAll('[data-zc]').forEach(function (x) { zones[x.dataset.zc] = x.value; });
-  appel('adminReglages', [{ mode: m, destinataires: $('r-dest').value, manuel: $('r-manuel').checked, zones: zones }], function (d) { D = d; afficher(); msg('Réglages enregistrés.', true); });
+  var docs = {}; document.querySelectorAll('[data-doc]').forEach(function (x) { (docs[x.dataset.doc] = docs[x.dataset.doc] || {})[x.dataset.k] = x.value; });
+  appel('adminReglages', [{ mode: m, destinataires: $('r-dest').value, manuel: $('r-manuel').checked, zones: zones, docs: docs }], function (d) { D = d; afficher(); msg('Réglages enregistrés.', true); });
 }
 
 charger();

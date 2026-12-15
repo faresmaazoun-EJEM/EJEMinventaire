@@ -27,6 +27,63 @@ var STYLE_PDF_ = 'body{font-family:Arial,sans-serif;font-size:10pt;color:#222}h1
   'h2{font-size:12pt;margin:16px 0 4px}table{border-collapse:collapse;width:100%}th,td{border:1px solid #ccc;padding:3px 5px;text-align:left}' +
   'th{background:#f2edf1}.k{display:inline-block;margin-right:18px}.essai{color:#c0392b;font-weight:bold;font-size:14pt;border:2px solid #c0392b;padding:4px 8px;display:inline-block}';
 
+/* ===================== Mise en page « document qualité » (ISO) ===================== */
+// Codes PROVISOIRES (sauf réception), modifiables dans admin › Réglages ; à aligner sur le projet ISO.
+var DOCS_ISO_DEFAUT = {
+  reception: { titre: 'Fiche de réception & contrôle', code: 'FOR-LOG-02', version: '07', procedure: 'PRO-LOG-01', date: '13/12/2026' },
+  inventaire: { titre: 'Rapport d\'inventaire', code: 'FOR-LOG-10', version: '01', procedure: 'PRO-LOG-02', date: '15/12/2026' },
+  pointage: { titre: 'Pointage du bon de livraison', code: 'FOR-LOG-11', version: '01', procedure: 'PRO-LOG-03', date: '15/12/2026' },
+  bilan: { titre: 'Bilan journalier du pointage BL', code: 'FOR-LOG-12', version: '01', procedure: 'PRO-LOG-03', date: '15/12/2026' }
+};
+var LOGO_PDF_URL = 'https://faresmaazoun-ejem.github.io/EJEMinventaire/logo-ejem-pdf.jpg';
+
+/** Fiche d'identification d'un document (défaut + réglage « docs_iso » de l'admin). */
+function docIso_(cle) {
+  var d = {}, def = DOCS_ISO_DEFAUT[cle] || {}, perso = {};
+  try { perso = JSON.parse(reglage_('docs_iso', '{}') || '{}')[cle] || {}; } catch (e) { perso = {}; }
+  Object.keys(def).forEach(function (k) { d[k] = perso[k] ? String(perso[k]) : def[k]; });
+  return d;
+}
+
+var logoPdfCache_ = null;
+/** Petit logo (75 px) pour l'en-tête des pages : le moteur PDF l'affiche à sa taille en pixels. */
+function logoPdf_() {
+  if (logoPdfCache_ !== null) return logoPdfCache_;
+  logoPdfCache_ = '';
+  try {
+    var b = UrlFetchApp.fetch(LOGO_PDF_URL, { muteHttpExceptions: true });
+    if (b.getResponseCode() === 200) logoPdfCache_ = 'data:image/jpeg;base64,' + Utilities.base64Encode(b.getContent());
+  } catch (e) { /* sans logo */ }
+  return logoPdfCache_;
+}
+
+/** Texte entre guillemets pour « content » CSS (\A = retour à la ligne). */
+function cssStr_(s) { return '"' + String(s == null ? '' : s).replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/\r?\n/g, '\\A ') + '"'; }
+
+/**
+ * Style complet d'un PDF qualité : en-tête répété sur chaque page (logo, titre, code, version, procédure,
+ * date d'application) et pied (émis le, par, pagination « Page X / Y »).
+ */
+function stylePdf_(cle, emisPar, essai) {
+  var d = docIso_(cle), logo = logoPdf_(), bord = 'border-bottom:1.5px solid #714B67;';
+  var emis = 'Émis le ' + Utilities.formatDate(new Date(), TZ, 'dd/MM/yyyy à HH:mm') + (emisPar ? ' par ' + emisPar : '') + ' (appli EJEM Stock)' +
+    '\nDocument maîtrisé : toute copie imprimée n\'est valable que le jour de son impression.';
+  return STYLE_PDF_ + 'thead{display:table-header-group}tr{page-break-inside:avoid}' +
+    '@page{size:A4;margin:32mm 12mm 18mm 12mm;' +
+    '@top-left{content:' + (logo ? 'url(' + logo + ')' : cssStr_('EJEM')) + ';width:28mm;vertical-align:middle;' + bord + '}' +
+    '@top-center{content:' + cssStr_(d.titre + (essai ? ' – ESSAI' : '') + '\nEnregistrement qualité – EJEM') + ';white-space:pre;font-family:Arial,sans-serif;' +
+      'font-size:13pt;font-weight:bold;color:' + (essai ? '#c0392b' : '#714B67') + ';vertical-align:middle;' + bord + '}' +
+    '@top-right{content:' + cssStr_('Code : ' + d.code + '\nVersion : ' + d.version + '\nProcédure : ' + d.procedure + '\nDate d\'application : ' + d.date) +
+      ';white-space:pre;font-family:Arial,sans-serif;font-size:7.5pt;text-align:right;width:48mm;vertical-align:middle;' + bord + '}' +
+    '@bottom-left{content:' + cssStr_(emis) + ';white-space:pre;font-family:Arial,sans-serif;font-size:7pt;color:#666;border-top:1px solid #ccc}' +
+    '@bottom-right{content:"Page " counter(page) " / " counter(pages);font-family:Arial,sans-serif;font-size:8pt;font-weight:bold;width:25mm;text-align:right;border-top:1px solid #ccc}}';
+}
+
+/** Bandeau ESSAI en haut du corps (le titre est déjà dans l'en-tête de page). */
+function bandeauEssai_(essai) {
+  return essai ? '<p><span class="essai">ESSAI : document de test, rien n\'est enregistré dans Odoo</span></p>' : '';
+}
+
 function enTetePdf_(logo, titre, sous, essai) {
   return '<table style="border:none"><tr><td style="border:none;width:70px">' + (logo ? '<img src="' + logo + '" width="60">' : '') + '</td>' +
     '<td style="border:none"><h1>' + esc_(titre) + '</h1><div>' + esc_(sous) + '</div></td>' +

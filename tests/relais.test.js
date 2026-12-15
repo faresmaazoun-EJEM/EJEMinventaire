@@ -552,6 +552,26 @@ test('réception RAS : sujet sans ANOMALIE ; admin : journal, réceptions Odoo d
   assert.throws(() => g.odoo_('quality.check', 'write', [[486], { quality_state: 'pass' }]), /interdite/);
 });
 
+test('admin : effacer complètement une fiche de réception (PDF à la corbeille, hors KPI), refaisable ; PDF qualité', () => {
+  const { g, riadh } = pret();
+  const id = 'REC-20261213-101500-del';
+  assert.ok(g.appel(ficheComplete(g, riadh, id)).ok);
+  const k = g.props.ADMIN_KEY;
+  const pdfId = g.lire_('Receptions')[0].pdf_id;
+  const html = String(g.fichiers[pdfId].bytes);
+  assert.match(html, /@top-right\{content:"Code : FOR-LOG-02\\A Version : 07\\A Procédure : PRO-LOG-01/);
+  assert.match(html, /counter\(page\) " \/ " counter\(pages\)/);
+  assert.match(html, /Émis le .* par Riadh/);
+  g.setReglage_('docs_iso', JSON.stringify({ reception: { version: '08' } }));
+  assert.equal(g.docIso_('reception').version, '08'); assert.equal(g.docIso_('reception').code, 'FOR-LOG-02');
+  const d = g.adminSupprimerReception(k, id);
+  assert.equal(d.receptions.length, 0); assert.equal(g.lire_('Receptions').length, 0);
+  assert.equal(g.fichiers[pdfId].corbeille, true);
+  assert.throws(() => g.adminSupprimerReception(k, id), /introuvable/);
+  assert.ok(g.appel(ficheComplete(g, riadh, id)).ok, 'le magasinier refait la fiche avec le même numéro');
+  assert.equal(g.lire_('Receptions').length, 1);
+});
+
 test('journal des pointages : mode scanné / à la main / mixte / pas pointé ; produits à la main avec code carton', () => {
   const { g, riadh } = pret();
   g.odoo.pickings.forEach((p) => { p.date_done = new Date().toISOString().replace('T', ' ').slice(0, 19); });

@@ -475,7 +475,7 @@ function adminAppel_(q) {
   var f = { donnees: adminDonnees, detail: adminDetail, pdf: adminPdf, magasinier: adminMagasinier, importer: adminImporter,
     reglages: adminReglages, annuler: adminAnnuler, liberer: adminLiberer, cle: adminCleOdoo, rouvrir: adminRouvrirZone,
     nonComptes: adminNonComptes, pdfControle: adminPdfControle, pdfReception: adminPdfReception, receptionsOdoo: adminReceptionsOdoo,
-    rattacher: adminRattacher, kpi: adminKpi, cible: adminCible, journalBL: adminJournalBL }[q.fn];
+    rattacher: adminRattacher, supprimerReception: adminSupprimerReception, kpi: adminKpi, cible: adminCible, journalBL: adminJournalBL }[q.fn];
   if (!f) throw new Error('Fonction admin inconnue');
   return { v: f.apply(null, [String(q.k || '')].concat(q.args || [])) };
 }
@@ -518,6 +518,16 @@ function majLigne_(nom, col, val, champs) {
     return true;
   }
   return false;
+}
+
+/** Supprime la ligne dont la colonne col vaut val (première trouvée). */
+function supprimerLigne_(nom, col, val) {
+  var f = feuille_(nom), v = LockService.getScriptLock(); v.waitLock(20000);
+  try {
+    var d = f.getDataRange().getValues(), ic = d[0].map(String).indexOf(col);
+    for (var i = 1; i < d.length; i++) if (String(d[i][ic]) === String(val)) { f.deleteRow(i + 1); return true; }
+    return false;
+  } finally { v.releaseLock(); }
 }
 
 function norm_(e) { return String(e || '').trim().toLowerCase(); }

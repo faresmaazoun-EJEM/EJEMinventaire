@@ -112,7 +112,7 @@ function google() {
     const f = {
       d, getName: () => nom,
       getDataRange: () => ({ getValues: () => d.map((l) => l.slice()) }),
-      getLastRow: () => d.length, getMaxRows: () => 1000, setFrozenRows() {},
+      getLastRow: () => d.length, getMaxRows: () => 1000, setFrozenRows() {}, deleteRow: (r) => { d.splice(r - 1, 1); },
       getRange: (r, c, nr = 1, nc = 1) => {
         const g = {
           setValue: (v) => { while (d.length < r) d.push([]); d[r - 1][c - 1] = String(v); return g; },
@@ -134,11 +134,11 @@ function google() {
   const ctx = {
     console, JSON, Math, Date, String, Number, Object, Array, parseFloat, parseInt, isNaN, isFinite, Error,
     SpreadsheetApp: { create: () => ss, openById: () => ss },
-    PropertiesService: { getScriptProperties: () => ({ getProperty: (k) => props[k] || null, setProperty: (k, v) => { props[k] = v; } }) },
+    PropertiesService: { getScriptProperties: () => ({ getProperty: (k) => props[k] || null, setProperty: (k, v) => { props[k] = v; }, deleteProperty: (k) => { delete props[k]; } }) },
     DriveApp: {
       createFolder: () => dossier('D'),
       getFolderById: (id) => dossier(id),
-      getFileById: (id) => ({ getBlob: () => fichiers[id] })
+      getFileById: (id) => ({ getBlob: () => fichiers[id], setTrashed: (t) => { if (fichiers[id]) fichiers[id].corbeille = t; } })
     },
     CacheService: { getScriptCache: () => ({ get: (k) => cache[k] || null, put: (k, v) => { cache[k] = v; } }) },
     LockService: { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) },

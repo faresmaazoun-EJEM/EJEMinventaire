@@ -27,7 +27,8 @@ function adminDonnees(cle) {
       return { id: m.id, nom: m.nom, email: m.email, pin: m.pin_hash ? (m.pin_source === 'CIN' ? 'CIN (Odoo)' : 'personnalisé') : 'aucun', actif: m.actif !== 'non' };
     }),
     reglages: { mode: essai_() ? 'essai' : 'reel', destinataires: reglage_('destinataires', DESTINATAIRES_DEFAUT), manuel: manuelAutorise_(),
-      bilanDernier: reglage_('bilan_dernier', '') },
+      bilanDernier: reglage_('bilan_dernier', ''),
+      docs: Object.keys(DOCS_ISO_DEFAUT).map(function (c) { var d = docIso_(c); d.cle = c; return d; }) },
     odoo: etatCle_()
   };
 }
@@ -120,6 +121,15 @@ function adminReglages(cle, x) {
   if (x.mode === 'essai' || x.mode === 'reel') setReglage_('mode', x.mode);
   if (x.destinataires !== undefined) setReglage_('destinataires', String(x.destinataires).trim());
   if (x.manuel === true || x.manuel === false) setReglage_('pointage_manuel', x.manuel ? 'oui' : 'non');
+  if (x.docs) {
+    var docs = {};
+    Object.keys(DOCS_ISO_DEFAUT).forEach(function (c) {
+      var d = x.docs[c] || {}, o = {};
+      ['titre', 'code', 'version', 'procedure', 'date'].forEach(function (k) { var v = String(d[k] || '').trim().slice(0, 80); if (v && v !== DOCS_ISO_DEFAUT[c][k]) o[k] = v; });
+      if (Object.keys(o).length) docs[c] = o;
+    });
+    setReglage_('docs_iso', JSON.stringify(docs));
+  }
   if (x.zones) {
     var cfg = {};
     EMPLACEMENTS.forEach(function (z) {
