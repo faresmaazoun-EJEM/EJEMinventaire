@@ -401,6 +401,7 @@ test('bilan du soir : taux, BL sans contrôle, top articles ; déclencheur 16 h 
   assert.match(m.subject, /Bilan pointage BL du .* – 0 % conformes, 1 BL sans contrôle/);
   assert.match(m.htmlBody, /SH2612-04306/);
   assert.equal(g.bilanSoir(new Date(samedi.getTime() + 86400000)), null, 'dimanche');
+  assert.doesNotThrow(() => g.bilanSoir({ triggerUid: '123', 'day-of-week': 2 }), 'appel par le déclencheur horaire (objet événement)');
 });
 
 test('miniature produit : lue dans Odoo (image_128), réservée aux magasiniers connectés', () => {

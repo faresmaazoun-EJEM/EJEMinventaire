@@ -1584,7 +1584,8 @@ function activerBilan() {
 }
 
 function bilanSoir(maintenant) {
-  var now = maintenant ? new Date(maintenant) : new Date();
+  // Le déclencheur horaire passe un objet « événement » en argument : seule une vraie date (tests) est prise en compte.
+  var now = maintenant instanceof Date || typeof maintenant === 'string' ? new Date(maintenant) : new Date();
   if (Utilities.formatDate(now, TZ, 'u') === '7') return null;   // dimanche
   var depuis = reglage_('bilan_dernier', '') || new Date(now.getTime() - 86400000).toISOString();
   var valides = odoo_('stock.picking', 'search_read', [domaineBL_().concat([['state', '=', 'done'], ['date_done', '>=', utcOdoo_(depuis)], ['date_done', '<', utcOdoo_(now)]])],
