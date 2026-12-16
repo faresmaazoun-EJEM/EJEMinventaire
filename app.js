@@ -332,7 +332,7 @@
     if (etat === 'present') return;
     if (etat === 'rapide' && demandeConfirmation) {
       bipAlerte();
-      return confirmer('Même code scanné il y a moins de 3 secondes.', 'Est-ce un AUTRE ' + (S.inv.unite === 'carton' ? 'carton' : 'palette') + ' du même article ?', 'Oui, compter', 'Non, ignorer', (oui) => { if (oui) { filtre.oublier(); lu(code, false); } });
+      return confirmer('Même code scanné il y a moins d’1 seconde.', 'Est-ce un AUTRE ' + (S.inv.unite === 'carton' ? 'carton' : 'palette') + ' du même article ?', 'Oui, compter', 'Non, ignorer', (oui) => { if (oui) { filtre.oublier(); lu(code, false); } });
     }
     const pal = S.codes(code);
     if (!pal) {
@@ -702,7 +702,7 @@
     if (etat === 'present') return;
     if (etat === 'rapide' && demandeConfirmation) {
       bipAlerte();
-      return confirmer('Même code scanné il y a moins de 3 secondes.', 'Est-ce un AUTRE carton du même article ?', 'Oui, compter', 'Non, ignorer', (oui) => { if (oui) { filtre.oublier(); luBL(code, false); } });
+      return confirmer('Même code scanné il y a moins d’1 seconde.', 'Est-ce un AUTRE carton du même article ?', 'Oui, compter', 'Non, ignorer', (oui) => { if (oui) { filtre.oublier(); luBL(code, false); } });
     }
     const c = B.codes(code);
     if (!c) { bipAlerte(); return msgBL('bad', 'Code inconnu pour ce BL', code + ' : ce n\'est ni un carton ni une palette d\'un article du BL.'); }

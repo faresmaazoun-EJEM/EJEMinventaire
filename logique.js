@@ -20,7 +20,7 @@
    * (même code revenu moins de rapideMs après le dernier comptage : demander confirmation).
    */
   function filtreLecture(opts) {
-    const absentMs = (opts && opts.absentMs) || 1000, rapideMs = (opts && opts.rapideMs) || 3000;
+    const absentMs = (opts && opts.absentMs) || 1000, rapideMs = (opts && opts.rapideMs) || 1000;
     let vu = null, vuA = 0, compte = null, compteA = 0;
     return {
       lire(code, t) {

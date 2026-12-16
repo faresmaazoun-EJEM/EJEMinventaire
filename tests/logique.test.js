@@ -16,8 +16,12 @@ test('anti double-lecture caméra', () => {
   assert.equal(f.lire('A', 0), 'nouveau'); f.compte('A', 0);
   assert.equal(f.lire('A', 120), 'present');
   assert.equal(f.lire('A', 900), 'present', 'toujours dans l\'image');
-  assert.equal(f.lire('A', 2500), 'rapide', 'sortie puis revenue < 3 s');
+  assert.equal(f.lire('A', 2500), 'nouveau', 'sortie puis revenue > 1 s : comptée (délai de sécurité 1 s)');
+  f.compte('A', 2500);
   assert.equal(f.lire('B', 2600), 'nouveau');
+  const g = L.filtreLecture({ absentMs: 300 });
+  assert.equal(g.lire('C', 0), 'nouveau'); g.compte('C', 0);
+  assert.equal(g.lire('C', 800), 'rapide', 'revenue < 1 s après le comptage : confirmation');
   assert.equal(f.lire('A', 9000), 'nouveau');
 });
 
