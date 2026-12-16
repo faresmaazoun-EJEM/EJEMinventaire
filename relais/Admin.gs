@@ -24,7 +24,7 @@ function adminDonnees(cle) {
     inventaires: invs, controles: controles, receptions: receptionsListe_(),
     zones: EMPLACEMENTS.map(function (z) { return { code: z.code, zones: zonesDe_(z), rangement: !!z.rangeParZone }; }),
     magasiniers: lire_('Magasiniers').map(function (m) {
-      return { id: m.id, nom: m.nom, email: m.email, pin: m.pin_hash ? (m.pin_source === 'CIN' ? 'CIN (Odoo)' : 'personnalisé') : 'aucun', actif: m.actif !== 'non' };
+      return { id: m.id, nom: m.nom, email: m.email, pin: m.pin_hash ? (m.pin_source === 'CIN' ? 'CIN (Odoo)' : 'personnalisé') : 'aucun', actif: m.actif !== 'non', role: m.role === 'qualite' ? 'qualite' : '' };
     }),
     reglages: { mode: essai_() ? 'essai' : 'reel', destinataires: reglage_('destinataires', DESTINATAIRES_DEFAUT), manuel: manuelAutorise_(),
       bilanDernier: reglage_('bilan_dernier', ''),
@@ -92,12 +92,13 @@ function adminMagasinier(cle, x) {
   if (!x.id) {
     if (!pin) throw new Error('Code PIN obligatoire pour un nouveau magasinier');
     var sel = Utilities.getUuid();
-    ajouter_('Magasiniers', { id: 'M' + Date.now(), employe_id: '', nom: nom, email: email, sel: sel, pin_hash: hash_(sel, pin), pin_source: 'perso', actif: 'oui' });
+    ajouter_('Magasiniers', { id: 'M' + Date.now(), employe_id: '', nom: nom, email: email, sel: sel, pin_hash: hash_(sel, pin), pin_source: 'perso', actif: 'oui', role: x.role === 'qualite' ? 'qualite' : '' });
     return adminDonnees(cle);
   }
   var m = trouver_('Magasiniers', 'id', x.id);
   if (!m) throw new Error('Magasinier introuvable');
   var ch = { nom: nom, email: email, actif: x.actif === false ? 'non' : 'oui' };
+  if (x.role !== undefined) ch.role = x.role === 'qualite' ? 'qualite' : '';
   if (pin) { ch.sel = Utilities.getUuid(); ch.pin_hash = hash_(ch.sel, pin); ch.pin_source = 'perso'; }
   majLigne_('Magasiniers', 'id', x.id, ch);
   if (pin || email !== norm_(m.email) || ch.actif === 'non') deconnecter_(x.id);

@@ -45,6 +45,13 @@ Ajouter une rubrique qui ouvre le lien admin de l'étape 2.7, visible seulement 
 3. **Test des droits en production**, avec l'accord de Fares au moment du test : un inventaire réel sur un petit emplacement. On vérifie que la colonne « Compté » est remplie dans *Inventaire › Opérations › Ajustements › Inventaire physique*, et que le compte de Riadh ne peut PAS cliquer « Appliquer ».
 4. Dans la page admin, ouvrir **Réglages**, choisir **RÉEL** et enregistrer.
 
+## 6. Suivi HACCP du dépôt (registre FOR-LOG-03)
+
+1. Coller `relais/projet-google/Code.gs` dans l'éditeur Apps Script (il contient `Haccp.gs`), puis **Déployer › Gérer les déploiements › Nouvelle version** (même lien /exec).
+2. Exécuter une fois **`activerHaccp`** dans l'éditeur (Autoriser) : contrôle tous les jours vers 7 h (rappels J-7 et J-2, anomalie non corrigée après 7 jours, rapport nuisibles en retard, clôture du mois précédent le 1er).
+3. Admin › Magasiniers › Ajouter (ou Modifier) : profil **Contrôle qualité** pour la personne qui valide, refuse, donne les malus et prend les photos modèles.
+4. Le suivi démarre en mode ESSAI (admin › HACCP dépôt › Réglages HACCP). Aucune lecture ni écriture Odoo : photos dans Drive (dossier « HACCP »), données dans la feuille (onglets Haccp…).
+
 ## Sécurité
 - Le relais n'écrit dans Odoo que la quantité comptée des lignes de stock, avec une liste blanche vérifiée dans `Odoo.gs`. Toute autre écriture est refusée.
 - Le stock ne change qu'au clic **Appliquer** d'un administrateur dans Odoo.

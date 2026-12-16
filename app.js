@@ -1,4 +1,4 @@
-/* EJEM Inventaire – appli magasinier : connexion, inventaire par zone (palettes SS1/SS2/SS2 BIS, cartons SS3), récap, 2e comptage, pointage des BL. */
+/* EJEM Inventaire – appli magasinier : connexion, inventaire par zone (palettes SS1/SS2/SS2 BIS, cartons SS3), récap, 2e comptage, pointage des BL, réception, HACCP dépôt. */
 (() => {
   const L = window.Logique;
   const A = document.getElementById('app');
@@ -173,11 +173,13 @@
       <button class="btn grand choix sec" id="bl"><span>🚚</span>Pointage BL<small>Contrôle d'une commande avant le départ</small></button>
       <button class="btn grand choix sec" id="rec"><span>📥</span>Réception<small>${stock.get('rec_courant') ? 'Une fiche est en cours' : 'Fiche de contrôle d\'une livraison fournisseur'}</small></button>
       <button class="btn grand choix sec" id="verif"><span>🔍</span>Vérificateur de code-barres<small>Scanne un code : article, unités, emplacements</small></button>
+      <button class="btn grand choix sec" id="haccp"><span>🧹</span>HACCP dépôt<small>Photos du mois, anomalies, hygiène</small></button>
       <button class="lien" id="maj">Actualiser</button></div>`;
     document.getElementById('inv').onclick = () => ecranInventaire();
     document.getElementById('bl').onclick = () => ecranBL();
     document.getElementById('rec').onclick = () => receptionDebut();
     document.getElementById('verif').onclick = () => ecranVerif();
+    document.getElementById('haccp').onclick = () => haccp(true);
     document.getElementById('maj').onclick = () => accueil(true);
     document.getElementById('sortir').onclick = () => confirmer('Se déconnecter ?', 'Tu devras retaper ton code PIN.', 'Me déconnecter', 'Annuler', (oui) => { if (oui) { jeton = null; stock.set('jeton', null); accueilData = null; login(); } });
   }
@@ -1350,6 +1352,208 @@
     clearTimeout(c.timer);
     c.stream?.getTracks().forEach((t) => t.stop());
     try { c.wake?.release(); } catch { }
+  }
+
+  /* ---------- HACCP dépôt : campagne photo du mois, anomalies, économies, nuisibles, contrôle qualité ---------- */
+  let H = null;   // données HACCP : { campagne, anomalies, nuisibles, qualite, aValider, zones, malus, essai }
+  const imgsH = {};
+  const jourMois = (d) => d ? new Date(d).toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit' }) : '';
+  const enteteH = (sous) => entete('HACCP dépôt', sous || 'Hygiène et propreté', '<button id="ret">Retour</button>');
+  const conseil = (txt) => `<div class="consigne"><span>Ce que tu dois faire</span>${txt}</div>`;
+  /** Photos Drive chargées à la demande (balises data-img), gardées en mémoire. */
+  function chargerImgsH() {
+    A.querySelectorAll('img[data-img]').forEach((im) => {
+      const id = im.dataset.img; if (!id) return;
+      if (imgsH[id]) { im.src = imgsH[id]; return; }
+      api('haccp_img', { id }).then((r) => { imgsH[id] = r.data; document.querySelectorAll(`img[data-img="${id}"]`).forEach((x) => { x.src = r.data; }); }).catch(() => { });
+    });
+  }
+  const imgH = (id, cls) => id ? `<img class="${cls || 'phh'}" data-img="${esc(id)}" alt="">` : `<div class="${cls || 'phh'} vide">pas de photo</div>`;
+  async function chargerH(recharger) {
+    if (recharger || !H) H = await attendre('Chargement…', () => api('haccp_accueil'));
+    return H;
+  }
+  /** Photo prise, réduite (~150 Ko) puis envoyée avec l’action donnée. */
+  async function photoH(action, q) {
+    const f = await choisirPhoto(); if (!f) return null;
+    activite();
+    try {
+      return await attendre('Envoi de la photo…', async () => {
+        const data = await reduire(f, 1200, 0.7);
+        let r; try { r = await api(action, { ...q, data }); } catch (e) { if (/réseau|fetch|Failed/i.test(e.message)) r = await api(action, { ...q, data }); else throw e; }
+        bipOk(); return r;
+      });
+    } catch (e) { bipAlerte(); alert('Photo non enregistrée : ' + e.message); return null; }
+  }
+  function demanderTexte(titre, aide, bouton, suite) {
+    const f = document.createElement('div'); f.className = 'modal';
+    f.innerHTML = `<div class="boite"><b>${esc(titre)}</b><p class="mut">${esc(aide)}</p><input class="in" id="mot" maxlength="200" autocomplete="off">
+      <div class="g2"><button class="btn sec" data-r="0">Annuler</button><button class="btn" data-r="1">${esc(bouton)}</button></div></div>`;
+    document.body.append(f);
+    const i = f.querySelector('#mot'); i.focus();
+    f.querySelectorAll('[data-r]').forEach((b) => b.onclick = () => {
+      if (b.dataset.r === '1' && !i.value.trim()) { bipAlerte(); i.focus(); return; }
+      f.remove(); if (b.dataset.r === '1') suite(i.value.trim());
+    });
+  }
+  /** Fin de la campagne : la mascotte EJEM Stock saute, confettis pixel et mélodie. */
+  function feteMascotte(titre, sous) {
+    activerSon();
+    if (audio) [[523, 0], [659, 0.1], [784, 0.2], [1047, 0.3], [988, 0.45], [1047, 0.55], [1319, 0.7], [1568, 0.85]].forEach(([fr, t]) => {
+      const o = audio.createOscillator(), g = audio.createGain();
+      o.type = 'square'; o.frequency.value = fr; g.gain.setValueAtTime(0.18, audio.currentTime + t); g.gain.exponentialRampToValueAtTime(0.01, audio.currentTime + t + 0.22);
+      o.connect(g); g.connect(audio.destination); o.start(audio.currentTime + t); o.stop(audio.currentTime + t + 0.24);
+    });
+    navigator.vibrate?.([80, 60, 80, 60, 240]);
+    const coul = ['#e8643c', '#714B67', '#017E84', '#f2b134', '#1f8a4c'];
+    const f = document.createElement('div'); f.className = 'fete';
+    f.innerHTML = `<div class="pixels">${Array.from({ length: 36 }, (_, i) => `<i style="left:${(i * 29) % 100}%;background:${coul[i % 5]};animation-delay:${(i % 9) * 0.11}s"></i>`).join('')}</div>
+      <div class="fete-boite"><img class="mascotte" src="mascotte.png" alt=""><b>${esc(titre)}</b>${sous ? `<div>${esc(sous)}</div>` : ''}</div>`;
+    f.onclick = () => f.remove(); document.body.append(f);
+    setTimeout(() => f.remove(), 4200);
+  }
+
+  async function haccp(recharger) {
+    arreterCamera(); S = null; B = null; V = null;
+    let d; try { d = await chargerH(recharger); } catch (e) { return erreurEcran(e, () => haccp(true)); }
+    const c = d.campagne, n = d.nuisibles, ouvertes = d.anomalies.filter((a) => a.statut === 'open');
+    A.innerHTML = enteteH(c.libelle) + `<div class="scr">${d.essai ? '<div class="alert warn">MODE ESSAI : les mails sont marqués ESSAI.</div>' : ''}
+      ${conseil(`Ce mois-ci, l’équipe prend <b>${c.total} photos</b>, une par endroit, avant le <b>${esc(c.fin)}</b>. Répartissez-vous le travail. Si tu vois un problème, signale-le avec une photo ; n’importe qui peut le corriger.`)}
+      <div class="c"><div class="row"><b>Campagne photo de ${esc(c.libelle)}</b><span class="pill ${c.faites === c.total ? 'ok' : c.joursRestants <= 2 ? 'bad' : 'info'}">${c.joursRestants} jour${c.joursRestants > 1 ? 's' : ''} restant${c.joursRestants > 1 ? 's' : ''}</span></div>
+        <div class="bar"><span style="width:${Math.round(c.faites / c.total * 100)}%"></span></div><div class="mut">${c.faites} photos sur ${c.total}${c.faites === c.total ? ' : campagne complète, bravo !' : ''}</div></div>
+      <button class="btn grand choix" id="camp"><span>📷</span>Campagne photos<small>${c.total - c.faites ? (c.total - c.faites) + ' photo' + (c.total - c.faites > 1 ? 's' : '') + ' à prendre' : 'Toutes les photos sont prises'}</small></button>
+      <button class="btn grand choix sec" id="anos"><span>🛠️</span>Anomalies à corriger<small>${ouvertes.length ? ouvertes.length + ' à corriger' + (ouvertes.some((a) => a.retard) ? ', dont en retard' : '') : 'Aucune anomalie à corriger'}</small></button>
+      <div class="g2"><button class="btn sec" id="sig">🚩 Signaler une anomalie</button><button class="btn sec" id="eco">💡 Signaler une économie</button></div>
+      <button class="btn sec" id="nui">🐀 Rapport nuisibles <small class="${n.retard ? 'rouge' : 'mut'}">${n.dernier ? (n.retard ? 'en retard' : 'prochain le ' + jourMois(n.echeance)) : 'aucun rapport'}</small></button>
+      ${d.qualite ? `<div class="c qualite"><h3>Contrôle qualité</h3><div class="g2"><button class="btn" id="val">✅ À valider (${d.aValider.length})</button><button class="btn rougebtn" id="malus">⛔ Donner un malus</button></div>
+        <p class="mut">Sans réponse de ta part, une photo est validée automatiquement après 3 jours.</p></div>` : ''}
+      <button class="lien" id="maj">Actualiser</button></div>`;
+    document.getElementById('ret').onclick = () => accueil();
+    document.getElementById('camp').onclick = () => haccpGroupes();
+    document.getElementById('anos').onclick = () => haccpAnomalies();
+    document.getElementById('sig').onclick = () => haccpFormulaire('anomalie');
+    document.getElementById('eco').onclick = () => haccpFormulaire('economie');
+    document.getElementById('nui').onclick = () => haccpFormulaire('nuisibles');
+    document.getElementById('maj').onclick = () => haccp(true);
+    if (d.qualite) { document.getElementById('val').onclick = () => haccpValider(); document.getElementById('malus').onclick = () => haccpFormulaire('malus'); }
+  }
+
+  const etatPoint = (p) => p.statut === 'v' ? ['ok', '✓ Validée'] : p.statut === 'a' ? ['info', 'Prise, à valider'] : p.statut === 'r' ? ['bad', 'À refaire'] : ['warn', 'À prendre'];
+  const groupesH = () => { const g = []; H.campagne.points.forEach((p) => { if (!g.includes(p.groupe)) g.push(p.groupe); }); return g; };
+  const faitP = (p) => p.statut === 'a' || p.statut === 'v';
+
+  function haccpGroupes() {
+    const c = H.campagne;
+    A.innerHTML = enteteH('Campagne photos · ' + c.faites + '/' + c.total) + `<div class="scr">${conseil('Choisis l’endroit où tu es. Pour chaque photo, regarde la <b>photo modèle</b> et place-toi au même endroit, avec le même angle.')}
+      ${groupesH().map((g) => { const ps = c.points.filter((p) => p.groupe === g), f = ps.filter(faitP).length, r = ps.some((p) => p.statut === 'r');
+        return `<button class="c emp" data-g="${esc(g)}"><div class="row"><b>${esc(g)}</b><span class="pill ${f === ps.length ? 'ok' : r ? 'bad' : 'warn'}">${f === ps.length ? '✓ ' : ''}${f}/${ps.length}</span></div>${g === 'Showroom' ? '<small class="mut">Hors périmètre ISO</small>' : ''}</button>`; }).join('')}</div>`;
+    document.getElementById('ret').onclick = () => haccp();
+    A.querySelectorAll('[data-g]').forEach((b) => b.onclick = () => haccpPoints(b.dataset.g));
+  }
+
+  function haccpPoints(g) {
+    const ps = H.campagne.points.filter((p) => p.groupe === g);
+    if (ps.length === 1) return haccpPoint(ps[0].id);
+    A.innerHTML = enteteH(g) + `<div class="scr">${conseil('Touche une photo à prendre. Les photos déjà prises par un collègue sont cochées.')}
+      ${ps.map((p) => { const [cl, t] = etatPoint(p); return `<button class="c emp" data-p="${p.id}"><div class="row"><b>${esc(p.libelle)}</b><span class="pill ${cl}">${t}</span></div>
+        <small class="mut">${faitP(p) ? 'par ' + esc(p.nom) + ' le ' + jourMois(p.date) : esc(p.consigne)}</small>${p.statut === 'r' ? `<small class="rouge">Raison : ${esc(p.motif)}</small>` : ''}</button>`; }).join('')}</div>`;
+    document.getElementById('ret').onclick = () => haccpGroupes();
+    A.querySelectorAll('[data-p]').forEach((b) => b.onclick = () => haccpPoint(b.dataset.p));
+  }
+
+  function haccpPoint(id) {
+    const p = H.campagne.points.find((x) => x.id === id), [cl, t] = etatPoint(p), seul = H.campagne.points.filter((x) => x.groupe === p.groupe).length === 1;
+    A.innerHTML = enteteH(p.groupe + ' · ' + p.libelle) + `<div class="scr">
+      ${conseil(faitP(p) ? 'Cette photo est déjà prise. Rien à faire ici.' : p.statut === 'r' ? 'La photo a été refusée : corrige ce qui est demandé, puis reprends la photo au même endroit.' : 'Regarde la photo modèle. Vérifie que la consigne est respectée, place-toi au même endroit, puis prends la photo.')}
+      <div class="c"><h3>Consigne</h3><p>${esc(p.consigne)}</p>${p.statut === 'r' ? `<div class="alert bad">À refaire : ${esc(p.motif)}</div>` : ''}</div>
+      <div class="c"><h3>Photo modèle</h3>${p.modele ? imgH(p.modele) : '<div class="phh vide">Pas encore de photo modèle : prends la photo de l’ensemble de l’endroit</div>'}</div>
+      ${faitP(p) ? `<div class="c"><div class="row"><h3>Photo du mois</h3><span class="pill ${cl}">${t}</span></div>${imgH(p.photo_id)}<small class="mut">Prise par ${esc(p.nom)} le ${jourMois(p.date)}</small></div>`
+        : '<button class="btn grand" id="prendre">📷 Prendre la photo</button>'}
+      ${H.qualite ? '<button class="btn sec" id="modele">Contrôle qualité : remplacer la photo modèle</button>' : ''}</div>`;
+    chargerImgsH();
+    document.getElementById('ret').onclick = () => seul ? haccpGroupes() : haccpPoints(p.groupe);
+    if (H.qualite) document.getElementById('modele').onclick = async () => { const r = await photoH('haccp_modele', { point: p.id }); if (r) { p.modele = r.modele; haccpPoint(id); } };
+    if (!faitP(p)) document.getElementById('prendre').onclick = async () => {
+      const r = await photoH('haccp_photo', { point: p.id }); if (!r) return;
+      H.campagne = r.campagne;
+      if (r.complete) { feteMascotte('Campagne terminée, bravo l’équipe !', r.campagne.total + ' photos sur ' + r.campagne.total + ' avant la fin du mois'); return haccp(true); }
+      const reste = H.campagne.points.filter((x) => x.groupe === p.groupe && !faitP(x));
+      if (reste.length) haccpPoint(reste[0].id); else { fete(p.groupe + ' terminé, merci !', H.campagne.faites + ' photos sur ' + H.campagne.total); haccpGroupes(); }
+    };
+  }
+
+  function haccpAnomalies() {
+    const l = H.anomalies;
+    A.innerHTML = enteteH('Anomalies à corriger') + `<div class="scr">${conseil('Corrige le problème (nettoyer, ranger, réparer), puis prends la <b>photo après</b> au même endroit. N’importe quel magasinier peut le faire. À corriger dans les 7 jours.')}
+      ${l.length ? l.map((a) => `<div class="c"><div class="row"><b>${esc(a.zone)}</b><span class="pill ${a.statut === 'fixed' ? 'info' : a.retard ? 'bad' : 'warn'}">${a.statut === 'fixed' ? 'Corrigée, à valider' : a.retard ? 'En retard' : 'Avant le ' + jourMois(a.echeance)}</span></div>
+        <p>${esc(a.note)}</p><div class="g2"><div class="slot">${imgH(a.avant, 'phh petit')}<small>Avant</small></div><div class="slot">${a.apres ? imgH(a.apres, 'phh petit') : '<div class="phh petit vide">—</div>'}<small>Après</small></div></div>
+        <small class="mut">Signalée par ${esc(a.signale)} le ${jourMois(a.date)}${a.corrige ? ' · corrigée par ' + esc(a.corrige) : ''}</small>
+        ${a.statut === 'open' ? `<button class="btn" data-a="${esc(a.id)}">📷 C’est corrigé : photo après</button>` : ''}</div>`).join('') : '<p class="mut centre">Aucune anomalie à corriger. Bravo !</p>'}</div>`;
+    chargerImgsH();
+    document.getElementById('ret').onclick = () => haccp();
+    A.querySelectorAll('[data-a]').forEach((b) => b.onclick = async () => {
+      const r = await photoH('haccp_corriger', { id: b.dataset.a }); if (!r) return;
+      fete('Anomalie corrigée, merci !', 'Le contrôle qualité va regarder la photo');
+      H = null; await chargerH(true); haccpAnomalies();
+    });
+  }
+
+  /** Formulaires avec photo : anomalie, économie, rapport nuisibles, malus (contrôle qualité). */
+  function haccpFormulaire(type, x = {}) {
+    const titres = { anomalie: 'Signaler une anomalie', economie: 'Signaler une économie', nuisibles: 'Rapport nuisibles', malus: 'Donner un malus' };
+    const aides = {
+      anomalie: 'Tu vois un problème d’hygiène ou de rangement ? Choisis l’endroit, écris un mot, puis prends la photo. L’équipe le corrigera dans les 7 jours.',
+      economie: 'Tu as évité une dépense (réparation faite par l’équipe, matériel réutilisé…) ? Écris ce qui a été fait, le montant évité en TND, puis la photo. Le contrôle qualité valide.',
+      nuisibles: 'Après le passage du prestataire (dératisation, désinsectisation) : indique le nombre de constats écrits sur son rapport, puis prends le rapport en photo.',
+      malus: 'Photo de ce que tu as vu, un mot, et la gravité. Le malus est enlevé au score de l’équipe du mois.'
+    };
+    const n = H.nuisibles;
+    A.innerHTML = enteteH(titres[type]) + `<div class="scr">${conseil(aides[type])}
+      ${type === 'nuisibles' ? `<div class="c"><small class="mut">${n.dernier ? 'Dernier rapport le ' + jourMois(n.dernier) + ' (' + n.constats + ' constat' + (n.constats > 1 ? 's' : '') + '). Prochain attendu le ' + jourMois(n.echeance) + '.' : 'Aucun rapport enregistré pour le moment.'}</small></div>` : ''}
+      ${type === 'anomalie' || type === 'malus' ? `<label class="mut">Endroit</label><div class="chips">${H.zones.map((z) => `<button class="chip ${x.zone === z ? 'on' : ''}" data-z="${esc(z)}">${esc(z)}</button>`).join('')}</div>` : ''}
+      ${type === 'malus' ? `<label class="mut">Gravité</label><div class="chips">${H.malus.map((v) => `<button class="chip malus ${String(x.valeur) === String(v) ? 'on' : ''}" data-v="${v}">${v === 'tout' ? 'La totalité' : '−' + v}</button>`).join('')}</div>` : ''}
+      ${type === 'nuisibles' ? '<label class="mut" for="nb">Nombre de constats sur le rapport</label><input class="in" id="nb" type="number" min="0" inputmode="numeric" value="' + esc(x.constats ?? '') + '">' : ''}
+      ${type === 'economie' ? '<label class="mut" for="mt">Dépense évitée (TND)</label><input class="in" id="mt" type="number" min="1" inputmode="decimal" value="' + esc(x.montant || '') + '">' : ''}
+      <label class="mut" for="mot">${type === 'economie' ? 'Ce qui a été fait' : type === 'nuisibles' ? 'Remarque (facultatif)' : 'Un mot'}</label>
+      <input class="in" id="mot" maxlength="200" autocomplete="off" value="${esc(x.mot || '')}" placeholder="${type === 'anomalie' ? 'Ex. : carton éventré au sol' : type === 'economie' ? 'Ex. : porte du quai réparée par l’équipe' : type === 'malus' ? 'Ex. : palettes vides abandonnées' : ''}">
+      <div id="err"></div><button class="btn grand ${type === 'malus' ? 'rougebtn' : ''}" id="go">📷 Prendre la photo et envoyer</button></div>`;
+    document.getElementById('ret').onclick = () => haccp();
+    const lire = () => ({ ...x, mot: document.getElementById('mot').value, constats: document.getElementById('nb')?.value, montant: document.getElementById('mt')?.value });
+    A.querySelectorAll('[data-z]').forEach((b) => b.onclick = () => haccpFormulaire(type, { ...lire(), zone: b.dataset.z }));
+    A.querySelectorAll('[data-v]').forEach((b) => b.onclick = () => haccpFormulaire(type, { ...lire(), valeur: b.dataset.v }));
+    document.getElementById('go').onclick = async () => {
+      const v = lire(), err = (t) => { bipAlerte(); document.getElementById('err').innerHTML = `<div class="alert bad">${esc(t)}</div>`; };
+      if ((type === 'anomalie' || type === 'malus') && !v.zone) return err('Choisis l’endroit');
+      if (type === 'malus' && !v.valeur) return err('Choisis la gravité');
+      if (type === 'nuisibles' && v.constats === '') return err('Indique le nombre de constats (0 si aucun)');
+      if (type === 'economie' && !(Number(String(v.montant).replace(',', '.')) > 0)) return err('Indique la dépense évitée en TND');
+      if (type !== 'nuisibles' && !v.mot.trim()) return err('Écris un mot');
+      if (type === 'malus' && !(await new Promise((ok) => confirmer('Donner ce malus ?', (v.valeur === 'tout' ? 'La totalité : le score du mois passe à 0.' : '−' + v.valeur + ' points au score de l’équipe.') + ' Un mail part à l’équipe.', 'Oui, prendre la photo', 'Annuler', ok)))) return;
+      const action = { anomalie: 'haccp_signaler', economie: 'haccp_economie', nuisibles: 'haccp_nuisibles', malus: 'haccp_malus' }[type];
+      const r = await photoH(action, { zone: v.zone, note: v.mot, quoi: v.mot, mot: v.mot, montant: v.montant, constats: v.constats, valeur: v.valeur === 'tout' ? 'tout' : Number(v.valeur) });
+      if (!r) return;
+      fete({ anomalie: 'Anomalie signalée, merci !', economie: 'Économie enregistrée, merci !', nuisibles: 'Rapport enregistré', malus: 'Malus enregistré' }[type],
+        { anomalie: 'L’équipe est prévenue par mail', economie: 'Le contrôle qualité va la valider', nuisibles: 'Prochain passage dans 2 mois', malus: 'L’équipe est prévenue par mail' }[type]);
+      await chargerH(true); haccp();
+    };
+  }
+
+  function haccpValider() {
+    const l = H.aValider || [];
+    A.innerHTML = enteteH('À valider · ' + l.length) + `<div class="scr">${conseil('Regarde chaque photo. <b>Valider</b> si c’est bon. <b>À refaire</b> avec un mot si ce n’est pas bon : l’équipe reçoit un mail. Sans réponse, c’est validé automatiquement après 3 jours.')}
+      ${l.length ? l.map((x) => `<div class="c"><div class="row"><b>${esc(x.titre)}</b><span class="pill info">${{ photo: 'Photo', anomalie: 'Correction', economie: 'Économie' }[x.type]}</span></div>
+        ${x.type === 'anomalie' ? `<div class="g2"><div class="slot">${imgH(x.avant, 'phh petit')}<small>Avant</small></div><div class="slot">${imgH(x.photo, 'phh petit')}<small>Après</small></div></div>` : imgH(x.photo)}
+        <small class="mut">${esc(x.nom)} le ${jourMois(x.date)} · validée automatiquement le ${jourMois(x.auto)}</small>
+        <div class="g2"><button class="btn sec rougebord" data-n="${esc(x.id)}" data-t="${x.type}">✗ ${x.type === 'anomalie' ? 'Rouvrir' : x.type === 'economie' ? 'Refuser' : 'À refaire'}</button><button class="btn vertbtn" data-o="${esc(x.id)}" data-t="${x.type}">✓ Valider</button></div></div>`).join('') : '<p class="mut centre">Rien à valider pour le moment.</p>'}</div>`;
+    chargerImgsH();
+    document.getElementById('ret').onclick = () => haccp();
+    const juger = async (type, id, ok, motif) => {
+      try { const r = await attendre('Enregistrement…', () => api('haccp_juger', { type, id, ok, motif })); H.aValider = r.aValider; H.campagne = null; bipOk(); }
+      catch (e) { bipAlerte(); alert(e.message); }
+      await chargerH(true); haccpValider();
+    };
+    A.querySelectorAll('[data-o]').forEach((b) => b.onclick = () => juger(b.dataset.t, b.dataset.o, true, ''));
+    A.querySelectorAll('[data-n]').forEach((b) => b.onclick = () => demanderTexte('Pourquoi ?', 'Un mot pour l’équipe : ce qu’il faut refaire.', 'Envoyer', (m) => juger(b.dataset.t, b.dataset.n, false, m)));
   }
 
   /* ---------- Douchette Bluetooth (clavier) : prête pour plus tard ---------- */

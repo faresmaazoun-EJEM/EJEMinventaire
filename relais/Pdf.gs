@@ -33,7 +33,8 @@ var DOCS_ISO_DEFAUT = {
   reception: { titre: 'Fiche de réception & contrôle', code: 'FOR-LOG-02', version: '07', procedure: 'PRO-LOG-01', date: '13/12/2026' },
   inventaire: { titre: 'Rapport d\'inventaire', code: 'FOR-LOG-10', version: '01', procedure: 'PRO-LOG-02', date: '15/12/2026' },
   pointage: { titre: 'Pointage du bon de livraison', code: 'FOR-LOG-11', version: '01', procedure: 'PRO-LOG-03', date: '15/12/2026' },
-  bilan: { titre: 'Bilan journalier du pointage BL', code: 'FOR-LOG-12', version: '01', procedure: 'PRO-LOG-03', date: '15/12/2026' }
+  bilan: { titre: 'Bilan journalier du pointage BL', code: 'FOR-LOG-12', version: '01', procedure: 'PRO-LOG-03', date: '15/12/2026' },
+  haccp: { titre: 'Registre photo hygiène & HACCP du dépôt', code: 'FOR-LOG-03', version: '01', procedure: 'PRO-LOG-02', date: '16/12/2026' }
 };
 var LOGO_PDF_URL = 'https://faresmaazoun-ejem.github.io/EJEMinventaire/logo-ejem-pdf.jpg';
 
