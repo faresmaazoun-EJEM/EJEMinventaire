@@ -29,7 +29,7 @@ var NON_COMPTE_JOURS = 90;
 var TZ = 'Africa/Tunis';
 
 var ONGLETS = {
-  Magasiniers: ['id', 'employe_id', 'nom', 'email', 'sel', 'pin_hash', 'pin_source', 'actif'],
+  Magasiniers: ['id', 'employe_id', 'nom', 'email', 'sel', 'pin_hash', 'pin_source', 'actif', 'role'],
   Sessions: ['jeton', 'magasinier_id', 'expire'],
   Inventaires: ['id', 'emplacement_id', 'emplacement', 'magasinier_id', 'nom', 'mode', 'statut', 'debut', 'fin',
     'maj', 'attendu', 'palettes', 'points', 'comptes', 'comptes2', 'recap', 'pdf_id', 'odoo', 'erreur', 'type', 'zones', 'unite'],
@@ -72,6 +72,21 @@ function doPost(e) {
       else if (a === 'rec_chercher') r = recChercher_(m, q);
       else if (a === 'rec_terminer') r = recTerminer_(m, q);
       else if (a === 'verifier') r = verifier_(m, q);
+      else if (a === 'haccp_accueil') r = haccpAccueil_(m);
+      else if (a === 'haccp_photo') r = haccpPhoto_(m, q);
+      else if (a === 'haccp_modele') r = haccpModele_(m, q);
+      else if (a === 'haccp_signaler') r = haccpSignaler_(m, q);
+      else if (a === 'haccp_corriger') r = haccpCorriger_(m, q);
+      else if (a === 'haccp_economie') r = haccpEconomie_(m, q);
+      else if (a === 'haccp_malus') r = haccpMalus_(m, q);
+      else if (a === 'haccp_passage') r = haccpPassage_(m, q);
+      else if (a === 'haccp_historique') r = haccpHistorique_(m, q);
+      else if (a === 'haccp_pdf') r = haccpPdf_(m, q);
+      else if (a === 'haccp_registre_pdf') r = haccpRegistrePdf_(m, q);
+      else if (a === 'haccp_contrat') r = haccpContrat_(m, q);
+      else if (a === 'historique_stock') r = historiqueStock_(m, q);
+      else if (a === 'doc_pdf') r = docPdf_(m, q);
+      else if (a === 'haccp_img') r = imageH_(q.id);
       else throw new Error('Action inconnue');
     }
     r.ok = true;
@@ -154,7 +169,8 @@ function accueil_(m) {
   var invs = lire_('Inventaires'), occ = {};
   try { occ = occupationOdoo_(); } catch (e) { occ = {}; }
   return {
-    magasinier: { id: m.id, nom: m.nom }, essai: essai_(), manuel: manuelAutorise_(), jauges: essai_() ? null : jaugesEquipe_(),
+    magasinier: { id: m.id, nom: m.nom, qualite: m.role === 'qualite' }, essai: essai_(), manuel: manuelAutorise_(), equipe: equipeAccueil_(),
+    compteurInventaire: (function () { try { return compteurInventaire_(); } catch (e) { return null; } })(),
     emplacements: EMPLACEMENTS.map(function (z) {
       var enCours = invs.filter(function (i) { return Number(i.emplacement_id) === z.id && i.statut === 'en_cours' && i.zones; })[0];   // les comptages d'avant les zones (sans « zones ») sont ignorés
       var dernier = invs.filter(function (i) { return Number(i.emplacement_id) === z.id && i.statut === 'termine'; }).pop();
@@ -483,7 +499,10 @@ function adminAppel_(q) {
   var f = { donnees: adminDonnees, detail: adminDetail, pdf: adminPdf, magasinier: adminMagasinier, importer: adminImporter,
     reglages: adminReglages, annuler: adminAnnuler, liberer: adminLiberer, cle: adminCleOdoo, rouvrir: adminRouvrirZone,
     nonComptes: adminNonComptes, pdfControle: adminPdfControle, pdfReception: adminPdfReception, receptionsOdoo: adminReceptionsOdoo,
-    rattacher: adminRattacher, supprimerReception: adminSupprimerReception, kpi: adminKpi, cible: adminCible, journalBL: adminJournalBL }[q.fn];
+    rattacher: adminRattacher, supprimerReception: adminSupprimerReception, kpi: adminKpi, cible: adminCible, journalBL: adminJournalBL,
+    haccp: adminHaccp, haccpImg: adminHaccpImg, haccpPdf: adminHaccpPdf, haccpCloturer: adminHaccpCloturer, haccpReglages: adminHaccpReglages,
+    haccpPassage: adminHaccpPassage, haccpContrat: adminHaccpContrat, haccpSupprimer: adminHaccpSupprimer, haccpContratPdf: adminHaccpContratPdf, haccpRegistrePdf: adminHaccpRegistrePdf,
+    haccpPassagePdf: adminHaccpPassagePdf, equipe: adminEquipe, poids: adminPoids }[q.fn];
   if (!f) throw new Error('Fonction admin inconnue');
   return { v: f.apply(null, [String(q.k || '')].concat(q.args || [])) };
 }

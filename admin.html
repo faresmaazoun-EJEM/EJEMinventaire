@@ -45,12 +45,16 @@
   .carte-t b { color:var(--prune); }
   .info { display:inline-block; width:18px; height:18px; border-radius:50%; background:#eee; text-align:center; font-size:12px; line-height:18px; cursor:pointer; }
   .carte-c { border-top:1px solid var(--bord); padding-top:8px; }
+  .btn.mini { padding:3px 8px; font-size:12px; }
+  .fenetre { position:fixed; inset:0; background:#000a; display:flex; align-items:center; justify-content:center; z-index:50; cursor:pointer; }
+  .fenetre div { background:#fff; padding:14px; border-radius:8px; max-width:92vw; max-height:92vh; display:flex; flex-direction:column; gap:8px; }
+  .fenetre img { max-width:86vw; max-height:78vh; object-fit:contain; }
 </style>
 </head>
 <body>
 <header>
   <img src="logo-ejem.jpg" alt="EJEM">
-  <h1>EJEM Stock · Inventaire, pointage BL et réception · Administration</h1>
+  <h1>EJEM Stock · Inventaire, pointage BL, réception et HACCP · Administration</h1>
   <span id="compteur-cle" class="mode" title="Jours restants avant l'expiration de la clé API Odoo"></span>
   <span id="mode" class="mode"></span>
 </header>
@@ -60,6 +64,8 @@
   <button data-o="rec">Réceptions</button>
   <button data-o="kpi">Indicateurs (KPI)</button>
   <button data-o="nc">Non comptés (90 j)</button>
+  <button data-o="scores">Scores et primes</button>
+  <button data-o="haccp">HACCP dépôt</button>
   <button data-o="mag">Magasiniers</button>
   <button data-o="reg">Réglages</button>
 </nav>
@@ -122,12 +128,20 @@
     <div id="t-nc"></div>
   </section>
 
+  <section id="o-scores" hidden>
+    <div id="t-scores"></div>
+  </section>
+
+  <section id="o-haccp" hidden>
+    <div id="t-haccp"></div>
+  </section>
+
   <section id="o-mag" hidden>
     <div class="barre">
       <button class="btn" onclick="editer()">Ajouter un magasinier</button>
       <button class="btn sec" onclick="importer()">Importer depuis Odoo (Logistique & Magasinage)</button>
     </div>
-    <table><thead><tr><th>Nom</th><th>E-mail de connexion</th><th>Code PIN</th><th>Actif</th><th></th></tr></thead><tbody id="t-mag"></tbody></table>
+    <table><thead><tr><th>Nom</th><th>E-mail de connexion</th><th>Code PIN</th><th>Profil</th><th>Actif</th><th></th></tr></thead><tbody id="t-mag"></tbody></table>
     <div id="edit"></div>
   </section>
 
@@ -176,7 +190,10 @@ function msg(t, ok) { var m = $('msg'); m.textContent = t; m.className = 'msg ' 
 var FN = { adminDonnees: 'donnees', adminDetail: 'detail', adminPdf: 'pdf', adminMagasinier: 'magasinier', adminImporter: 'importer',
   adminReglages: 'reglages', adminAnnuler: 'annuler', adminLiberer: 'liberer', adminCleOdoo: 'cle', adminRouvrirZone: 'rouvrir',
   adminNonComptes: 'nonComptes', adminPdfControle: 'pdfControle', adminPdfReception: 'pdfReception', adminReceptionsOdoo: 'receptionsOdoo',
-  adminRattacher: 'rattacher', adminSupprimerReception: 'supprimerReception', adminKpi: 'kpi', adminCible: 'cible', adminJournalBL: 'journalBL' };
+  adminRattacher: 'rattacher', adminSupprimerReception: 'supprimerReception', adminKpi: 'kpi', adminCible: 'cible', adminJournalBL: 'journalBL',
+  adminHaccp: 'haccp', adminHaccpImg: 'haccpImg', adminHaccpPdf: 'haccpPdf', adminHaccpCloturer: 'haccpCloturer', adminHaccpReglages: 'haccpReglages',
+  adminHaccpPassage: 'haccpPassage', adminHaccpContrat: 'haccpContrat', adminHaccpSupprimer: 'haccpSupprimer', adminHaccpContratPdf: 'haccpContratPdf',
+  adminHaccpPassagePdf: 'haccpPassagePdf', adminHaccpRegistrePdf: 'haccpRegistrePdf', adminEquipe: 'equipe', adminPoids: 'poids' };
 function appel(fn, args, suite) {
   if (!CLE) return msg('Lien d\'administration invalide : utiliser le bouton « Inventaire » dans Odoo.', false);
   fetch(window.RELAY_URL, { method: 'POST', body: JSON.stringify({ action: 'admin', fn: FN[fn], k: CLE, args: args || [] }) })
@@ -189,9 +206,11 @@ function date(iso) { if (!iso) return ''; var d = new Date(iso); return d.toLoca
 document.querySelectorAll('nav button').forEach(function (b) {
   b.onclick = function () {
     document.querySelectorAll('nav button').forEach(function (x) { x.classList.toggle('on', x === b); });
-    ['inv', 'bl', 'rec', 'kpi', 'nc', 'mag', 'reg'].forEach(function (o) { $('o-' + o).hidden = o !== b.dataset.o; });
+    ['inv', 'bl', 'rec', 'kpi', 'nc', 'scores', 'haccp', 'mag', 'reg'].forEach(function (o) { $('o-' + o).hidden = o !== b.dataset.o; });
     if (b.dataset.o === 'bl' && !J) journalBL();
     if (b.dataset.o === 'kpi' && !K) kpi();
+    if (b.dataset.o === 'haccp' && !HA) haccp();
+    if (b.dataset.o === 'scores' && !EQ) scores();
   };
 });
 // Réceptions : 90 derniers jours par défaut (le champ « Du » peut être vidé pour tout voir).
@@ -209,7 +228,7 @@ function afficher() {
   $('mode').className = 'mode ' + D.reglages.mode;
   $('r-mode').value = D.reglages.mode; $('r-dest').value = D.reglages.destinataires; $('r-manuel').checked = D.reglages.manuel;
   $('r-zones').innerHTML = D.zones.map(function (z) { return '<div class="champ"><label><b>' + esc(z.code) + '</b>' + (z.rangement ? ' (articles rangés par zone)' : ' (zones pour partager le travail)') + '</label><input data-zc="' + esc(z.code) + '" value="' + esc(z.zones.join(', ')) + '"></div>'; }).join('');
-  var NOMS_DOCS = { reception: 'Réception', inventaire: 'Inventaire', pointage: 'Pointage BL', bilan: 'Bilan 16 h 30' };
+  var NOMS_DOCS = { reception: 'Réception', inventaire: 'Inventaire', pointage: 'Pointage BL', bilan: 'Bilan 16 h 30', haccp: 'Journal de bord du dépôt', passage: 'Fiche de passage prestataire', prestataires: 'Registre des prestataires' };
   $('r-docs').innerHTML = (D.reglages.docs || []).map(function (d) {
     return '<tr><td>' + esc(NOMS_DOCS[d.cle] || d.cle) + '</td>' + ['titre', 'code', 'version', 'procedure', 'date'].map(function (k) {
       return '<td><input data-doc="' + esc(d.cle) + '" data-k="' + k + '" value="' + esc(d[k]) + '" style="width:100%"></td>'; }).join('') + '</tr>';
@@ -245,9 +264,9 @@ function afficher() {
       (i.statut === 'en_cours' ? '<button class="btn" onclick="event.stopPropagation();liberer(\'' + esc(i.id) + '\')">Libérer</button> <button class="btn dang" onclick="event.stopPropagation();annuler(\'' + esc(i.id) + '\')">Annuler</button>' : '') + '</td></tr>';
   }).join('') : '<tr><td colspan="12" class="aide">Aucun inventaire.</td></tr>';
   $('t-mag').innerHTML = D.magasiniers.map(function (m) {
-    return '<tr><td>' + esc(m.nom) + '</td><td>' + esc(m.email) + '</td><td>' + esc(m.pin) + '</td><td>' + (m.actif ? 'Oui' : '<span class="rouge">Non</span>') +
+    return '<tr><td>' + esc(m.nom) + '</td><td>' + esc(m.email) + '</td><td>' + esc(m.pin) + '</td><td>' + (m.role === 'qualite' ? '<b>Contrôle qualité</b>' : 'Magasinier') + '</td><td>' + (m.actif ? 'Oui' : '<span class="rouge">Non</span>') +
       '</td><td><button class="btn sec" onclick="editer(\'' + esc(m.id) + '\')">Modifier</button></td></tr>';
-  }).join('') || '<tr><td colspan="5" class="aide">Aucun magasinier. Cliquer sur « Importer depuis Odoo ».</td></tr>';
+  }).join('') || '<tr><td colspan="6" class="aide">Aucun magasinier. Cliquer sur « Importer depuis Odoo ».</td></tr>';
 }
 
 var MODES = { pas_pointe: '<span class="pill p-erreur">Pas pointé</span>', scanne: '<span class="vert">Scanné</span>', main: '<span class="pill p-en_cours">À la main</span>', mixte: '<span class="pill p-essai">Mixte</span>', vide: 'Rien pointé' };
@@ -469,13 +488,14 @@ function editer(id) {
     '<div class="champ"><label>Nom</label><input id="e-nom" value="' + esc(m.nom) + '"></div>' +
     '<div class="champ"><label>E-mail de connexion</label><input id="e-mail" value="' + esc(m.email) + '"></div>' +
     '<div class="champ"><label>' + (id ? 'Nouveau code PIN (laisser vide pour ne pas changer)' : 'Code PIN') + '</label><input id="e-pin" inputmode="numeric" autocomplete="off"><span class="aide">Chiffres uniquement, 4 au minimum. Changer le PIN déconnecte ses téléphones.</span></div>' +
+    '<div class="champ"><label>Profil</label><select id="e-role"><option value="">Magasinier</option><option value="qualite"' + (m.role === 'qualite' ? ' selected' : '') + '>Contrôle qualité (samedi : choses à faire, malus, photos modèles)</option></select><span class="aide">Le contrôle qualité n\'a pas de part dans le score de l\'équipe.</span></div>' +
     (id ? '<div class="champ"><label><input type="checkbox" id="e-actif"' + (m.actif ? ' checked' : '') + '> Actif (peut se connecter)</label></div>' : '') +
     '<button class="btn" onclick="sauverMag(\'' + (id || '') + '\')">Enregistrer</button> <button class="btn sec" onclick="$(\'edit\').innerHTML=\'\'">Fermer</button></div>';
   $('edit').scrollIntoView({ behavior: 'smooth' });
 }
 
 function sauverMag(id) {
-  var x = { id: id || '', nom: $('e-nom').value, email: $('e-mail').value, pin: $('e-pin').value };
+  var x = { id: id || '', nom: $('e-nom').value, email: $('e-mail').value, pin: $('e-pin').value, role: $('e-role').value };
   if (id) x.actif = $('e-actif').checked;
   appel('adminMagasinier', [x], function (d) { D = d; afficher(); $('edit').innerHTML = ''; msg('Enregistré.', true); });
 }
@@ -497,6 +517,184 @@ function enregistrerReglages() {
   var zones = {}; document.querySelectorAll('[data-zc]').forEach(function (x) { zones[x.dataset.zc] = x.value; });
   var docs = {}; document.querySelectorAll('[data-doc]').forEach(function (x) { (docs[x.dataset.doc] = docs[x.dataset.doc] || {})[x.dataset.k] = x.value; });
   appel('adminReglages', [{ mode: m, destinataires: $('r-dest').value, manuel: $('r-manuel').checked, zones: zones, docs: docs }], function (d) { D = d; afficher(); msg('Réglages enregistrés.', true); });
+}
+
+/* ===================== HACCP dépôt ===================== */
+var HA = null, HMOIS = '';
+function moisListe() {
+  var l = [], d = new Date(); d.setDate(1);
+  for (var i = 0; i < 18; i++) { l.push(d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2)); d.setMonth(d.getMonth() - 1); }
+  return l;
+}
+function moisLib(m) { return ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'][+m.slice(5, 7) - 1] + ' ' + m.slice(0, 4); }
+function haccp(mois) {
+  HMOIS = mois || HMOIS || '';
+  $('t-haccp').innerHTML = '<p class="aide">Chargement…</p>';
+  appel('adminHaccp', [HMOIS], function (h) { HA = h; HMOIS = h.mois; afficherHaccp(); });
+}
+function jour(iso) { return iso ? new Date(iso).toLocaleDateString('fr-FR') : ''; }
+function hImg(id, t) { return id ? '<button class="btn sec mini" onclick="voirImg(\'' + esc(id) + '\',\'' + esc(t || '').replace(/'/g, ' ') + '\')">📷 Voir</button>' : '<span class="aide">—</span>'; }
+function voirImg(id, t) {
+  var f = document.createElement('div'); f.className = 'fenetre'; f.onclick = function () { f.remove(); };
+  f.innerHTML = '<div><b>' + esc(t) + '</b><p class="aide">Chargement…</p></div>'; document.body.appendChild(f);
+  appel('adminHaccpImg', [id], function (r) { f.innerHTML = '<div><b>' + esc(t) + '</b><img src="' + r.data + '"><p class="aide">Cliquer pour fermer</p></div>'; });
+}
+function afficherHaccp() {
+  var h = HA, s = h.score, b = s.blocs || {}, k = s.kpi || {}, c = h.campagne;
+  var sel = '<select id="h-mois" onchange="haccp(this.value)">' + moisListe().map(function (m) { return '<option value="' + m + '"' + (m === h.mois ? ' selected' : '') + '>' + moisLib(m) + '</option>'; }).join('') + '</select>';
+  var etat = h.rapport ? '<span class="pill p-termine">Clôturé le ' + jour(h.rapport.cloture_le) + (h.rapport.mode === 'essai' ? ' (essai)' : '') + '</span>'
+    : h.mois === h.courant ? '<span class="pill p-en_cours">Mois en cours : score d\'équipe provisoire (l\'équipe le voit, jamais la prime)</span>' : '<span class="pill p-erreur">Non clôturé</span>';
+  var kp = function (x, nom, cle, u) {
+    if (!x) return '';
+    return '<div class="carte"><div class="carte-t"><b>' + nom + '</b></div><div style="text-align:center">' + jaugeSvg(x.v, cle === 'nuis' ? null : x.cible) +
+      '<div class="aide">' + esc(x.calc) + '</div><div class="aide">' + (cle === 'nuis' ? 'objectif 0 constat' : 'cible du moment ' + x.cible + ' % · objectif ' + x.finale + ' %') + '</div></div>' +
+      (cle !== 'nuis' ? '<div class="carte-c"><input id="hc-' + cle + '" style="width:70px" placeholder="%" value="' + (h.cibles[cle] == null ? '' : h.cibles[cle]) + '"> <button class="btn sec" onclick="cibleH(\'' + cle + '\')">Fixer la cible</button></div>' : '') + '</div>';
+  };
+  var ligne = function (nom, regle, n, pts) { return '<tr><td>' + nom + '</td><td class="aide">' + regle + '</td><td>' + n + '</td><td><b>' + pts + '</b></td></tr>'; };
+  var grp = {}; c.points.forEach(function (p) { (grp[p.groupe] = grp[p.groupe] || []).push(p); });
+  var ST = { w: '<span class="pill p-en_cours">À prendre</span>', a: '<span class="pill p-termine">Prise</span>', v: '<span class="pill p-termine">Prise</span>', r: '<span class="pill p-erreur">Refusée (ancienne règle)</span>' };
+  var anos = h.anomalies.filter(function (a) { return a.date.slice(0, 7) === h.mois || (a.corrige_le || '').slice(0, 7) === h.mois || a.statut === 'open'; });
+  var annees = {}; h.rapports.forEach(function (r) { annees[r.mois.slice(0, 4)] = 1; });
+  $('t-haccp').innerHTML =
+    '<div class="barre">' + sel + etat + ' <button class="btn sec" onclick="pdfHaccp()">Journal de bord FOR-LOG-03' + (h.rapport ? '' : ' (aperçu)') + '</button>' +
+    (h.mois < h.courant ? ' <button class="btn" onclick="cloturerHaccp()">' + (h.rapport ? 'Refaire la clôture' : 'Clôturer ce mois') + '</button>' : '') +
+    ' <span class="aide">Contrôle qualité : ' + (h.qualite.length ? esc(h.qualite.join(', ')) : '<span class="rouge">personne (onglet Magasiniers › Modifier › Profil)</span>') + '</span></div>' +
+    '<div class="cartes"><div class="carte" style="text-align:center"><div class="aide">Score de l\'équipe</div><div style="font-size:44px;font-weight:700;color:var(--sarcelle)">' + s.score + '<small style="font-size:18px">/100</small></div>' +
+      '<div class="aide">' + (s.malusTotal ? '<span class="rouge">Malus TOTAL : score à 0</span>' : '') + '</div></div>' +
+    '<div class="carte" style="text-align:center"><div class="aide">Prime HACCP (la même pour chaque magasinier)</div><div style="font-size:44px;font-weight:700;color:#1e8e3e">' + s.prime + ' <small style="font-size:18px">jour' + (s.prime > 1 ? 's' : '') + '</small></div>' +
+      '<div class="aide">' + s.score + ' % × 4 jours = ' + String(Math.round(s.score * 4) / 100).replace('.', ',') + ', arrondi au jour supérieur</div></div>' +
+    '<div class="carte"><b>Campagne photo</b><div style="font-size:28px;font-weight:700">' + c.faites + ' / ' + c.total + '</div><div class="aide">photos prises (dont le showroom, hors ISO)</div></div></div>' +
+    '<div class="panneau"><h3>Calcul du score</h3><table><tr><th>Bloc</th><th>Règle</th><th>Ce mois</th><th>Points</th></tr>' +
+      ligne('Photos du mois', '50 × prises / ' + b.pointsIso, b.photosValidees + ' / ' + b.pointsIso, String(b.socle).replace('.', ',')) +
+      ligne('Anomalies trouvées et corrigées par l\'équipe', '+5 chacune', b.anoEquipe, '+' + 5 * b.anoEquipe) +
+      ligne('Anomalies et choses à faire du contrôle qualité corrigées en 7 j ou moins', '+2 chacune', b.anoQualite, '+' + 2 * b.anoQualite) +
+      ligne('Économies documentées', '+5 chacune', b.economies + ' (' + b.montantEco + ' TND)', '+' + 5 * b.economies) +
+      ligne('Anomalies non corrigées après 7 jours', '−5, une seule fois', b.retards, '−' + 5 * b.retards) +
+      ligne('Malus du contrôle qualité', '−5, −10, −25, −50 ou la totalité', b.malus, s.malusTotal ? 'score à 0' : '−' + b.malusPts) +
+      '<tr><th colspan="3">Score de l\'équipe (de 0 à 100)</th><th>' + s.score + ' / 100</th></tr></table>' +
+      (h.rapport ? '' : '<p class="aide">Provisoire. Aucune validation : une photo, une correction ou une économie compte dès qu\'elle est enregistrée. Clôture automatique le 1er du mois suivant à 7 h (journal de bord par mail).</p>') + '</div>' +
+    '<div class="panneau"><h3>Part de chacun (admin seulement, pour information : absente du journal de bord)</h3><table><tr><th>Magasinier</th><th>Photos prises</th><th>Anomalies équipe corrigées</th><th>Anomalies qualité corrigées</th><th>Économies</th><th>Points</th><th>Part</th></tr>' +
+      ((s.parts || []).map(function (p) { return '<tr><td>' + esc(p.nom) + '</td><td>' + p.photos + '</td><td>' + p.anoEquipe + '</td><td>' + p.anoQualite + '</td><td>' + p.eco + '</td><td>' + String(p.points).replace('.', ',') + '</td><td>' + p.part + ' %</td></tr>'; }).join('') || '<tr><td colspan="7" class="aide">Aucune action.</td></tr>') + '</table>' +
+      '<p class="aide">Une photo prise vaut 50/' + b.pointsIso + ' point ; les points d\'une anomalie vont à celui qui la corrige (signaler ne rapporte rien personnellement) ; une économie, 5 points à son auteur.</p></div>' +
+    '<div class="panneau"><h3>Indicateurs du mois (EN-QUA-05)</h3><div class="cartes">' + kp(k.bph, 'Réalisation des contrôles BPH', 'bph') + kp(k.hyg, 'Conformité hygiène des locaux', 'hyg') + kp(k.nuis, 'Constats nuisibles', 'nuis') + kp(k.anos, 'Anomalies corrigées ≤ 7 j', 'anos') + kp(k.presta, 'Passages prestataires à l\'heure (12 mois)', 'presta') + '</div></div>' +
+    '<div class="panneau"><h3>Campagne photo de ' + esc(h.libelle) + '</h3><table><tr><th>Endroit</th><th>Photo</th><th>État</th><th>Par</th><th>Le</th><th>Photo modèle</th><th>Photo du mois</th></tr>' +
+      Object.keys(grp).map(function (g) { return grp[g].map(function (p) {
+        return '<tr><td><b>' + esc(g) + '</b>' + (p.iso ? '' : ' <span class="aide">(hors ISO)</span>') + '</td><td>' + esc(p.libelle) + '</td><td>' + ST[p.statut] + (p.motif ? '<div class="aide">' + esc(p.motif) + '</div>' : '') + '</td><td>' + esc(p.nom) + '</td><td>' + jour(p.date) + '</td><td>' + hImg(p.modele, 'Modèle ' + g + ' ' + p.libelle) + '</td><td>' + hImg(p.photo_id, g + ' ' + p.libelle) + '</td></tr>';
+      }).join(''); }).join('') + '</table></div>' +
+    '<div class="panneau"><h3>Registre des anomalies (FOR-MAN-01)</h3><table><tr><th>N°</th><th>Endroit</th><th>Problème</th><th>Signalée par</th><th>Le</th><th>Corrigée par</th><th>Le</th><th>État</th><th>Avant</th><th>Après</th></tr>' +
+      (anos.map(function (a) {
+        var st = a.statut === 'done' || a.statut === 'fixed' ? '<span class="pill p-termine">Corrigée</span>' : a.retard ? '<span class="pill p-erreur">En retard</span>' : '<span class="pill p-en_cours">À corriger avant le ' + jour(a.echeance) + '</span>';
+        return '<tr><td>' + esc(a.id) + (a.genre === 'tache' ? ' <span class="aide">(chose à faire)</span>' : '') + '</td><td>' + esc(a.zone) + '</td><td>' + esc(a.note) + '</td><td>' + esc(a.signale) + (a.source === 'qualite' ? ' <span class="aide">(qualité)</span>' : '') + '</td><td>' + jour(a.date) + '</td><td>' + esc(a.corrige || '') + '</td><td>' + jour(a.corrige_le) + '</td><td>' + st + '</td><td>' + hImg(a.avant, a.id + ' avant') + '</td><td>' + hImg(a.apres, a.id + ' après') + '</td></tr>';
+      }).join('') || '<tr><td colspan="10" class="aide">Aucune anomalie.</td></tr>') + '</table></div>' +
+    '<div class="panneau"><h3>Économies documentées</h3><table><tr><th>Date</th><th>Ce qui a été fait</th><th>TND évités</th><th>Par</th><th>Score</th><th>Photo</th></tr>' +
+      (h.economies.map(function (e) { return '<tr><td>' + jour(e.date) + '</td><td>' + esc(e.quoi) + '</td><td>' + e.montant + '</td><td>' + esc(e.nom) + '</td><td>' + ({ a: 'Comptée', v: 'Comptée', r: 'Refusée (ancienne règle)' }[e.statut]) + '</td><td>' + hImg(e.photo, e.quoi) + '</td></tr>'; }).join('') || '<tr><td colspan="6" class="aide">Aucune économie ce mois-ci.</td></tr>') + '</table>' +
+    '<h3 style="margin-top:16px">Malus du contrôle qualité</h3><table><tr><th>Date</th><th>Endroit</th><th>Raison</th><th>Gravité</th><th>Par</th><th>Photo</th></tr>' +
+      (h.malus.map(function (x) { return '<tr><td>' + jour(x.date) + '</td><td>' + esc(x.zone) + '</td><td>' + esc(x.mot) + '</td><td class="rouge">' + (x.valeur === 'tout' ? 'Totalité' : '−' + x.valeur) + '</td><td>' + esc(x.nom) + '</td><td>' + hImg(x.photo, x.mot) + '</td></tr>'; }).join('') || '<tr><td colspan="6" class="aide">Aucun malus ce mois-ci.</td></tr>') + '</table></div>' +
+    prestaHtml(h) +
+    '<div class="panneau"><h3>Journal des rapports clôturés</h3><div class="barre"><select id="h-an" onchange="filtrerRapports()"><option value="">Toutes les années</option>' + Object.keys(annees).sort().reverse().map(function (a) { return '<option>' + a + '</option>'; }).join('') + '</select>' +
+      '<select id="h-m" onchange="filtrerRapports()"><option value="">Tous les mois</option>' + ['01', '02', '03', '04', '05', '06', '07', '08', '09', '10', '11', '12'].map(function (m) { return '<option value="' + m + '">' + moisLib('2000-' + m).split(' ')[0] + '</option>'; }).join('') + '</select></div><div id="h-rap"></div></div>' +
+    '<div class="panneau"><h3>Réglages HACCP et prestataires</h3><div class="champ"><label>Mode</label><select id="h-mode"><option value="essai"' + (h.essai ? ' selected' : '') + '>ESSAI : mails et PDF marqués ESSAI</option><option value="reel"' + (h.essai ? '' : ' selected') + '>RÉEL : registre officiel</option></select></div>' +
+      '<button class="btn" onclick="modeHaccp()">Enregistrer</button><p class="aide">Pour donner le profil contrôle qualité (choses à faire, malus, photos modèles) : onglet Magasiniers › Modifier › Profil. Pour lancer le rappel J-7, les alertes de retard des prestataires et le journal de bord du 1er : exécuter une fois activerHaccp() dans l\'éditeur Apps Script.</p></div>';
+  filtrerRapports();
+}
+function filtrerRapports() {
+  var an = $('h-an') ? $('h-an').value : '', m = $('h-m') ? $('h-m').value : '';
+  var l = HA.rapports.filter(function (r) { return (!an || r.mois.slice(0, 4) === an) && (!m || r.mois.slice(5, 7) === m); });
+  $('h-rap').innerHTML = '<table><tr><th>Mois</th><th>Clôturé le</th><th>Mode</th><th>Score HACCP</th><th>Prime HACCP</th><th></th></tr>' + (l.map(function (r) {
+    return '<tr class="cl" onclick="haccp(\'' + r.mois + '\')"><td>' + esc(r.libelle) + '</td><td>' + jour(r.cloture_le) + '</td><td><span class="pill p-' + r.mode + '">' + (r.mode === 'essai' ? 'Essai' : 'Réel') + '</span></td><td><b>' + r.score + '/100</b></td><td>' + r.prime + ' j</td><td><button class="btn sec" onclick="event.stopPropagation();pdfHaccp(\'' + r.mois + '\')">PDF</button></td></tr>';
+  }).join('') || '<tr><td colspan="6" class="aide">Aucun rapport clôturé pour ce filtre.</td></tr>') + '</table>';
+}
+function pdfHaccp(mois) { msg('Préparation du PDF…', true); appel('adminHaccpPdf', [mois || HMOIS], telecharger); }
+function cloturerHaccp() {
+  if (!confirm('Clôturer ' + moisLib(HMOIS) + ' ? Les scores d\'équipe et le journal de bord (PDF) sont calculés et le mail part aux deux adresses du dépôt.')) return;
+  msg('Clôture en cours…', true);
+  appel('adminHaccpCloturer', [HMOIS], function (h) { HA = h; afficherHaccp(); msg('Mois clôturé, mail envoyé.', true); });
+}
+function cibleH(k) {
+  var c = {}; c[k] = $('hc-' + k).value;
+  appel('adminHaccpReglages', [{ cibles: Object.assign({}, HA.cibles, c), mois: HMOIS }], function (h) { HA = h; afficherHaccp(); msg('Cible enregistrée.', true); });
+}
+function modeHaccp() {
+  var m = $('h-mode').value;
+  if (m === 'reel' && HA.essai && !confirm('Passer le suivi HACCP en mode RÉEL ? Les mails et le registre ne seront plus marqués ESSAI.')) return;
+  appel('adminHaccpReglages', [{ mode: m, mois: HMOIS }], function (h) { HA = h; afficherHaccp(); msg('Mode HACCP enregistré.', true); });
+}
+
+/* ----- Prestataires (dans l'onglet HACCP) ----- */
+var PRES_LIB = { nuisibles: 'Lutte contre les nuisibles', extincteurs: 'Contrôle des extincteurs' };
+function dIso(d) { return d ? String(d).slice(0, 10).split('-').reverse().join('/') : ''; }
+function prestaHtml(h) {
+  return '<div class="panneau"><h3>Prestataires</h3>' + ['nuisibles', 'extincteurs'].map(function (t) {
+    var e = h.prestataires[t], c = e.contrat, pass = h.passages.filter(function (p) { return p.type === t; });
+    return '<h4>' + PRES_LIB[t] + '</h4><p class="' + (e.retard ? 'rouge' : 'aide') + '">' + (e.dernier ? 'Dernier passage le ' + dIso(e.dernier) + ' · prochain le ' + dIso(e.echeance) + (e.retard ? ' : EN RETARD' : '') : 'Aucun passage enregistré.') + '</p>' +
+      '<p><b>Contrat :</b> ' + (c ? esc(c.prestataire) + (c.numero ? ' · n° ' + esc(c.numero) : '') + ' · ' + (c.tacite ? 'tacite reconduction depuis le ' + dIso(c.debut) : 'du ' + dIso(c.debut) + ' au ' + dIso(c.fin)) + (c.statut === 'expire' ? ' <b class="rouge">EXPIRÉ</b>' : '') +
+        ' · saisi par ' + esc(c.cree_par) + ' le ' + jour(c.cree_le) + ' ' + c.pages.map(function (id, i) { return hImg(id, 'Contrat page ' + (i + 1)); }).join(' ') + (c.pdf ? ' <button class="btn sec mini" onclick="pdfContrat(\'' + c.id + '\')">PDF</button>' : '') +
+        ' <button class="btn sec mini" onclick="supprimerH(\'contrat\',\'' + c.id + '\')">Supprimer</button>' : '<span class="aide">aucun (le magasinier le saisit au téléphone)</span>') +
+        ' <button class="btn sec mini" onclick="formContratAdmin(\'' + t + '\')">' + (c ? 'Remplacer le contrat' : 'Saisir le contrat') + '</button></p><div id="fc-' + t + '"></div>' +
+      '<table><tr><th>Date</th><th>Technicien</th><th>Note</th><th>Commentaire</th><th>Enregistré par</th><th>Prochain</th><th>Fiche</th><th>État</th><th></th></tr>' +
+      (pass.map(function (p) { return '<tr><td>' + dIso(p.date) + '</td><td>' + esc(p.technicien) + '</td><td>' + p.notePresta.n + '/' + p.notePresta.t + '</td><td>' + esc(p.note) + '</td><td>' + esc(p.nom) + '</td><td>' + dIso(p.prochain) + '</td><td>' +
+        p.pages.map(function (id, i) { return hImg(id, 'Fiche page ' + (i + 1)); }).join(' ') + ' ' + p.photos.map(function (id, i) { return hImg(id, 'Ajout ' + (i + 1)); }).join(' ') + '</td><td>' +
+        (p.supprime_le ? '<span class="rouge">Supprimé le ' + jour(p.supprime_le) + ' : ' + esc(p.motif_suppr) + '</span>' : '🔒 Verrouillé') + '</td><td><button class="btn sec mini" onclick="pdfPassage(\'' + p.id + '\')">PDF</button>' +
+        (p.supprime_le ? '' : ' <button class="btn sec mini" onclick="supprimerH(\'passage\',\'' + p.id + '\')">Supprimer</button>') + '</td></tr>'; }).join('') || '<tr><td colspan="9" class="aide">Aucun passage.</td></tr>') + '</table>' +
+      '<button class="btn sec" onclick="registreH(\'' + t + '\')">Registre FOR-LOG-14 (PDF)</button>';
+  }).join('') + '<h4>Journal d\'audit</h4><table><tr><th>Quand</th><th>Qui</th><th>Action</th><th>Motif</th></tr>' +
+    (h.audit.slice(0, 30).map(function (x) { return '<tr><td>' + date(x.date) + '</td><td>' + esc(x.par) + '</td><td>' + esc(x.action + ' ' + x.objet + ' ' + x.objet_id) + '</td><td>' + esc(x.motif) + '</td></tr>'; }).join('') || '<tr><td colspan="4" class="aide">—</td></tr>') + '</table></div>';
+}
+function pdfPassage(id) { msg('Préparation du PDF…', true); appel('adminHaccpPassagePdf', [id], telecharger); }
+function pdfContrat(id) { msg('Préparation du PDF…', true); appel('adminHaccpContratPdf', [id], telecharger); }
+function registreH(t) { msg('Préparation du PDF…', true); appel('adminHaccpRegistrePdf', [t], telecharger); }
+function supprimerH(objet, id) {
+  var m = prompt('Supprimer ce ' + objet + ' ? Il reste au registre, marqué supprimé. Motif (obligatoire) :'); if (!m) return;
+  appel('adminHaccpSupprimer', [objet, id, m], function (h) { HA = h; afficherHaccp(); msg('Supprimé (tracé au journal d\'audit).', true); });
+}
+function formContratAdmin(t) {
+  $('fc-' + t).innerHTML = '<div class="carte"><div class="champ"><label>Prestataire</label><input id="ca-p"></div><div class="champ"><label>N°</label><input id="ca-n"></div>' +
+    '<div class="champ"><label>Début</label><input id="ca-d" type="date"></div><div class="champ"><label><input id="ca-t" type="checkbox" checked> Tacite reconduction</label></div>' +
+    '<div class="champ"><label>Fin (durée fixe seulement)</label><input id="ca-f" type="date"></div><div class="champ"><label>Contrat (PDF ou photos)</label><input id="ca-x" type="file" accept="application/pdf,image/*" multiple></div>' +
+    '<button class="btn" onclick="envoyerContrat(\'' + t + '\')">Enregistrer (l\'ancien contrat est marqué remplacé)</button></div>';
+}
+function lireFichier(f) { return new Promise(function (ok, ko) { var r = new FileReader(); r.onload = function () { ok(r.result); }; r.onerror = ko; r.readAsDataURL(f); }); }
+function envoyerContrat(t) {
+  var fs = Array.prototype.slice.call($('ca-x').files || []);
+  Promise.all(fs.map(lireFichier)).then(function (l) {
+    var x = { type: t, prestataire: $('ca-p').value, numero: $('ca-n').value, debut: $('ca-d').value, tacite: $('ca-t').checked, fin: $('ca-f').value, mois: HMOIS, pages: [] };
+    l.forEach(function (d) { if (/^data:application\/pdf/.test(d)) x.pdf = d; else x.pages.push(d); });
+    msg('Enregistrement…', true);
+    appel('adminHaccpContrat', [x], function (h) { HA = h; afficherHaccp(); msg('Contrat enregistré et verrouillé.', true); });
+  });
+}
+
+/* ===================== Scores d'équipe et primes (admin seulement) ===================== */
+var EQ = null, EMOIS = '';
+function scores(mois) {
+  EMOIS = mois || EMOIS || '';
+  $('t-scores').innerHTML = '<p class="aide">Chargement…</p>';
+  appel('adminEquipe', [EMOIS], function (e) { EQ = e; EMOIS = e.mois; afficherScores(); });
+}
+function afficherScores() {
+  var e = EQ, ps = e.poidsScore, pp = e.poidsPrime, pr = e.primes;
+  var sel = '<select onchange="scores(this.value)">' + moisListe().map(function (m) { return '<option value="' + m + '"' + (m === e.mois ? ' selected' : '') + '>' + moisLib(m) + '</option>'; }).join('') + '</select>';
+  var coul = function (v) { return v === null || v === undefined ? '#777' : v >= 85 ? '#1e8e3e' : v >= 65 ? '#d68910' : '#c0392b'; };
+  $('t-scores').innerHTML = '<div class="barre">' + sel + (e.cloture ? '<span class="pill p-termine">Mois clôturé</span>' : '<span class="pill p-en_cours">Provisoire</span>') +
+    ' <span class="aide">Les magasiniers voient les 4 scores d\'équipe, jamais la prime ni son calcul.</span></div>' +
+    '<div class="cartes">' + e.scores.metiers.map(function (m) {
+      return '<div class="carte"><div class="aide">Score d\'équipe</div><div style="font-size:40px;font-weight:700;color:' + coul(m.score) + '">' + (m.score === null ? '–' : m.score) + '<small style="font-size:16px">/100</small></div><b>' + esc(m.nom) + '</b>' +
+        (m.criteres.length ? '<table>' + m.criteres.map(function (c) { return '<tr><td>' + esc(c.lib) + '</td><td>' + c.poids + '</td><td><b>' + (c.v === null ? '–' : Math.round(c.v) + ' %') + '</b> <span class="aide">' + esc(c.n) + '</span></td></tr>'; }).join('') + '</table>' : '<p class="aide">Barème HACCP (onglet HACCP dépôt).</p>') +
+        '<p class="aide">' + esc(m.conseils.join(' ')) + '</p></div>'; }).join('') + '</div>' +
+    '<div class="cartes"><div class="carte" style="text-align:center"><div class="aide">Prime stock (inventaire + réception + pointage BL)</div><div style="font-size:44px;font-weight:700;color:#1e8e3e">' + pr.stock.jours + ' <small style="font-size:18px">j</small></div>' +
+      '<div class="aide">score combiné ' + pr.stock.score + '/100 × ' + pr.stock.max + ' jours, arrondi au jour supérieur ; la même pour tous</div></div>' +
+    '<div class="carte" style="text-align:center"><div class="aide">Prime HACCP</div><div style="font-size:44px;font-weight:700;color:#1e8e3e">' + pr.haccp.jours + ' <small style="font-size:18px">j</small></div>' +
+      '<div class="aide">score HACCP ' + pr.haccp.score + '/100 × ' + pr.haccp.max + ' jours, arrondi au jour supérieur ; la même pour tous</div></div></div>' +
+    '<div class="panneau"><h3>Poids</h3><p class="aide">Critères des scores Pointage BL, Réception, Inventaire :</p><div class="barre">' +
+      [['av', 'Avancement'], ['ex', 'Exactitude'], ['rap', 'Rapidité']].map(function (x) { return '<label>' + x[1] + ' <input id="ps-' + x[0] + '" style="width:60px" value="' + ps[x[0]] + '"></label>'; }).join(' ') + '</div>' +
+      '<p class="aide">Parts de la prime stock :</p><div class="barre">' + [['inventaire', 'Inventaire'], ['reception', 'Réception'], ['pointage', 'Pointage BL']].map(function (x) { return '<label>' + x[1] + ' <input id="pp-' + x[0] + '" style="width:60px" value="' + pp[x[0]] + '"></label>'; }).join(' ') + '</div>' +
+      '<button class="btn" onclick="enregistrerPoids()">Enregistrer les poids</button></div>' +
+    '<div class="panneau"><h3>Part de chacun au score HACCP (information, admin seulement)</h3><table><tr><th>Magasinier</th><th>Photos</th><th>Anomalies équipe</th><th>Anomalies qualité</th><th>Économies</th><th>Part</th></tr>' +
+      (e.parts.map(function (p) { return '<tr><td>' + esc(p.nom) + '</td><td>' + p.photos + '</td><td>' + p.anoEquipe + '</td><td>' + p.anoQualite + '</td><td>' + p.eco + '</td><td>' + p.part + ' %</td></tr>'; }).join('') || '<tr><td colspan="6" class="aide">—</td></tr>') + '</table></div>';
+}
+function enregistrerPoids() {
+  var g = function (p, l) { var o = {}; l.forEach(function (k) { o[k] = $(p + k).value; }); return o; };
+  appel('adminPoids', [{ score: g('ps-', ['av', 'ex', 'rap']), prime: g('pp-', ['inventaire', 'reception', 'pointage']), mois: EMOIS }], function (e) { EQ = e; afficherScores(); msg('Poids enregistrés.', true); });
 }
 
 charger();

@@ -107,3 +107,23 @@ textarea.in{resize:vertical}
 .colis{font-size:14px;margin:6px 0}.colis .rouge{font-size:13px}
 .score{font-size:22px;font-weight:700;margin:4px 0}.score small{font-size:13px;font-weight:400}
 .emp small{display:block}
+/* HACCP dépôt */
+.phh{width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:10px;background:#eee;display:block}
+.phh.vide{display:flex;align-items:center;justify-content:center;color:var(--mut);font-size:13px;text-align:center;padding:10px}
+.phh.petit{aspect-ratio:1}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{border:1.5px solid var(--line);background:#fff;border-radius:99px;padding:8px 12px;font-size:14px}
+.chip.on{background:var(--sec);border-color:var(--sec);color:#fff}.chip.malus.on{background:var(--bad);border-color:var(--bad)}
+.btn.rougebtn{background:var(--bad)}.btn.vertbtn{background:var(--ok)}.btn.sec.rougebord{color:var(--bad);border-color:var(--bad)}
+.c.qualite{border:1.5px solid var(--pri)}
+.btn small{display:block;font-weight:400;font-size:13px}
+.mascotte{width:150px;image-rendering:pixelated;animation:saute .5s ease-in-out infinite alternate}
+.pixels i{position:absolute;top:-5%;width:12px;height:12px;animation:tombe 2.6s steps(14) forwards}
+@keyframes saute{0%{transform:translateY(0) scaleY(.94)}100%{transform:translateY(-26px) scaleY(1.04)}}
+/* v4 : accueil (samedi, À faire, scores d'équipe), prestataires */
+button.jauge{background:none;border:0;padding:4px;font:inherit;color:inherit}
+.samedi{display:flex;gap:12px;align-items:center;background:#fff7e6;border:1.5px solid #f2b134}.samedi .face{font-size:44px;line-height:1}
+.todo{display:block;width:100%;text-align:left;background:#fff;border:1px solid var(--line);border-left:4px solid var(--sec);border-radius:8px;padding:8px 10px;margin-top:6px;font:inherit;color:inherit}
+.todo b{display:block;font-size:15px}.todo small{display:block;color:var(--mut);font-size:13px}.todo.retard{border-left-color:var(--bad)}
+.vignettes{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:6px 0}
+.c .row .chips{flex-wrap:nowrap}
