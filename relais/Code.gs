@@ -49,8 +49,7 @@ function doPost(e) {
   try {
     var q = JSON.parse((e && e.postData && e.postData.contents) || '{}');
     var a = q.action;
-    if (a === 'pilotage') r = pilotage_(q);
-    else if (a === 'connexion') r = connexion_(q);
+    if (a === 'connexion') r = connexion_(q);
     else if (a === 'admin') r = adminAppel_(q);
     else {
       var m = session_(q.jeton);

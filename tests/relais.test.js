@@ -681,21 +681,9 @@ test('mail à chaque zone finie ; à la dernière : toutes les zones finies, éc
   assert.equal(finaux(g).length, 1);
 });
 
-test('pilotage : secret obligatoire, KPI k1 à k4 + articles non comptés, clé jamais renvoyée', () => {
+test('l\'action « pilotage » n\'existe plus (EJEM Pilotage supprimé)', () => {
   const { g } = pret();
-  assert.match(g.appel({ action: 'pilotage', secret: 'x' }).erreur, /Pilotage refusé/, 'sans PILOTAGE_SECRET : refusé');
-  g.props.PILOTAGE_SECRET = 'S3CRET'; g.props.ODOO_KEY = 'CLE-ODOO-SECRETE';
-  assert.match(g.appel({ action: 'pilotage', secret: 'mauvais' }).erreur, /Pilotage refusé/);
-  const t = g.appel({ action: 'pilotage', secret: 'S3CRET', test: true });
-  assert.ok(t.cle.ok, t.cle.texte); assert.equal(t.kpi, undefined, 'test : clé seulement');
+  g.props.PILOTAGE_SECRET = 'S3CRET';
   const r = g.appel({ action: 'pilotage', secret: 'S3CRET' });
-  assert.match(r.mois, /^\d{4}-\d{2}$/);
-  assert.deepEqual(Object.keys(r.kpi).sort(), ['k1', 'k2', 'k3', 'k4', 'nc']);
-  assert.ok('v' in r.kpi.k1 && 'cible' in r.kpi.k1);
-  assert.ok(r.kpi.nc.total >= r.kpi.nc.v && r.kpi.nc.v >= 0);
-  assert.ok(![JSON.stringify(r), JSON.stringify(t)].some((x) => x.includes('CLE-ODOO-SECRETE') || x.includes('S3CRET')), 'aucune clé renvoyée');
-  assert.equal(g.odoo.ecritures.length, 0, 'lecture seule');
-  g.odoo.execute = () => { throw new Error('Odoo injoignable'); };
-  const ko = g.appel({ action: 'pilotage', secret: 'S3CRET', test: true });
-  assert.equal(ko.cle.ok, false); assert.match(ko.cle.texte, /injoignable/);
+  assert.ok(!r.ok && !r.kpi);
 });
