@@ -15,7 +15,8 @@ const google = require('./google-simule');
   g.HACCP_POINTS.slice(0, 20).forEach((x, i) => g.appel({ action: 'haccp_photo', jeton: i % 2 ? r : l, point: x[0], data: PH }));
   const a = g.appel({ action: 'haccp_signaler', jeton: f, zone: 'SS3', note: 'film déchiré', data: PH }).anomalie;
   g.appel({ action: 'haccp_corriger', jeton: l, id: a.id, data: PH });
-  g.appel({ action: 'haccp_nuisibles', jeton: r, constats: 0, note: 'RAS', data: PH });
+  g.appel({ action: 'haccp_passage', jeton: r, type: 'nuisibles', date: '2026-11-10', technicien: 'M. Ben Salah', criteres: { tel: 'oui', dates: 'oui', taches: 'oui', rapport: 'oui', changer: 'non' }, pages: [PH], photos: [] });
+  g.appel({ action: 'haccp_contrat', jeton: r, type: 'nuisibles', prestataire: 'Hygiène Services (exemple)', numero: 'N-07', debut: '2026-01-01', pages: [PH] });
   g.haccpQuotidien('2026-12-01T06:00:00Z');
   // décembre en cours
   g.HACCP_HORLOGE = '2026-12-14T09:00:00Z';
@@ -44,6 +45,7 @@ const google = require('./google-simule');
   await p.click('.btn.mini'); await p.waitForSelector('.fenetre img'); await p.screenshot({ path: `${out}/a2-photo.png` }); await p.click('.fenetre');
   await p.selectOption('#h-mois', '2026-11'); await p.waitForTimeout(500);
   await p.screenshot({ path: `${out}/a3-haccp-novembre.png`, fullPage: true });
+  await p.click('[data-o="scores"]'); await p.waitForTimeout(600); await p.screenshot({ path: `${out}/a5-scores-primes.png`, fullPage: true });
   await p.click('[data-o="mag"]'); await p.click('text=Modifier >> nth=3'); await p.screenshot({ path: `${out}/a4-profil.png`, fullPage: true });
   console.log('erreurs :', erreurs.length ? erreurs : 'aucune');
   await b.close();

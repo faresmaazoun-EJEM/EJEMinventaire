@@ -178,7 +178,7 @@ function google() {
     Logger: { log() {} }
   };
   vm.createContext(ctx);
-  ['Metier.gs', 'Code.gs', 'Odoo.gs', 'Pdf.gs', 'Admin.gs', 'Controle.gs', 'Reception.gs', 'Kpi.gs', 'Rappel.gs', 'Verif.gs', 'Pilotage.gs', 'Haccp.gs'].forEach((f) => vm.runInContext(fs.readFileSync(__dirname + '/../relais/' + f, 'utf8'), ctx));
+  ['Metier.gs', 'Code.gs', 'Odoo.gs', 'Pdf.gs', 'Admin.gs', 'Controle.gs', 'Reception.gs', 'Kpi.gs', 'Rappel.gs', 'Verif.gs', 'Pilotage.gs', 'Haccp.gs', 'Equipe.gs'].forEach((f) => vm.runInContext(fs.readFileSync(__dirname + '/../relais/' + f, 'utf8'), ctx));
   ctx.appel = (q) => JSON.parse(ctx.doPost({ postData: { contents: JSON.stringify(q) } }).t);
   Object.assign(ctx, { mails, feuilles, props, odoo, fichiers, dossiers });
   return ctx;

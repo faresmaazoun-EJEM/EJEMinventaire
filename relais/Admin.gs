@@ -29,7 +29,7 @@ function adminDonnees(cle) {
     reglages: { mode: essai_() ? 'essai' : 'reel', destinataires: reglage_('destinataires', DESTINATAIRES_DEFAUT), manuel: manuelAutorise_(),
       bilanDernier: reglage_('bilan_dernier', ''),
       docs: Object.keys(DOCS_ISO_DEFAUT).map(function (c) { var d = docIso_(c); d.cle = c; return d; }) },
-    odoo: etatCle_()
+    odoo: etatCle_(), compteurInventaire: (function () { try { return compteurInventaire_(); } catch (e) { return null; } })()
   };
 }
 

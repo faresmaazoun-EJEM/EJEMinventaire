@@ -18,7 +18,7 @@ function pret() {
 const ok = (r) => { assert.ok(r.ok, r.erreur); return r; };
 const horloge = (g, iso) => { g.HACCP_HORLOGE = iso; };
 
-test('HACCP : profil qualité, 24 points, 23 pour l’ISO, aucun point visible sur le téléphone', () => {
+test('HACCP : profil qualité, 24 points, 23 pour l’ISO, aucune prime sur le téléphone', () => {
   const { g, riadh, accFares, accRiadh } = pret();
   assert.equal(accFares.magasinier.qualite, true);
   assert.equal(accRiadh.magasinier.qualite, false);
@@ -27,27 +27,20 @@ test('HACCP : profil qualité, 24 points, 23 pour l’ISO, aucun point visible s
   assert.equal(a.campagne.points.filter((p) => p.iso).length, 23);
   assert.equal(a.campagne.joursRestants, 21);
   assert.equal(a.qualite, false);
-  assert.equal(a.aValider, undefined, 'la liste à valider est réservée au contrôle qualité');
+  assert.equal(a.aValider, undefined, 'plus de validation');
   assert.ok(!/score|prime|"part"/.test(JSON.stringify(a)), 'aucun score ni prime pendant le mois');
 });
 
-test('HACCP : photo de campagne, pas deux fois, refus = à refaire avec mail, validation auto après 3 jours', () => {
+test('HACCP : photo de campagne comptée tout de suite, remplaçable jusqu’à la clôture, plus de validation', () => {
   const { g, riadh, louay, fares } = pret();
   ok(g.appel({ action: 'haccp_photo', jeton: riadh, point: 'ss1a', data: PHOTO }));
-  assert.match(g.appel({ action: 'haccp_photo', jeton: louay, point: 'ss1a', data: PHOTO }).erreur, /déjà prise.*Riadh/);
-  assert.match(g.appel({ action: 'haccp_juger', jeton: riadh, type: 'photo', id: 'x', ok: true }).erreur, /contrôle qualité/);
-  const av = ok(g.appel({ action: 'haccp_accueil', jeton: fares })).aValider;
-  assert.equal(av.length, 1);
-  assert.match(g.appel({ action: 'haccp_juger', jeton: fares, type: 'photo', id: av[0].id, ok: false }).erreur, /un mot/);
-  ok(g.appel({ action: 'haccp_juger', jeton: fares, type: 'photo', id: av[0].id, ok: false, motif: 'carton au sol' }));
-  assert.ok(g.mails.some((m) => /\[ESSAI\] HACCP dépôt – Photo à refaire : SS1 – Zone A/.test(m.subject)));
   let c = ok(g.appel({ action: 'haccp_accueil', jeton: louay })).campagne;
-  assert.equal(c.points[0].statut, 'r'); assert.equal(c.points[0].motif, 'carton au sol'); assert.equal(c.faites, 0);
+  assert.equal(c.points[0].statut, 'v', 'comptée tout de suite'); assert.equal(c.faites, 1);
   ok(g.appel({ action: 'haccp_photo', jeton: louay, point: 'ss1a', data: PHOTO }));
-  horloge(g, '2026-12-13T09:30:00Z');
   c = ok(g.appel({ action: 'haccp_accueil', jeton: louay })).campagne;
-  assert.equal(c.points[0].statut, 'v', 'validée automatiquement après 3 jours');
-  assert.equal(c.faites, 1);
+  assert.equal(c.points[0].nom, 'Louay Ben Hareb', 'la dernière photo compte'); assert.equal(c.faites, 1);
+  assert.ok(g.appel({ action: 'haccp_juger', jeton: fares, type: 'photo', id: 'x', ok: true }).erreur, 'plus de validation');
+  assert.equal(ok(g.appel({ action: 'haccp_accueil', jeton: fares })).aValider, undefined);
 });
 
 test('HACCP : la 24e photo termine la campagne', () => {
@@ -58,23 +51,28 @@ test('HACCP : la 24e photo termine la campagne', () => {
   assert.equal(r.campagne.faites, 24);
 });
 
-test('HACCP : anomalie signalée par tous, corrigée par un autre, rouverte puis validée ; malus réservé au contrôle qualité', () => {
+test('HACCP : anomalie signalée par tous et corrigée par un autre sans validation ; choses à faire et malus réservés au contrôle qualité', () => {
   const { g, riadh, louay, fares } = pret();
   assert.match(g.appel({ action: 'haccp_signaler', jeton: riadh, zone: 'SS2', data: PHOTO }).erreur, /un mot/);
   const a = ok(g.appel({ action: 'haccp_signaler', jeton: riadh, zone: 'SS2', note: 'carton éventré', data: PHOTO })).anomalie;
-  assert.equal(a.id, 'NC-2026-12-01'); assert.equal(a.source, 'equipe');
+  assert.equal(a.id, 'NC-2026-12-01'); assert.equal(a.source, 'equipe'); assert.equal(a.genre, 'anomalie');
   assert.ok(g.mails.some((m) => /Anomalie NC-2026-12-01 signalée par Riadh Sassi : SS2/.test(m.subject) && m.attachments.length === 1));
   ok(g.appel({ action: 'haccp_corriger', jeton: louay, id: a.id, data: PHOTO }));
   assert.match(g.appel({ action: 'haccp_corriger', jeton: louay, id: a.id, data: PHOTO }).erreur, /déjà corrigée/);
-  ok(g.appel({ action: 'haccp_juger', jeton: fares, type: 'anomalie', id: a.id, ok: false, motif: 'toujours sale' }));
-  assert.equal(g.trouver_('HaccpAnomalies', 'id', a.id).statut, 'open');
-  ok(g.appel({ action: 'haccp_corriger', jeton: louay, id: a.id, data: PHOTO }));
-  ok(g.appel({ action: 'haccp_juger', jeton: fares, type: 'anomalie', id: a.id, ok: true }));
-  assert.equal(g.trouver_('HaccpAnomalies', 'id', a.id).statut, 'done');
+  assert.equal(ok(g.appel({ action: 'haccp_accueil', jeton: riadh })).anomalies.length, 0, 'corrigée = sortie de la liste, sans validation');
+  assert.match(g.appel({ action: 'haccp_signaler', jeton: riadh, genre: 'tache', zone: 'SS1', note: 'ranger', data: PHOTO }).erreur, /contrôle qualité/);
+  const t = ok(g.appel({ action: 'haccp_signaler', jeton: fares, genre: 'tache', zone: 'Abords extérieurs', note: 'ranger les palettes vides', data: PHOTO })).anomalie;
+  assert.match(t.id, /^AF-2026-12-02$/); assert.equal(t.genre, 'tache'); assert.equal(t.source, 'qualite');
+  assert.ok(g.mails.some((m) => /Chose à faire AF-2026-12-02 demandée par Fares Maazoun/.test(m.subject)));
   assert.match(g.appel({ action: 'haccp_malus', jeton: riadh, valeur: 5, mot: 'x', data: PHOTO }).erreur, /contrôle qualité/);
   assert.match(g.appel({ action: 'haccp_malus', jeton: fares, valeur: 7, mot: 'x', data: PHOTO }).erreur, /Gravité/);
   ok(g.appel({ action: 'haccp_malus', jeton: fares, valeur: 10, zone: 'Abords extérieurs', mot: 'palettes abandonnées', data: PHOTO }));
   assert.ok(g.mails.some((m) => /Malus HACCP −10 : Abords extérieurs/.test(m.subject)));
+  ok(g.appel({ action: 'haccp_economie', jeton: louay, quoi: 'film réutilisé', montant: '120', data: PHOTO }));
+  assert.ok(g.mails.some((m) => /Économie signalée par Louay Ben Hareb : 120 TND/.test(m.subject)), 'économie : mail immédiat');
+  const todo = ok(g.appel({ action: 'accueil', jeton: riadh })).equipe.todo;
+  assert.equal(todo[0].id, t.id, 'les choses du samedi en premier');
+  assert.ok(todo.some((x) => x.type === 'photos') && todo.some((x) => x.type === 'inventaire'));
 });
 
 test('HACCP : score de l’équipe, part de chacun et prime arrondie au jour supérieur', () => {
@@ -121,29 +119,27 @@ test('HACCP : exemple du cahier, 66/100 donne 3 jours ; 100 donne 4 jours', () =
   assert.equal(g.scoreMois_('2026-12', false).score, 0);
 });
 
-test('HACCP : alertes quotidiennes A1, A4, A5 et clôture A6 avec PDF et mail récap', () => {
+test('HACCP : mails quotidiens (rappel J-7, passage en retard) et journal de bord le 1er, sans prime', () => {
   const { g, riadh } = pret();
   ok(g.appel({ action: 'haccp_photo', jeton: riadh, point: 'rec1', data: PHOTO }));
   ok(g.appel({ action: 'haccp_signaler', jeton: riadh, zone: 'SS1', note: 'fuite', data: PHOTO }));
   let f = g.haccpQuotidien('2026-12-24T06:00:00Z');   // 31 − 24 = 7 jours
-  assert.deepEqual([...f].sort(), ['A1', 'A4', 'A5']);
+  assert.deepEqual([...f].sort(), ['rappel', 'retard-extincteurs', 'retard-nuisibles']);
   assert.ok(g.mails.some((m) => /rappel : 1\/24 photos, reste 7 jours/.test(m.subject)));
-  f = g.haccpQuotidien('2026-12-25T06:00:00Z');
-  assert.deepEqual([...f], [], 'A4 et A5 une seule fois');
-  f = g.haccpQuotidien('2026-12-29T06:00:00Z');
-  assert.deepEqual([...f], ['A1']);
+  assert.deepEqual([...g.haccpQuotidien('2026-12-25T06:00:00Z')], [], 'retards une seule fois, pas de mail anomalie 7 jours');
+  assert.deepEqual([...g.haccpQuotidien('2026-12-29T06:00:00Z')], [], 'plus de rappel J-2');
   f = g.haccpQuotidien('2027-01-01T06:00:00Z');
-  assert.ok(f.includes('A6'));
+  assert.ok(f.includes('journal'));
   const rap = g.trouver_('HaccpRapports', 'mois', '2026-12');
   assert.ok(rap && rap.pdf_id);
-  const recap = g.mails.find((m) => /rapport de décembre 2026 clôturé – score de l'équipe \d+\/100 – prime \d jour/.test(m.subject));
-  assert.ok(recap, 'mail récap');
-  assert.match(recap.attachments[0].name, /FOR-LOG-03_HACCP-depot_2026-12_ESSAI\.pdf/);
-  assert.match(recap.htmlBody, /Riadh Sassi/);
+  const m = g.mails.find((x) => /Journal de bord du dépôt – décembre 2026 – scores d’équipe : Pointage BL .* · HACCP \d+/.test(x.subject));
+  assert.ok(m, 'mail du journal de bord');
+  assert.match(m.attachments[0].name, /FOR-LOG-03_Journal-de-bord_2026-12_ESSAI\.pdf/);
+  assert.ok(!/prime/i.test(m.subject + m.htmlBody), 'aucune prime dans le mail');
   const html = Buffer.from(g.fichiers[rap.pdf_id].bytes).toString();
-  assert.match(html, /FOR-LOG-03/); assert.match(html, /Registre photo hygiène/);
-  assert.ok(!/Showroom ·/.test(html), 'le showroom est absent du registre ISO');
-  assert.deepEqual([...g.haccpQuotidien('2027-01-01T08:00:00Z')].filter((x) => x === 'A6'), [], 'clôture une seule fois');
+  assert.match(html, /FOR-LOG-03/); assert.match(html, /Journal de bord du dépôt/); assert.match(html, /Comment améliorer/);
+  assert.ok(!/prime/i.test(html), 'aucune prime dans le journal'); assert.ok(!/Showroom ·/.test(html), 'showroom hors registre ISO');
+  assert.deepEqual([...g.haccpQuotidien('2027-01-01T08:00:00Z')].filter((x) => x === 'journal'), [], 'clôture une seule fois');
 });
 
 test('HACCP : admin (score provisoire, journal des rapports, réglages, rôle qualité)', () => {
@@ -165,9 +161,54 @@ test('HACCP : admin (score provisoire, journal des rapports, réglages, rôle qu
   assert.equal(d.magasiniers.find((m) => m.nom === 'Fares Maazoun').role, 'qualite');
 });
 
-test('HACCP : nuisibles, échéance tous les 2 mois', () => {
+test('Prestataires : passage avec fiche photographiée, note sur 5, PDF FOR-LOG-13 par mail, verrouillé ; contrat tacite verrouillé', () => {
+  const { g, riadh, louay } = pret();
+  assert.equal(ok(g.appel({ action: 'haccp_accueil', jeton: riadh })).prestataires.nuisibles.retard, true);
+  const CRIT = { tel: 'oui', dates: 'non', taches: 'oui', rapport: 'oui', changer: 'non' };
+  const base = { action: 'haccp_passage', jeton: riadh, type: 'nuisibles', date: '2026-12-08', technicien: 'M. Technicien', criteres: CRIT, pages: [PHOTO, PHOTO], photos: [PHOTO], note: 'en retard de 2 h' };
+  assert.match(g.appel({ ...base, technicien: '' }).erreur, /technicien/);
+  assert.match(g.appel({ ...base, date: '2026-12-11' }).erreur, /futur/);
+  assert.match(g.appel({ ...base, pages: [] }).erreur, /fiche de passage/);
+  assert.match(g.appel({ ...base, criteres: { tel: 'oui' } }).erreur, /Respecte les dates/);
+  const r = ok(g.appel(base));
+  assert.deepEqual(r.passage.notePresta, { n: 4, t: 5 });
+  assert.equal(r.passage.pages.length, 2); assert.equal(r.passage.photos.length, 1);
+  assert.match(r.prestataires.nuisibles.echeance, /^2027-02-08/, 'prochain passage par défaut : 2 mois');
+  assert.equal(r.prestataires.nuisibles.retard, false);
+  const mail = g.mails.find((m) => /Passage nuisibles du 08\/12\/2026 – note 4\/5/.test(m.subject));
+  assert.ok(mail && /FOR-LOG-13_Passage-nuisibles_2026-12-08_ESSAI\.pdf/.test(mail.attachments[0].name));
+  assert.equal(g.lire_('HaccpAnomalies').length, 0, 'aucune anomalie automatique');
+  const pdf = ok(g.appel({ action: 'haccp_pdf', jeton: louay, passage: r.passage.id }));
+  assert.match(Buffer.from(pdf.base64, 'base64').toString(), /Fiche du prestataire · page 2/);
+  ok(g.appel({ action: 'haccp_img', jeton: louay, id: r.passage.pages[1] }));
+  const h = ok(g.appel({ action: 'haccp_historique', jeton: louay, type: 'extincteurs' }));
+  assert.equal(h.passages.length, 0, 'historique par prestataire');
+  assert.match(ok(g.appel({ action: 'haccp_registre_pdf', jeton: louay, type: 'nuisibles' })).nom, /FOR-LOG-14/);
+  // Contrat : une bande, tacite par défaut, verrouillé ; seul l'admin le remplace.
+  assert.match(g.appel({ action: 'haccp_contrat', jeton: riadh, type: 'nuisibles', prestataire: 'Presta', debut: '2026-01-01' }).erreur, /Photographie le contrat/);
+  let c = ok(g.appel({ action: 'haccp_contrat', jeton: riadh, type: 'nuisibles', prestataire: 'Presta', numero: 'N-07', debut: '2026-01-01', pages: [PHOTO] })).prestataires;
+  assert.equal(c.nuisibles.contrat.tacite, true); assert.equal(c.nuisibles.contrat.statut, 'valide');
+  assert.match(g.appel({ action: 'haccp_contrat', jeton: louay, type: 'nuisibles', prestataire: 'Autre', debut: '2026-06-01', pages: [PHOTO] }).erreur, /verrouillé/);
+  assert.match(g.appel({ action: 'haccp_contrat', jeton: louay, type: 'extincteurs', prestataire: 'Ext', debut: '2026-06-01', tacite: false, fin: '2026-05-01', pages: [PHOTO] }).erreur, /date de fin/);
+  const adm = g.adminAppel_({ fn: 'haccpContrat', k: 'K', args: [{ type: 'nuisibles', prestataire: 'Nouveau', debut: '2026-12-01', tacite: false, fin: '2026-12-09', pages: [PHOTO] }] }).v;
+  assert.equal(adm.prestataires.nuisibles.contrat.prestataire, 'Nouveau'); assert.equal(adm.prestataires.nuisibles.contrat.statut, 'expire');
+  assert.equal(g.lire_('HaccpContrats').filter((x) => x.supprime_le).length, 1, 'l’ancien contrat reste au registre, marqué remplacé');
+  assert.throws(() => g.adminAppel_({ fn: 'haccpSupprimer', k: 'K', args: ['passage', r.passage.id, ''] }), /Motif/);
+  g.adminAppel_({ fn: 'haccpSupprimer', k: 'K', args: ['passage', r.passage.id, 'mauvaise photo'] });
+  assert.equal(ok(g.appel({ action: 'haccp_historique', jeton: louay, type: 'nuisibles' })).passages.length, 0);
+});
+
+test('Scores d’équipe : primes et poids dans l’admin seulement, historiques du téléphone', () => {
   const { g, riadh } = pret();
-  assert.equal(ok(g.appel({ action: 'haccp_accueil', jeton: riadh })).nuisibles.retard, true);
-  const n = ok(g.appel({ action: 'haccp_nuisibles', jeton: riadh, constats: 0, note: 'RAS', data: PHOTO })).nuisibles;
-  assert.equal(n.retard, false); assert.match(n.echeance, /^2027-02-10/);
+  const e = g.adminAppel_({ fn: 'equipe', k: 'K', args: ['2026-12'] }).v;
+  assert.deepEqual(e.poidsScore, { av: 45, ex: 45, rap: 10 }); assert.deepEqual(e.poidsPrime, { inventaire: 33, reception: 33, pointage: 34 });
+  assert.equal(e.primes.stock.max, 4); assert.equal(e.primes.haccp.max, 4);
+  assert.equal(g.scoreMetier_(80, 100, null, { av: 45, ex: 45, rap: 10 }), 90, 'critère sans donnée retiré');
+  assert.equal(g.primes_({ metiers: [{ k: 'inventaire', score: 66 }, { k: 'reception', score: 66 }, { k: 'pointage', score: 66 }, { k: 'haccp', score: 100 }] }).stock.jours, 3);
+  const p = g.adminAppel_({ fn: 'poids', k: 'K', args: [{ prime: { inventaire: 50, reception: 25, pointage: 25 }, mois: '2026-12' }] }).v;
+  assert.deepEqual(p.poidsPrime, { inventaire: 50, reception: 25, pointage: 25 });
+  assert.throws(() => g.adminAppel_({ fn: 'poids', k: 'K', args: [{ score: { av: 0, ex: 0, rap: 0 } }] }), /somme/);
+  assert.deepEqual(ok(g.appel({ action: 'historique_stock', jeton: riadh, type: 'reception' })).lignes, []);
+  assert.match(g.appel({ action: 'doc_pdf', jeton: riadh, type: 'reception', id: 'x' }).erreur, /Pas de PDF/);
+  assert.match(g.appel({ action: 'doc_pdf', jeton: riadh, type: 'autre', id: 'x' }).erreur, /inconnu/);
 });

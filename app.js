@@ -147,39 +147,71 @@
   }
 
   /** Jauge en demi-cercle : remplie selon le réalisé, verte si l'objectif est atteint, orange si proche, rouge sinon. */
-  function jauge(v, cible, force) {
+  function jauge(v, cible, force, suffixe = '%') {
     const p = v === null || v === undefined ? 0 : Math.max(0, Math.min(100, v));
     const coul = force ? force : v === null || v === undefined ? '#bbb' : cible === null || cible === undefined ? 'var(--p)' : v >= cible ? '#1e8449' : v >= cible * 0.8 ? '#d68910' : '#c0392b';
     const arc = (a) => { const r = 40, x = 50 - r * Math.cos(a * Math.PI), y = 50 - r * Math.sin(a * Math.PI); return `${x.toFixed(1)} ${y.toFixed(1)}`; };
     const rep = cible === null || cible === undefined ? '' : `<line x1="${50 - 34 * Math.cos(cible / 100 * Math.PI)}" y1="${50 - 34 * Math.sin(cible / 100 * Math.PI)}" x2="${50 - 48 * Math.cos(cible / 100 * Math.PI)}" y2="${50 - 48 * Math.sin(cible / 100 * Math.PI)}" stroke="#222" stroke-width="2.5"/>`;
     return `<svg viewBox="0 0 100 56" class="jg"><path d="M ${arc(0)} A 40 40 0 0 1 ${arc(1)}" fill="none" stroke="#e6e1e5" stroke-width="10" stroke-linecap="round"/>
       ${p > 0 ? `<path d="M ${arc(0)} A 40 40 0 0 1 ${arc(p / 100)}" fill="none" stroke="${coul}" stroke-width="10" stroke-linecap="round"/>` : ''}${rep}
-      <text x="50" y="50" text-anchor="middle" font-size="17" font-weight="700" fill="${coul}">${v === null || v === undefined ? '–' : Math.round(v) + '%'}</text></svg>`;
+      <text x="50" y="50" text-anchor="middle" font-size="17" font-weight="700" fill="${coul}">${v === null || v === undefined ? '–' : Math.round(v) + suffixe}</text></svg>`;
   }
-  function jaugesHtml(l) {
-    return `<div class="c"><h3>L'équipe ce mois-ci</h3><div class="jauges">${l.map((j) => `<div class="jauge">${jauge(j.v, j.cible)}<b>${esc(j.nom)}</b>
-      <small>${j.cible === null || j.cible === undefined ? 'pas d\'objectif' : 'objectif ' + j.cible + ' %'}</small></div>`).join('')}</div></div>`;
+  const couleurScore = (v) => v === null || v === undefined ? '#bbb' : v >= 85 ? '#1e8449' : v >= 65 ? '#d68910' : '#c0392b';
+  /** Les 4 scores d’équipe (provisoires) : une jauge chacun ; touche pour voir comment l’améliorer. */
+  function scoresHtml(l) {
+    return `<div class="c"><h3>Score d’équipe ce mois-ci</h3><div class="jauges">${l.map((j) => `<button class="jauge" data-sc="${j.k}">${jauge(j.score, null, couleurScore(j.score), '')}<b>${esc(j.nom)}</b>
+      <small>Touche pour l’améliorer</small></button>`).join('')}</div><small class="mut">Scores provisoires : ils montent au fil du mois.</small></div>`;
+  }
+  function detailScore(j) {
+    const f = document.createElement('div'); f.className = 'modal';
+    f.innerHTML = `<div class="boite"><b>Score d’équipe ${esc(j.nom)} : ${j.score === null ? '–' : j.score + '/100'}</b>
+      ${(j.criteres || []).map((c) => `<div class="row"><span>${esc(c.lib)}</span><b>${c.v === null ? '–' : Math.round(c.v) + ' %'}</b></div>`).join('')}
+      <div class="consigne"><span>Comment l’améliorer</span>${j.conseils.map(esc).join('<br>')}</div><button class="btn" id="okS">Compris</button></div>`;
+    document.body.append(f); f.querySelector('#okS').onclick = () => f.remove();
+  }
+  /** Compteur ludique avant la visite du samedi : visage selon les anomalies encore ouvertes. */
+  function samediHtml(ouvertes) {
+    const j = (6 - new Date().getDay() + 7) % 7, face = ouvertes === 0 ? '😄' : ouvertes <= 2 ? '🙂' : '😬';
+    return `<div class="c samedi"><div class="face">${face}</div><div><b>Fares passe samedi${j === 0 ? ' : aujourd’hui !' : ' · dans ' + j + ' jour' + (j > 1 ? 's' : '')}</b>
+      <div>Détecte et corrige les anomalies avant la venue de Fares : il sera fier de toi !</div><small class="mut">${ouvertes ? ouvertes + ' anomalie' + (ouvertes > 1 ? 's' : '') + ' encore ouverte' + (ouvertes > 1 ? 's' : '') : 'Aucune anomalie ouverte, bravo !'}</small></div></div>`;
+  }
+  function todoHtml(l) {
+    return `<div class="c"><h3>À faire</h3>${l.length ? l.map((x, i) => `<button class="todo ${x.retard ? 'retard' : ''}" data-td="${i}"><b>${x.qualite ? '⭐ ' : ''}${esc(x.titre)}</b><small>${esc(x.texte || '')}${x.par ? ' · ' + esc(x.par) : ''}${x.retard ? ' · en retard' : ''}</small></button>`).join('')
+      : '<p class="mut">Rien à faire pour le moment. Bravo l’équipe !</p>'}</div>`;
+  }
+  async function ouvrirTodo(x) {
+    if (x.type === 'inventaire') return ecranInventaire();
+    if (x.type === 'presta') return ecranPresta(x.presta, true);
+    try { await chargerH(true); } catch (e) { return erreurEcran(e, () => accueil(true)); }
+    return x.type === 'photos' ? haccpGroupes() : haccpAnomalies();
   }
 
-  /** Accueil : Inventaire, Pointage BL, Réception (et les jauges de l'équipe en mode production). */
+  /** Accueil : les métiers en haut, puis le compteur du samedi et « À faire », puis les scores d’équipe en bas. */
   async function accueil(recharger) {
     arreterCamera(); S = null; B = null; V = null;
     let d; try { d = await chargerAccueil(recharger); } catch (e) { return erreurEcran(e, () => accueil(true)); }
-    const ec = d.emplacements.filter((z) => z.enCours);
+    const ec = d.emplacements.filter((z) => z.enCours), eq = d.equipe || { scores: null, todo: [], ouvertes: 0 }, ci = d.compteurInventaire;
+    const pr = (t) => { const x = eq.todo.find((y) => y.type === 'presta' && y.presta === t); return x ? x.titre.split(' : ')[1] : 'Passages, contrat, historique'; };
     A.innerHTML = entete('Bonjour ' + d.magasinier.nom.split(' ')[0], 'Que veux-tu faire ?', '<button id="sortir">Quitter</button>') +
       `<div class="scr">${d.essai ? '<div class="alert warn">MODE ESSAI : rien ne sera envoyé dans Odoo.</div>' : ''}
-      ${d.jauges && d.jauges.length ? jaugesHtml(d.jauges) : ''}
-      <button class="btn grand choix" id="inv"><span>📦</span>Inventaire<small>${ec.length ? ec.map((z) => z.code).join(', ') + ' en cours' : 'SS1, SS2, SS2 BIS, SS3'}</small></button>
+      <button class="btn grand choix" id="inv"><span>📦</span>Inventaire<small>${ec.length ? ec.map((z) => z.code).join(', ') + ' en cours' : ci ? ci.faites + ' zones sur ' + ci.total + ' comptées ce mois' : 'SS1, SS2, SS2 BIS, SS3'}</small></button>
       <button class="btn grand choix sec" id="bl"><span>🚚</span>Pointage BL<small>Contrôle d'une commande avant le départ</small></button>
       <button class="btn grand choix sec" id="rec"><span>📥</span>Réception<small>${stock.get('rec_courant') ? 'Une fiche est en cours' : 'Fiche de contrôle d\'une livraison fournisseur'}</small></button>
-      <button class="btn grand choix sec" id="verif"><span>🔍</span>Vérificateur de code-barres<small>Scanne un code : article, unités, emplacements</small></button>
       <button class="btn grand choix sec" id="haccp"><span>🧹</span>HACCP dépôt<small>Photos du mois, anomalies, hygiène</small></button>
+      <div class="g2"><button class="btn sec" id="nui">🐀 Lutte contre les nuisibles<small class="mut">${esc(pr('nuisibles'))}</small></button><button class="btn sec" id="ext">🧯 Contrôle des extincteurs<small class="mut">${esc(pr('extincteurs'))}</small></button></div>
+      <button class="btn sec" id="verif">🔍 Vérificateur de code-barres</button>
+      ${samediHtml(eq.ouvertes)}${todoHtml(eq.todo)}
+      ${eq.scores ? scoresHtml(eq.scores) : ''}
       <button class="lien" id="maj">Actualiser</button></div>`;
     document.getElementById('inv').onclick = () => ecranInventaire();
     document.getElementById('bl').onclick = () => ecranBL();
     document.getElementById('rec').onclick = () => receptionDebut();
     document.getElementById('verif').onclick = () => ecranVerif();
     document.getElementById('haccp').onclick = () => haccp(true);
+    document.getElementById('nui').onclick = () => ecranPresta('nuisibles', true);
+    document.getElementById('ext').onclick = () => ecranPresta('extincteurs', true);
+    A.querySelectorAll('[data-td]').forEach((b) => b.onclick = () => ouvrirTodo(eq.todo[Number(b.dataset.td)]));
+    A.querySelectorAll('[data-sc]').forEach((b) => b.onclick = () => detailScore(eq.scores.find((x) => x.k === b.dataset.sc)));
     document.getElementById('maj').onclick = () => accueil(true);
     document.getElementById('sortir').onclick = () => confirmer('Se déconnecter ?', 'Tu devras retaper ton code PIN.', 'Me déconnecter', 'Annuler', (oui) => { if (oui) { jeton = null; stock.set('jeton', null); accueilData = null; login(); } });
   }
@@ -203,7 +235,9 @@
           : `<div class="mut">${z.dernier ? 'Dernier inventaire : ' + z.dernier.split('-').reverse().join('/') : 'Jamais compté avec l\'appli'}</div>`}
         </button>`;
       }).join('')}
+      <button class="btn sec" id="histInv">📜 Historique des inventaires</button>
       <button class="lien" id="maj">Actualiser</button></div>`;
+    document.getElementById('histInv').onclick = () => histoStock('inventaire', () => ecranInventaire());
     A.querySelectorAll('[data-z]').forEach((b) => b.onclick = () => ecranZones(d.emplacements.find((e) => String(e.id) === b.dataset.z)));
     document.getElementById('ret').onclick = () => accueil();
     document.getElementById('maj').onclick = () => ecranInventaire(true);
@@ -870,8 +904,10 @@
   function recFournisseur() {
     A.innerHTML = enteteRec('Nouvelle fiche') + `<div class="scr">${recRef.essai ? '<div class="alert warn">MODE ESSAI : la fiche est marquée ESSAI.</div>' : ''}
       ${etape(1, 'Choisis le fournisseur qui livre. Tape le début de son nom.')}
-      <input class="in" id="q" placeholder="Nom du fournisseur" autocomplete="off"><div id="l"></div></div>`;
+      <input class="in" id="q" placeholder="Nom du fournisseur" autocomplete="off"><div id="l"></div>
+      <button class="btn sec" id="histRec">📜 Historique des réceptions</button></div>`;
     retourAccueil();
+    document.getElementById('histRec').onclick = () => histoStock('reception', () => recFournisseur());
     const q = document.getElementById('q'), l = document.getElementById('l');
     const montrer = () => {
       const t = q.value.trim().toLowerCase(), res = recRef.fournisseurs.filter((f) => !t || f.nom.toLowerCase().includes(t)).slice(0, 40);
@@ -1354,11 +1390,12 @@
     try { c.wake?.release(); } catch { }
   }
 
-  /* ---------- HACCP dépôt : campagne photo du mois, anomalies, économies, nuisibles, contrôle qualité ---------- */
-  let H = null;   // données HACCP : { campagne, anomalies, nuisibles, qualite, aValider, zones, malus, essai }
+  /* ---------- HACCP dépôt : campagne photo du mois, anomalies, économies ; prestataires ; contrôle qualité du samedi ---------- */
+  let H = null;   // données HACCP : { campagne, anomalies, prestataires, qualite, zones, malus, essai, inventaire }
   const imgsH = {};
   const jourMois = (d) => d ? new Date(d).toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit' }) : '';
-  const enteteH = (sous) => entete('HACCP dépôt', sous || 'Hygiène et propreté', '<button id="ret">Retour</button>');
+  const dateFrC = (d) => d ? String(d).slice(0, 10).split('-').reverse().join('/') : '';
+  const enteteH = (sous, titre) => entete(titre || 'HACCP dépôt', sous || 'Hygiène et propreté', '<button id="ret">Retour</button>');
   const conseil = (txt) => `<div class="consigne"><span>Ce que tu dois faire</span>${txt}</div>`;
   /** Photos Drive chargées à la demande (balises data-img), gardées en mémoire. */
   function chargerImgsH() {
@@ -1373,9 +1410,43 @@
     if (recharger || !H) H = await attendre('Chargement…', () => api('haccp_accueil'));
     return H;
   }
-  /** Photo prise, réduite (~150 Ko) puis envoyée avec l’action donnée. */
+  /** Choix d’une image dans la galerie (sans appareil photo). */
+  let champGalerie = null, attenteGalerie = null;
+  function choisirGalerie() {
+    if (!champGalerie) {
+      champGalerie = document.createElement('input'); champGalerie.type = 'file'; champGalerie.accept = 'image/*';
+      champGalerie.style.cssText = 'position:fixed;left:-9999px;width:1px;height:1px;opacity:0';
+      document.body.append(champGalerie);
+      const rendre = () => { const f = champGalerie.files && champGalerie.files[0]; if (attenteGalerie && f) { const ok = attenteGalerie; attenteGalerie = null; ok(f); } };
+      champGalerie.addEventListener('change', rendre); champGalerie.addEventListener('input', rendre);
+    }
+    if (attenteGalerie) attenteGalerie(null);
+    champGalerie.value = '';
+    return new Promise((ok) => { attenteGalerie = ok; champGalerie.click(); });
+  }
+  /** Photo avec aperçu avant l’envoi : Reprendre, Galerie, Supprimer ou Garder. Renvoie le fichier gardé (ou null). */
+  async function photoApercu(galerie) {
+    let f = await (galerie ? choisirGalerie() : choisirPhoto());
+    while (f) {
+      const url = URL.createObjectURL(f);
+      const choix = await new Promise((ok) => {
+        const m = document.createElement('div'); m.className = 'modal';
+        m.innerHTML = `<div class="boite"><b>Cette photo est bonne ?</b><img class="phh" src="${url}" alt=""><p class="mut">Vérifie qu’on voit bien l’endroit. Tu peux la reprendre avant l’envoi.</p>
+          <button class="btn" data-c="ok">✓ Garder cette photo</button><div class="g2"><button class="btn sec" data-c="cam">📷 Reprendre</button><button class="btn sec" data-c="gal">🖼️ Galerie</button></div>
+          <button class="btn sec rougebord" data-c="suppr">🗑️ Supprimer</button></div>`;
+        document.body.append(m);
+        m.querySelectorAll('[data-c]').forEach((b) => b.onclick = () => { m.remove(); ok(b.dataset.c); });
+      });
+      URL.revokeObjectURL(url);
+      if (choix === 'ok') return f;
+      if (choix === 'suppr') return null;
+      f = await (choix === 'gal' ? choisirGalerie() : choisirPhoto());
+    }
+    return null;
+  }
+  /** Photo prise (aperçu), réduite (~150 Ko) puis envoyée avec l’action donnée. */
   async function photoH(action, q) {
-    const f = await choisirPhoto(); if (!f) return null;
+    const f = await photoApercu(); if (!f) return null;
     activite();
     try {
       return await attendre('Envoi de la photo…', async () => {
@@ -1385,16 +1456,14 @@
       });
     } catch (e) { bipAlerte(); alert('Photo non enregistrée : ' + e.message); return null; }
   }
-  function demanderTexte(titre, aide, bouton, suite) {
-    const f = document.createElement('div'); f.className = 'modal';
-    f.innerHTML = `<div class="boite"><b>${esc(titre)}</b><p class="mut">${esc(aide)}</p><input class="in" id="mot" maxlength="200" autocomplete="off">
-      <div class="g2"><button class="btn sec" data-r="0">Annuler</button><button class="btn" data-r="1">${esc(bouton)}</button></div></div>`;
-    document.body.append(f);
-    const i = f.querySelector('#mot'); i.focus();
-    f.querySelectorAll('[data-r]').forEach((b) => b.onclick = () => {
-      if (b.dataset.r === '1' && !i.value.trim()) { bipAlerte(); i.focus(); return; }
-      f.remove(); if (b.dataset.r === '1') suite(i.value.trim());
-    });
+  /** Téléchargement d’un PDF reçu en base64. */
+  function telechargerPdf(r) {
+    const o = atob(r.base64), b = new Uint8Array(o.length); for (let i = 0; i < o.length; i++) b[i] = o.charCodeAt(i);
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([b], { type: 'application/pdf' })); a.download = r.nom || 'document.pdf';
+    document.body.append(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000);
+  }
+  async function pdfVers(action, q) {
+    try { telechargerPdf(await attendre('Préparation du PDF…', () => api(action, q))); bipOk(); } catch (e) { bipAlerte(); alert(e.message); }
   }
   /** Fin de la campagne : la mascotte EJEM Stock saute, confettis pixel et mélodie. */
   function feteMascotte(titre, sous) {
@@ -1416,37 +1485,38 @@
   async function haccp(recharger) {
     arreterCamera(); S = null; B = null; V = null;
     let d; try { d = await chargerH(recharger); } catch (e) { return erreurEcran(e, () => haccp(true)); }
-    const c = d.campagne, n = d.nuisibles, ouvertes = d.anomalies.filter((a) => a.statut === 'open');
+    const c = d.campagne, ouvertes = d.anomalies;
     A.innerHTML = enteteH(c.libelle) + `<div class="scr">${d.essai ? '<div class="alert warn">MODE ESSAI : les mails sont marqués ESSAI.</div>' : ''}
       ${conseil(`Ce mois-ci, l’équipe prend <b>${c.total} photos</b>, une par endroit, avant le <b>${esc(c.fin)}</b>. Répartissez-vous le travail. Si tu vois un problème, signale-le avec une photo ; n’importe qui peut le corriger.`)}
       <div class="c"><div class="row"><b>Campagne photo de ${esc(c.libelle)}</b><span class="pill ${c.faites === c.total ? 'ok' : c.joursRestants <= 2 ? 'bad' : 'info'}">${c.joursRestants} jour${c.joursRestants > 1 ? 's' : ''} restant${c.joursRestants > 1 ? 's' : ''}</span></div>
         <div class="bar"><span style="width:${Math.round(c.faites / c.total * 100)}%"></span></div><div class="mut">${c.faites} photos sur ${c.total}${c.faites === c.total ? ' : campagne complète, bravo !' : ''}</div></div>
       <button class="btn grand choix" id="camp"><span>📷</span>Campagne photos<small>${c.total - c.faites ? (c.total - c.faites) + ' photo' + (c.total - c.faites > 1 ? 's' : '') + ' à prendre' : 'Toutes les photos sont prises'}</small></button>
-      <button class="btn grand choix sec" id="anos"><span>🛠️</span>Anomalies à corriger<small>${ouvertes.length ? ouvertes.length + ' à corriger' + (ouvertes.some((a) => a.retard) ? ', dont en retard' : '') : 'Aucune anomalie à corriger'}</small></button>
+      <button class="btn grand choix sec" id="anos"><span>🛠️</span>Anomalies et choses à faire<small>${ouvertes.length ? ouvertes.length + ' à corriger' + (ouvertes.some((a) => a.retard) ? ', dont en retard' : '') : 'Rien à corriger'}</small></button>
       <div class="g2"><button class="btn sec" id="sig">🚩 Signaler une anomalie</button><button class="btn sec" id="eco">💡 Signaler une économie</button></div>
-      <button class="btn sec" id="nui">🐀 Rapport nuisibles <small class="${n.retard ? 'rouge' : 'mut'}">${n.dernier ? (n.retard ? 'en retard' : 'prochain le ' + jourMois(n.echeance)) : 'aucun rapport'}</small></button>
-      ${d.qualite ? `<div class="c qualite"><h3>Contrôle qualité</h3><div class="g2"><button class="btn" id="val">✅ À valider (${d.aValider.length})</button><button class="btn rougebtn" id="malus">⛔ Donner un malus</button></div>
-        <p class="mut">Sans réponse de ta part, une photo est validée automatiquement après 3 jours.</p></div>` : ''}
+      <p class="mut">Signaler une anomalie : un mail part à l’équipe. Signaler une économie : un mail part, elle compte tout de suite.</p>
+      ${d.qualite ? `<div class="c qualite"><h3>Contrôle qualité (samedi)</h3><div class="g2"><button class="btn" id="tache">📝 Ajouter une chose à faire</button><button class="btn rougebtn" id="malus">⛔ Donner un malus</button></div>
+        <p class="mut">Photo, endroit et un mot : l’équipe reçoit un mail et la retrouve dans « À faire ». Rien à valider.</p></div>` : ''}
+      <button class="btn sec" id="hist">📜 Historique des rapports du mois</button>
       <button class="lien" id="maj">Actualiser</button></div>`;
-    document.getElementById('ret').onclick = () => accueil();
+    document.getElementById('ret').onclick = () => accueil(true);
     document.getElementById('camp').onclick = () => haccpGroupes();
     document.getElementById('anos').onclick = () => haccpAnomalies();
     document.getElementById('sig').onclick = () => haccpFormulaire('anomalie');
     document.getElementById('eco').onclick = () => haccpFormulaire('economie');
-    document.getElementById('nui').onclick = () => haccpFormulaire('nuisibles');
+    document.getElementById('hist').onclick = () => haccpRapports();
     document.getElementById('maj').onclick = () => haccp(true);
-    if (d.qualite) { document.getElementById('val').onclick = () => haccpValider(); document.getElementById('malus').onclick = () => haccpFormulaire('malus'); }
+    if (d.qualite) { document.getElementById('tache').onclick = () => haccpFormulaire('tache'); document.getElementById('malus').onclick = () => haccpFormulaire('malus'); }
   }
 
-  const etatPoint = (p) => p.statut === 'v' ? ['ok', '✓ Validée'] : p.statut === 'a' ? ['info', 'Prise, à valider'] : p.statut === 'r' ? ['bad', 'À refaire'] : ['warn', 'À prendre'];
+  const etatPoint = (p) => faitP(p) ? ['ok', '✓ Prise'] : ['warn', 'À prendre'];
   const groupesH = () => { const g = []; H.campagne.points.forEach((p) => { if (!g.includes(p.groupe)) g.push(p.groupe); }); return g; };
   const faitP = (p) => p.statut === 'a' || p.statut === 'v';
 
   function haccpGroupes() {
     const c = H.campagne;
     A.innerHTML = enteteH('Campagne photos · ' + c.faites + '/' + c.total) + `<div class="scr">${conseil('Choisis l’endroit où tu es. Pour chaque photo, regarde la <b>photo modèle</b> et place-toi au même endroit, avec le même angle.')}
-      ${groupesH().map((g) => { const ps = c.points.filter((p) => p.groupe === g), f = ps.filter(faitP).length, r = ps.some((p) => p.statut === 'r');
-        return `<button class="c emp" data-g="${esc(g)}"><div class="row"><b>${esc(g)}</b><span class="pill ${f === ps.length ? 'ok' : r ? 'bad' : 'warn'}">${f === ps.length ? '✓ ' : ''}${f}/${ps.length}</span></div>${g === 'Showroom' ? '<small class="mut">Hors périmètre ISO</small>' : ''}</button>`; }).join('')}</div>`;
+      ${groupesH().map((g) => { const ps = c.points.filter((p) => p.groupe === g), f = ps.filter(faitP).length;
+        return `<button class="c emp" data-g="${esc(g)}"><div class="row"><b>${esc(g)}</b><span class="pill ${f === ps.length ? 'ok' : 'warn'}">${f === ps.length ? '✓ ' : ''}${f}/${ps.length}</span></div>${g === 'Showroom' ? '<small class="mut">Hors périmètre ISO</small>' : ''}</button>`; }).join('')}</div>`;
     document.getElementById('ret').onclick = () => haccp();
     A.querySelectorAll('[data-g]').forEach((b) => b.onclick = () => haccpPoints(b.dataset.g));
   }
@@ -1456,7 +1526,7 @@
     if (ps.length === 1) return haccpPoint(ps[0].id);
     A.innerHTML = enteteH(g) + `<div class="scr">${conseil('Touche une photo à prendre. Les photos déjà prises par un collègue sont cochées.')}
       ${ps.map((p) => { const [cl, t] = etatPoint(p); return `<button class="c emp" data-p="${p.id}"><div class="row"><b>${esc(p.libelle)}</b><span class="pill ${cl}">${t}</span></div>
-        <small class="mut">${faitP(p) ? 'par ' + esc(p.nom) + ' le ' + jourMois(p.date) : esc(p.consigne)}</small>${p.statut === 'r' ? `<small class="rouge">Raison : ${esc(p.motif)}</small>` : ''}</button>`; }).join('')}</div>`;
+        <small class="mut">${faitP(p) ? 'par ' + esc(p.nom) + ' le ' + jourMois(p.date) : esc(p.consigne)}</small></button>`; }).join('')}</div>`;
     document.getElementById('ret').onclick = () => haccpGroupes();
     A.querySelectorAll('[data-p]').forEach((b) => b.onclick = () => haccpPoint(b.dataset.p));
   }
@@ -1464,96 +1534,208 @@
   function haccpPoint(id) {
     const p = H.campagne.points.find((x) => x.id === id), [cl, t] = etatPoint(p), seul = H.campagne.points.filter((x) => x.groupe === p.groupe).length === 1;
     A.innerHTML = enteteH(p.groupe + ' · ' + p.libelle) + `<div class="scr">
-      ${conseil(faitP(p) ? 'Cette photo est déjà prise. Rien à faire ici.' : p.statut === 'r' ? 'La photo a été refusée : corrige ce qui est demandé, puis reprends la photo au même endroit.' : 'Regarde la photo modèle. Vérifie que la consigne est respectée, place-toi au même endroit, puis prends la photo.')}
-      <div class="c"><h3>Consigne</h3><p>${esc(p.consigne)}</p>${p.statut === 'r' ? `<div class="alert bad">À refaire : ${esc(p.motif)}</div>` : ''}</div>
+      ${conseil(faitP(p) ? 'Cette photo est prise et compte déjà. Tu peux la remplacer jusqu’à la fin du mois si l’endroit a changé.' : 'Regarde la photo modèle. Vérifie que la consigne est respectée, place-toi au même endroit, puis prends la photo.')}
+      <div class="c"><h3>Consigne</h3><p>${esc(p.consigne)}</p></div>
       <div class="c"><h3>Photo modèle</h3>${p.modele ? imgH(p.modele) : '<div class="phh vide">Pas encore de photo modèle : prends la photo de l’ensemble de l’endroit</div>'}</div>
-      ${faitP(p) ? `<div class="c"><div class="row"><h3>Photo du mois</h3><span class="pill ${cl}">${t}</span></div>${imgH(p.photo_id)}<small class="mut">Prise par ${esc(p.nom)} le ${jourMois(p.date)}</small></div>`
-        : '<button class="btn grand" id="prendre">📷 Prendre la photo</button>'}
+      ${faitP(p) ? `<div class="c"><div class="row"><h3>Photo du mois</h3><span class="pill ${cl}">${t}</span></div>${imgH(p.photo_id)}<small class="mut">Prise par ${esc(p.nom)} le ${jourMois(p.date)}</small></div>
+        <button class="btn sec" id="prendre">📷 Remplacer la photo</button>` : '<button class="btn grand" id="prendre">📷 Prendre la photo</button>'}
       ${H.qualite ? '<button class="btn sec" id="modele">Contrôle qualité : remplacer la photo modèle</button>' : ''}</div>`;
     chargerImgsH();
     document.getElementById('ret').onclick = () => seul ? haccpGroupes() : haccpPoints(p.groupe);
     if (H.qualite) document.getElementById('modele').onclick = async () => { const r = await photoH('haccp_modele', { point: p.id }); if (r) { p.modele = r.modele; haccpPoint(id); } };
-    if (!faitP(p)) document.getElementById('prendre').onclick = async () => {
+    const deja = faitP(p);
+    document.getElementById('prendre').onclick = async () => {
       const r = await photoH('haccp_photo', { point: p.id }); if (!r) return;
       H.campagne = r.campagne;
+      if (deja) { fete('Photo remplacée', 'La nouvelle photo compte'); return haccpPoint(id); }
       if (r.complete) { feteMascotte('Campagne terminée, bravo l’équipe !', r.campagne.total + ' photos sur ' + r.campagne.total + ' avant la fin du mois'); return haccp(true); }
       const reste = H.campagne.points.filter((x) => x.groupe === p.groupe && !faitP(x));
-      if (reste.length) haccpPoint(reste[0].id); else { fete(p.groupe + ' terminé, merci !', H.campagne.faites + ' photos sur ' + H.campagne.total); haccpGroupes(); }
+      fete('Photo enregistrée, merci !', H.campagne.faites + ' photos sur ' + H.campagne.total);
+      if (reste.length) haccpPoint(reste[0].id); else haccpGroupes();
     };
   }
 
   function haccpAnomalies() {
     const l = H.anomalies;
-    A.innerHTML = enteteH('Anomalies à corriger') + `<div class="scr">${conseil('Corrige le problème (nettoyer, ranger, réparer), puis prends la <b>photo après</b> au même endroit. N’importe quel magasinier peut le faire. À corriger dans les 7 jours.')}
-      ${l.length ? l.map((a) => `<div class="c"><div class="row"><b>${esc(a.zone)}</b><span class="pill ${a.statut === 'fixed' ? 'info' : a.retard ? 'bad' : 'warn'}">${a.statut === 'fixed' ? 'Corrigée, à valider' : a.retard ? 'En retard' : 'Avant le ' + jourMois(a.echeance)}</span></div>
-        <p>${esc(a.note)}</p><div class="g2"><div class="slot">${imgH(a.avant, 'phh petit')}<small>Avant</small></div><div class="slot">${a.apres ? imgH(a.apres, 'phh petit') : '<div class="phh petit vide">—</div>'}<small>Après</small></div></div>
-        <small class="mut">Signalée par ${esc(a.signale)} le ${jourMois(a.date)}${a.corrige ? ' · corrigée par ' + esc(a.corrige) : ''}</small>
-        ${a.statut === 'open' ? `<button class="btn" data-a="${esc(a.id)}">📷 C’est corrigé : photo après</button>` : ''}</div>`).join('') : '<p class="mut centre">Aucune anomalie à corriger. Bravo !</p>'}</div>`;
+    A.innerHTML = enteteH('Anomalies et choses à faire') + `<div class="scr">${conseil('Corrige le problème (nettoyer, ranger, réparer), puis prends la <b>photo après</b> au même endroit. N’importe quel magasinier peut le faire. À corriger dans les 7 jours : chaque correction fait monter le score d’équipe.')}
+      ${l.length ? l.map((a) => `<div class="c"><div class="row"><b>${a.genre === 'tache' ? '📝 ' : '🚩 '}${esc(a.zone)}</b><span class="pill ${a.retard ? 'bad' : 'warn'}">${a.retard ? 'En retard' : 'Avant le ' + jourMois(a.echeance)}</span></div>
+        <p>${esc(a.note)}</p><div class="g2"><div class="slot">${imgH(a.avant, 'phh petit')}<small>Avant</small></div><div class="slot"><div class="phh petit vide">—</div><small>Après</small></div></div>
+        <small class="mut">${a.genre === 'tache' ? 'Demandée' : 'Signalée'} par ${esc(a.signale)} le ${jourMois(a.date)}</small>
+        <button class="btn" data-a="${esc(a.id)}">📷 C’est fait : photo après</button></div>`).join('') : '<p class="mut centre">Rien à corriger. Bravo !</p>'}</div>`;
     chargerImgsH();
     document.getElementById('ret').onclick = () => haccp();
     A.querySelectorAll('[data-a]').forEach((b) => b.onclick = async () => {
       const r = await photoH('haccp_corriger', { id: b.dataset.a }); if (!r) return;
-      fete('Anomalie corrigée, merci !', 'Le contrôle qualité va regarder la photo');
-      H = null; await chargerH(true); haccpAnomalies();
+      fete('Corrigé, merci !', 'Le score d’équipe HACCP monte');
+      await chargerH(true); accueilData = null; haccpAnomalies();
     });
   }
 
-  /** Formulaires avec photo : anomalie, économie, rapport nuisibles, malus (contrôle qualité). */
+  /** Formulaires avec photo : anomalie, économie ; contrôle qualité : chose à faire, malus. */
   function haccpFormulaire(type, x = {}) {
-    const titres = { anomalie: 'Signaler une anomalie', economie: 'Signaler une économie', nuisibles: 'Rapport nuisibles', malus: 'Donner un malus' };
+    const titres = { anomalie: 'Signaler une anomalie', economie: 'Signaler une économie', tache: 'Ajouter une chose à faire', malus: 'Donner un malus' };
     const aides = {
       anomalie: 'Tu vois un problème d’hygiène ou de rangement ? Choisis l’endroit, écris un mot, puis prends la photo. L’équipe le corrigera dans les 7 jours.',
-      economie: 'Tu as évité une dépense (réparation faite par l’équipe, matériel réutilisé…) ? Écris ce qui a été fait, le montant évité en TND, puis la photo. Le contrôle qualité valide.',
-      nuisibles: 'Après le passage du prestataire (dératisation, désinsectisation) : indique le nombre de constats écrits sur son rapport, puis prends le rapport en photo.',
-      malus: 'Photo de ce que tu as vu, un mot, et la gravité. Le malus est enlevé au score de l’équipe du mois.'
+      economie: 'Tu as évité une dépense (réparation faite par l’équipe, matériel réutilisé…) ? Écris ce qui a été fait, le montant évité en TND, puis la photo. Un mail part.',
+      tache: 'Ce que l’équipe doit faire avant samedi prochain : l’endroit, un mot, puis la photo. Elle apparaît dans « À faire » et un mail part.',
+      malus: 'Photo de ce que tu as vu, un mot, et la gravité. Le malus est enlevé au score d’équipe HACCP du mois.'
     };
-    const n = H.nuisibles;
+    const zone = type !== 'economie';
     A.innerHTML = enteteH(titres[type]) + `<div class="scr">${conseil(aides[type])}
-      ${type === 'nuisibles' ? `<div class="c"><small class="mut">${n.dernier ? 'Dernier rapport le ' + jourMois(n.dernier) + ' (' + n.constats + ' constat' + (n.constats > 1 ? 's' : '') + '). Prochain attendu le ' + jourMois(n.echeance) + '.' : 'Aucun rapport enregistré pour le moment.'}</small></div>` : ''}
-      ${type === 'anomalie' || type === 'malus' ? `<label class="mut">Endroit</label><div class="chips">${H.zones.map((z) => `<button class="chip ${x.zone === z ? 'on' : ''}" data-z="${esc(z)}">${esc(z)}</button>`).join('')}</div>` : ''}
+      ${zone ? `<label class="mut">Endroit</label><div class="chips">${H.zones.map((z) => `<button class="chip ${x.zone === z ? 'on' : ''}" data-z="${esc(z)}">${esc(z)}</button>`).join('')}</div>` : ''}
       ${type === 'malus' ? `<label class="mut">Gravité</label><div class="chips">${H.malus.map((v) => `<button class="chip malus ${String(x.valeur) === String(v) ? 'on' : ''}" data-v="${v}">${v === 'tout' ? 'La totalité' : '−' + v}</button>`).join('')}</div>` : ''}
-      ${type === 'nuisibles' ? '<label class="mut" for="nb">Nombre de constats sur le rapport</label><input class="in" id="nb" type="number" min="0" inputmode="numeric" value="' + esc(x.constats ?? '') + '">' : ''}
       ${type === 'economie' ? '<label class="mut" for="mt">Dépense évitée (TND)</label><input class="in" id="mt" type="number" min="1" inputmode="decimal" value="' + esc(x.montant || '') + '">' : ''}
-      <label class="mut" for="mot">${type === 'economie' ? 'Ce qui a été fait' : type === 'nuisibles' ? 'Remarque (facultatif)' : 'Un mot'}</label>
-      <input class="in" id="mot" maxlength="200" autocomplete="off" value="${esc(x.mot || '')}" placeholder="${type === 'anomalie' ? 'Ex. : carton éventré au sol' : type === 'economie' ? 'Ex. : porte du quai réparée par l’équipe' : type === 'malus' ? 'Ex. : palettes vides abandonnées' : ''}">
-      <div id="err"></div><button class="btn grand ${type === 'malus' ? 'rougebtn' : ''}" id="go">📷 Prendre la photo et envoyer</button></div>`;
+      <label class="mut" for="mot">${type === 'economie' ? 'Ce qui a été fait' : 'Un mot'}</label>
+      <input class="in" id="mot" maxlength="200" autocomplete="off" value="${esc(x.mot || '')}" placeholder="${{ anomalie: 'Ex. : carton éventré au sol', economie: 'Ex. : porte du quai réparée par l’équipe', tache: 'Ex. : ranger les palettes vides', malus: 'Ex. : palettes vides abandonnées' }[type]}">
+      <div id="err"></div><button class="btn grand ${type === 'malus' ? 'rougebtn' : ''}" id="go">📷 Prendre la photo et envoyer</button><small class="mut centre">Tu verras la photo avant l’envoi : tu pourras la reprendre ou la choisir dans la galerie.</small></div>`;
     document.getElementById('ret').onclick = () => haccp();
-    const lire = () => ({ ...x, mot: document.getElementById('mot').value, constats: document.getElementById('nb')?.value, montant: document.getElementById('mt')?.value });
+    const lire = () => ({ ...x, mot: document.getElementById('mot').value, montant: document.getElementById('mt')?.value });
     A.querySelectorAll('[data-z]').forEach((b) => b.onclick = () => haccpFormulaire(type, { ...lire(), zone: b.dataset.z }));
     A.querySelectorAll('[data-v]').forEach((b) => b.onclick = () => haccpFormulaire(type, { ...lire(), valeur: b.dataset.v }));
     document.getElementById('go').onclick = async () => {
       const v = lire(), err = (t) => { bipAlerte(); document.getElementById('err').innerHTML = `<div class="alert bad">${esc(t)}</div>`; };
-      if ((type === 'anomalie' || type === 'malus') && !v.zone) return err('Choisis l’endroit');
+      if (zone && !v.zone) return err('Choisis l’endroit');
       if (type === 'malus' && !v.valeur) return err('Choisis la gravité');
-      if (type === 'nuisibles' && v.constats === '') return err('Indique le nombre de constats (0 si aucun)');
       if (type === 'economie' && !(Number(String(v.montant).replace(',', '.')) > 0)) return err('Indique la dépense évitée en TND');
-      if (type !== 'nuisibles' && !v.mot.trim()) return err('Écris un mot');
-      if (type === 'malus' && !(await new Promise((ok) => confirmer('Donner ce malus ?', (v.valeur === 'tout' ? 'La totalité : le score du mois passe à 0.' : '−' + v.valeur + ' points au score de l’équipe.') + ' Un mail part à l’équipe.', 'Oui, prendre la photo', 'Annuler', ok)))) return;
-      const action = { anomalie: 'haccp_signaler', economie: 'haccp_economie', nuisibles: 'haccp_nuisibles', malus: 'haccp_malus' }[type];
-      const r = await photoH(action, { zone: v.zone, note: v.mot, quoi: v.mot, mot: v.mot, montant: v.montant, constats: v.constats, valeur: v.valeur === 'tout' ? 'tout' : Number(v.valeur) });
+      if (!v.mot.trim()) return err('Écris un mot');
+      if (type === 'malus' && !(await new Promise((ok) => confirmer('Donner ce malus ?', (v.valeur === 'tout' ? 'La totalité : le score du mois passe à 0.' : '−' + v.valeur + ' points au score d’équipe.') + ' Un mail part à l’équipe.', 'Oui, prendre la photo', 'Annuler', ok)))) return;
+      const action = { anomalie: 'haccp_signaler', tache: 'haccp_signaler', economie: 'haccp_economie', malus: 'haccp_malus' }[type];
+      const r = await photoH(action, { genre: type === 'tache' ? 'tache' : 'anomalie', zone: v.zone, note: v.mot, quoi: v.mot, mot: v.mot, montant: v.montant, valeur: v.valeur === 'tout' ? 'tout' : Number(v.valeur) });
       if (!r) return;
-      fete({ anomalie: 'Anomalie signalée, merci !', economie: 'Économie enregistrée, merci !', nuisibles: 'Rapport enregistré', malus: 'Malus enregistré' }[type],
-        { anomalie: 'L’équipe est prévenue par mail', economie: 'Le contrôle qualité va la valider', nuisibles: 'Prochain passage dans 2 mois', malus: 'L’équipe est prévenue par mail' }[type]);
-      await chargerH(true); haccp();
+      fete({ anomalie: 'Anomalie signalée, merci !', tache: 'Chose à faire ajoutée', economie: 'Économie signalée, bravo !', malus: 'Malus enregistré' }[type],
+        { anomalie: 'L’équipe est prévenue par mail', tache: 'L’équipe la voit dans « À faire »', economie: 'Elle fait monter le score d’équipe', malus: 'L’équipe est prévenue par mail' }[type]);
+      accueilData = null; await chargerH(true); haccp();
     };
   }
 
-  function haccpValider() {
-    const l = H.aValider || [];
-    A.innerHTML = enteteH('À valider · ' + l.length) + `<div class="scr">${conseil('Regarde chaque photo. <b>Valider</b> si c’est bon. <b>À refaire</b> avec un mot si ce n’est pas bon : l’équipe reçoit un mail. Sans réponse, c’est validé automatiquement après 3 jours.')}
-      ${l.length ? l.map((x) => `<div class="c"><div class="row"><b>${esc(x.titre)}</b><span class="pill info">${{ photo: 'Photo', anomalie: 'Correction', economie: 'Économie' }[x.type]}</span></div>
-        ${x.type === 'anomalie' ? `<div class="g2"><div class="slot">${imgH(x.avant, 'phh petit')}<small>Avant</small></div><div class="slot">${imgH(x.photo, 'phh petit')}<small>Après</small></div></div>` : imgH(x.photo)}
-        <small class="mut">${esc(x.nom)} le ${jourMois(x.date)} · validée automatiquement le ${jourMois(x.auto)}</small>
-        <div class="g2"><button class="btn sec rougebord" data-n="${esc(x.id)}" data-t="${x.type}">✗ ${x.type === 'anomalie' ? 'Rouvrir' : x.type === 'economie' ? 'Refuser' : 'À refaire'}</button><button class="btn vertbtn" data-o="${esc(x.id)}" data-t="${x.type}">✓ Valider</button></div></div>`).join('') : '<p class="mut centre">Rien à valider pour le moment.</p>'}</div>`;
-    chargerImgsH();
+  /** Journaux de bord clôturés (PDF), du plus récent au plus ancien. */
+  async function haccpRapports() {
+    let h; try { h = await attendre('Chargement…', () => api('haccp_historique')); } catch (e) { return erreurEcran(e, haccp); }
+    A.innerHTML = enteteH('Historique des rapports') + `<div class="scr">${conseil('Le 1er de chaque mois, le journal de bord du dépôt du mois passé est clôturé et envoyé par mail. Touche un mois pour télécharger le PDF.')}
+      ${h.rapports.length ? h.rapports.map((r) => `<button class="c emp" data-m="${esc(r.mois)}"><div class="row"><b>${esc(r.libelle)}</b><span class="pill info">PDF</span></div><small class="mut">Clôturé le ${jourMois(r.cloture_le)}${r.mode === 'essai' ? ' (essai)' : ''}</small></button>`).join('') : '<p class="mut centre">Aucun mois clôturé pour le moment.</p>'}</div>`;
     document.getElementById('ret').onclick = () => haccp();
-    const juger = async (type, id, ok, motif) => {
-      try { const r = await attendre('Enregistrement…', () => api('haccp_juger', { type, id, ok, motif })); H.aValider = r.aValider; H.campagne = null; bipOk(); }
-      catch (e) { bipAlerte(); alert(e.message); }
-      await chargerH(true); haccpValider();
+    A.querySelectorAll('[data-m]').forEach((b) => b.onclick = () => pdfVers('haccp_pdf', { mois: b.dataset.m }));
+  }
+
+  /* ---------- Prestataires : lutte contre les nuisibles, contrôle des extincteurs ---------- */
+  const PRESTA = { nuisibles: { titre: 'Lutte contre les nuisibles', ico: '🐀', mois: 2 }, extincteurs: { titre: 'Contrôle des extincteurs', ico: '🧯', mois: 12 } };
+  const jourIso = (d) => { const p = (x) => String(x).padStart(2, '0'); return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()); };
+  const plusMois = (iso, n) => { const d = new Date(iso + 'T12:00:00'); d.setMonth(d.getMonth() + n); return jourIso(d); };
+  const notePresta = (n) => n && n.t ? n.n + '/' + n.t : '–';
+
+  async function ecranPresta(t, recharger) {
+    arreterCamera(); S = null; B = null; V = null;
+    let d; try { d = await chargerH(recharger); } catch (e) { return erreurEcran(e, () => ecranPresta(t, true)); }
+    const P = PRESTA[t], e = d.prestataires[t], c = e.contrat;
+    A.innerHTML = enteteH('Passages et contrat', P.titre) + `<div class="scr">${d.essai ? '<div class="alert warn">MODE ESSAI : les mails sont marqués ESSAI.</div>' : ''}
+      ${conseil('Le jour du passage, photographie la <b>fiche de passage</b> remplie et signée par le technicien, puis réponds à 5 questions. Tu n’as rien à recopier : les contrôles sont sur sa fiche.')}
+      <div class="c"><div class="row"><b>Prochain passage</b><span class="pill ${e.retard ? 'bad' : e.jours !== null && e.jours <= 7 ? 'warn' : 'ok'}">${e.dernier ? (e.retard ? 'En retard' : 'Dans ' + e.jours + ' j') : 'Aucun passage'}</span></div>
+        <div class="mut">${e.dernier ? 'Dernier passage le ' + dateFrC(e.dernier) + (e.technicien ? ' (' + esc(e.technicien) + ')' : '') + ', note ' + notePresta(e.note) + ' · prochain le ' + dateFrC(e.echeance) : 'Enregistre le premier passage.'}</div></div>
+      <button class="btn grand choix" id="pass"><span>${P.ico}</span>Enregistrer un passage<small>Photo de la fiche du prestataire</small></button>
+      <div class="c"><h3>Contrat</h3>${c ? `<div><b>${esc(c.prestataire)}</b>${c.numero ? ' · n° ' + esc(c.numero) : ''}</div><div class="mut">${c.tacite ? 'Tacite reconduction depuis le ' + dateFrC(c.debut) : 'Du ' + dateFrC(c.debut) + ' au ' + dateFrC(c.fin)}${c.statut === 'expire' ? ' · <b class="rouge">EXPIRÉ</b>' : ''}</div>
+        <div class="vignettes">${c.pages.map((id) => imgH(id, 'phh petit')).join('')}</div><small class="mut">🔒 Verrouillé. Seule l’administration peut le remplacer.</small>`
+        : '<p class="mut">Aucun contrat enregistré.</p><button class="btn sec" id="ctr">➕ Ajouter le contrat</button>'}</div>
+      <button class="btn sec" id="hist">📜 Historique et PDF</button></div>`;
+    chargerImgsH();
+    document.getElementById('ret').onclick = () => accueil(true);
+    document.getElementById('pass').onclick = () => formPassage(t, { date: jourIso(new Date()), pages: [], photos: [], criteres: {} });
+    document.getElementById('hist').onclick = () => histoPresta(t);
+    if (!c) document.getElementById('ctr').onclick = () => formContrat(t, { tacite: true, pages: [] });
+  }
+
+  /** Ajoute une photo (aperçu, réduite) à une liste du formulaire. */
+  async function ajouterPhotoListe(liste) {
+    const f = await photoApercu(); if (!f) return false;
+    try { liste.push(await attendre('Préparation de la photo…', () => reduire(f, 1600, 0.7))); bipOk(); return true; } catch (e) { bipAlerte(); alert(e.message); return false; }
+  }
+  const vignettesForm = (l, k) => l.length ? `<div class="vignettes">${l.map((src, i) => `<div class="slot"><img class="phh petit" src="${src}" alt=""><button class="lien" data-del="${k}:${i}">🗑️ Retirer</button></div>`).join('')}</div>` : '';
+
+  function formPassage(t, x) {
+    const P = PRESTA[t], crit = H.prestataires.criteres, prochain = x.prochain || (x.date ? plusMois(x.date, P.mois) : '');
+    A.innerHTML = enteteH('Nouveau passage', P.titre) + `<div class="scr">
+      ${conseil('1. Date et nom du technicien. 2. Photo de chaque page de sa fiche. 3. Ta note. Tu peux ajouter des photos et un commentaire.')}
+      <label class="mut" for="dt">Date du passage</label><input class="in" id="dt" type="date" max="${jourIso(new Date())}" value="${esc(x.date || '')}">
+      <label class="mut" for="tech">Nom du technicien</label><input class="in" id="tech" maxlength="80" autocomplete="off" value="${esc(x.technicien || '')}" placeholder="Ex. : M. Ben Salah">
+      <div class="c"><h3>Fiche de passage du prestataire</h3><p class="mut">Obligatoire. Une photo par page, bien lisible, avec la signature.</p>${vignettesForm(x.pages, 'pages')}
+        <button class="btn" id="addP">📷 Ajouter une page de la fiche</button></div>
+      <div class="c"><h3>Ta note du prestataire</h3>${crit.map((k) => `<div class="row"><span>${esc(k.q)}</span><span class="chips">${['oui', 'non'].map((v) => `<button class="chip ${x.criteres[k.id] === v ? 'on' : ''}" data-k="${k.id}" data-r="${v}">${v === 'oui' ? 'Oui' : 'Non'}</button>`).join('')}</span></div>`).join('')}</div>
+      <label class="mut" for="pr">Prochain passage (modifiable)</label><input class="in" id="pr" type="date" value="${esc(prochain)}">
+      <div class="c"><h3>Ajouts (facultatif)</h3>${vignettesForm(x.photos, 'photos')}<button class="btn sec" id="addX">📷 Ajouter une photo</button>
+        <label class="mut" for="com">Commentaire</label><textarea class="in" id="com" maxlength="500" rows="3" placeholder="Ex. : arrivé avec 2 h de retard">${esc(x.note || '')}</textarea></div>
+      <div id="err"></div><button class="btn grand" id="go">🔒 Enregistrer et verrouiller</button><small class="mut centre">Un mail part avec la fiche de passage en PDF. Après l’enregistrement, plus de modification possible.</small></div>`;
+    chargerImgsH();
+    const lire = () => ({ ...x, date: document.getElementById('dt').value, technicien: document.getElementById('tech').value, prochain: document.getElementById('pr').value, note: document.getElementById('com').value });
+    document.getElementById('ret').onclick = () => confirmer('Abandonner ce passage ?', 'Les photos prises ne seront pas gardées.', 'Abandonner', 'Continuer', (oui) => { if (oui) ecranPresta(t); });
+    document.getElementById('dt').onchange = () => { const v = lire(); v.prochain = v.date ? plusMois(v.date, P.mois) : ''; formPassage(t, v); };
+    A.querySelectorAll('[data-k]').forEach((b) => b.onclick = () => { const v = lire(); v.criteres = { ...v.criteres, [b.dataset.k]: b.dataset.r }; formPassage(t, v); });
+    A.querySelectorAll('[data-del]').forEach((b) => b.onclick = () => { const [k, i] = b.dataset.del.split(':'), v = lire(); v[k] = v[k].filter((_, j) => j !== Number(i)); formPassage(t, v); });
+    document.getElementById('addP').onclick = async () => { const v = lire(); if (await ajouterPhotoListe(v.pages)) formPassage(t, v); };
+    document.getElementById('addX').onclick = async () => { const v = lire(); if (await ajouterPhotoListe(v.photos)) formPassage(t, v); };
+    document.getElementById('go').onclick = async () => {
+      const v = lire(), err = (m) => { bipAlerte(); document.getElementById('err').innerHTML = `<div class="alert bad">${esc(m)}</div>`; };
+      if (!v.date) return err('Indique la date du passage');
+      if (!v.technicien.trim()) return err('Écris le nom du technicien');
+      if (!v.pages.length) return err('Photographie la fiche de passage du prestataire');
+      const manque = crit.find((k) => !v.criteres[k.id]); if (manque) return err('Réponds à la question : ' + manque.q);
+      if (!(await new Promise((ok) => confirmer('Enregistrer ce passage ?', 'Il sera verrouillé : seule l’administration pourra le supprimer.', 'Enregistrer', 'Revoir', ok)))) return;
+      try {
+        const r = await attendre('Envoi du passage…', () => api('haccp_passage', { type: t, date: v.date, technicien: v.technicien, criteres: v.criteres, pages: v.pages, photos: v.photos, note: v.note, prochain: v.prochain }));
+        H.prestataires = r.prestataires; accueilData = null;
+        fete('Passage enregistré, merci !', 'Note ' + notePresta(r.passage.notePresta) + ' · mail envoyé avec la fiche PDF');
+        ecranPresta(t);
+      } catch (e) { err(e.message); }
     };
-    A.querySelectorAll('[data-o]').forEach((b) => b.onclick = () => juger(b.dataset.t, b.dataset.o, true, ''));
-    A.querySelectorAll('[data-n]').forEach((b) => b.onclick = () => demanderTexte('Pourquoi ?', 'Un mot pour l’équipe : ce qu’il faut refaire.', 'Envoyer', (m) => juger(b.dataset.t, b.dataset.n, false, m)));
+  }
+
+  function formContrat(t, x) {
+    const P = PRESTA[t];
+    A.innerHTML = enteteH('Contrat', P.titre) + `<div class="scr">${conseil('Remplis la bande et photographie le contrat. Une fois enregistré, il est verrouillé.')}
+      <label class="mut" for="pn">Prestataire</label><input class="in" id="pn" maxlength="100" autocomplete="off" value="${esc(x.prestataire || '')}">
+      <label class="mut" for="nu">N° du contrat (facultatif)</label><input class="in" id="nu" maxlength="50" autocomplete="off" value="${esc(x.numero || '')}">
+      <label class="mut" for="db">Date de début</label><input class="in" id="db" type="date" value="${esc(x.debut || '')}">
+      <div class="chips"><button class="chip ${x.tacite ? 'on' : ''}" data-tac="1">Tacite reconduction</button><button class="chip ${x.tacite ? '' : 'on'}" data-tac="0">Durée fixe</button></div>
+      ${x.tacite ? '' : `<label class="mut" for="fn">Date de fin</label><input class="in" id="fn" type="date" value="${esc(x.fin || '')}">`}
+      <div class="c"><h3>Photo du contrat</h3>${vignettesForm(x.pages, 'pages')}<button class="btn sec" id="addP">📷 Ajouter une page</button></div>
+      <div id="err"></div><button class="btn grand" id="go">🔒 Enregistrer et verrouiller</button></div>`;
+    const lire = () => ({ ...x, prestataire: document.getElementById('pn').value, numero: document.getElementById('nu').value, debut: document.getElementById('db').value, fin: document.getElementById('fn')?.value || x.fin });
+    document.getElementById('ret').onclick = () => ecranPresta(t);
+    A.querySelectorAll('[data-tac]').forEach((b) => b.onclick = () => formContrat(t, { ...lire(), tacite: b.dataset.tac === '1' }));
+    A.querySelectorAll('[data-del]').forEach((b) => b.onclick = () => { const i = Number(b.dataset.del.split(':')[1]), v = lire(); v.pages = v.pages.filter((_, j) => j !== i); formContrat(t, v); });
+    document.getElementById('addP').onclick = async () => { const v = lire(); if (await ajouterPhotoListe(v.pages)) formContrat(t, v); };
+    document.getElementById('go').onclick = async () => {
+      const v = lire(), err = (m) => { bipAlerte(); document.getElementById('err').innerHTML = `<div class="alert bad">${esc(m)}</div>`; };
+      if (!v.prestataire.trim()) return err('Écris le nom du prestataire');
+      if (!v.debut) return err('Indique la date de début');
+      if (!v.tacite && !v.fin) return err('Indique la date de fin');
+      if (!v.pages.length) return err('Photographie le contrat');
+      try {
+        const r = await attendre('Enregistrement…', () => api('haccp_contrat', { type: t, prestataire: v.prestataire, numero: v.numero, debut: v.debut, tacite: v.tacite, fin: v.fin, pages: v.pages }));
+        H.prestataires = r.prestataires; fete('Contrat enregistré', 'Il est verrouillé'); ecranPresta(t);
+      } catch (e) { err(e.message); }
+    };
+  }
+
+  async function histoPresta(t) {
+    let h; try { h = await attendre('Chargement…', () => api('haccp_historique', { type: t })); } catch (e) { return erreurEcran(e, () => ecranPresta(t)); }
+    A.innerHTML = enteteH('Historique', PRESTA[t].titre) + `<div class="scr">${conseil('Touche un passage pour télécharger sa fiche (PDF). Le registre complet est en bas.')}
+      ${h.passages.length ? h.passages.map((p) => `<button class="c emp" data-p="${esc(p.id)}"><div class="row"><b>${dateFrC(p.date)}</b><span class="pill info">Note ${notePresta(p.notePresta)}</span></div>
+        <small class="mut">Technicien ${esc(p.technicien || '?')} · enregistré par ${esc(p.nom)} · 🔒${p.note ? '<br>« ' + esc(p.note) + ' »' : ''}</small></button>`).join('') : '<p class="mut centre">Aucun passage enregistré.</p>'}
+      <button class="btn sec" id="reg">📄 Registre des passages (PDF)</button></div>`;
+    document.getElementById('ret').onclick = () => ecranPresta(t);
+    A.querySelectorAll('[data-p]').forEach((b) => b.onclick = () => pdfVers('haccp_pdf', { passage: b.dataset.p }));
+    document.getElementById('reg').onclick = () => pdfVers('haccp_registre_pdf', { type: t });
+  }
+
+  /** Historique des inventaires ou des réceptions (90 jours, lecture seule) avec le PDF de chacun. */
+  async function histoStock(type, retour) {
+    let h; try { h = await attendre('Chargement…', () => api('historique_stock', { type })); } catch (e) { return erreurEcran(e, retour); }
+    const inv = type === 'inventaire';
+    A.innerHTML = entete(inv ? 'Inventaire' : 'Réception', 'Historique (90 jours)', '<button id="ret">Retour</button>') + `<div class="scr">
+      ${conseil(inv ? 'Les inventaires terminés. Touche une ligne pour télécharger le rapport (PDF).' : 'Les fiches de réception terminées. Touche une ligne pour télécharger la fiche (PDF).')}
+      ${h.lignes.length ? h.lignes.map((l) => `<button class="c emp" data-id="${esc(l.id)}" ${l.pdf ? '' : 'disabled'}><div class="row"><b>${esc(l.titre)}</b><span class="pill ${inv ? (l.ecarts ? 'warn' : 'ok') : l.score === null ? 'info' : l.score >= 90 ? 'ok' : l.score >= 75 ? 'warn' : 'bad'}">${inv ? l.ecarts + ' écart' + (l.ecarts > 1 ? 's' : '') : l.score === null ? 'sans score' : String(l.score).replace('.', ',') + ' %'}</span></div>
+        <small class="mut">${jourMois(l.date)} · ${esc(l.nom)}${l.signale ? ' · signalée à l’achat' : ''}${l.essai ? ' · essai' : ''}${l.pdf ? '' : ' · pas de PDF'}</small></button>`).join('') : '<p class="mut centre">Rien sur les 90 derniers jours.</p>'}</div>`;
+    document.getElementById('ret').onclick = retour;
+    A.querySelectorAll('[data-id]').forEach((b) => b.onclick = () => pdfVers('doc_pdf', { type, id: b.dataset.id }));
   }
 
   /* ---------- Douchette Bluetooth (clavier) : prête pour plus tard ---------- */

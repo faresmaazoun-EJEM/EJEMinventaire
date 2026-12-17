@@ -79,8 +79,13 @@ function doPost(e) {
       else if (a === 'haccp_corriger') r = haccpCorriger_(m, q);
       else if (a === 'haccp_economie') r = haccpEconomie_(m, q);
       else if (a === 'haccp_malus') r = haccpMalus_(m, q);
-      else if (a === 'haccp_nuisibles') r = haccpNuisibles_(m, q);
-      else if (a === 'haccp_juger') r = haccpJuger_(m, q);
+      else if (a === 'haccp_passage') r = haccpPassage_(m, q);
+      else if (a === 'haccp_historique') r = haccpHistorique_(m, q);
+      else if (a === 'haccp_pdf') r = haccpPdf_(m, q);
+      else if (a === 'haccp_registre_pdf') r = haccpRegistrePdf_(m, q);
+      else if (a === 'haccp_contrat') r = haccpContrat_(m, q);
+      else if (a === 'historique_stock') r = historiqueStock_(m, q);
+      else if (a === 'doc_pdf') r = docPdf_(m, q);
       else if (a === 'haccp_img') r = imageH_(q.id);
       else throw new Error('Action inconnue');
     }
@@ -164,7 +169,8 @@ function accueil_(m) {
   var invs = lire_('Inventaires'), occ = {};
   try { occ = occupationOdoo_(); } catch (e) { occ = {}; }
   return {
-    magasinier: { id: m.id, nom: m.nom, qualite: m.role === 'qualite' }, essai: essai_(), manuel: manuelAutorise_(), jauges: essai_() ? null : jaugesEquipe_(),
+    magasinier: { id: m.id, nom: m.nom, qualite: m.role === 'qualite' }, essai: essai_(), manuel: manuelAutorise_(), equipe: equipeAccueil_(),
+    compteurInventaire: (function () { try { return compteurInventaire_(); } catch (e) { return null; } })(),
     emplacements: EMPLACEMENTS.map(function (z) {
       var enCours = invs.filter(function (i) { return Number(i.emplacement_id) === z.id && i.statut === 'en_cours' && i.zones; })[0];   // les comptages d'avant les zones (sans « zones ») sont ignorés
       var dernier = invs.filter(function (i) { return Number(i.emplacement_id) === z.id && i.statut === 'termine'; }).pop();
@@ -494,7 +500,9 @@ function adminAppel_(q) {
     reglages: adminReglages, annuler: adminAnnuler, liberer: adminLiberer, cle: adminCleOdoo, rouvrir: adminRouvrirZone,
     nonComptes: adminNonComptes, pdfControle: adminPdfControle, pdfReception: adminPdfReception, receptionsOdoo: adminReceptionsOdoo,
     rattacher: adminRattacher, supprimerReception: adminSupprimerReception, kpi: adminKpi, cible: adminCible, journalBL: adminJournalBL,
-    haccp: adminHaccp, haccpImg: adminHaccpImg, haccpPdf: adminHaccpPdf, haccpCloturer: adminHaccpCloturer, haccpReglages: adminHaccpReglages }[q.fn];
+    haccp: adminHaccp, haccpImg: adminHaccpImg, haccpPdf: adminHaccpPdf, haccpCloturer: adminHaccpCloturer, haccpReglages: adminHaccpReglages,
+    haccpPassage: adminHaccpPassage, haccpContrat: adminHaccpContrat, haccpSupprimer: adminHaccpSupprimer, haccpContratPdf: adminHaccpContratPdf, haccpRegistrePdf: adminHaccpRegistrePdf,
+    haccpPassagePdf: adminHaccpPassagePdf, equipe: adminEquipe, poids: adminPoids }[q.fn];
   if (!f) throw new Error('Fonction admin inconnue');
   return { v: f.apply(null, [String(q.k || '')].concat(q.args || [])) };
 }

@@ -622,11 +622,15 @@ test('KPI : 6 indicateurs du mois, cibles datées modifiables dans l\'admin', ()
   assert.deepEqual([m.k4.n, m.k4.t, m.k4.v], [1, 2, 50]);
   assert.deepEqual([m.k5.n, m.k5.t, m.k5.v], [1, 2, 50]);
   assert.ok(m.k6.t >= 4);
-  assert.equal(g.appel({ action: 'accueil', jeton: riadh }).jauges, null, 'essai : pas de jauges sur le téléphone');
-  g.setReglage_('mode', 'reel');
-  const jg = g.appel({ action: 'accueil', jeton: riadh }).jauges;
-  assert.deepEqual(jg.map((x) => [x.k, x.nom]), [['k1', 'BL pointés'], ['k3', 'Cartons scannés'], ['k4', 'Réceptions avec fiche'], ['k6', 'Inventaire à jour']]);
-  assert.deepEqual([jg[0].v, jg[0].cible], [50, 50]);
+  g.CacheService.getScriptCache().put('kpi_eq_v1_' + g.moisCourant_(), '', 1);   // indicateurs Odoo gardés 30 min
+  const eq = g.appel({ action: 'accueil', jeton: riadh }).equipe;
+  assert.deepEqual(eq.scores.map((x) => x.nom), ['Pointage BL', 'Réception', 'Inventaire', 'HACCP'], '4 scores d’équipe, toujours visibles');
+  const sp = eq.scores[0];
+  assert.deepEqual(sp.criteres.map((c) => [c.c, c.poids]), [['av', 45], ['ex', 45], ['rap', 10]]);
+  assert.equal(sp.score, Math.round((50 * 45 + 100 * 45 + m.k3.v * 10) / 100), 'pointage : 45 avancement + 45 exactitude + 10 rapidité');
+  assert.ok(sp.conseils.length && /Pointez chaque BL/.test(sp.conseils[0]));
+  assert.ok(Array.isArray(eq.todo));
+  assert.ok(!JSON.stringify(eq).match(/prime/i), 'jamais de prime sur le téléphone');
   g.setReglage_('mode', 'essai');
   assert.throws(() => g.adminCible(k, 'k9', 10), /inconnu/);
   assert.throws(() => g.adminCible(k, 'k2', 150), /entre 0 et 100/);
