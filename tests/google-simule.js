@@ -158,7 +158,7 @@ function google() {
     Utilities: {
       getUuid: () => crypto.randomUUID(), base64Encode: (b) => Buffer.from(b).toString('base64'), base64Decode: (s) => [...Buffer.from(s, 'base64')],
       newBlob: blob, DigestAlgorithm: { SHA_256: 'sha256' }, computeDigest: (a, s) => crypto.createHash(a).update(s).digest(),
-      formatDate: (d, tz, f) => f === 'yyyy-MM' ? d.toISOString().slice(0, 7) : f === 'yyyy' ? d.toISOString().slice(0, 4) : f === 'MM' ? d.toISOString().slice(5, 7) : f === 'u' ? String(d.getUTCDay() || 7) : f === 'yyyy-MM-dd' ? d.toISOString().slice(0, 10) : f === 'dd/MM/yyyy' ? d.toISOString().slice(0, 10).split('-').reverse().join('/') : f === 'yyyyMMdd-HHmmss' ? d.toISOString().replace(/\D/g, '').slice(0, 14).replace(/^(\d{8})/, '$1-') + Math.random().toString().slice(2, 5) : d.toISOString().slice(0, 16)
+      formatDate: (d, tz, f) => f === 'XXX' ? '+01:00' : f === 'HHmm' ? new Date(d.getTime() + 3600000).toISOString().slice(11, 16).replace(':', '') : f === 'yyyy-MM' ? d.toISOString().slice(0, 7) : f === 'yyyy' ? d.toISOString().slice(0, 4) : f === 'MM' ? d.toISOString().slice(5, 7) : f === 'u' ? String(d.getUTCDay() || 7) : f === 'yyyy-MM-dd' ? d.toISOString().slice(0, 10) : f === 'dd/MM/yyyy' ? d.toISOString().slice(0, 10).split('-').reverse().join('/') : f === 'yyyyMMdd-HHmmss' ? d.toISOString().replace(/\D/g, '').slice(0, 14).replace(/^(\d{8})/, '$1-') + Math.random().toString().slice(2, 5) : d.toISOString().slice(0, 16)
     },
     MailApp: { sendEmail: (m) => mails.push(m) },
     ContentService: { MimeType: { JSON: 'json' }, createTextOutput: (t) => ({ t, setMimeType() { return this; } }) },
@@ -174,7 +174,7 @@ function google() {
         return { getResponseCode: () => 200, getContentText: () => JSON.stringify(error ? { error } : { result }) };
       }
     },
-    ScriptApp: { getService: () => ({ getUrl: () => 'https://script/exec' }), getProjectTriggers: () => [], deleteTrigger() {}, newTrigger: (f) => { const t = { timeBased: () => t, atHour: () => t, nearMinute: () => t, everyDays: () => t, inTimezone: () => t, create() { (ctx.declencheurs = ctx.declencheurs || []).push(f); ctx.declencheur = f; } }; return t; } },
+    ScriptApp: { getService: () => ({ getUrl: () => 'https://script/exec' }), getProjectTriggers: () => [], deleteTrigger() {}, newTrigger: (f) => { const t = { timeBased: () => t, at: (d) => { ctx.declencheurAt = d; return t; }, atHour: () => t, nearMinute: () => t, everyDays: () => t, inTimezone: () => t, create() { (ctx.declencheurs = ctx.declencheurs || []).push(f); ctx.declencheur = f; } }; return t; } },
     Logger: { log() {} }
   };
   vm.createContext(ctx);

@@ -168,7 +168,7 @@
       <h3>Zones de chaque emplacement</h3>
       <div id="r-zones"></div>
       <span class="aide">Séparer les zones par une virgule. Modifiable seulement quand aucun comptage n'est en cours sur l'emplacement.</span>
-      <h3>Destinataires des récaps, des BL non conformes et du bilan de 16 h 30</h3>
+      <h3>Destinataires des récaps, des BL non conformes et du bilan de 16 h 55</h3>
       <div class="champ">
         <input id="r-dest" placeholder="adresse1, adresse2">
         <span class="aide">Séparer les adresses par une virgule.</span>
@@ -280,12 +280,12 @@ function afficher() {
   $('mode').className = 'mode ' + D.reglages.mode;
   $('r-mode').value = D.reglages.mode; $('r-dest').value = D.reglages.destinataires; $('r-manuel').checked = D.reglages.manuel;
   $('r-zones').innerHTML = D.zones.map(function (z) { return '<div class="champ"><label><b>' + esc(z.code) + '</b>' + (z.rangement ? ' (articles rangés par zone)' : ' (zones pour partager le travail)') + '</label><input data-zc="' + esc(z.code) + '" value="' + esc(z.zones.join(', ')) + '"></div>'; }).join('');
-  var NOMS_DOCS = { reception: 'Réception', inventaire: 'Inventaire', pointage: 'Pointage BL', bilan: 'Bilan 16 h 30', haccp: 'Journal de bord du dépôt', passage: 'Fiche de passage prestataire', prestataires: 'Registre des prestataires' };
+  var NOMS_DOCS = { reception: 'Réception', inventaire: 'Inventaire', pointage: 'Pointage BL', bilan: 'Bilan 16 h 55', haccp: 'Journal de bord du dépôt', passage: 'Fiche de passage prestataire', prestataires: 'Registre des prestataires' };
   $('r-docs').innerHTML = (D.reglages.docs || []).map(function (d) {
     return '<tr><td>' + esc(NOMS_DOCS[d.cle] || d.cle) + '</td>' + ['titre', 'code', 'version', 'procedure', 'date'].map(function (k) {
       return '<td><input data-doc="' + esc(d.cle) + '" data-k="' + k + '" value="' + esc(d[k]) + '" style="width:100%"></td>'; }).join('') + '</tr>';
   }).join('');
-  $('bl-bilan').textContent = D.reglages.bilanDernier ? 'Dernier bilan envoyé le ' + date(D.reglages.bilanDernier) : 'Bilan de 16 h 30 : pas encore envoyé';
+  $('bl-bilan').textContent = D.reglages.bilanDernier ? 'Dernier bilan envoyé le ' + date(D.reglages.bilanDernier) : 'Bilan de 16 h 55 : pas encore envoyé';
   afficherReceptions();
   var o = D.odoo, a = $('alerte-cle');
   if (!$('cle-login').value) $('cle-login').value = o.login || 'depot.ejem@gmail.com';

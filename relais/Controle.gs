@@ -6,7 +6,7 @@
 var TYPE_BL_DEPOT = 2;        // « Dépôt principal Sidi sofiène: Bons de livraison »
 var STOCK_DEPOT = 26;         // SS/Stock (les BL du showroom du Lac sont exclus)
 var MOTIFS = { rupture: 'Rupture de stock', abime: 'Article abîmé', client: 'Client prévenu', autre: 'Autre' };
-var BILAN_HEURE = 16, BILAN_MINUTE = 30;
+var BILAN_HEURE = 16, BILAN_MINUTE = 55;
 
 function domaineBL_() { return [['picking_type_id', '=', TYPE_BL_DEPOT], ['location_id', 'child_of', STOCK_DEPOT], ['state', '!=', 'cancel']]; }
 function utcOdoo_(d) { return new Date(d).toISOString().replace('T', ' ').slice(0, 19); }
@@ -145,17 +145,59 @@ function mailControle_(c, r, pdf) {
   });
 }
 
-/* ===================== Bilan du soir (16 h 30, lundi à samedi) ===================== */
+/* ===================== Bilan du soir (16 h 55, lundi à samedi) ===================== */
+/* Heure EXACTE : un déclencheur « à une date précise » est reprogrammé à chaque envoi pour le jour ouvré suivant
+   (un déclencheur quotidien Google n'est précis qu'à ± 15 min). Filet : bilanSecours, chaque jour vers 17 h 30,
+   envoie le bilan s'il n'est pas parti et refait la chaîne. */
 
-/** À lancer une fois dans l'éditeur : crée le déclencheur quotidien du bilan. */
+/** Prochain 16 h 55 (heure de Tunis) strictement après « apres », dimanche exclu. */
+function prochainBilan_(apres) {
+  var d = apres || new Date(), p2 = function (n) { return (n < 10 ? '0' : '') + n; };
+  for (var i = 0; i < 9; i++) {
+    var j = new Date(d.getTime() + i * 86400000);
+    var t = new Date(Utilities.formatDate(j, TZ, 'yyyy-MM-dd') + 'T' + p2(BILAN_HEURE) + ':' + p2(BILAN_MINUTE) + ':00' + Utilities.formatDate(j, TZ, 'XXX'));
+    if (t.getTime() > d.getTime() && Utilities.formatDate(t, TZ, 'u') !== '7') return t;
+  }
+  return null;
+}
+
+function supprimerDeclencheurs_(noms) {
+  ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction && noms.indexOf(t.getHandlerFunction()) >= 0) ScriptApp.deleteTrigger(t); });
+}
+
+/** Programme le prochain bilan à l'heure exacte (remplace l'ancien déclencheur bilanSoir). */
+function programmerBilan_(apres) {
+  supprimerDeclencheurs_(['bilanSoir']);
+  var t = prochainBilan_(apres);
+  ScriptApp.newTrigger('bilanSoir').timeBased().at(t).create();
+  setReglage_('bilan_prochain', t.toISOString());
+  return t;
+}
+
+/** À lancer une fois dans l'éditeur (et après tout changement d'heure) : bilan à 16 h 55 exactes + filet de 17 h 30. */
 function activerBilan() {
-  ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction && t.getHandlerFunction() === 'bilanSoir') ScriptApp.deleteTrigger(t); });
-  ScriptApp.newTrigger('bilanSoir').timeBased().atHour(BILAN_HEURE).nearMinute(BILAN_MINUTE).everyDays(1).inTimezone(TZ).create();
+  supprimerDeclencheurs_(['bilanSoir', 'bilanSecours']);
+  var t = programmerBilan_();
+  ScriptApp.newTrigger('bilanSecours').timeBased().atHour(17).nearMinute(30).everyDays(1).inTimezone(TZ).create();
+  Logger.log('Prochain bilan : ' + Utilities.formatDate(t, TZ, 'EEEE dd/MM/yyyy HH:mm'));
+  return t;
+}
+
+/** Filet de sécurité : si le bilan du jour n'est pas parti (déclencheur perdu), l'envoie et refait la chaîne. */
+function bilanSecours(maintenant) {
+  var now = maintenant instanceof Date ? maintenant : new Date(), jour = Utilities.formatDate(now, TZ, 'yyyy-MM-dd');
+  var dernier = reglage_('bilan_dernier', ''), res = null;
+  if (Utilities.formatDate(now, TZ, 'u') !== '7' && Utilities.formatDate(now, TZ, 'HHmm') >= ('' + BILAN_HEURE + BILAN_MINUTE) &&
+      (!dernier || Utilities.formatDate(new Date(dernier), TZ, 'yyyy-MM-dd') !== jour)) res = bilanSoir(now);
+  programmerBilan_(now);
+  return res;
 }
 
 function bilanSoir(maintenant) {
   // Le déclencheur horaire passe un objet « événement » en argument : seule une vraie date (tests) est prise en compte.
-  var now = maintenant instanceof Date || typeof maintenant === 'string' ? new Date(maintenant) : new Date();
+  var parDeclencheur = !(maintenant instanceof Date || typeof maintenant === 'string');
+  var now = parDeclencheur ? new Date() : new Date(maintenant);
+  if (parDeclencheur) { try { programmerBilan_(now); } catch (e) { Logger.log('Reprogrammation du bilan : ' + e); } }
   if (Utilities.formatDate(now, TZ, 'u') === '7') return null;   // dimanche
   var depuis = reglage_('bilan_dernier', '') || new Date(now.getTime() - 86400000).toISOString();
   var valides = odoo_('stock.picking', 'search_read', [domaineBL_().concat([['state', '=', 'done'], ['date_done', '>=', utcOdoo_(depuis)], ['date_done', '<', utcOdoo_(now)]])],

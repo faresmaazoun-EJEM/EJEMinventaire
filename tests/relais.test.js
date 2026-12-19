@@ -399,9 +399,12 @@ test('pointage BL : conforme sans mail ; non conforme = motif obligatoire, mail 
   assert.match(g.appel({ action: 'bl_ouvrir', jeton: riadh, bl_id: 502 }).erreur, /introuvable/);
 });
 
-test('bilan du soir : taux, BL sans contrôle, top articles ; déclencheur 16 h 30 ; rien le dimanche', () => {
+test('bilan du soir : taux, BL sans contrôle, top articles ; déclencheur 16 h 55 exactes ; rien le dimanche', () => {
   const { g, riadh } = pret();
-  g.activerBilan(); assert.ok(g.declencheurs.includes('bilanSoir'));
+  g.activerBilan(); assert.ok(g.declencheurs.includes('bilanSoir')); assert.ok(g.declencheurs.includes('bilanSecours'));
+  // samedi 19/12/2026 17 h (Tunis) -> lundi 21/12 16 h 55 ; avant 16 h 55 -> le jour même
+  assert.equal(g.prochainBilan_(new Date('2026-12-19T16:00:00Z')).toISOString(), '2026-12-21T15:55:00.000Z');
+  assert.equal(g.prochainBilan_(new Date('2026-12-18T10:00:00Z')).toISOString(), '2026-12-18T15:55:00.000Z');
   g.appel({ action: 'bl_terminer', jeton: riadh, bl_id: 500, pointes: { 104: { u: 2000, n: 2 }, 105: { u: 400, n: 2 } }, motif: 'abime' });
   g.setReglage_('bilan_dernier', '2026-12-12T00:00:00.000Z');
   // un samedi après le contrôle (indépendant du jour où les tests tournent)
@@ -417,6 +420,12 @@ test('bilan du soir : taux, BL sans contrôle, top articles ; déclencheur 16 h 
   assert.match(m.htmlBody, /SH2612-04306/);
   assert.equal(g.bilanSoir(new Date(samedi.getTime() + 86400000)), null, 'dimanche');
   assert.doesNotThrow(() => g.bilanSoir({ triggerUid: '123', 'day-of-week': 2 }), 'appel par le déclencheur horaire (objet événement)');
+  assert.ok(g.declencheurAt > new Date(), 'le déclencheur reprogramme le bilan suivant');
+  // filet : bilan déjà parti ce jour-là -> rien ; sinon envoyé
+  const lundi = new Date('2026-12-21T16:40:00Z'); g.setReglage_('bilan_dernier', '2026-12-21T15:55:10.000Z');
+  const n = g.mails.length; assert.equal(g.bilanSecours(lundi), null); assert.equal(g.mails.length, n);
+  g.setReglage_('bilan_dernier', '2026-12-19T15:55:00.000Z');
+  assert.ok(g.bilanSecours(lundi)); assert.equal(g.mails.length, n + 1);
 });
 
 test('miniature produit : lue dans Odoo (image_128), réservée aux magasiniers connectés', () => {
