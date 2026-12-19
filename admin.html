@@ -69,6 +69,16 @@
   <button data-o="mag">Magasiniers</button>
   <button data-o="reg">Réglages</button>
 </nav>
+<div id="pin" style="position:fixed;inset:0;background:rgba(113,75,103,.96);display:none;align-items:center;justify-content:center;z-index:50">
+  <div style="background:#fff;border-radius:8px;padding:28px 32px;width:320px;text-align:center">
+    <img src="logo-ejem.jpg" alt="" width="64"><h2 style="color:var(--prune);margin:10px 0 4px">EJEM Stock – Administration</h2>
+    <p id="pin-txt" style="color:var(--gris);margin:0 0 14px">Code PIN admin</p>
+    <input id="pin-in" type="password" inputmode="numeric" autocomplete="off" maxlength="8" style="width:100%;font-size:22px;text-align:center;letter-spacing:6px;box-sizing:border-box">
+    <input id="pin-in2" type="password" inputmode="numeric" autocomplete="off" maxlength="8" placeholder="Retape le code" style="width:100%;font-size:22px;text-align:center;letter-spacing:6px;box-sizing:border-box;margin-top:8px;display:none">
+    <button id="pin-ok" class="btn" style="width:100%;margin-top:12px">Entrer</button>
+    <p id="pin-err" style="color:var(--rouge);min-height:18px;margin:10px 0 0"></p>
+  </div>
+</div>
 <main>
   <div id="alerte-cle" class="msg ko"></div>
   <div id="msg" class="msg"></div>
@@ -176,12 +186,20 @@
         <span class="aide">La clé est testée sur Odoo avant d'être enregistrée. Elle n'est plus jamais affichée ensuite. Durée comptée : 90 jours.</span></div>
       <button class="btn" onclick="enregistrerCle()">Tester et enregistrer la clé</button>
     </div>
+    <div class="panneau">
+      <h3>Code PIN de la page admin</h3>
+      <p class="aide">Demandé à chaque ouverture de cette page (session de 6 h au plus). 5 erreurs = page bloquée 15 minutes.</p>
+      <div class="champ"><label>Code actuel</label><input id="pin-anc" type="password" inputmode="numeric" autocomplete="off" maxlength="8"></div>
+      <div class="champ"><label>Nouveau code (4 à 8 chiffres)</label><input id="pin-nv" type="password" inputmode="numeric" autocomplete="new-password" maxlength="8"></div>
+      <button class="btn" onclick="changerPin()">Changer le code PIN</button>
+    </div>
   </section>
 </main>
 
 <script src="config.js"></script>
 <script>
 var CLE = (location.hash.match(/k=([0-9a-f]+)/) || [])[1] || '';
+var JET = sessionStorage.getItem('admj') || '';
 var D = null;
 
 function $(id) { return document.getElementById(id); }
@@ -196,10 +214,44 @@ var FN = { adminDonnees: 'donnees', adminDetail: 'detail', adminPdf: 'pdf', admi
   adminHaccpPassagePdf: 'haccpPassagePdf', adminHaccpRegistrePdf: 'haccpRegistrePdf', adminEquipe: 'equipe', adminPoids: 'poids' };
 function appel(fn, args, suite) {
   if (!CLE) return msg('Lien d\'administration invalide : utiliser le bouton « Inventaire » dans Odoo.', false);
-  fetch(window.RELAY_URL, { method: 'POST', body: JSON.stringify({ action: 'admin', fn: FN[fn], k: CLE, args: args || [] }) })
+  fetch(window.RELAY_URL, { method: 'POST', body: JSON.stringify({ action: 'admin', fn: FN[fn], k: CLE, j: JET, args: args || [] }) })
     .then(function (r) { return r.json(); })
     .then(function (j) { if (!j.ok) throw new Error(j.erreur); suite(j.v); })
-    .catch(function (e) { msg(e.message || String(e), false); });
+    .catch(function (e) { if ((e.message || '') === 'PIN_REQUIS') return demanderPin(); msg(e.message || String(e), false); });
+}
+/* Code PIN admin : demandé à l'ouverture (créé au premier passage), jeton gardé dans l'onglet seulement. */
+function envoiPin(o, suite, err) {
+  o.action = 'admin'; o.k = CLE;
+  fetch(window.RELAY_URL, { method: 'POST', body: JSON.stringify(o) }).then(function (r) { return r.json(); })
+    .then(function (j) { if (!j.ok) throw new Error(j.erreur); suite(j.v); }).catch(function (e) { err(e.message || String(e)); });
+}
+function demanderPin() {
+  JET = ''; sessionStorage.removeItem('admj');
+  if (!CLE) return msg('Lien d\'administration invalide : utiliser le bouton « Inventaire » dans Odoo.', false);
+  $('pin').style.display = 'flex';
+  envoiPin({ fn: 'pinEtat' }, function (v) {
+    var creer = !v.defini;
+    $('pin-txt').textContent = creer ? 'Première ouverture : choisis le code PIN admin (4 à 8 chiffres).' : 'Entre le code PIN admin.';
+    $('pin-in2').style.display = creer ? 'block' : 'none';
+    $('pin-ok').textContent = creer ? 'Créer le code et entrer' : 'Entrer';
+    var go = function () {
+      var a = $('pin-in').value;
+      if (creer && a !== $('pin-in2').value) { $('pin-err').textContent = 'Les deux codes sont différents.'; return; }
+      $('pin-ok').disabled = true; $('pin-err').textContent = '';
+      envoiPin({ fn: 'pinEntrer', pin: a }, function (r) {
+        JET = r.jeton; sessionStorage.setItem('admj', JET); $('pin').style.display = 'none'; $('pin-ok').disabled = false;
+        $('pin-in').value = ''; $('pin-in2').value = ''; charger();
+      }, function (m) { $('pin-ok').disabled = false; $('pin-in').value = ''; $('pin-err').textContent = m; $('pin-in').focus(); });
+    };
+    $('pin-ok').onclick = go;
+    $('pin-in').onkeydown = $('pin-in2').onkeydown = function (e) { if (e.key === 'Enter') go(); };
+    $('pin-in').focus();
+  }, function (m) { $('pin-err').textContent = m; });
+}
+function changerPin() {
+  envoiPin({ fn: 'pinChanger', j: JET, ancien: $('pin-anc').value, pin: $('pin-nv').value }, function () {
+    $('pin-anc').value = ''; $('pin-nv').value = ''; msg('Code PIN changé.', true);
+  }, function (m) { if (m === 'PIN_REQUIS') return demanderPin(); msg(m, false); });
 }
 function date(iso) { if (!iso) return ''; var d = new Date(iso); return d.toLocaleDateString('fr-FR') + ' ' + d.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }); }
 
@@ -697,7 +749,7 @@ function enregistrerPoids() {
   appel('adminPoids', [{ score: g('ps-', ['av', 'ex', 'rap']), prime: g('pp-', ['inventaire', 'reception', 'pointage']), mois: EMOIS }], function (e) { EQ = e; afficherScores(); msg('Poids enregistrés.', true); });
 }
 
-charger();
+if (JET) charger(); else demanderPin();
 </script>
 </body>
 </html>

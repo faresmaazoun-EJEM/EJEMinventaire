@@ -220,7 +220,7 @@ test('admin : clé obligatoire, PIN changé = ancien PIN refusé et téléphones
   const cle = g.props.ADMIN_KEY;
   assert.throws(() => g.adminDonnees('mauvaise'), /invalide/);
   assert.match(g.doGet({ parameter: { k: 'x' } }).html, /invalide/);
-  assert.equal(g.doGet({ parameter: { k: cle } }).t.cle, cle);
+  assert.match(g.doGet({ parameter: { k: cle } }).html, /code PIN demandé/, 'ancienne page admin sans PIN : plus servie');
   const d = g.appel({ action: 'demarrer', jeton: riadh, emplacement: 'SS2', zone: 'A' });
   let a = g.adminDonnees(cle);
   assert.equal(a.inventaires[0].statut, 'en_cours');
@@ -271,8 +271,22 @@ test('admin par la page GitHub : même porte que le téléphone, clé obligatoir
   const k = g.props.ADMIN_KEY;
   assert.match(g.appel({ action: 'admin', fn: 'donnees', k: 'faux' }).erreur, /invalide/);
   assert.match(g.appel({ action: 'admin', fn: 'odoo_', k }).erreur, /inconnue/);
-  const r = g.appel({ action: 'admin', fn: 'donnees', k });
+  assert.match(g.appel({ action: 'admin', fn: 'donnees', k }).erreur, /PIN_REQUIS/, 'clé seule ne suffit plus');
+  assert.equal(g.appel({ action: 'admin', fn: 'pinEtat', k }).v.defini, false);
+  assert.match(g.appel({ action: 'admin', fn: 'pinEntrer', k, pin: '12' }).erreur, /4 à 8 chiffres/);
+  const c = g.appel({ action: 'admin', fn: 'pinEntrer', k, pin: '4821' }).v;
+  assert.equal(c.cree, true);
+  assert.equal(g.appel({ action: 'admin', fn: 'pinEtat', k }).v.defini, true);
+  const r = g.appel({ action: 'admin', fn: 'donnees', k, j: c.jeton });
   assert.equal(r.v.magasiniers.length, 3);
+  assert.match(g.appel({ action: 'admin', fn: 'donnees', k, j: 'x'.repeat(36) }).erreur, /PIN_REQUIS/);
+  assert.match(g.appel({ action: 'admin', fn: 'pinEntrer', k: 'faux', pin: '4821' }).erreur, /invalide/, 'PIN sans la clé : refusé');
+  for (let i = 0; i < 4; i++) assert.match(g.appel({ action: 'admin', fn: 'pinEntrer', k, pin: '0000' }).erreur, /faux/);
+  assert.match(g.appel({ action: 'admin', fn: 'pinEntrer', k, pin: '0000' }).erreur, /bloquée 15 min/);
+  assert.match(g.appel({ action: 'admin', fn: 'pinEntrer', k, pin: '4821' }).erreur, /Trop d'essais/, 'même le bon code est bloqué');
+  g.cache && Object.keys(g.cache).forEach((x) => { if (x === 'adminPinEssais') delete g.cache[x]; });
+  assert.match(g.appel({ action: 'admin', fn: 'pinChanger', k, j: c.jeton, ancien: '1111', pin: '5555' }).erreur, /Ancien code PIN faux/);
+  assert.ok(g.appel({ action: 'admin', fn: 'pinChanger', k, j: c.jeton, ancien: '4821', pin: '5555' }).v.ok);
 });
 
 test('rappel de clé : un seul mail à contact@ejem.tn à 10 jours, avec mode d\'emploi et lien admin', () => {
@@ -313,11 +327,12 @@ test('admin : libérer met les zones en pause ; rouvrir une zone terminée', () 
   const { g, riadh, louay } = pret();
   const d = g.appel({ action: 'demarrer', jeton: riadh, emplacement: 'SS2', zone: 'A' });
   const k = g.props.ADMIN_KEY;
-  const v = g.appel({ action: 'admin', fn: 'liberer', k, args: [d.inventaire.id] });
+  const j = g.appel({ action: 'admin', fn: 'pinEntrer', k, pin: '4821' }).v.jeton;
+  const v = g.appel({ action: 'admin', fn: 'liberer', k, j, args: [d.inventaire.id] });
   assert.ok(v.ok, v.erreur);
   assert.equal(g.appel({ action: 'accueil', jeton: louay }).emplacements[1].enCours.zones[0].statut, 'pause');
   g.appel({ action: 'finir_zone', jeton: riadh, part_id: d.inventaire.part_id, comptes: {} });
-  const w = g.appel({ action: 'admin', fn: 'rouvrir', k, args: [d.inventaire.id, 'A'] });
+  const w = g.appel({ action: 'admin', fn: 'rouvrir', k, j, args: [d.inventaire.id, 'A'] });
   assert.ok(w.ok, w.erreur);
   assert.ok(g.appel({ action: 'demarrer', jeton: louay, emplacement: 'SS2', zone: 'A', reprendre: true }).ok);
 });

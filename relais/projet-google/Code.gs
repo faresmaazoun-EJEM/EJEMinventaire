@@ -101,10 +101,8 @@ function doGet(e) {
   if (!k || k !== PropertiesService.getScriptProperties().getProperty('ADMIN_KEY')) {
     return HtmlService.createHtmlOutput('<p style="font-family:sans-serif">Lien d\'administration invalide. Utiliser le bouton « Inventaire » dans Odoo.</p>');
   }
-  var t = HtmlService.createTemplateFromFile('Admin');
-  t.cle = k;
-  return t.evaluate().setTitle('EJEM Inventaire – Administration')
-    .addMetaTag('viewport', 'width=device-width, initial-scale=1');
+  // L'ancienne page admin servie ici n'avait pas de code PIN : on renvoie vers la page admin (avec PIN).
+  return HtmlService.createHtmlOutput('<p style="font-family:sans-serif">La page d\'administration est ici : <a href="' + PAGE_ADMIN + '#k=' + k + '" target="_top">EJEM Stock – Administration</a> (code PIN demandé).</p>');
 }
 
 /* ===================== Connexion ===================== */
@@ -503,8 +501,55 @@ function adminAppel_(q) {
     haccp: adminHaccp, haccpImg: adminHaccpImg, haccpPdf: adminHaccpPdf, haccpCloturer: adminHaccpCloturer, haccpReglages: adminHaccpReglages,
     haccpPassage: adminHaccpPassage, haccpContrat: adminHaccpContrat, haccpSupprimer: adminHaccpSupprimer, haccpContratPdf: adminHaccpContratPdf, haccpRegistrePdf: adminHaccpRegistrePdf,
     haccpPassagePdf: adminHaccpPassagePdf, equipe: adminEquipe, poids: adminPoids }[q.fn];
-  if (!f) throw new Error('Fonction admin inconnue');
-  return { v: f.apply(null, [String(q.k || '')].concat(q.args || [])) };
+  if (!f && ['pinEtat', 'pinEntrer', 'pinChanger'].indexOf(q.fn) < 0) throw new Error('Fonction admin inconnue');
+  var cle = String(q.k || '');
+  admin_(cle);
+  // Code PIN admin : demandé à l'ouverture de la page, puis jeton de session (6 h max).
+  if (q.fn === 'pinEtat') return { v: { defini: !!PropertiesService.getScriptProperties().getProperty('ADMIN_PIN_HASH') } };
+  if (q.fn === 'pinEntrer') return { v: pinAdminEntrer_(q.pin) };
+  jetonAdmin_(q.j);
+  if (q.fn === 'pinChanger') return { v: pinAdminChanger_(q.ancien, q.pin) };
+  return { v: f.apply(null, [cle].concat(q.args || [])) };
+}
+
+/* ===================== Code PIN de la page admin ===================== */
+var ADMIN_PIN_ESSAIS = 5, ADMIN_PIN_BLOCAGE_MIN = 15, ADMIN_JETON_S = 21600;
+
+function pinValide_(pin) {
+  pin = String(pin || '');
+  if (!/^\d{4,8}$/.test(pin)) throw new Error('Le code PIN doit faire de 4 à 8 chiffres');
+  return pin;
+}
+/** Vérifie le PIN (le crée s'il n'existe pas encore) et renvoie un jeton de session. 5 erreurs = 15 min de blocage. */
+function pinAdminEntrer_(pin) {
+  var p = PropertiesService.getScriptProperties(), c = CacheService.getScriptCache(), now = Date.now();
+  var bl = JSON.parse(c.get('adminPinEssais') || '{"n":0,"jusqua":0}');
+  if (bl.jusqua > now) throw new Error('Trop d\'essais : admin bloquée ' + Math.ceil((bl.jusqua - now) / 60000) + ' min');
+  pin = pinValide_(pin);
+  var h = p.getProperty('ADMIN_PIN_HASH');
+  if (!h) {   // premier passage : création du code
+    var sel = Utilities.getUuid();
+    p.setProperty('ADMIN_PIN_SEL', sel); p.setProperty('ADMIN_PIN_HASH', hash_(sel, pin));
+  } else if (hash_(p.getProperty('ADMIN_PIN_SEL'), pin) !== h) {
+    bl.n++; if (bl.n >= ADMIN_PIN_ESSAIS) bl = { n: 0, jusqua: now + ADMIN_PIN_BLOCAGE_MIN * 60000 };
+    c.put('adminPinEssais', JSON.stringify(bl), 3600);
+    throw new Error(bl.jusqua > now ? 'Code faux : admin bloquée ' + ADMIN_PIN_BLOCAGE_MIN + ' min' : 'Code PIN faux (' + (ADMIN_PIN_ESSAIS - bl.n) + ' essai(s) restant(s))');
+  }
+  c.put('adminPinEssais', '{"n":0,"jusqua":0}', 3600);
+  var j = Utilities.getUuid();
+  c.put('admj_' + j, '1', ADMIN_JETON_S);
+  return { jeton: j, cree: !h };
+}
+function jetonAdmin_(j) {
+  if (!j || !/^[\w-]{20,60}$/.test(String(j)) || !CacheService.getScriptCache().get('admj_' + j)) throw new Error('PIN_REQUIS');
+}
+function pinAdminChanger_(ancien, nouveau) {
+  var p = PropertiesService.getScriptProperties();
+  if (hash_(p.getProperty('ADMIN_PIN_SEL'), String(ancien || '')) !== p.getProperty('ADMIN_PIN_HASH')) throw new Error('Ancien code PIN faux');
+  nouveau = pinValide_(nouveau);
+  var sel = Utilities.getUuid();
+  p.setProperty('ADMIN_PIN_SEL', sel); p.setProperty('ADMIN_PIN_HASH', hash_(sel, nouveau));
+  return { ok: true };
 }
 
 /* ===================== Stockage (Google Sheet) ===================== */
@@ -3280,4 +3325,3 @@ function adminPoids(cle, x) {
   if (x.prime) setReglage_('prime_stock_poids', JSON.stringify(verif(x.prime, PRIME_STOCK_DEFAUT)));
   return adminEquipe(cle, x.mois);
 }
-
