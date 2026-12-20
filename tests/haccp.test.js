@@ -13,6 +13,9 @@ function pret() {
   g.adminMagasinier('K', { nom: 'Fares Maazoun', email: 'qualite@ejem.tn', pin: '9999', role: 'qualite' });
   const j = (email, pin) => { const r = g.appel({ action: 'connexion', email, pin }); assert.ok(r.ok, r.erreur); return r; };
   const riadh = j(MAIL, '11111111'), louay = j(MAIL, '22222222'), fares = j('qualite@ejem.tn', '9999');
+  // page admin : code PIN admin obligatoire depuis la v4 → jeton de session ajouté à chaque appel du test
+  const J = g.pinAdminEntrer_('4821').jeton, porte = g.adminAppel_;
+  g.adminAppel_ = (q) => porte({ j: J, ...q });
   return { g, riadh: riadh.jeton, louay: louay.jeton, fares: fares.jeton, accFares: fares, accRiadh: riadh };
 }
 const ok = (r) => { assert.ok(r.ok, r.erreur); return r; };

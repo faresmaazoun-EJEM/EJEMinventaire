@@ -99,13 +99,14 @@ test('admin : onglet Messages (nouvelle version préparée, message, ✓/✗, re
     await p.waitForSelector('#t-inv');
     await p.click('[data-o="msg"]'); await p.waitForSelector('#m-txt');
     let t = await p.textContent('#m-page');
-    assert.match(t, /Nouvelle version à annoncer · v5\.0/);
+    const V = g.VERSION_APPLI;   // version en cours (Push.gs), pas une valeur figée
+    assert.ok(t.includes('Nouvelle version à annoncer · v' + V), t.slice(0, 80));
     assert.match(t, /Riadh Sassi.*✓ activé.*Louay.*✗ pas activé/s);
     await p.fill('#m-txt', 'Inventaire SS2 B lundi avant 10 h');
     await p.click('#m-env'); await p.waitForSelector('text=Message envoyé.');
     assert.equal(g.envois.length, 1); assert.deepEqual(g.envois[0].include_subscription_ids, [ABO]);
     await p.fill('#m-vtxt', 'Version 5.0 : la cloche garde tout.');
-    await p.click('#m-venv'); await p.waitForSelector('text=Version 5.0 annoncée');
+    await p.click('#m-venv'); await p.waitForSelector('text=Version ' + V + ' annoncée');
     t = await p.textContent('#m-page');
     assert.match(t, /Nouvelle version.*Version 5.0 : la cloche garde tout.*reçu par 1 sur 3.*Message du bureau.*Inventaire SS2 B/s);
     await p.screenshot({ path: process.env.CAPTURE_M || '/dev/null', fullPage: true }).catch(() => { });
