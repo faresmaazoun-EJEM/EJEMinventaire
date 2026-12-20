@@ -852,11 +852,20 @@
   }
 
   /* ---------- Réception fournisseur (fiche FOR-LOG-02) ---------- */
-  // R = { id, debut, fournisseur:{id,nom}, reponses:{cle:{v,action,texte}}, photos:[{id,type,produit,mini}], nbProduits,
-  //       produits:{n:{pid,ref,nom,pcb,upp,libre,qte}}, aSignaler, remarque }
+  // R = { id, debut, fournisseur:{id,nom}, reponses:{cle:{v,actions:[],texte,nb,bl:{n:cartons}}}, photos:[{id,type,produit,mini}], nbProduits,
+  //       produits:{n:{pid,ref,nom,pcb,upp,alim,att,libre,qte}}, aSignaler, remarque }
+  // Fiche v08 : fournisseur → produits → fiche C/NC/N/A → documents → vérification (le contrôle a besoin des produits :
+  // attestation si article alimentaire, cartons reçus pour le prorata).
   let R = null, recRef = null;   // recRef = { fiche, fournisseurs, essai } (lu une fois)
   const garderRec = () => stock.set('rec_courant', R ? JSON.stringify(R) : null);
   const etape = (n, txt) => `<div class="consigne"><span>Étape ${n} sur 6</span>${txt}</div>`;
+  const lignesFiche = () => recRef.fiche.blocs.reduce((t, b) => t.concat(b.lignes), []);
+  /** Contexte de la fiche : cartons reçus (tous produits) et présence d’un article alimentaire (ou inconnu). */
+  function ctxRec() {
+    let cartons = 0, alim = false;
+    numsProduits().forEach((n) => { const x = R.produits[n] || {}, c = colisageProduit(n); if (c && c.cartons) cartons += c.cartons; if (x.alim || x.libre) alim = true; });
+    return { cartons, alim };
+  }
   const nouvelId = () => { const d = new Date(), p = (x) => String(x).padStart(2, '0');
     return 'REC-' + d.getFullYear() + p(d.getMonth() + 1) + p(d.getDate()) + '-' + p(d.getHours()) + p(d.getMinutes()) + p(d.getSeconds()) + '-' + Math.random().toString(36).slice(2, 7); };
 
@@ -875,18 +884,16 @@
   }
   function recAller() {
     if (!R.fournisseur) return recFournisseur();
-    const F = recRef.fiche, toutes = F.blocs.every((b) => b.lignes.every((l) => R.reponses[l[0]]));
-    if (!toutes) return recFiche();
-    if (!R.photos.some((p) => p.type === 'doc')) return recDocs();
     R.produits = R.produits || {};
-    recProduits();
+    if (produitsIncomplets()) return recProduits();
+    if (problemeFiche()) return recFiche();
+    if (!R.photos.some((p) => p.type === 'doc')) return recDocs();
+    recRevue();
   }
-  /** Score de la fiche, calculé comme le relais : C = poids, NC = 0, N/A ne compte pas. */
+  /** Score de la fiche, même calcul que le relais (logique.js) : NC = tous les points, la moitié si corrigé sur place, ou au prorata des cartons. */
   function scoreRec() {
-    let pts = 0, max = 0;
-    recRef.fiche.blocs.forEach((b) => b.lignes.forEach(([k, , poids]) => { const x = R.reponses[k] || {}, w = Number(poids || 1); if (x.v === 'C') { pts += w; max += w; } else if (x.v === 'NC') max += w; }));
-    const pct = max ? Math.round(pts / max * 1000) / 10 : null, s = recRef.fiche.seuils || { vert: 90, orange: 75 };
-    return { pts, max, pct, couleur: pct === null ? 'gris' : pct >= s.vert ? 'vert' : pct >= s.orange ? 'orange' : 'rouge' };
+    const sc = L.scoreFiche(recRef.fiche, R.reponses, ctxRec()), pct = sc.pct, s = recRef.fiche.seuils || { vert: 90, orange: 70 };
+    return { pts: String(sc.points).replace('.', ','), max: sc.max, pct, couleur: pct === null ? 'gris' : pct >= s.vert ? 'vert' : pct >= s.orange ? 'orange' : 'rouge' };
   }
   const COUL = { vert: '#1e8449', orange: '#d68910', rouge: '#c0392b', gris: '#7f8c8d' };
   const pctFr = (v) => v === null || v === undefined ? '–' : String(v).replace('.', ',') + ' %';
@@ -914,34 +921,66 @@
       l.innerHTML = res.length ? res.map((f) => `<button class="c emp" data-f="${f.id}"><b>${esc(f.nom)}</b></button>`).join('') : '<p class="mut centre">Aucun fournisseur ne correspond. Vérifie l\'orthographe.</p>';
       l.querySelectorAll('[data-f]').forEach((b) => b.onclick = () => {
         const f = recRef.fournisseurs.find((x) => String(x.id) === b.dataset.f);
-        R = { id: nouvelId(), debut: new Date().toISOString(), fournisseur: f, reponses: {}, photos: [], nbProduits: 1, produits: {}, aSignaler: false, remarque: '' };
-        garderRec(); recFiche();
+        const reponses = {}; lignesFiche().forEach((l) => { if ((l[3] || {}).defaut) reponses[l[0]] = { v: l[3].defaut }; });
+        R = { id: nouvelId(), debut: new Date().toISOString(), fournisseur: f, reponses, photos: [], nbProduits: 1, produits: {}, aSignaler: false, remarque: '' };
+        garderRec(); recProduits();
       });
     };
     q.oninput = montrer; montrer();
   }
 
-  /** Étape 2 : la fiche C / NC / N/A. */
+  /** Étape 3 : la fiche C / NC / N/A (après les produits). */
+  function problemeFiche() {
+    const ctx = ctxRec(), communes = recRef.fiche.actions.map((a) => a[0]);
+    for (const l of lignesFiche()) {
+      const [k, lib, , o = {}] = l, x = L.reponseLigne(l, R.reponses, ctx);
+      if (x.auto) continue;
+      if (!x.v) return { k, t: 'Réponds à : ' + lib };
+      if (x.v !== 'NC') continue;
+      const acts = L.actionsNC(x).filter((a) => communes.includes(a) || (o.fix || []).some((f) => f[0] === a));
+      if (!acts.length) return { k, t: 'Dis ce que tu as fait pour : ' + lib };
+      if (acts.includes('autre') && !(x.texte || '').trim()) return { k, t: 'Écris ce que tu as fait pour : ' + lib };
+      if (o.nb && !(parseInt(x.nb, 10) >= 1)) return { k, t: 'Indique le nombre de cartons pour : ' + lib };
+      if (o.parProduit) for (const n of numsProduits()) { const y = (x.bl || {})[n]; if (y === undefined || y === '' || !(Number(y) >= 0)) return { k, t: 'Produit ' + n + ' : indique les cartons inscrits sur le BL du fournisseur' }; }
+    }
+    return null;
+  }
   function recFiche() {
-    const F = recRef.fiche;
-    A.innerHTML = enteteRec() + `<div class="scr">${etape(2, 'Pour chaque point, touche <b>C</b> (conforme), <b>NC</b> (non conforme) ou <b>N/A</b> (ne s\'applique pas). Si NC, dis ce que tu as fait.')}
-      ${F.blocs.map((b) => `<div class="c"><h3>${esc(b.titre)}</h3><p class="mut">${esc(b.aide)}</p>${b.lignes.map(([k, lib]) => {
-        const x = R.reponses[k] || {};
-        return `<div class="q" id="q-${k}"><div class="q-lib">${esc(lib)}</div><div class="cnc">${[['C', 'C'], ['NC', 'NC'], ['NA', 'N/A']].map(([v, t]) => `<button data-k="${k}" data-v="${v}" class="${x.v === v ? 'on ' + v : ''}">${t}</button>`).join('')}</div>
-          ${x.v === 'NC' ? `<div class="nc-act"><select class="in" data-act="${k}"><option value="">Qu'as-tu fait ?</option>${F.actions.map(([a, t]) => `<option value="${a}" ${x.action === a ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select>
-            ${x.action === 'autre' ? `<input class="in" data-txt="${k}" placeholder="Écris ce que tu as fait" value="${esc(x.texte || '')}">` : ''}</div>` : ''}</div>`;
-      }).join('')}</div>`).join('')}
-      <div id="err"></div><button class="btn grand" id="suiv">Suivant : photos des documents</button></div>`;
+    const F = recRef.fiche, ctx = ctxRec(), nums = numsProduits();
+    const attendus = nums.map((n) => R.produits[n] || {}).filter((x) => x.alim);
+    const ligneHtml = (l) => {
+      const [k, lib, , o = {}] = l, eff = L.reponseLigne(l, R.reponses, ctx);
+      if (eff.auto === 'si') return '';
+      if (eff.auto === 'alim') return `<div class="q" id="q-${k}"><div class="q-lib">${esc(lib)}</div><div class="mut">N/A d’office : aucun article alimentaire dans cette réception.</div></div>`;
+      const x = R.reponses[k] || {}, acts = L.actionsNC(x), choix = (o.fix || []).concat(F.actions);
+      const sous = k === 'b1_cert' && attendus.length ? `<div class="mut">N° attendu (Odoo) : ${attendus.map((a) => `<b>${esc(a.ref)}</b> ${a.att ? esc(a.att) : '<span class="rouge">aucun n° dans Odoo</span>'}`).join(' · ')}</div>`
+        : k === 'b1_qte' ? `<div class="mut">PCB attendu (Odoo) : ${nums.map((n) => { const y = R.produits[n] || {}; return `<b>${esc(y.ref || y.libre || '?')}</b> ${y.pcb ? y.pcb + ' u./carton' : 'PCB manquant'}`; }).join(' · ')}</div>` : '';
+      return `<div class="q" id="q-${k}"><div class="q-lib">${esc(lib)}</div>${o.aide ? `<div class="mut">${esc(o.aide)}</div>` : ''}${sous}
+        <div class="cnc">${[['C', 'C'], ['NC', 'NC'], ['NA', 'N/A']].map(([v, t]) => `<button data-k="${k}" data-v="${v}" class="${x.v === v ? 'on ' + v : ''}">${t}</button>`).join('')}</div>
+        ${x.v === 'NC' ? `<div class="nc-act"><div class="mut">Ce que tu as fait (plusieurs choix possibles). L’acheteur est informé par le mail de la fiche.</div>
+          <div class="chips">${choix.map(([a, t]) => `<button class="chip ${acts.includes(a) ? 'on' : ''}" data-ak="${k}" data-a="${a}">${esc(t)}</button>`).join('')}</div>
+          ${acts.includes('autre') ? `<input class="in" data-txt="${k}" placeholder="Écris ce que tu as fait" value="${esc(x.texte || '')}">` : ''}
+          ${o.nb ? `<label class="mut" for="nb-${k}">${esc(o.nb)} (sur ${ctx.cartons || '?'} cartons reçus)</label><input class="in" id="nb-${k}" data-nb="${k}" type="number" inputmode="numeric" min="1" step="1" value="${esc(x.nb || '')}">` : ''}
+          ${o.parProduit ? nums.map((n) => { const y = R.produits[n] || {}, c = colisageProduit(n); return `<label class="mut" for="bl-${k}-${n}">Produit ${n} <b>${esc(y.ref || y.libre || '')}</b> : cartons sur le BL du fournisseur (reçus : ${c && c.cartons !== null ? c.cartons : '?'})</label><input class="in" id="bl-${k}-${n}" data-bl="${k}" data-n="${n}" type="number" inputmode="numeric" min="0" step="1" value="${esc((x.bl || {})[n] === undefined ? '' : x.bl[n])}">`; }).join('') : ''}
+          ${o.nb ? '' : `<div class="mut">${L.corrigeSurPlace(l, x) ? 'Corrigé sur place : la moitié des points perdus.' : 'Non corrigé sur place : tous les points perdus.'}</div>`}</div>` : ''}</div>`;
+    };
+    A.innerHTML = enteteRec() + `<div class="scr">${etape(3, 'Pour chaque point, touche <b>C</b> (conforme), <b>NC</b> (non conforme) ou <b>N/A</b> (ne s’applique pas). Si NC, dis ce que tu as fait.')}
+      ${F.blocs.map((b) => `<div class="c"><h3>${esc(b.titre)}</h3><p class="mut">${esc(b.aide)}</p>${b.lignes.map(ligneHtml).join('')}</div>`).join('')}
+      <div id="err"></div><div class="g2"><button class="btn sec" id="prec">Retour</button><button class="btn" id="suiv">Suivant : documents</button></div></div>`;
     retourAccueil();
-    A.querySelectorAll('[data-v]').forEach((b) => b.onclick = () => { const k = b.dataset.k; R.reponses[k] = { ...(R.reponses[k] || {}), v: b.dataset.v }; if (b.dataset.v !== 'NC') R.reponses[k] = { v: b.dataset.v }; garderRec(); const y = scrollY; recFiche(); scrollTo(0, y); });
-    A.querySelectorAll('[data-act]').forEach((x) => x.onchange = () => { R.reponses[x.dataset.act].action = x.value; garderRec(); const y = scrollY; recFiche(); scrollTo(0, y); });
+    const refaire = () => { garderRec(); const y = scrollY; recFiche(); scrollTo(0, y); };
+    A.querySelectorAll('[data-v]').forEach((b) => b.onclick = () => { const k = b.dataset.k; R.reponses[k] = b.dataset.v === 'NC' ? { ...(R.reponses[k] || {}), v: 'NC' } : { v: b.dataset.v }; refaire(); });
+    A.querySelectorAll('[data-ak]').forEach((b) => b.onclick = () => {
+      const x = R.reponses[b.dataset.ak], l = L.actionsNC(x), a = b.dataset.a;
+      x.actions = l.includes(a) ? l.filter((y) => y !== a) : l.concat([a]); delete x.action; refaire();
+    });
     A.querySelectorAll('[data-txt]').forEach((x) => x.oninput = () => { R.reponses[x.dataset.txt].texte = x.value; garderRec(); });
+    A.querySelectorAll('[data-nb]').forEach((x) => x.oninput = () => { R.reponses[x.dataset.nb].nb = x.value.replace(/[^\d]/g, ''); garderRec(); });
+    A.querySelectorAll('[data-bl]').forEach((x) => x.oninput = () => { const y = R.reponses[x.dataset.bl]; y.bl = { ...(y.bl || {}), [x.dataset.n]: x.value.replace(/[^\d]/g, '') }; garderRec(); });
+    document.getElementById('prec').onclick = recProduits;
     document.getElementById('suiv').onclick = () => {
-      for (const b of F.blocs) for (const [k, lib] of b.lignes) {
-        const x = R.reponses[k];
-        const pb = !x ? 'Réponds à : ' + lib : x.v === 'NC' && !x.action ? 'Dis ce que tu as fait pour : ' + lib : x.v === 'NC' && x.action === 'autre' && !(x.texte || '').trim() ? 'Écris ce que tu as fait pour : ' + lib : '';
-        if (pb) { bipAlerte(); document.getElementById('err').innerHTML = `<div class="alert bad">${esc(pb)}</div>`; document.getElementById('q-' + k).scrollIntoView({ behavior: 'smooth', block: 'center' }); return; }
-      }
+      const pb = problemeFiche();
+      if (pb) { bipAlerte(); document.getElementById('err').innerHTML = `<div class="alert bad">${esc(pb.t)}</div>`; const e = document.getElementById('q-' + pb.k); if (e) e.scrollIntoView({ behavior: 'smooth', block: 'center' }); return; }
       recDocs();
     };
   }
@@ -986,22 +1025,22 @@
   /** Étape 3 : documents (facture, BL). */
   function recDocs() {
     const docs = R.photos.filter((p) => p.type === 'doc');
-    A.innerHTML = enteteRec() + `<div class="scr">${etape(3, 'Prends en photo la <b>facture</b> et le <b>BL du fournisseur</b>. Une photo par page, bien à plat et lisible.')}
+    A.innerHTML = enteteRec() + `<div class="scr">${etape(4, 'Prends en photo la <b>facture</b> et le <b>BL du fournisseur</b>. Une photo par page, bien à plat et lisible.')}
       <div class="c"><h3>Documents (${docs.length})</h3><div class="phs">${docs.map((p) => vig(p, `data-id="${p.id}"`)).join('')}
         <button class="ph ajout" id="aj">📷<small>Ajouter une page</small></button></div></div>
-      <div id="err"></div><div class="g2"><button class="btn sec" id="prec">Retour</button><button class="btn" id="suiv">Suivant : produits</button></div></div>`;
+      <div id="err"></div><div class="g2"><button class="btn sec" id="prec">Retour</button><button class="btn" id="suiv">Suivant : vérifier</button></div></div>`;
     retourAccueil();
     document.getElementById('aj').onclick = async () => { if (await prendrePhoto('doc')) recDocs(); };
     A.querySelectorAll('[data-id]').forEach((b) => b.onclick = () => editerPhoto(b.dataset.id, recDocs));
     document.getElementById('prec').onclick = recFiche;
     document.getElementById('suiv').onclick = () => {
       if (!docs.length) { bipAlerte(); document.getElementById('err').innerHTML = '<div class="alert bad">Prends au moins une photo de la facture ou du BL.</div>'; return; }
-      recProduits();
+      recRevue();
     };
   }
 
   const SLOTS = [['etiquette', 'Étiquette', 'l\'étiquette du carton'], ['produit', 'Produit', 'le produit, carton ouvert'], ['palette', 'Palette', 'la palette avec son étiquette EJEM']];
-  /** Étape 4 : pour chaque produit, l'article Odoo, la quantité en unités et 3 photos. */
+  /** Étape 2 : pour chaque produit, l'article Odoo, la quantité en unités et 3 photos. */
   function recProduits() {
     R.produits = R.produits || {};
     const n = Math.max(R.nbProduits || 1, ...R.photos.filter((p) => p.type !== 'doc').map((p) => p.produit), ...Object.keys(R.produits).map(Number));
@@ -1020,9 +1059,9 @@
           return p ? `<div class="slot">${vig(p, `data-id="${p.id}"`)}<small>${lib} ✓</small></div>` : `<div class="slot"><button class="ph ajout" data-t="${t}" data-n="${i}">📷</button><small>${lib}${t === 'palette' ? (oblig ? ' (obligatoire)' : ' (si palette)') : ''}</small></div>`;
         }).join('')}</div></div>`;
     }
-    A.innerHTML = enteteRec() + `<div class="scr">${etape(4, 'Pour <b>chaque produit</b> reçu : 1. choisis l\'<b>article Odoo</b>, 2. tape la <b>quantité totale en unités</b> (l\'appli calcule les cartons et les palettes), 3. prends les photos : étiquette du carton, produit (carton ouvert), et la palette avec son étiquette EJEM s\'il y a au moins une palette.')}
+    A.innerHTML = enteteRec() + `<div class="scr">${etape(2, 'Pour <b>chaque produit</b> reçu : 1. choisis l\'<b>article Odoo</b>, 2. tape la <b>quantité totale en unités</b> (l\'appli calcule les cartons et les palettes), 3. prends les photos : étiquette du carton, produit (carton ouvert), et la palette avec son étiquette EJEM s\'il y a au moins une palette.')}
       ${html}<button class="btn sec grand" id="plus">+ Produit suivant</button>
-      <div id="err"></div><div class="g2"><button class="btn sec" id="prec">Retour</button><button class="btn" id="suiv">Suivant : vérifier</button></div></div>`;
+      <div id="err"></div><button class="btn grand" id="suiv">Suivant : contrôles</button></div>`;
     retourAccueil();
     const garderY = (f) => { const y = scrollY; f(); scrollTo(0, y); };
     A.querySelectorAll('[data-t]').forEach((b) => b.onclick = async () => { if (await prendrePhoto(b.dataset.t, Number(b.dataset.n))) garderY(recProduits); });
@@ -1037,11 +1076,10 @@
       if (vide) { bipAlerte(); document.getElementById('err').innerHTML = `<div class="alert warn">Remplis d'abord le produit ${n}.</div>`; return; }
       R.nbProduits = n + 1; garderRec(); recProduits(); scrollTo(0, document.body.scrollHeight);
     };
-    document.getElementById('prec').onclick = recDocs;
     document.getElementById('suiv').onclick = () => {
       const pb = produitsIncomplets();
       if (pb) { bipAlerte(); document.getElementById('err').innerHTML = `<div class="alert bad">${esc(pb)}</div>`; return; }
-      recRevue();
+      recFiche();
     };
   }
   function colisHtml(c) {
@@ -1082,7 +1120,7 @@
       <button class="lien" id="ann">Annuler</button></div>`;
     document.body.append(f);
     const qa = f.querySelector('#qa'), la = f.querySelector('#la');
-    const choisir = (a) => { R.produits[n] = { ...(R.produits[n] || {}), pid: a.id, ref: a.ref, nom: a.nom, pcb: a.pcb, upp: a.upp, libre: '' }; garderRec(); f.remove(); const y = scrollY; recProduits(); scrollTo(0, y); };
+    const choisir = (a) => { R.produits[n] = { ...(R.produits[n] || {}), pid: a.id, ref: a.ref, nom: a.nom, pcb: a.pcb, upp: a.upp, alim: !!a.alim, att: a.att || '', libre: '' }; garderRec(); f.remove(); const y = scrollY; recProduits(); scrollTo(0, y); };
     const ligne = (a) => `<button class="c emp" data-a="${a.id}"><b>${esc(a.ref || '—')}</b> <span>${esc(a.nom)}</span><small class="mut">${a.pcb ? 'PCB ' + a.pcb : 'PCB manquant'}${a.upp ? ' · ' + a.upp + ' u/palette' : ''}</small></button>`;
     let catalogue = [], cherche = '', enCours = false, minuteur = null;
     const chercher = async () => {
@@ -1106,7 +1144,7 @@
             <button class="btn sec" id="lib">Introuvable dans Odoo : garder le code « ${esc(brut)} »</button>`);
       la.querySelectorAll('[data-a]').forEach((b) => b.onclick = () => choisir(recRef.prods[fid].concat(catalogue).find((a) => String(a.id) === b.dataset.a)));
       const lib = la.querySelector('#lib');
-      if (lib) lib.onclick = () => { R.produits[n] = { ...(R.produits[n] || {}), pid: '', ref: '', nom: '', pcb: 0, upp: 0, libre: brut.slice(0, 60) }; garderRec(); f.remove(); recProduits(); };
+      if (lib) lib.onclick = () => { R.produits[n] = { ...(R.produits[n] || {}), pid: '', ref: '', nom: '', pcb: 0, upp: 0, alim: false, att: '', libre: brut.slice(0, 60) }; garderRec(); f.remove(); recProduits(); };
     };
     qa.oninput = () => { clearTimeout(minuteur); if (qa.value.trim() !== cherche) { catalogue = []; cherche = ''; } montrer(); minuteur = setTimeout(chercher, 450); };
     f.querySelector('#ann').onclick = () => f.remove();
@@ -1129,7 +1167,7 @@
   /** Étapes 5 et 6 : tout vérifier, signaler, valider. */
   function recRevue() {
     const F = recRef.fiche, nc = [];
-    F.blocs.forEach((b) => b.lignes.forEach(([k, lib]) => { const x = R.reponses[k]; if (x && x.v === 'NC') nc.push(lib); }));
+    const ctx = ctxRec(); lignesFiche().forEach((l) => { const x = L.reponseLigne(l, R.reponses, ctx); if (x.v === 'NC') nc.push(l[1] + ' (−' + String(L.perteLigne(l, x, ctx)).replace('.', ',') + ')'); });
     const docs = R.photos.filter((p) => p.type === 'doc');
     const nums = numsProduits(), sc = scoreRec();
     A.innerHTML = enteteRec() + `<div class="scr">${etape(5, 'Vérifie tout. <b>Touche une photo</b> pour la refaire ou la supprimer.')}
@@ -1152,7 +1190,7 @@
     document.getElementById('sig').onchange = (e) => { R.aSignaler = e.target.checked; R.remarque = document.getElementById('rem').value; garderRec(); const y = scrollY; recRevue(); scrollTo(0, y); };
     document.getElementById('rem').oninput = (e) => { R.remarque = e.target.value; garderRec(); };
     document.getElementById('valider').onclick = () => {
-      const pb = !docs.length ? 'Prends au moins une photo de la facture ou du BL.' : produitsIncomplets() || (R.aSignaler && !(R.remarque || '').trim() ? 'Écris ce qu\'il faut signaler à l\'achat.' : '');
+      const pf = problemeFiche(), pb = !docs.length ? 'Prends au moins une photo de la facture ou du BL.' : produitsIncomplets() || (pf && pf.t) || (R.aSignaler && !(R.remarque || '').trim() ? 'Écris ce qu\'il faut signaler à l\'achat.' : '');
       if (pb) { bipAlerte(); document.getElementById('err').innerHTML = `<div class="alert bad">${esc(pb)}</div>`; return; }
       recEnvoyer();
     };
@@ -1732,7 +1770,7 @@
     const inv = type === 'inventaire';
     A.innerHTML = entete(inv ? 'Inventaire' : 'Réception', 'Historique (90 jours)', '<button id="ret">Retour</button>') + `<div class="scr">
       ${conseil(inv ? 'Les inventaires terminés. Touche une ligne pour télécharger le rapport (PDF).' : 'Les fiches de réception terminées. Touche une ligne pour télécharger la fiche (PDF).')}
-      ${h.lignes.length ? h.lignes.map((l) => `<button class="c emp" data-id="${esc(l.id)}" ${l.pdf ? '' : 'disabled'}><div class="row"><b>${esc(l.titre)}</b><span class="pill ${inv ? (l.ecarts ? 'warn' : 'ok') : l.score === null ? 'info' : l.score >= 90 ? 'ok' : l.score >= 75 ? 'warn' : 'bad'}">${inv ? l.ecarts + ' écart' + (l.ecarts > 1 ? 's' : '') : l.score === null ? 'sans score' : String(l.score).replace('.', ',') + ' %'}</span></div>
+      ${h.lignes.length ? h.lignes.map((l) => `<button class="c emp" data-id="${esc(l.id)}" ${l.pdf ? '' : 'disabled'}><div class="row"><b>${esc(l.titre)}</b><span class="pill ${inv ? (l.ecarts ? 'warn' : 'ok') : l.score === null ? 'info' : l.score >= 90 ? 'ok' : l.score >= 70 ? 'warn' : 'bad'}">${inv ? l.ecarts + ' écart' + (l.ecarts > 1 ? 's' : '') : l.score === null ? 'sans score' : String(l.score).replace('.', ',') + ' %'}</span></div>
         <small class="mut">${jourMois(l.date)} · ${esc(l.nom)}${l.signale ? ' · signalée à l’achat' : ''}${l.essai ? ' · essai' : ''}${l.pdf ? '' : ' · pas de PDF'}</small></button>`).join('') : '<p class="mut centre">Rien sur les 90 derniers jours.</p>'}</div>`;
     document.getElementById('ret').onclick = retour;
     A.querySelectorAll('[data-id]').forEach((b) => b.onclick = () => pdfVers('doc_pdf', { type, id: b.dataset.id }));
