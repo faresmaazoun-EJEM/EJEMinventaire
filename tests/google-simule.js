@@ -105,10 +105,15 @@ function odooFictif() {
       return Object.keys(o.produits).map((id) => ({ id: Number(id), ...o.produits[id] })).filter((p) => !s || (p.default_code + ' ' + p.name).toLowerCase().includes(s));
     }
     if (model === 'product.product') return args[0].filter((id) => o.produits[id]).map((id) => ({ id, uom_id: [1, 'Unité(s)'], product_tmpl_id: [id, 'T'], ...o.produits[id] }));
-    if (model === 'stock.picking') return o.pickings.filter((p) => filtre(p, dom));
+    if (model === 'stock.picking') return o.pickings.filter((p) => filtre(p, dom.filter((t) => !String(t[0]).includes('.'))));
     if (model === 'stock.move') return o.moves.filter((m) => filtre(m, dom));
     if (model === 'stock.move.line') return o.mouvements;
+    if (model === 'res.partner' && method === 'read') {
+      if (o.pasDelais && kw && kw.fields && kw.fields.includes('on_time_rate')) throw new Error('Accès refusé');
+      return args[0].map((id) => o.fournisseurs.find((p) => p.id === id)).filter(Boolean).map((p) => ({ commercial_partner_id: [p.parent || p.id, 'X'], on_time_rate: -1, ...p }));
+    }
     if (model === 'res.partner') return o.fournisseurs.filter((p) => p.supplier_rank > 0);
+    if (model === 'product.supplierinfo') return (o.supplierinfo || []).filter((x) => !dom.some((t) => String(t[0]).includes('attestation')) || x.att);
     if (model === 'quality.check') { if (o.pasQualite) throw new Error('Accès refusé'); return o.qualite.filter((c) => filtre(c, dom.filter((t) => !String(t[0]).includes('.')))); }
     if (model === 'hr.employee') { if (o.pasRH) throw new Error('Accès refusé'); return o.employes; }
     if (model === 'hr.employee.public') return o.employes.map((e) => ({ id: e.id, name: e.name }));
@@ -180,7 +185,7 @@ function google() {
     Logger: { log() {} }
   };
   vm.createContext(ctx);
-  ['Metier.gs', 'Code.gs', 'Odoo.gs', 'Pdf.gs', 'Admin.gs', 'Controle.gs', 'Reception.gs', 'Kpi.gs', 'Rappel.gs', 'Verif.gs', 'Haccp.gs', 'Equipe.gs', 'Push.gs'].forEach((f) => vm.runInContext(fs.readFileSync(__dirname + '/../relais/' + f, 'utf8'), ctx));
+  ['Metier.gs', 'Code.gs', 'Odoo.gs', 'Pdf.gs', 'Admin.gs', 'Controle.gs', 'Reception.gs', 'Kpi.gs', 'Rappel.gs', 'Verif.gs', 'Haccp.gs', 'Equipe.gs', 'Push.gs', 'Fournisseurs.gs'].forEach((f) => vm.runInContext(fs.readFileSync(__dirname + '/../relais/' + f, 'utf8'), ctx));
   ctx.appel = (q) => JSON.parse(ctx.doPost({ postData: { contents: JSON.stringify(q) } }).t);
   Object.assign(ctx, { mails, feuilles, props, odoo, fichiers, dossiers, cache });
   return ctx;

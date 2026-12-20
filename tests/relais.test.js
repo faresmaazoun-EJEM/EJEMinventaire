@@ -754,3 +754,27 @@ test('réception v08 : actions multiples, moitié si corrigé sur place, prorata
   // ancienne fiche (une seule action « action ») toujours lisible
   assert.equal(g.libelleAction_({ v: 'NC', action: 'achat' }), 'Signalé à l’achat');
 });
+
+test('évaluation des fournisseurs : score 50/25/25, critère sans donnée retiré, classes A/B/C (KPI n° 1)', () => {
+  const G = pret().g;
+  assert.equal(G.scoreFournisseur_({ rec: 90, delai: null, att: 60 }), 80, 'délais absents : poids réparti');
+  assert.equal(G.scoreFournisseur_({ rec: null, delai: null, att: null }), null);
+  assert.deepEqual([80, 79.9, 60, 59.9, null].map((s) => G.classeFournisseur_(s)), ['A', 'B', 'B', 'C', null]);
+  const { g, riadh } = pret();
+  g.odoo.fournisseurs[0].on_time_rate = 50;
+  g.odoo.fournisseurs.push({ id: 43, name: 'Contact LARPLAST', supplier_rank: 0, parent: 40 });
+  g.odoo.supplierinfo = [{ partner_id: [40, 'L'], product_tmpl_id: [104, 'E'], att: true }, { partner_id: [40, 'L'], product_tmpl_id: [105, 'F'] },
+    { partner_id: [43, 'C'], product_tmpl_id: [106, 'G'], att: true }, { partner_id: [40, 'L'], product_tmpl_id: [104, 'E'], att: true }];
+  assert.ok(g.appel(ficheComplete(g, riadh, 'REC-20261219-101500-four')).ok);
+  const k = g.props.ADMIN_KEY;
+  const r = g.adminFournisseurs(k, true);
+  const l = r.fournisseurs.find((f) => f.id === 40), a = r.fournisseurs.find((f) => f.id === 41);
+  assert.deepEqual([l.rec, l.nRec, l.delai, l.att, l.nAtt, l.tAtt], [100, 1, 50, 66.7, 2, 3], 'contact rattaché à sa société, article en double compté une fois');
+  assert.deepEqual([l.score, l.classe], [79.2, 'B']);
+  assert.deepEqual([a.score, a.classe], [null, null], 'aucune donnée : pas noté');
+  assert.deepEqual([r.kpi.v, r.kpi.n, r.kpi.t, r.kpi.b, r.kpi.sans], [0, 0, 1, 1, 1]);
+  g.odoo.pasDelais = true;
+  const r2 = g.adminFournisseurs(k, true);
+  assert.ok(r2.erreurs.length);
+  assert.equal(r2.fournisseurs.find((f) => f.id === 40).score, 88.9, 'sans délais : (100×50 + 66,7×25) ÷ 75');
+});

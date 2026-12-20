@@ -503,7 +503,7 @@ function adminAppel_(q) {
     haccp: adminHaccp, haccpImg: adminHaccpImg, haccpPdf: adminHaccpPdf, haccpCloturer: adminHaccpCloturer, haccpReglages: adminHaccpReglages,
     haccpPassage: adminHaccpPassage, haccpContrat: adminHaccpContrat, haccpSupprimer: adminHaccpSupprimer, haccpContratPdf: adminHaccpContratPdf, haccpRegistrePdf: adminHaccpRegistrePdf,
     haccpPassagePdf: adminHaccpPassagePdf, equipe: adminEquipe, poids: adminPoids,
-    messages: adminMessages, message: adminMessage, version: adminVersion }[q.fn];
+    messages: adminMessages, message: adminMessage, version: adminVersion, fournisseurs: adminFournisseurs }[q.fn];
   if (!f && ['pinEtat', 'pinEntrer', 'pinChanger'].indexOf(q.fn) < 0) throw new Error('Fonction admin inconnue');
   var cle = String(q.k || '');
   admin_(cle);
