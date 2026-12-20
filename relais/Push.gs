@@ -10,8 +10,8 @@
  *    à tous les magasiniers (date limite le 27). Les e-mails au bureau continuent.
  */
 
-var VERSION_APPLI = '5.0';
-var VERSION_NOTES = 'Nouvelle cloche 🔔 en haut de l\'accueil : elle garde les messages du bureau, les nouvelles versions et tes rappels (HACCP, inventaire). Une pastille rouge te montre ce que tu n\'as pas encore lu.';
+var VERSION_APPLI = '5.1';
+var VERSION_NOTES = 'Rien ne change sur ton téléphone. Côté bureau : nouvelle évaluation annuelle des fournisseurs (filtre par année et par fournisseur, bilan PDF et Excel).';
 var PUSH_MAX = 200, VERSION_MAX = 300, NOTIFS_JOURS = 90;
 var PUSH_API = 'https://api.onesignal.com/notifications';
 var PUSH_APPLI = 'https://faresmaazoun-ejem.github.io/EJEMinventaire/';
