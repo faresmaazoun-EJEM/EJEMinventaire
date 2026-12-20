@@ -66,6 +66,7 @@
   <button data-o="nc">Non comptés (90 j)</button>
   <button data-o="scores">Scores et primes</button>
   <button data-o="haccp">HACCP dépôt</button>
+  <button data-o="aq">Alertes qualité</button>
   <button data-o="mag">Magasiniers</button>
   <button data-o="msg">Messages</button>
   <button data-o="reg">Réglages</button>
@@ -153,12 +154,17 @@
     <div id="t-haccp"></div>
   </section>
 
+  <section id="o-aq" hidden>
+    <p class="aide">Alertes envoyées par le bouton rouge « Alerte qualité » de l'appli (réception ou stockage). En mode RÉEL, chacune crée une alerte dans Odoo (Qualité › Alertes qualité) à l'étape « Signalée par le dépôt » ; l'acheteuse la valide ou la rejette. Notifications : onglet Magasiniers › Modifier › « Reçoit les alertes qualité ».</p>
+    <table><thead><tr><th>N°</th><th>Date</th><th>Par</th><th>Lieu</th><th>Produit</th><th>Fournisseur</th><th>Défaut(s)</th><th>Qté</th><th>Isolé</th><th>Odoo</th></tr></thead><tbody id="t-aq"></tbody></table>
+  </section>
+
   <section id="o-mag" hidden>
     <div class="barre">
       <button class="btn" onclick="editer()">Ajouter un magasinier</button>
       <button class="btn sec" onclick="importer()">Importer depuis Odoo (Logistique & Magasinage)</button>
     </div>
-    <table><thead><tr><th>Nom</th><th>E-mail de connexion</th><th>Code PIN</th><th>Profil</th><th>Actif</th><th></th></tr></thead><tbody id="t-mag"></tbody></table>
+    <table><thead><tr><th>Nom</th><th>E-mail de connexion</th><th>Code PIN</th><th>Profil</th><th>Alertes qualité</th><th>Actif</th><th></th></tr></thead><tbody id="t-mag"></tbody></table>
     <div id="edit"></div>
   </section>
 
@@ -185,6 +191,11 @@
       <div class="champ">
         <input id="r-dest" placeholder="adresse1, adresse2">
         <span class="aide">Séparer les adresses par une virgule.</span>
+      </div>
+      <h3>Destinataires des alertes qualité (mail avec les photos)</h3>
+      <div class="champ">
+        <input id="r-aq" placeholder="adresse1, adresse2">
+        <span class="aide">Direction générale et acheteuses (Mariem, Houda). Séparer les adresses par une virgule.</span>
       </div>
       <h3>Identification des documents PDF (qualité)</h3>
       <table><thead><tr><th>Document</th><th>Titre</th><th>Code</th><th>Version</th><th>Procédure</th><th>Date d'application</th></tr></thead><tbody id="r-docs"></tbody></table>
@@ -273,7 +284,7 @@ function date(iso) { if (!iso) return ''; var d = new Date(iso); return d.toLoca
 document.querySelectorAll('nav button').forEach(function (b) {
   b.onclick = function () {
     document.querySelectorAll('nav button').forEach(function (x) { x.classList.toggle('on', x === b); });
-    ['inv', 'bl', 'rec', 'kpi', 'nc', 'scores', 'haccp', 'mag', 'msg', 'reg'].forEach(function (o) { $('o-' + o).hidden = o !== b.dataset.o; });
+    ['inv', 'bl', 'rec', 'kpi', 'nc', 'scores', 'haccp', 'aq', 'mag', 'msg', 'reg'].forEach(function (o) { $('o-' + o).hidden = o !== b.dataset.o; });
     if (b.dataset.o === 'bl' && !J) journalBL();
     if (b.dataset.o === 'kpi' && !K) kpi();
     if (b.dataset.o === 'kpi' && !EF) evalFournisseurs(false);
@@ -295,7 +306,12 @@ function charger() { appel('adminDonnees', [], function (d) { D = d; afficher();
 function afficher() {
   $('mode').textContent = D.reglages.mode === 'reel' ? 'MODE RÉEL' : 'MODE ESSAI';
   $('mode').className = 'mode ' + D.reglages.mode;
-  $('r-mode').value = D.reglages.mode; $('r-dest').value = D.reglages.destinataires; $('r-manuel').checked = D.reglages.manuel;
+  $('r-mode').value = D.reglages.mode; $('r-dest').value = D.reglages.destinataires; $('r-manuel').checked = D.reglages.manuel; $('r-aq').value = D.reglages.aqEmails || '';
+  $('t-aq').innerHTML = (D.alertes || []).map(function (a) {
+    return '<tr><td><b>' + esc(a.id) + '</b></td><td>' + date(a.date) + '</td><td>' + esc(a.nom) + '</td><td>' + esc(a.lieu) + '</td><td>' + esc(a.produit) + '</td><td>' + esc(a.fournisseur || '–') +
+      '</td><td>' + esc(a.defauts) + '</td><td>' + esc(a.quantite) + '</td><td>' + esc(a.isole) + '</td><td>' + (a.mode !== 'reel' ? '<span class="pill p-essai">Essai</span>' : a.odoo ? '<span class="vert">' + esc(a.odoo) + '</span>' : '<span class="pill p-erreur">Non créée</span>') +
+      (a.erreur ? '<div class="aide rouge">' + esc(a.erreur) + '</div>' : '') + '</td></tr>';
+  }).join('') || '<tr><td colspan="10" class="aide">Aucune alerte qualité.</td></tr>';
   $('r-zones').innerHTML = D.zones.map(function (z) { return '<div class="champ"><label><b>' + esc(z.code) + '</b>' + (z.rangement ? ' (articles rangés par zone)' : ' (zones pour partager le travail)') + '</label><input data-zc="' + esc(z.code) + '" value="' + esc(z.zones.join(', ')) + '"></div>'; }).join('');
   var NOMS_DOCS = { reception: 'Réception', inventaire: 'Inventaire', pointage: 'Pointage BL', bilan: 'Bilan 16 h 55', haccp: 'Journal de bord du dépôt', passage: 'Fiche de passage prestataire', prestataires: 'Registre des prestataires' };
   $('r-docs').innerHTML = (D.reglages.docs || []).map(function (d) {
@@ -333,9 +349,9 @@ function afficher() {
       (i.statut === 'en_cours' ? '<button class="btn" onclick="event.stopPropagation();liberer(\'' + esc(i.id) + '\')">Libérer</button> <button class="btn dang" onclick="event.stopPropagation();annuler(\'' + esc(i.id) + '\')">Annuler</button>' : '') + '</td></tr>';
   }).join('') : '<tr><td colspan="12" class="aide">Aucun inventaire.</td></tr>';
   $('t-mag').innerHTML = D.magasiniers.map(function (m) {
-    return '<tr><td>' + esc(m.nom) + '</td><td>' + esc(m.email) + '</td><td>' + esc(m.pin) + '</td><td>' + (m.role === 'qualite' ? '<b>Contrôle qualité</b>' : 'Magasinier') + '</td><td>' + (m.actif ? 'Oui' : '<span class="rouge">Non</span>') +
+    return '<tr><td>' + esc(m.nom) + '</td><td>' + esc(m.email) + '</td><td>' + esc(m.pin) + '</td><td>' + (m.role === 'qualite' ? '<b>Contrôle qualité</b>' : 'Magasinier') + '</td><td>' + (m.alertes ? '🔔 Oui' : '–') + '</td><td>' + (m.actif ? 'Oui' : '<span class="rouge">Non</span>') +
       '</td><td><button class="btn sec" onclick="editer(\'' + esc(m.id) + '\')">Modifier</button></td></tr>';
-  }).join('') || '<tr><td colspan="6" class="aide">Aucun magasinier. Cliquer sur « Importer depuis Odoo ».</td></tr>';
+  }).join('') || '<tr><td colspan="7" class="aide">Aucun magasinier. Cliquer sur « Importer depuis Odoo ».</td></tr>';
 }
 
 var MODES = { pas_pointe: '<span class="pill p-erreur">Pas pointé</span>', scanne: '<span class="vert">Scanné</span>', main: '<span class="pill p-en_cours">À la main</span>', mixte: '<span class="pill p-essai">Mixte</span>', vide: 'Rien pointé' };
@@ -627,13 +643,14 @@ function editer(id) {
     '<div class="champ"><label>E-mail de connexion</label><input id="e-mail" value="' + esc(m.email) + '"></div>' +
     '<div class="champ"><label>' + (id ? 'Nouveau code PIN (laisser vide pour ne pas changer)' : 'Code PIN') + '</label><input id="e-pin" inputmode="numeric" autocomplete="off"><span class="aide">Chiffres uniquement, 4 au minimum. Changer le PIN déconnecte ses téléphones.</span></div>' +
     '<div class="champ"><label>Profil</label><select id="e-role"><option value="">Magasinier</option><option value="qualite"' + (m.role === 'qualite' ? ' selected' : '') + '>Contrôle qualité (samedi : choses à faire, malus, photos modèles)</option></select><span class="aide">Le contrôle qualité n\'a pas de part dans le score de l\'équipe.</span></div>' +
+    '<div class="champ"><label><input type="checkbox" id="e-aq"' + (m.alertes ? ' checked' : '') + '> Reçoit les alertes qualité (notification sur son téléphone à chaque alerte)</label><span class="aide">Pour la direction (Fares, Jamel) : créer leur profil ici, puis activer les notifications dans l\'appli.</span></div>' +
     (id ? '<div class="champ"><label><input type="checkbox" id="e-actif"' + (m.actif ? ' checked' : '') + '> Actif (peut se connecter)</label></div>' : '') +
     '<button class="btn" onclick="sauverMag(\'' + (id || '') + '\')">Enregistrer</button> <button class="btn sec" onclick="$(\'edit\').innerHTML=\'\'">Fermer</button></div>';
   $('edit').scrollIntoView({ behavior: 'smooth' });
 }
 
 function sauverMag(id) {
-  var x = { id: id || '', nom: $('e-nom').value, email: $('e-mail').value, pin: $('e-pin').value, role: $('e-role').value };
+  var x = { id: id || '', nom: $('e-nom').value, email: $('e-mail').value, pin: $('e-pin').value, role: $('e-role').value, alertes: $('e-aq').checked };
   if (id) x.actif = $('e-actif').checked;
   appel('adminMagasinier', [x], function (d) { D = d; afficher(); $('edit').innerHTML = ''; msg('Enregistré.', true); });
 }
@@ -654,7 +671,7 @@ function enregistrerReglages() {
   if (m === 'reel' && D.reglages.mode !== 'reel' && !confirm('Passer en mode RÉEL ? Les prochains inventaires rempliront la quantité comptée dans Odoo.')) return;
   var zones = {}; document.querySelectorAll('[data-zc]').forEach(function (x) { zones[x.dataset.zc] = x.value; });
   var docs = {}; document.querySelectorAll('[data-doc]').forEach(function (x) { (docs[x.dataset.doc] = docs[x.dataset.doc] || {})[x.dataset.k] = x.value; });
-  appel('adminReglages', [{ mode: m, destinataires: $('r-dest').value, manuel: $('r-manuel').checked, zones: zones, docs: docs }], function (d) { D = d; afficher(); msg('Réglages enregistrés.', true); });
+  appel('adminReglages', [{ mode: m, destinataires: $('r-dest').value, aqEmails: $('r-aq').value, manuel: $('r-manuel').checked, zones: zones, docs: docs }], function (d) { D = d; afficher(); msg('Réglages enregistrés.', true); });
 }
 
 /* ===================== HACCP dépôt ===================== */

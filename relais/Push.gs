@@ -10,8 +10,8 @@
  *    à tous les magasiniers (date limite le 27). Les e-mails au bureau continuent.
  */
 
-var VERSION_APPLI = '5.1';
-var VERSION_NOTES = 'Rien ne change sur ton téléphone. Côté bureau : nouvelle évaluation annuelle des fournisseurs (filtre par année et par fournisseur, bilan PDF et Excel).';
+var VERSION_APPLI = '5.2';
+var VERSION_NOTES = 'Nouveau : bouton rouge « Alerte qualité » (sur l’accueil et en bas de la fiche de réception). Pour une casse ou un défaut : appelle d’abord l’achat, puis remplis la fiche avec 1 à 3 photos. La direction et l’achat sont prévenus tout de suite. Le reste de l’appli ne change pas.';
 var PUSH_MAX = 200, VERSION_MAX = 300, NOTIFS_JOURS = 90;
 var PUSH_API = 'https://api.onesignal.com/notifications';
 var PUSH_APPLI = 'https://faresmaazoun-ejem.github.io/EJEMinventaire/';
@@ -36,7 +36,7 @@ function notifsDe_(m) {
   return lire_('Messages').filter(function (x) {
     if (String(x.envoye_le) < depuis) return false;
     if (x.type === 'manuel' || x.type === 'version') return true;
-    return (x.type === 'haccp' || x.type === 'inventaire') && (' ' + x.destinataires + ' ').indexOf(' ' + m.id + ' ') >= 0;
+    return (x.type === 'haccp' || x.type === 'inventaire' || x.type === 'qualite') && (' ' + x.destinataires + ' ').indexOf(' ' + m.id + ' ') >= 0;
   }).map(function (x) { return { le: String(x.envoye_le), type: x.type === 'manuel' ? 'bureau' : String(x.type), texte: String(x.texte) }; })
     .sort(function (a, b) { return a.le < b.le ? 1 : -1; });
 }

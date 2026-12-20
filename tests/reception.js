@@ -76,6 +76,15 @@ const google = require('./google-simule');
   await p.click('.phs [data-id]'); await p.waitForSelector('#refaire'); await shot('r5-editer');
   await p.click('#refaire'); await p.waitForSelector('#valider'); await p.waitForTimeout(300);
   console.log('score affiché :', (await p.textContent('.score')).trim());
+  // Alerte qualité depuis la fiche : fenêtre « Avez-vous appelé l'achat ? », produits de la fiche proposés, retour à la fiche.
+  await p.click('#aqRec'); await p.waitForSelector('.aqm'); await shot('r5b-aq-fenetre');
+  await p.click('.aqm [data-r="1"]'); await p.waitForSelector('#envoyer');
+  console.log('alerte depuis la réception, produits proposés :', (await p.$$eval('[data-pc]', (l) => l.map((b) => b.textContent))).join(', '));
+  await p.click('[data-pc="0"]'); await p.click('[data-df="1"]'); await p.fill('#qte', '200'); await p.click('#photo'); await p.waitForSelector('[data-ph="0"]');
+  await p.click('[data-isole="oui"]'); await shot('r5c-aq-formulaire', true);
+  await p.click('#envoyer'); await p.waitForSelector('#fin'); console.log('alerte envoyée :', (await p.textContent('.c.centre b')).trim());
+  console.log('mail alerte :', g.mails.map((m) => m.subject).filter((x) => /ALERTE/.test(x)).join(' | '));
+  await p.click('#fin'); await p.waitForSelector('#valider');
   await p.check('#sig'); await p.waitForSelector('#rem');
   await p.click('#valider'); console.log('signalement sans texte :', (await p.textContent('#err')).trim());
   await p.fill('#rem', 'Odeur de solvant sur 2 palettes');

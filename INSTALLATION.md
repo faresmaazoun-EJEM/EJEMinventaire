@@ -63,8 +63,17 @@ Ajouter une rubrique qui ouvre le lien admin de l'étape 2.7, visible seulement 
 6. À chaque mise en ligne, mettre à jour `VERSION_APPLI` et `VERSION_NOTES` en haut de `Push.gs` (2-3 lignes, 300 caractères au plus). Rien ne part tout seul.
 7. Rappels automatiques (par `haccpQuotidien`, 7 h) : HACCP au profil Contrôle qualité (campagne photo 7 jours avant la fin du mois, passage prestataire 7 jours avant l'échéance et le jour du retard) ; zones d'inventaire pas encore comptées le 18 et le 24 à tous (date limite le 27). Le score de rapidité garde le 20.
 
+## 8. Bouton rouge « Alerte qualité » (v5.2)
+
+1. **Dans Odoo d'abord** (avec l'accord de Fares, base de test puis production) : étape d'alerte qualité **« Signalée par le dépôt »** (Qualité › Configuration › Étapes d'alerte qualité) et les 9 étiquettes de défaut (Qualité › Configuration › Étiquettes de qualité) aux noms exacts de `AQ_DEFAUTS` dans `AlerteQualite.gs`. Sans elles, l'alerte est créée quand même, à la première étape et sans étiquette.
+2. Le compte Odoo du relais (`ODOO_LOGIN`) doit avoir le droit **Qualité : utilisateur** (création d'alerte).
+3. Coller `relais/projet-google/Code.gs` (il contient `AlerteQualite.gs`), puis **Nouvelle version** du déploiement (même lien /exec).
+4. Admin › **Magasiniers** : créer le profil de Fares et de Jamel et cocher **« Reçoit les alertes qualité »** ; chacun active les notifications dans l'appli (cloche 🔔).
+5. Admin › **Réglages** › « Destinataires des alertes qualité » : direction et acheteuses (Mariem, Houda).
+6. Admin › **Alertes qualité** : la liste, avec le n° Odoo (QA…) de chaque alerte. En mode ESSAI rien n'est créé dans Odoo.
+
 ## Sécurité
-- Le relais n'écrit dans Odoo que la quantité comptée des lignes de stock, avec une liste blanche vérifiée dans `Odoo.gs`. Toute autre écriture est refusée.
+- Le relais n'écrit dans Odoo que la quantité comptée des lignes de stock, les pièces jointes des fiches et la création d'une alerte qualité (avec ses photos), avec une liste blanche vérifiée dans `Odoo.gs`. Toute autre écriture (modification, suppression, ticket…) est refusée.
 - Le stock ne change qu'au clic **Appliquer** d'un administrateur dans Odoo.
 - Les PIN sont stockés hachés, jamais en clair. Après 5 essais faux, l'accès est bloqué 15 min. La connexion dure 30 jours.
 - Changer un PIN dans la page admin déconnecte les téléphones de la personne.

@@ -1,13 +1,14 @@
 /**
  * EJEM Inventaire – accès Odoo (JSON-RPC, clé API du compte magasinier).
  * Liste blanche : lecture partout ; écriture UNIQUEMENT sur stock.quant (colonne « Compté ») et, pour la réception,
- * une pièce jointe sur un contrôle qualité ou une réception.
+ * une pièce jointe sur un contrôle qualité ou une réception ; pour le bouton « Alerte qualité », la création de l'alerte et de ses photos.
  */
 
 var LECTURE = ['search_read', 'read', 'search_count', 'formatted_read_group'];
 var ECRITURE_QUANT = ['write', 'create'];
 // Réception : seule autre écriture, une pièce jointe (PDF de la fiche) sur le contrôle qualité ou la réception.
-var PIECE_JOINTE_SUR = ['quality.check', 'stock.picking'];
+// Alerte qualité du dépôt (20/12/2026) : création de l'alerte (quality.alert) et de ses photos.
+var PIECE_JOINTE_SUR = ['quality.check', 'stock.picking', 'quality.alert'];
 var ZONES_ODOO = { 5: 'SS1', 15: 'SS2', 16: 'SS2BIS', 39: 'ZONE colorant', 19: 'SS3', 32: 'SS3 Production' };
 
 function cfgSans_() {
@@ -44,6 +45,7 @@ function uid_(c) {
 /** Seul point d'appel à Odoo : contrôle la liste blanche avant d'envoyer. */
 function odoo_(model, method, args, kwargs) {
   var ok = LECTURE.indexOf(method) >= 0 || (model === 'stock.quant' && ECRITURE_QUANT.indexOf(method) >= 0) ||
+    (model === 'quality.alert' && method === 'create') ||
     (model === 'ir.attachment' && method === 'create' && args && args[0] && PIECE_JOINTE_SUR.indexOf(args[0].res_model) >= 0);
   if (!ok) throw new Error('Opération Odoo interdite : ' + model + '.' + method);
   kwargs = kwargs || {};
