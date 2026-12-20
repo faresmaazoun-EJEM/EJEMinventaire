@@ -3731,10 +3731,33 @@ function messagesAdmin_() {
  *                  l'année (même règle que le taux Odoo, limitée à l'année). Le taux Odoo (12 mois glissants) est affiché pour information ;
  *  - attestation : (articles alimentaires certifiés + articles non alimentaires) ÷ articles livrés dans l'année = taux de conformité
  *                  au certificat sanitaire.
+ * Malus NC : 5 points par alerte qualité de l'année de cause fournisseur (Défaut de fabrication, Erreur de conditionnement
+ *              fournisseur), 20 points au plus, retirés du score.
  * Critère sans donnée : retiré, son poids va aux autres. Classes : A ≥ 80, B ≥ 60, C en dessous, dès 1 réception.
  * KPI n° 1 (pondéré) = réceptions de l'année venant de fournisseurs classés A ÷ réceptions des fournisseurs notés.
  */
 var EVAL_FOURNISSEUR = { poids: { rec: 50, delai: 25, att: 25 }, classes: { A: 80, B: 60 } };
+/** Malus NC (décision du 20/12/2026) : 5 points par alerte qualité de l'année dont la cause est chez le fournisseur, 20 au plus. */
+var MALUS_NC = { points: 5, max: 20, causes: ['Défaut de fabrication', 'Erreur de conditionnement fournisseur'] };
+
+/** Score final : score des critères moins le malus NC, jamais sous 0. */
+function scoreAvecMalus_(base, nNC) {
+  if (base === null || base === undefined) return null;
+  var m = Math.min(MALUS_NC.max, MALUS_NC.points * (Number(nNC) || 0));
+  return Math.max(0, Math.round((base - m) * 10) / 10);
+}
+
+/** Alertes qualité de l'année de cause fournisseur, comptées par société fournisseur : { id société: [noms QA…] }. */
+function ncFournisseursAnnee_(P, S) {
+  var causes = odoo_('quality.reason', 'search_read', [[['name', 'in', MALUS_NC.causes]]], { fields: ['id'] }).map(function (x) { return x.id; });
+  if (!causes.length) return {};
+  var al = odoo_('quality.alert', 'search_read', [[['reason_id', 'in', causes], ['partner_id', '!=', false],
+    ['create_date', '>=', utcOdoo_(P.debut)], ['create_date', '<', utcOdoo_(P.fin)]]], { fields: ['name', 'partner_id'] });
+  S.charger(al.map(function (a) { return m2o_(a.partner_id); }));
+  var r = {};
+  al.forEach(function (a) { var c = S.de(m2o_(a.partner_id)); (r[c] = r[c] || []).push(a.name); });
+  return r;
+}
 
 function classeFournisseur_(s) {
   if (s === null || s === undefined) return null;
@@ -3873,8 +3896,14 @@ function evaluationFournisseurs_(annee, maintenant) {
   var som = {};
   fiches.forEach(function (r) { var c = S.de(Number(r.fournisseur_id)); if (!F[c]) return; som[c] = (som[c] || 0) + Number(r.score); F[c].nFiches++; });
   com.forEach(function (c) { var f = F[c]; if (f.nFiches) f.rec = Math.round(som[c] / f.nFiches * 10) / 10; });
-  // 5. Score, classe et KPI pondéré par le nombre de réceptions.
-  var l = com.map(function (c) { var f = F[c]; f.score = scoreFournisseur_(f); f.classe = classeFournisseur_(f.score); return f; })
+  // 5. Malus NC (alertes qualité de cause fournisseur), puis score, classe et KPI pondéré par le nombre de réceptions.
+  var NC = {};
+  try { NC = ncFournisseursAnnee_(P, S); } catch (e) { erreurs.push('Alertes qualité illisibles avec ce compte : malus NC non appliqué (' + e.message + ').'); }
+  var l = com.map(function (c) {
+    var f = F[c]; f.nc = NC[c] || []; f.nNC = f.nc.length;
+    f.scoreBase = scoreFournisseur_(f); f.malus = f.scoreBase === null ? 0 : Math.min(MALUS_NC.max, MALUS_NC.points * f.nNC);
+    f.score = scoreAvecMalus_(f.scoreBase, f.nNC); f.classe = classeFournisseur_(f.score); return f;
+  })
     .sort(function (a, b) { return b.nRec - a.nRec || String(a.nom).localeCompare(String(b.nom)); });
   var notes = l.filter(function (f) { return f.score !== null; });
   var nb = function (k) { return notes.filter(function (f) { return f.classe === k; }).length; };
@@ -3938,6 +3967,7 @@ function adminFournisseurPdf(cle, id, annee) {
   var axes = [];
   if (f.delai !== null && f.delai < 90) axes.push('Respect des délais : ' + v(f.delai) + ' des quantités livrées à la date prévue. Merci de confirmer vos dates de livraison et de nous prévenir en cas de retard.');
   if (f.alimSans) axes.push('Attestation sanitaire : ' + f.alimSans + ' article(s) alimentaire(s) livré(s) sans attestation enregistrée chez nous. Merci de nous envoyer l\'attestation en cours de validité.');
+  if (f.nNC) axes.push('Non-conformités : ' + f.nNC + ' alerte(s) qualité de cause fournisseur cette année (' + (f.nc || []).join(', ') + '), soit ' + f.malus + ' points de malus. Merci de nous indiquer les actions prises.');
   var ncs = {}; d.receptions.forEach(function (r) { if (r.fiche) r.fiche.nc.forEach(function (n) { ncs[n] = (ncs[n] || 0) + 1; }); });
   Object.keys(ncs).sort(function (a, b) { return ncs[b] - ncs[a]; }).slice(0, 5).forEach(function (n) { axes.push('Réception : « ' + n + ' » constaté ' + ncs[n] + ' fois.'); });
   var lg = logoPdf_(), logo = lg ? '<img src="' + lg + '">' : '';
@@ -3949,7 +3979,8 @@ function adminFournisseurPdf(cle, id, annee) {
     '<table style="border-collapse:collapse;width:100%"><tr><th ' + td + '>Critère</th><th ' + td + '>Poids</th><th ' + td + '>Résultat</th><th ' + td + '>Détail</th></tr>' +
     '<tr><td ' + td + '>Fiches de réception FOR-LOG-02</td><td ' + td + '>50 %</td><td ' + td + '>' + v(f.rec) + '</td><td ' + td + '>' + (f.nFiches || 0) + ' fiche(s)</td></tr>' +
     '<tr><td ' + td + '>Délais (quantité livrée à la date prévue)</td><td ' + td + '>25 %</td><td ' + td + '>' + v(f.delai) + '</td><td ' + td + '>Taux Odoo 12 mois glissants : ' + v(f.delaiOdoo) + ' (information)</td></tr>' +
-    '<tr><td ' + td + '>Conformité au certificat sanitaire</td><td ' + td + '>25 %</td><td ' + td + '>' + v(f.att) + '</td><td ' + td + '>' + (f.alimCert || 0) + ' alimentaire(s) certifié(s), ' + (f.nonAlim || 0) + ' non alimentaire(s), ' + (f.alimSans || 0) + ' sans attestation, sur ' + (f.tAtt || 0) + ' article(s) livré(s)</td></tr></table>' +
+    '<tr><td ' + td + '>Conformité au certificat sanitaire</td><td ' + td + '>25 %</td><td ' + td + '>' + v(f.att) + '</td><td ' + td + '>' + (f.alimCert || 0) + ' alimentaire(s) certifié(s), ' + (f.nonAlim || 0) + ' non alimentaire(s), ' + (f.alimSans || 0) + ' sans attestation, sur ' + (f.tAtt || 0) + ' article(s) livré(s)</td></tr>' +
+    '<tr><td ' + td + '>Malus non-conformités</td><td ' + td + '>−5 par NC (20 au plus)</td><td ' + td + '>' + (f.malus ? '−' + f.malus : '0') + '</td><td ' + td + '>' + (f.nNC ? f.nNC + ' alerte(s) qualité de cause fournisseur : ' + esc_((f.nc || []).join(', ')) : 'Aucune alerte qualité de cause fournisseur') + '</td></tr></table>' +
     '<h3>Réceptions</h3><table style="border-collapse:collapse;width:100%"><tr><th ' + td + '>Date</th><th ' + td + '>Réception</th><th ' + td + '>Commande</th><th ' + td + '>À l\'heure</th><th ' + td + '>Score fiche</th><th ' + td + '>Non-conformités</th></tr>' +
     d.receptions.map(function (r) {
       return '<tr><td ' + td + '>' + r.date.split('-').reverse().join('/') + '</td><td ' + td + '>' + esc_(r.nom) + '</td><td ' + td + '>' + esc_(r.commande) + '</td><td ' + td + '>' + (r.retard === null ? '–' : r.retard > 0 ? 'Non (+' + r.retard + ' j)' : 'Oui') +
@@ -4096,9 +4127,8 @@ function aqOdoo_(a, art, f, v, blobs) {
     (a.reception_id ? '<li>Fiche de réception : ' + esc_(a.reception_id) + '</li>' : '') + '</ul>' +
     '<p>L\'achat a été appelé par le dépôt avant l\'envoi. À l\'acheteuse de valider ou de rejeter la NC.</p>';
   var vals = { name: 'NC ' + (art.ref || art.nom) + ' – ' + a.defauts.split(', ')[0] + ' (' + a.lieu + ')', description: desc,
-    product_id: art.id, product_tmpl_id: art.tmpl, x_studio_origine_de_la_nc: v.lieu === 'reception' ? 'Réception fournisseur' : 'Stockage' };
+    product_id: art.id, product_tmpl_id: art.tmpl, x_studio_origine_de_la_nc: AQ_LIEUX[v.lieu], x_studio_stock_isole: AQ_ISOLE[v.isole] };
   if (f.id) vals.partner_id = f.id;
-  if (v.isole === 'oui' || v.isole === 'non') vals.x_studio_stock_isole = AQ_ISOLE[v.isole];
   var etape = aqIds_('quality.alert.stage', [AQ_ETAPE])[0];
   if (etape) vals.stage_id = etape;
   var tags = aqIds_('quality.tag', a.defauts.split(', '));
