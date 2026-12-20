@@ -450,12 +450,13 @@ function ficheComplete(g, jeton, recId, extra = {}) {
     photos: [ph('doc'), ph('doc'), ph('etiquette', 1), ph('produit', 1), ph('palette', 1), ph('etiquette', 2), ph('produit', 2)], ...extra };
 }
 
-test('réception : fournisseurs Odoo, fiche figée FOR-LOG-02 v07, photos une par une', () => {
+test('réception : fournisseurs Odoo, fiche figée FOR-LOG-02 v08, photos une par une', () => {
   const { g, riadh } = pret();
   const d = g.appel({ action: 'rec_debut', jeton: riadh });
   assert.deepEqual(d.fournisseurs.map((f) => f.nom), ['LARPLAST', 'AUTRE FOURNISSEUR'], 'seulement les fournisseurs');
-  assert.equal(d.fiche.code, 'FOR-LOG-02'); assert.equal(d.fiche.version, '07');
+  assert.equal(d.fiche.code, 'FOR-LOG-02'); assert.equal(d.fiche.version, '08');
   assert.equal(d.fiche.blocs.reduce((t, b) => t + b.lignes.length, 0), 11);
+  assert.equal(d.fiche.blocs[0].lignes[0][3].defaut, 'C', 'camion conforme par défaut');
   assert.equal(d.essai, true);
   assert.match(g.appel({ action: 'rec_photo', jeton: riadh, rec_id: '../x', type: 'doc', data: PHOTO }).erreur, /Fiche inconnue/);
   assert.equal(g.appel({ action: 'rec_photo', jeton: 'faux', rec_id: 'REC-20261213-101500-abc', type: 'doc', data: PHOTO }).erreur, 'SESSION');
@@ -468,7 +469,10 @@ test('réception : contrôles avant envoi (réponses, action NC, photos, signale
   assert.match(essai({ fournisseur: {} }), /Choisis le fournisseur/);
   assert.match(essai({ reponses: { ...q.reponses, b1_code: {} } }), /Réponds à : Code produit/);
   assert.match(essai({ reponses: { ...q.reponses, b2_etat: { v: 'NC' } } }), /action faite/);
-  assert.match(essai({ reponses: { ...q.reponses, b2_etat: { v: 'NC', action: 'autre' } } }), /Écris l'action/);
+  assert.match(essai({ reponses: { ...q.reponses, b2_etat: { v: 'NC', actions: ['autre'], nb: 1 } } }), /Écris l'action/);
+  assert.match(essai({ reponses: { ...q.reponses, b2_etat: { v: 'NC', actions: ['carton'] } } }), /nombre de cartons pour : État du carton/);
+  assert.match(essai({ reponses: { ...q.reponses, b2_qte: { v: 'NC', actions: ['acheteur'], bl: { 1: 45 } } } }), /Produit 2 : indique les cartons inscrits sur le BL/);
+  assert.match(essai({ reponses: { ...q.reponses, b1_code: { v: 'NC', actions: ['carton'] } } }), /action faite pour : Code produit/, 'action d\'une autre ligne refusée');
   assert.match(essai({ photos: q.photos.filter((p) => p.type !== 'doc') }), /facture et le BL/);
   assert.match(essai({ photos: q.photos.filter((p) => !(p.produit === 2 && p.type === 'etiquette')) }), /Produit 2 : il manque la photo de l'étiquette/);
   assert.match(essai({ aSignaler: true }), /signaler à l'achat/);
@@ -482,31 +486,33 @@ test('réception : contrôles avant envoi (réponses, action NC, photos, signale
 test('réception : PDF unique, mail aux 2 adresses, photos temporaires à la corbeille, envoi en double sans effet', () => {
   const { g, riadh } = pret();
   const id = 'REC-20261213-101500-abc', q = ficheComplete(g, riadh, id);
-  q.reponses.b2_etat = { v: 'NC', action: 'carton' };
+  q.reponses.b2_etat = { v: 'NC', actions: ['carton', 'acheteur'], nb: 5 };
   const r = g.appel(q);
   assert.ok(r.ok, r.erreur);
-  // poids : 24 au total, N/A sur le code sleeve (1) → 23 comptés ; état du carton NC (2) → 21/23
-  assert.equal(r.points, '21/23'); assert.equal(r.score, 91.3); assert.equal(r.couleur, 'vert'); assert.equal(r.signale, false);
+  // poids : 23 au total, N/A sur le code sleeve (1) → 22 comptés ; état du carton NC sur 5 cartons / 50 reçus → −0,2 → 21,8/22
+  assert.equal(r.points, '21,8/22'); assert.equal(r.score, 99.1); assert.equal(r.couleur, 'vert'); assert.equal(r.signale, false);
   const m = g.mails.pop();
   assert.equal(m.to, 'depot.ejem@gmail.com, emballages@ejem.tn');
-  assert.match(m.subject, /^\[ESSAI\] Réception fournisseur LARPLAST terminée, faite par Riadh Sassi le \d\d\/\d\d\/\d{4} – score 91,3 %$/);
+  assert.match(m.subject, /^\[ESSAI\] Réception fournisseur LARPLAST terminée, faite par Riadh Sassi le \d\d\/\d\d\/\d{4} – score 99,1 %$/);
   assert.match(m.htmlBody, /REF-E/); assert.match(m.htmlBody, /45 cartons · 2 palettes \+ 5 carton\(s\) en vrac/);
   assert.match(m.htmlBody, /5 cartons · 0 palette \+ 5 carton\(s\) en vrac/);
-  assert.match(m.htmlBody, /Carton changé/);
+  assert.match(m.htmlBody, /État du carton[^<]*: 5 carton\(s\) sur 50, Carton changé \+ Informer l’acheteur \(−0,2 pt\)/);
+  assert.match(m.htmlBody, /l'acheteur est informé/);
   assert.equal(m.attachments.length, 1);
   const pdf = m.attachments[0];
   assert.match(pdf.name, /^Reception-LARPLAST-.*-ESSAI\.pdf$/);
   const html = Buffer.from(pdf.bytes).toString();
-  assert.match(html, /FOR-LOG-02/); assert.match(html, /Version : 07/); assert.match(html, /PRO-LOG-01/);
+  assert.match(html, /FOR-LOG-02/); assert.match(html, /Version : 08/); assert.match(html, /PRO-LOG-01/);
+  assert.match(html, /N° d’attestation attendus \(Odoo\) :<\/b> REF-E : ATTESTATION SANITAIRE 2024\/034 EA\/51\/2024/);
   assert.equal((html.match(/data:image\/jpeg/g) || []).length, 7, 'toutes les photos sont dans le PDF');
   const l = g.lire_('Receptions')[0];
-  assert.match(html, /Score : <span style="color:#1e8449">91,3 %/); assert.match(html, /Produits reçus/);
+  assert.match(html, /Score : <span style="color:#1e8449">99,1 %/); assert.match(html, /Produits reçus/);
   // score expliqué : colonne Points + encadré « Pourquoi ce score »
-  assert.match(html, /<th>Points<\/th>/); assert.match(html, /0\/2<\/b>/);
-  assert.match(html, /Pourquoi ce score \?<\/b><br>Points obtenus 21 sur 23 points possibles = 21 ÷ 23 = <b>91,3 %/);
-  assert.match(html, /État du carton[^<]* : non conforme, −2 points \(action : Carton changé\)/);
+  assert.match(html, /<th>Points<\/th>/); assert.match(html, /1,8\/2<\/b>/);
+  assert.match(html, /Pourquoi ce score \?<\/b><br>Points obtenus 21,8 sur 22 points possibles = 21,8 ÷ 22 = <b>99,1 %/);
+  assert.match(html, /État du carton[^<]* : 5 carton\(s\) sur 50, Carton changé \+ Informer l’acheteur : −0,2 point</);
   assert.match(html, /Non comptés \(N\/A[^<]*: Code à barres sur le sleeve/);
-  assert.equal(l.score, '91.3'); assert.equal(JSON.parse(l.detail)[0].palettes, 2);
+  assert.equal(l.score, '99.1'); assert.equal(l.cartons, '50'); assert.equal(l.version, '08'); assert.equal(JSON.parse(l.detail)[0].palettes, 2);
   assert.equal(l.fournisseur, 'LARPLAST'); assert.equal(l.nc, '1'); assert.equal(l.produits, '2'); assert.equal(l.docs, '2'); assert.equal(l.mode, 'essai');
   assert.ok(Object.values(g.dossiers).some((d) => /photos/.test(d.nom || '') && d.corbeille), 'dossier photos à la corbeille');
   assert.equal(g.appel(q).deja, true); assert.equal(g.lire_('Receptions').length, 1);
@@ -602,7 +608,7 @@ test('admin : effacer complètement une fiche de réception (PDF à la corbeille
   const k = g.props.ADMIN_KEY;
   const pdfId = g.lire_('Receptions')[0].pdf_id;
   const html = String(g.fichiers[pdfId].bytes);
-  assert.match(html, /@top-right\{content:"Code : FOR-LOG-02\\A Version : 07\\A Procédure : PRO-LOG-01/);
+  assert.match(html, /@top-right\{content:"Code : FOR-LOG-02\\A Version : 08\\A Procédure : PRO-LOG-01/);
   assert.match(html, /counter\(page\) " \/ " counter\(pages\)/);
   assert.match(html, /Émis le .* par Riadh/);
   g.setReglage_('docs_iso', JSON.stringify({ reception: { version: '08' } }));
@@ -710,4 +716,37 @@ test('l\'action « pilotage » n\'existe plus (EJEM Pilotage supprimé)', () => 
   g.props.PILOTAGE_SECRET = 'S3CRET';
   const r = g.appel({ action: 'pilotage', secret: 'S3CRET' });
   assert.ok(!r.ok && !r.kpi);
+});
+
+test('réception v08 : actions multiples, moitié si corrigé sur place, prorata des cartons, cartons BL par produit, N/A d\'office', () => {
+  const { g, riadh } = pret();
+  const q = ficheComplete(g, riadh, 'REC-20261220-101500-v8a');
+  Object.assign(q.reponses, {
+    b1_code: { v: 'NC', actions: ['etiquette', 'acheteur'] },            // corrigé sur place : −1,5
+    b1_cb: { v: 'NC', actions: ['acheteur'] },                           // non corrigé : −3
+    b1_qte: { v: 'NC', actions: ['acheteur'], nb: 10 },                  // prorata 10/50 de 3 : −0,6
+    b2_qte: { v: 'NC', actions: ['bl', 'acheteur'], bl: { 1: 46, 2: 5 } }, // corrigé : −1,5
+    b2_sleeve: { v: 'NA' }, b2_cbsleeve: { v: 'C' }                       // sleeve N/A → code sleeve N/A d'office
+  });
+  const r = g.appel(q);
+  assert.ok(r.ok, r.erreur);
+  // max = 23 − 1 (sleeve) − 1 (code sleeve) = 21 ; pertes 1,5 + 3 + 0,6 + 1,5 = 6,6 → 14,4/21
+  assert.equal(r.points, '14,4/21'); assert.equal(r.score, 68.6); assert.equal(r.couleur, 'rouge');
+  const l = g.lire_('Receptions')[0], rep = JSON.parse(l.reponses);
+  assert.deepEqual(rep.b2_cbsleeve, { v: 'NA', auto: 'si' });
+  assert.deepEqual(rep.b2_qte.bl, { 1: 46, 2: 5 });
+  const m = g.mails.pop();
+  assert.match(m.htmlBody, /La quantité reçue[^<]*: REF-E : 45 carton\(s\) reçu\(s\) \/ 46 sur le BL ; REF-F : 5 carton\(s\) reçu\(s\) \/ 5 sur le BL, Écart noté sur le BL fournisseur \+ Informer l’acheteur \(corrigé sur place\) \(−1,5 pt\)/);
+  assert.match(m.htmlBody, /Code produit : Étiquette EJEM collée \+ Informer l’acheteur \(corrigé sur place\) \(−1,5 pt\)/);
+  // pas d'article alimentaire : attestation N/A d'office, même si le magasinier a répondu
+  const q2 = ficheComplete(g, riadh, 'REC-20261220-101500-v8b', { produits: { 1: { pid: 105, qte: 45000 }, 2: { pid: 105, qte: 1000 } } });
+  const r2 = g.appel(q2);
+  assert.ok(r2.ok, r2.erreur);
+  assert.deepEqual(JSON.parse(g.lire_('Receptions')[1].reponses).b1_cert, { v: 'NA', auto: 'alim' });
+  // même calcul sur le téléphone
+  const L = require('../logique.js');
+  const ctx = { cartons: 50, alim: true };
+  assert.deepEqual(L.scoreFiche(g.FICHE_RECEPTION, q.reponses, ctx), { points: 14.4, max: 21, pct: 68.6 });
+  // ancienne fiche (une seule action « action ») toujours lisible
+  assert.equal(g.libelleAction_({ v: 'NC', action: 'achat' }), 'Signalé à l’achat');
 });

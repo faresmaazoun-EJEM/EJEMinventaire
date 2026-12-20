@@ -39,7 +39,7 @@ function odooFictif() {
       101: { default_code: 'REF-B', name: 'Article B', barcode: false, x_studio_unites_par_palette: 1000 },
       102: { default_code: 'REF-C', name: 'Article C', barcode: false, x_studio_unites_par_palette: 1000 },
       103: { default_code: 'REF-D', name: 'Article D', barcode: false, x_studio_unites_par_palette: 500 },
-      104: { default_code: 'REF-E', name: 'Article E', barcode: false, x_studio_unites_par_palette: 20000, x_studio_pcb: 1000 },
+      104: { default_code: 'REF-E', name: 'Article E', barcode: false, x_studio_unites_par_palette: 20000, x_studio_pcb: 1000, x_studio_article_alimentaire: true, description_sale: 'Barquette\nATTESTATION SANITAIRE 2024/034 EA/51/2024 ' },
       105: { default_code: 'REF-F', name: 'Article F', barcode: false, x_studio_unites_par_palette: 4000, x_studio_pcb: 200 }
     },
     // SS1 : A = 2 palettes (96000), B = 2 palettes (2000) ; SS2 : D = 1 palette

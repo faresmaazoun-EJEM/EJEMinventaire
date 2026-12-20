@@ -161,17 +161,47 @@ function duree_(debut, fin) {
 
 /* ===================== Réception, journal des pointages, KPI ===================== */
 
-/** Score pondéré d'une fiche : C = poids de la ligne, NC = 0, N/A ne compte pas. */
-function scoreFiche_(F, rep) {
+/**
+ * Règles de la fiche de réception v08 (mêmes calculs sur le téléphone, logique.js, et dans le relais, Metier.gs).
+ * ctx = { cartons: cartons reçus (tous produits), alim: au moins un article alimentaire }.
+ */
+function optsLigne_(l) { return l[3] || {}; }
+/** Réponse effective : N/A d'office si la ligne ne s'applique pas (pas d'article alimentaire, sleeve N/A…). */
+function reponseLigne_(l, rep, ctx) {
+  var o = optsLigne_(l), x = (rep || {})[l[0]] || {};
+  if (o.alim && ctx && ctx.alim === false) return { v: 'NA', auto: 'alim' };
+  if (o.si) { var y = (rep || {})[o.si] || {}; if (y.v !== 'C' && y.v !== 'NC') return { v: 'NA', auto: 'si' }; }
+  return x;
+}
+/** Actions cochées d'une NC (liste de codes ; une ancienne fiche n'en a qu'une dans « action »). */
+function actionsNC_(x) { return x && x.actions && x.actions.length ? x.actions : x && x.action ? [x.action] : []; }
+function corrigeSurPlace_(l, x) {
+  var a = actionsNC_(x);
+  return (optsLigne_(l).fix || []).some(function (f) { return a.indexOf(f[0]) >= 0; });
+}
+/** Points perdus par une NC : au prorata des cartons (lignes « nb »), sinon la moitié si corrigée sur place, sinon tout. */
+function perteLigne_(l, x, ctx) {
+  var w = Number(l[2] || 1), o = optsLigne_(l), p = w;
+  if (o.nb) {
+    var c = Number(ctx && ctx.cartons) || 0, n = Math.max(0, Number(x && x.nb) || 0);
+    p = c > 0 ? w * Math.min(n, c) / c : w;
+  } else if (corrigeSurPlace_(l, x)) p = w / 2;
+  return Math.round(p * 100) / 100;
+}
+/** Score pondéré de la fiche. */
+function scoreFicheV8_(F, rep, ctx) {
   var pts = 0, max = 0;
   F.blocs.forEach(function (b) {
     b.lignes.forEach(function (l) {
-      var x = (rep || {})[l[0]] || {}, p = Number(l[2] || 1);
-      if (x.v === 'C') { pts += p; max += p; } else if (x.v === 'NC') max += p;
+      var x = reponseLigne_(l, rep, ctx), w = Number(l[2] || 1);
+      if (x.v === 'C') { pts += w; max += w; } else if (x.v === 'NC') { max += w; pts += w - perteLigne_(l, x, ctx); }
     });
   });
+  pts = Math.round(pts * 100) / 100;
   return { points: pts, max: max, pct: max ? Math.round(pts / max * 1000) / 10 : null };
 }
+/** Score d'une fiche (v08 : actions sur place, prorata des cartons). */
+function scoreFiche_(F, rep, ctx) { return scoreFicheV8_(F, rep, ctx); }
 function couleurScore_(pct, seuils) {
   if (pct === null || pct === undefined || pct === '') return 'gris';
   pct = Number(pct);
@@ -212,26 +242,9 @@ function texteColisage_(c) {
 function verifierFiche_(F, q, infos) {
   var f = q.fournisseur || {}, nom = String(f.nom || '').trim();
   if (!nom) throw new Error('Choisis le fournisseur');
-  var rep = {}, nc = 0, actions = {};
-  F.actions.forEach(function (a) { actions[a[0]] = true; });
-  F.blocs.forEach(function (b) {
-    b.lignes.forEach(function (l) {
-      var x = (q.reponses || {})[l[0]] || {}, v = x.v;
-      if (['C', 'NC', 'NA'].indexOf(v) < 0) throw new Error('Réponds à : ' + l[1]);
-      var o = { v: v };
-      if (v === 'NC') {
-        nc++;
-        if (!actions[x.action]) throw new Error('Choisis l\'action faite pour : ' + l[1]);
-        o.action = x.action; o.texte = String(x.texte || '').trim().slice(0, 300);
-        if (x.action === 'autre' && !o.texte) throw new Error('Écris l\'action faite pour : ' + l[1]);
-      }
-      rep[l[0]] = o;
-    });
-  });
   var photos = (q.photos || []).filter(function (p) { return p && p.id && ['doc', 'etiquette', 'produit', 'palette'].indexOf(p.type) >= 0; })
     .map(function (p) { return { id: String(p.id), type: p.type, produit: p.type === 'doc' ? 0 : parseInt(p.produit, 10) || 0 }; });
   var docs = photos.filter(function (p) { return p.type === 'doc'; }).length;
-  if (!docs) throw new Error('Prends en photo la facture et le BL du fournisseur');
   var prods = {};
   photos.forEach(function (p) { if (p.type !== 'doc') (prods[p.produit] = prods[p.produit] || {})[p.type] = true; });
   var nums = Object.keys(prods).map(Number).sort(function (a, b) { return a - b; });
@@ -248,14 +261,55 @@ function verifierFiche_(F, q, infos) {
     if (!prods[n].produit) throw new Error('Produit ' + n + ' : il manque la photo du produit');
     if (c.palettes >= 1 && !prods[n].palette) throw new Error('Produit ' + n + ' : il manque la photo de la palette (' + c.palettes + ' palette(s) d\'après Odoo)');
     c.n = n; c.pid = pid || ''; c.ref = info ? info.ref : libre; c.nom = info ? info.nom : ''; c.libre = !pid;
+    c.alim = info ? !!info.alim : null; c.att = info ? info.att || '' : '';
     return c;
   });
+  var ctx = ctxFiche_(detail);
+  var rep = {}, nc = 0, communes = {};
+  F.actions.forEach(function (a) { communes[a[0]] = true; });
+  F.blocs.forEach(function (b) {
+    b.lignes.forEach(function (l) {
+      var opt = l[3] || {}, x = reponseLigne_(l, q.reponses || {}, ctx), v = x.v;
+      if (x.auto) { rep[l[0]] = { v: 'NA', auto: x.auto }; return; }
+      if (['C', 'NC', 'NA'].indexOf(v) < 0) throw new Error('Réponds à : ' + l[1]);
+      var o = { v: v };
+      if (v === 'NC') {
+        nc++;
+        var ok = {}; (opt.fix || []).forEach(function (a) { ok[a[0]] = true; });
+        var acts = actionsNC_(x).filter(function (a, i, t) { return (ok[a] || communes[a]) && t.indexOf(a) === i; });
+        if (!acts.length) throw new Error('Choisis l\'action faite pour : ' + l[1]);
+        o.actions = acts; o.texte = String(x.texte || '').trim().slice(0, 300);
+        if (acts.indexOf('autre') >= 0 && !o.texte) throw new Error('Écris l\'action faite pour : ' + l[1]);
+        if (opt.nb) {
+          var nb = parseInt(x.nb, 10);
+          if (!(nb >= 1)) throw new Error('Indique le nombre de cartons pour : ' + l[1]);
+          o.nb = ctx.cartons ? Math.min(nb, ctx.cartons) : nb;
+        }
+        if (opt.parProduit) {
+          o.bl = {};
+          detail.forEach(function (d) {
+            var y = (x.bl || {})[d.n];
+            if (y === undefined || y === null || String(y).trim() === '' || !(Number(y) >= 0)) throw new Error('Produit ' + d.n + ' : indique les cartons inscrits sur le BL du fournisseur');
+            o.bl[d.n] = Math.round(Number(y));
+          });
+        }
+      }
+      rep[l[0]] = o;
+    });
+  });
+  if (!docs) throw new Error('Prends en photo la facture et le BL du fournisseur');
   var signaler = q.aSignaler === true || q.aSignaler === 'oui';
   var remarque = String(q.remarque || '').trim().slice(0, 1000);
   if (signaler && !remarque) throw new Error('Écris ce qu\'il faut signaler à l\'achat');
-  var score = scoreFiche_(F, rep);
+  var score = scoreFiche_(F, rep, ctx);
   return { fournisseur: { id: parseInt(f.id, 10) || '', nom: nom }, reponses: rep, nc: nc, photos: photos, docs: docs, produits: nums.length,
-    detail: detail, signalement: signaler ? 'signaler' : '', remarque: remarque, score: score };
+    detail: detail, signalement: signaler ? 'signaler' : '', remarque: remarque, score: score, ctx: ctx };
+}
+/** Contexte de la fiche : cartons reçus (somme des cartons complets) et présence d'un article alimentaire. */
+function ctxFiche_(detail) {
+  var cartons = 0, alim = false;
+  (detail || []).forEach(function (d) { cartons += Number(d.cartons || 0); if (d.alim || d.libre) alim = true; });   // article inconnu : on pose la question
+  return { cartons: cartons, alim: alim };
 }
 
 /** Mode de pointage d'un BL d'après ses lignes : 'scanne', 'main', 'mixte' ou 'vide' (rien de pointé). */

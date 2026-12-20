@@ -15,24 +15,46 @@ var TYPE_RECEPTION_DEPOT = 1;   // « Dépôt principal Sidi sofiène: Réceptio
 var PHOTO_MAX_OCTETS = 4 * 1024 * 1024;
 var FOURNISSEURS_CACHE_S = 6 * 3600;
 
-/** Questions figées de la fiche (une nouvelle version = mise à jour de l'appli). */
+/**
+ * Questions figées de la fiche (une nouvelle version = mise à jour de l'appli).
+ * Ligne : [clé, libellé, poids, options] ; options :
+ *   fix      : actions qui CORRIGENT sur place (NC corrigée = moitié des points perdus)
+ *   nb       : le magasinier indique le nombre de cartons touchés → points perdus au PRORATA des cartons reçus
+ *   parProduit : le magasinier indique, pour chaque produit, les cartons inscrits sur le BL du fournisseur
+ *   defaut   : réponse proposée d'office (le magasinier peut la changer)
+ *   alim     : N/A d'office si aucun produit de la fiche n'est un article alimentaire (Odoo)
+ *   si       : la ligne n'apparaît que si la ligne nommée est C ou NC (sinon N/A d'office)
+ *   aide     : précision affichée sous la question
+ * Actions communes à toutes les lignes : Informer l'acheteur, Autre (préciser). Plusieurs actions possibles.
+ * v08 (20/12/2026, choix de Fares) : pas de refus de marchandise (l'acheteuse évalue), acheteur toujours informé par le mail,
+ * bloc transport ajouté, ancienne ligne « quantité par carton conforme au système » fusionnée avec le PCB.
+ */
 var FICHE_RECEPTION = {
-  code: 'FOR-LOG-02', version: '07', procedure: 'PRO-LOG-01', titre: 'Fiche de réception & contrôle',
+  code: 'FOR-LOG-02', version: '08', procedure: 'PRO-LOG-01', titre: 'Fiche de réception & contrôle',
   blocs: [
-    { titre: 'Bloc 1 : contrôle de l\'étiquetage', aide: 'Regarde l\'étiquette collée sur les cartons.', lignes: [
-      ['b1_code', 'Code produit', 3], ['b1_qte', 'Quantité par carton', 3], ['b1_fab', 'Nom du fabricant', 2],
-      ['b1_cb', 'N° code à barres', 3], ['b1_cert', 'N° du certificat sanitaire', 2]] },
+    { titre: 'Bloc 0 : transport', aide: 'Regarde le camion avant le déchargement.', lignes: [
+      ['b0_camion', 'Camion propre, sans odeur, sans trace de nuisibles', 2, { defaut: 'C', fix: [] }]] },
+    { titre: 'Bloc 1 : contrôle de l’étiquetage', aide: 'Regarde l’étiquette collée sur les cartons.', lignes: [
+      ['b1_code', 'Code produit', 3, { fix: [['etiquette', 'Étiquette EJEM collée']] }],
+      ['b1_qte', 'Quantité par carton conforme au PCB Odoo', 3, { fix: [['etiquette', 'Étiquette EJEM collée']], nb: 'Cartons hors PCB' }],
+      ['b1_fab', 'Nom du fabricant', 2, { fix: [['etiquette', 'Étiquette EJEM collée']] }],
+      ['b1_cb', 'N° code à barres', 3, { fix: [] }],
+      ['b1_cert', 'N° d’attestation sanitaire identique à Odoo', 2, { fix: [], alim: true }]] },
     { titre: 'Bloc 2 : contrôle du produit', aide: 'Ouvre un carton de chaque produit.', lignes: [
-      ['b2_sleeve', 'Présence du sleeve / sac à l\'intérieur du carton', 1], ['b2_cbsleeve', 'Code à barres sur le sleeve', 1],
-      ['b2_etat', 'État du carton (pas de déchirure, poussière, humidité, saleté, dommage)', 2],
-      ['b2_qte', 'La quantité reçue est conforme à la facture / au BL', 3]] },
-    { titre: 'Bloc 3 : colisage et palettisation', aide: 'Compare avec les arrivages précédents.', lignes: [
-      ['b3_carton', 'Quantité par carton conforme au système (anciens arrivages)', 3],
-      ['b3_palette', 'Nombre de cartons par palette conforme à l\'ancien stock', 1]] }
+      ['b2_sleeve', 'Présence du sleeve / sac à l’intérieur du carton', 1, { fix: [], aide: 'N/A si le produit n’a pas de sleeve. NC si le sleeve manque ou n’est pas conforme (quantité par sleeve changée…).' }],
+      ['b2_cbsleeve', 'Code à barres sur le sleeve', 1, { fix: [], si: 'b2_sleeve' }],
+      ['b2_etat', 'État du carton (pas de déchirure, poussière, humidité, saleté, dommage)', 2, { fix: [['carton', 'Carton changé'], ['recond', 'Produit reconditionné']], nb: 'Cartons endommagés' }],
+      ['b2_qte', 'La quantité reçue est conforme à la facture / au BL', 3, { fix: [['bl', 'Écart noté sur le BL fournisseur']], parProduit: true }]] },
+    { titre: 'Bloc 3 : palettisation', aide: 'Compare avec les arrivages précédents.', lignes: [
+      ['b3_palette', 'Nombre de cartons par palette conforme à l’ancien stock', 1, { fix: [['palette', 'Palette refaite']] }]] }
   ],
-  // Score : C = poids de la ligne, NC = 0, N/A ne compte pas. Couleurs : vert >= 90 %, orange >= 75 %, rouge en dessous.
+  // Score : C = poids ; NC = points perdus (tous, la moitié si corrigé sur place, ou au prorata des cartons) ; N/A ne compte pas.
+  // Couleurs : vert >= 90 %, orange >= 75 %, rouge en dessous.
   seuils: { vert: 90, orange: 75 },
-  actions: [['carton', 'Carton changé'], ['etiquette', 'Étiquette ajoutée'], ['achat', 'Signalé à l\'achat'], ['autre', 'Autre (préciser)']]
+  actions: [['acheteur', 'Informer l’acheteur'], ['autre', 'Autre (préciser)']],
+  // Libellés des lignes des anciennes versions (fiches déjà faites).
+  anciennes: { b3_carton: 'Quantité par carton conforme au système (anciens arrivages)' },
+  anciennesActions: { etiquette: 'Étiquette ajoutée', achat: 'Signalé à l’achat' }
 };
 
 /* ===================== Téléphone ===================== */
@@ -42,8 +64,16 @@ function recDebut_(m) {
   return { fiche: FICHE_RECEPTION, fournisseurs: fournisseurs_(), essai: essai_() };
 }
 
-var CHAMPS_ARTICLE = ['default_code', 'name', 'x_studio_pcb', 'x_studio_unites_par_palette'];
-function article_(p) { return { id: p.id, ref: p.default_code || '', nom: p.name || '', pcb: Number(p.x_studio_pcb || 0), upp: Number(p.x_studio_unites_par_palette || 0) }; }
+var CHAMPS_ARTICLE = ['default_code', 'name', 'x_studio_pcb', 'x_studio_unites_par_palette', 'x_studio_article_alimentaire', 'description_sale'];
+function article_(p) {
+  return { id: p.id, ref: p.default_code || '', nom: p.name || '', pcb: Number(p.x_studio_pcb || 0), upp: Number(p.x_studio_unites_par_palette || 0),
+    alim: p.x_studio_article_alimentaire === true, att: attestationTexte_(p.description_sale) };
+}
+/** N° d'attestation sanitaire attendu, lu dans la description de vente (« ATTESTATION SANITAIRE 2024/034 EA/51/2024 »). */
+function attestationTexte_(d) {
+  return String(d || '').split(/\r?\n/).filter(function (l) { return /attestation/i.test(l); })
+    .map(function (l) { return l.trim().replace(/\s+/g, ' '); }).join(' · ').slice(0, 200);
+}
 
 /** Articles déjà reçus de ce fournisseur au dépôt (2 dernières années), les plus fréquents d'abord. */
 function recProduits_(m, q) {
@@ -163,7 +193,7 @@ function recTerminer_(m, q) {
   var r = { id: recId, fournisseur_id: v.fournisseur.id || '', fournisseur: v.fournisseur.nom, magasinier_id: m.id, nom: m.nom,
     mode: essai_() ? 'essai' : 'reel', debut: q.debut || new Date().toISOString(), fin: new Date().toISOString(),
     signalement: v.signalement, remarque: v.remarque, nc: v.nc, reponses: JSON.stringify(v.reponses),
-    produits: v.produits, docs: v.docs, score: v.score.pct === null ? '' : v.score.pct, points: v.score.points + '/' + v.score.max,
+    produits: v.produits, docs: v.docs, score: v.score.pct === null ? '' : v.score.pct, points: nombreFr_(v.score.points) + '/' + v.score.max, cartons: v.ctx.cartons, version: FICHE_RECEPTION.version,
     detail: JSON.stringify(v.detail), pdf_id: '', reception: '', reception_id: '', controle_id: '', rattache_le: '', odoo: '' };
   var pdf = pdfReception_(r, photos), erreur = '';
   r.pdf_id = dossierReceptions_().createFile(pdf).getId();
@@ -174,7 +204,7 @@ function recTerminer_(m, q) {
     var pp = PropertiesService.getScriptProperties(), dk = 'RECPH_' + recId, did = pp.getProperty(dk);
     if (did) { DriveApp.getFolderById(did).setTrashed(true); pp.deleteProperty(dk); }
   } catch (e) { /* sans gravité */ }
-  return { id: recId, score: v.score.pct, points: v.score.points + '/' + v.score.max, couleur: couleurScore_(v.score.pct, FICHE_RECEPTION.seuils),
+  return { id: recId, score: v.score.pct, points: nombreFr_(v.score.points) + '/' + v.score.max, couleur: couleurScore_(v.score.pct, FICHE_RECEPTION.seuils),
     signale: !!v.signalement, alertes: v.detail.reduce(function (s, d) { return s + d.alertes.length; }, 0), erreur: erreur };
 }
 
@@ -202,14 +232,15 @@ function mailReception_(r, pdf) {
   if (!dest) return;
   var rep = JSON.parse(r.reponses || '{}'), nc = [], detail = JSON.parse(r.detail || '[]');
   var coul = COULEURS_SCORE[couleurScore_(r.score, FICHE_RECEPTION.seuils)];
-  FICHE_RECEPTION.blocs.forEach(function (b) { b.lignes.forEach(function (l) { var x = rep[l[0]]; if (x && x.v === 'NC') nc.push(l[1] + ' : ' + libelleAction_(x)); }); });
+  var ctx = { cartons: Number(r.cartons || 0) };
+  FICHE_RECEPTION.blocs.forEach(function (b) { b.lignes.forEach(function (l) { var x = rep[l[0]]; if (x && x.v === 'NC') nc.push(texteNC_(l, x, ctx, detail) + ' (−' + nombreFr_(perteLigne_(l, x, ctx)) + ' pt)'); }); });
   MailApp.sendEmail({
     to: dest, subject: sujetReception_(r), name: 'EJEM Réception',
     htmlBody: '<p>Réception du fournisseur <b>' + esc_(r.fournisseur) + '</b> terminée par <b>' + esc_(r.nom) + '</b> le ' + dateFr_(r.fin) + '.</p>' +
       '<p style="font-size:16px">Score de la fiche : <b style="color:' + coul + '">' + scoreTexte_(r) + '</b> (' + esc_(r.points || '') + ' points)</p>' +
       (r.signalement ? '<p style="color:#c0392b"><b>À signaler à l\'achat :</b> ' + esc_(r.remarque) + '</p>' : (r.remarque ? '<p>Remarque : ' + esc_(r.remarque) + '</p>' : '')) +
       '<p><b>Produits reçus</b></p>' + tableProduits_(detail).replace(/<table>/, '<table border="1" cellpadding="4" style="border-collapse:collapse;font-size:13px">') +
-      (nc.length ? '<p>Points non conformes :</p><ul>' + nc.map(function (x) { return '<li>' + esc_(x) + '</li>'; }).join('') + '</ul>' : '') +
+      (nc.length ? '<p>Points non conformes (l\'acheteur est informé par ce mail) :</p><ul>' + nc.map(function (x) { return '<li>' + esc_(x) + '</li>'; }).join('') + '</ul>' : '') +
       '<p>' + r.docs + ' photo(s) de documents, ' + r.produits + ' produit(s). Tout est dans le PDF joint (' + docIso_('reception').code + ' v' + docIso_('reception').version + ').</p>' +
       '<p><b>Achat :</b> vérifier les produits avec les documents et les photos, compléter dans Odoo les infos signalées en rouge, décider dans Odoo (contrôle qualité de la réception : Réussite ou Échec, consignes dans la note), puis rattacher cette fiche à la réception dans la page admin.</p>' +
       (r.mode !== 'reel' ? '<p>Mode ESSAI.</p>' : '') + alerteCle_(),
@@ -217,19 +248,34 @@ function mailReception_(r, pdf) {
   });
 }
 
+/** Actions faites sur une NC, en texte (« Carton changé + Informer l’acheteur », « Autre – … »). */
 function libelleAction_(x) {
-  var a = FICHE_RECEPTION.actions.filter(function (y) { return y[0] === x.action; })[0];
-  return (a ? (x.action === 'autre' ? 'Autre' : a[1]) : '') + (x.texte ? (a ? ' – ' : '') + x.texte : '');
+  var lib = {};
+  FICHE_RECEPTION.blocs.forEach(function (b) { b.lignes.forEach(function (l) { ((l[3] || {}).fix || []).forEach(function (a) { lib[a[0]] = a[1]; }); }); });
+  FICHE_RECEPTION.actions.forEach(function (a) { lib[a[0]] = a[1]; });
+  Object.keys(FICHE_RECEPTION.anciennesActions).forEach(function (k) { if (!lib[k]) lib[k] = FICHE_RECEPTION.anciennesActions[k]; });
+  return actionsNC_(x).map(function (a) { return a === 'autre' ? 'Autre' + (x.texte ? ' – ' + x.texte : '') : lib[a] || a; }).join(' + ') ||
+    (x && x.texte ? x.texte : '');
 }
+/** Détail d'une NC : cartons touchés, cartons BL / reçus par produit, actions. */
+function texteNC_(l, x, ctx, detail) {
+  var o = l[3] || {}, t = l[1] + ' : ';
+  if (o.nb && x.nb) t += x.nb + ' carton(s) sur ' + (ctx.cartons || '?') + ', ';
+  if (o.parProduit && x.bl) t += (detail || []).map(function (d) { return (d.ref || ('produit ' + d.n)) + ' : ' + (d.cartons === null ? '?' : d.cartons) + ' carton(s) reçu(s) / ' + (x.bl[d.n] === undefined ? '?' : x.bl[d.n]) + ' sur le BL'; }).join(' ; ') + ', ';
+  return t + libelleAction_(x) + (corrigeSurPlace_(l, x) && !o.nb ? ' (corrigé sur place)' : '');
+}
+function nombreFr_(n) { return String(Math.round(Number(n || 0) * 100) / 100).replace('.', ','); }
 
 function pdfReception_(r, photos) {
-  var F = FICHE_RECEPTION, rep = JSON.parse(r.reponses || '{}'), essai = r.mode !== 'reel';
+  var F = FICHE_RECEPTION, rep = JSON.parse(r.reponses || '{}'), essai = r.mode !== 'reel', ctx = { cartons: Number(r.cartons || 0) };
+  var detail0 = JSON.parse(r.detail || '[]');
   var coche = function (x, v) { return '<td style="text-align:center;width:38px">' + (x && x.v === v ? '<b>X</b>' : '') + '</td>'; };
   var fiche = F.blocs.map(function (b) {
     return '<tr><th colspan="7" style="background:#e9e2e7">' + esc_(b.titre) + '</th></tr>' + b.lignes.map(function (l) {
-      var x = rep[l[0]] || {}, pts = x.v === 'C' ? (l[2] || 1) + '/' + (l[2] || 1) : x.v === 'NC' ? '<b style="color:#c0392b">0/' + (l[2] || 1) + '</b>' : '–';
-      return '<tr><td>' + esc_(l[1]) + '</td><td style="text-align:center">' + (l[2] || 1) + '</td>' + coche(x, 'NA') + coche(x, 'C') + coche(x, 'NC') +
-        '<td style="text-align:center">' + pts + '</td><td>' + esc_(x.v === 'NC' ? libelleAction_(x) : '') + '</td></tr>';
+      var x = rep[l[0]] || {}, w = l[2] || 1, pts = x.v === 'C' ? w + '/' + w : x.v === 'NC' ? '<b style="color:#c0392b">' + nombreFr_(w - perteLigne_(l, x, ctx)) + '/' + w + '</b>' : '–';
+      var info = x.v === 'NC' ? texteNC_(l, x, ctx, detail0).slice(l[1].length + 3) : x.auto === 'alim' ? 'aucun article alimentaire' : x.auto === 'si' ? 'pas de sleeve' : '';
+      return '<tr><td>' + esc_(l[1]) + '</td><td style="text-align:center">' + w + '</td>' + coche(x, 'NA') + coche(x, 'C') + coche(x, 'NC') +
+        '<td style="text-align:center">' + pts + '</td><td>' + esc_(info) + '</td></tr>';
     }).join('');
   }).join('');
   var img = function (p, larg) { return '<img src="' + p.data + '" style="width:' + larg + ';max-height:230px;object-fit:contain;border:1px solid #ccc">'; };
@@ -249,8 +295,8 @@ function pdfReception_(r, photos) {
     '<p><span class="k"><b>Fournisseur :</b> ' + esc_(r.fournisseur) + '</span><span class="k"><b>Magasinier :</b> ' + esc_(r.nom) + '</span>' +
     '<span class="k"><b>Date :</b> ' + dateFr_(r.fin) + '</span><span class="k"><b>Fiche :</b> ' + esc_(r.id) + '</span></p>' +
     '<p style="font-size:15pt;margin:6px 0"><b>Score : <span style="color:' + coul + '">' + scoreTexte_(r) + '</span></b> <small>(' + esc_(r.points || '') +
-    ' points ; C = poids, NC = 0, N/A non compté ; vert ≥ ' + F.seuils.vert + ' %, orange ≥ ' + F.seuils.orange + ' %, rouge en dessous)</small></p>' +
-    '<table><thead><tr><th>Contrôles</th><th>Poids</th><th>N/A</th><th>C</th><th>NC</th><th>Points</th><th>Action faite (si NC)</th></tr></thead>' + fiche + '</table>' + pourquoiScore_(F, rep, r) +
+    ' points ; C = poids ; NC = tous les points perdus, la moitié si corrigé sur place, au prorata des cartons pour l\'état du carton et le PCB ; N/A non compté ; vert ≥ ' + F.seuils.vert + ' %, orange ≥ ' + F.seuils.orange + ' %, rouge en dessous)</small></p>' +
+    '<table><thead><tr><th>Contrôles</th><th>Poids</th><th>N/A</th><th>C</th><th>NC</th><th>Points</th><th>Détail et actions (si NC)</th></tr></thead>' + fiche + '</table>' + attestationsPdf_(detail0) + pourquoiScore_(F, rep, r) +
     (r.signalement ? '<p style="color:#c0392b"><b>À signaler à l\'achat :</b> ' + esc_(r.remarque) + '</p>' : (r.remarque ? '<p><b>Remarque :</b> ' + esc_(r.remarque) + '</p>' : '')) +
     '<h2>Produits reçus</h2>' + tableProduits_(detail) +
     '<table><tr><th>Décision de l\'achat (dans Odoo, contrôle qualité de la réception)</th><th>Visa magasinier</th></tr>' +
@@ -262,19 +308,27 @@ function pdfReception_(r, photos) {
     .setName('Reception-' + String(r.fournisseur).replace(/[^\w]+/g, '-').slice(0, 40) + '-' + Utilities.formatDate(new Date(r.fin), TZ, 'yyyy-MM-dd') + (essai ? '-ESSAI' : '') + '.pdf');
 }
 
+/** N° d'attestation attendus (Odoo) pour les articles alimentaires de la fiche. */
+function attestationsPdf_(detail) {
+  var l = (detail || []).filter(function (d) { return d.alim; });
+  if (!l.length) return '';
+  return '<p style="font-size:9pt"><b>N° d’attestation attendus (Odoo) :</b> ' + l.map(function (d) { return esc_(d.ref) + ' : ' + (d.att ? esc_(d.att) : '<span style="color:#c0392b">aucun n° dans Odoo</span>'); }).join(' · ') + '</p>';
+}
+
 /** Encadré « Pourquoi ce score » : calcul pas à pas et points perdus. */
 function pourquoiScore_(F, rep, r) {
-  var tot = 0, max = 0, perdus = [], na = [];
+  var ctx = { cartons: Number(r.cartons || 0) }, detail = JSON.parse(r.detail || '[]'), tot = 0, max = 0, perdus = [], na = [];
   F.blocs.forEach(function (b) { b.lignes.forEach(function (l) {
-    var x = rep[l[0]] || {}, p = l[2] || 1;
-    if (x.v === 'C') { tot += p; max += p; } else if (x.v === 'NC') { max += p; perdus.push([l[1], p, libelleAction_(x)]); } else na.push(l[1]);
+    var x = rep[l[0]] || {}, p = Number(l[2] || 1);
+    if (x.v === 'C') { tot += p; max += p; } else if (x.v === 'NC') { var pe = perteLigne_(l, x, ctx); max += p; tot += p - pe; perdus.push([texteNC_(l, x, ctx, detail), pe]); } else na.push(l[1]);
   }); });
+  tot = Math.round(tot * 100) / 100;
   if (!max) return '<div style="border:2px solid #999;padding:6px 10px;margin:8px 0"><b>Pourquoi ce score ?</b> Toutes les lignes sont en N/A : pas de score.</div>';
   var pct = Math.round(tot * 1000 / max) / 10;
   return '<div style="border:2px solid ' + COULEURS_SCORE[couleurScore_(pct, F.seuils)] + ';padding:6px 10px;margin:8px 0;page-break-inside:avoid">' +
-    '<b>Pourquoi ce score ?</b><br>Points obtenus ' + tot + ' sur ' + max + ' points possibles = ' + tot + ' ÷ ' + max + ' = <b>' + String(pct).replace('.', ',') + ' %</b>.' +
-    (perdus.length ? '<br>Points perdus (' + (max - tot) + ') :<ul style="margin:2px 0">' + perdus.map(function (x) {
-      return '<li>' + esc_(x[0]) + ' : non conforme, −' + x[1] + ' point' + (x[1] > 1 ? 's' : '') + (x[2] ? ' (action : ' + esc_(x[2]) + ')' : '') + '</li>'; }).join('') + '</ul>'
+    '<b>Pourquoi ce score ?</b><br>Points obtenus ' + nombreFr_(tot) + ' sur ' + max + ' points possibles = ' + nombreFr_(tot) + ' ÷ ' + max + ' = <b>' + String(pct).replace('.', ',') + ' %</b>.' +
+    (perdus.length ? '<br>Points perdus (' + nombreFr_(max - tot) + ') :<ul style="margin:2px 0">' + perdus.map(function (x) {
+      return '<li>' + esc_(x[0]) + ' : −' + nombreFr_(x[1]) + ' point' + (x[1] > 1 ? 's' : '') + '</li>'; }).join('') + '</ul>'
       : '<br>Aucun point perdu : tout est conforme. ') +
     (na.length ? '<small>Non comptés (N/A, ne baissent pas le score) : ' + na.map(esc_).join(', ') + '.</small>' : '') + '</div>';
 }
@@ -295,6 +349,7 @@ function lignesNC_(reponses) {
   var rep = {}, l = [];
   try { rep = JSON.parse(reponses || '{}'); } catch (e) { return l; }
   FICHE_RECEPTION.blocs.forEach(function (b) { b.lignes.forEach(function (x) { if ((rep[x[0]] || {}).v === 'NC') l.push(x[1]); }); });
+  Object.keys(FICHE_RECEPTION.anciennes).forEach(function (k) { if ((rep[k] || {}).v === 'NC') l.push(FICHE_RECEPTION.anciennes[k]); });
   return l;
 }
 
