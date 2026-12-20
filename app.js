@@ -193,7 +193,7 @@
     const ec = d.emplacements.filter((z) => z.enCours), eq = d.equipe || { scores: null, todo: [], ouvertes: 0 }, ci = d.compteurInventaire;
     const pr = (t) => { const x = eq.todo.find((y) => y.type === 'presta' && y.presta === t); return x ? x.titre.split(' : ')[1] : 'Passages, contrat, historique'; };
     A.innerHTML = entete('Bonjour ' + d.magasinier.nom.split(' ')[0], 'Que veux-tu faire ?', cloche() + '<button id="sortir" class="q">Quitter</button>') +
-      `<div class="scr">${bandeauPush()}${d.essai ? '<div class="alert warn">MODE ESSAI : rien ne sera envoyé dans Odoo.</div>' : ''}
+      `<div class="scr">${d.essai ? '<div class="alert warn">MODE ESSAI : rien ne sera envoyé dans Odoo.</div>' : ''}
       <button class="btn grand choix" id="inv"><span>📦</span>Inventaire<small>${ec.length ? ec.map((z) => z.code).join(', ') + ' en cours' : ci ? ci.faites + ' zones sur ' + ci.total + ' comptées ce mois' : 'SS1, SS2, SS2 BIS, SS3'}</small></button>
       <button class="btn grand choix sec" id="bl"><span>🚚</span>Pointage BL<small>Contrôle d'une commande avant le départ</small></button>
       <button class="btn grand choix sec" id="rec"><span>📥</span>Réception<small>${stock.get('rec_courant') ? 'Une fiche est en cours' : 'Fiche de contrôle d\'une livraison fournisseur'}</small></button>
@@ -1807,10 +1807,10 @@
   }
   function bandeauPush() {
     const e = etatPush(), m = PUSH.msg ? `<p class="err">${esc(PUSH.msg)}</p>` : '';
-    if (e === 'ios') return `<div class="ban" id="ban-push"><b>🔔 Recevoir les messages du bureau</b><p>Sur iPhone, il faut d'abord mettre l'appli sur l'écran d'accueil : touche ⬆︎ (Partager) en bas de Safari, choisis « Sur l'écran d'accueil », puis ouvre l'appli depuis la nouvelle icône. En attendant, tout est dans la cloche 🔔.</p></div>`;
-    if (e === 'ios-maj') return `<div class="ban" id="ban-push"><b>🔔 Messages du bureau</b><p>Ton iPhone est trop ancien pour recevoir les notifications (iOS 16.4 ou plus). Tout reste dans la cloche 🔔.</p></div>`;
-    if (e === 'impossible') return `<div class="ban" id="ban-push"><b>🔔 Messages du bureau</b><p>Ce navigateur ne reçoit pas les notifications : ouvre l'appli avec Chrome. Tout reste dans la cloche 🔔.</p></div>`;
-    if (e === 'refus') return `<div class="ban bad" id="ban-push"><b>🔕 Messages du bureau bloqués</b><p>Tu as refusé les notifications. Pour les réactiver : appui long sur l'icône de l'appli › Infos sur l'appli › Notifications › Autoriser, puis rouvre l'appli. En attendant, tout reste dans la cloche 🔔.</p></div>`;
+    if (e === 'ios') return `<div class="ban" id="ban-push"><b>🔔 Recevoir les messages du bureau</b><p>Sur iPhone, il faut d'abord mettre l'appli sur l'écran d'accueil : touche ⬆︎ (Partager) en bas de Safari, choisis « Sur l'écran d'accueil », puis ouvre l'appli depuis la nouvelle icône. En attendant, tes messages restent ci-dessous.</p></div>`;
+    if (e === 'ios-maj') return `<div class="ban" id="ban-push"><b>🔔 Messages du bureau</b><p>Ton iPhone est trop ancien pour recevoir les notifications (iOS 16.4 ou plus). Tes messages restent ci-dessous.</p></div>`;
+    if (e === 'impossible') return `<div class="ban" id="ban-push"><b>🔔 Messages du bureau</b><p>Ce navigateur ne reçoit pas les notifications : ouvre l'appli avec Chrome. Tes messages restent ci-dessous.</p></div>`;
+    if (e === 'refus') return `<div class="ban bad" id="ban-push"><b>🔕 Messages du bureau bloqués</b><p>Tu as refusé les notifications. Pour les réactiver : appui long sur l'icône de l'appli › Infos sur l'appli › Notifications › Autoriser, puis rouvre l'appli. En attendant, tes messages restent ci-dessous.</p></div>`;
     if (e === 'activer') return `<div class="ban" id="ban-push"><b>🔔 Activer les messages du bureau</b><p>Le bureau t'envoie ici les consignes et tes rappels (HACCP, inventaire).</p>${m}<button class="btn" id="push-act" ${PUSH.attente ? 'disabled' : ''}>${PUSH.attente ? 'Un instant…' : 'Activer'}</button></div>`;
     return '';
   }
@@ -1828,7 +1828,7 @@
       });
       const sc = document.createElement('script');
       sc.src = 'https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.page.js'; sc.defer = true;
-      sc.onerror = () => { PUSH.chargement = null; ko(new Error('Notifications bloquées sur ce téléphone : vérifie le réseau, puis le « DNS privé » (Paramètres › Connexions) ou un bloqueur de pub. Tes messages restent dans la cloche 🔔.')); };
+      sc.onerror = () => { PUSH.chargement = null; ko(new Error('Notifications bloquées sur ce téléphone : vérifie le réseau, puis le « DNS privé » (Paramètres › Connexions) ou un bloqueur de pub. Tes messages restent ci-dessous.')); };
       document.head.append(sc);
     });
     return PUSH.chargement;
@@ -1879,11 +1879,12 @@
     if (pushD()) pushD().nonLus = 0;
     const dessiner = () => {
       const liste = r.notifs.filter((n) => filtreN === 'tout' || n.type === filtreN || (filtreN === 'rappel' && (n.type === 'haccp' || n.type === 'inventaire')));
-      A.innerHTML = entete('Notifications', 'EJEM Stock', '<button id="ret">Accueil</button>') + `<div class="scr">
+      A.innerHTML = entete('Notifications', 'EJEM Stock', '<button id="ret">Accueil</button>') + `<div class="scr">${bandeauPush()}
         <div class="filtre">${[['tout', 'Tout'], ['bureau', 'Bureau'], ['version', 'Versions'], ['rappel', 'Rappels']].map(([k, t]) => `<button data-fn="${k}" class="${k === filtreN ? 'on' : ''}">${t}</button>`).join('')}</div>
         ${liste.map((n) => { const [lib, k] = TYPES_N[n.type] || TYPES_N.bureau, neuf = n.le > r.vu; return `<div class="c nf ${k}${neuf ? ' neuf' : ''}"><div class="row"><b class="t">${lib}${neuf ? ' <span class="pill bad">nouveau</span>' : ''}</b><span class="mut">${esc(quandN(n.le))}</span></div><div>${esc(n.texte)}</div></div>`; }).join('') || '<div class="c mut">Rien pour l\'instant.</div>'}
         <div class="mut centre">On garde les 3 derniers mois.</div></div>`;
       document.getElementById('ret').onclick = () => accueil();
+      brancherPush();
       A.querySelectorAll('[data-fn]').forEach((b) => b.onclick = () => { filtreN = b.dataset.fn; dessiner(); });
       window.scrollTo(0, 0);
     };

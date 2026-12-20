@@ -55,8 +55,11 @@ test('téléphone : activer, cloche avec pastille, page Notifications, ouverture
     let { ctx, p, erreurs } = await page(b, g);
     await p.goto('https://app.test/');
     for (const k of '11111111') await p.click(`[data-k="${k}"]`);
-    await p.waitForSelector('#ban-push');
+    await p.waitForSelector('#cloche');
     assert.equal(await p.textContent('#cloche .dot'), '1');
+    assert.equal(await p.$('#ban-push'), null, 'pas de bandeau sur l\'accueil');
+    await p.click('#cloche'); await p.waitForSelector('.nf');
+    await p.waitForSelector('#ban-push');
     await p.screenshot({ path: process.env.CAPTURE_A || '/dev/null' }).catch(() => { });
     await p.click('#push-act');
     await p.waitForSelector('.toast');
@@ -64,7 +67,6 @@ test('téléphone : activer, cloche avec pastille, page Notifications, ouverture
     assert.equal(g.lire_('Magasiniers').find((m) => m.nom === 'Riadh Sassi').push_id, ABO);
     const init = await p.evaluate(() => window.__init);
     assert.equal(init.appId, 'app-ejem'); assert.equal(init.serviceWorkerPath, 'push/onesignal/OneSignalSDKWorker.js'); assert.equal(init.serviceWorkerParam.scope, '/push/onesignal/');
-    await p.click('#cloche'); await p.waitForSelector('.nf');
     assert.match(await p.textContent('.scr'), /Message du bureau.*nouveau.*Camion conteneur demain 9 h/s);
     await p.screenshot({ path: process.env.CAPTURE_N || '/dev/null' }).catch(() => { });
     await p.click('#ret'); await p.waitForSelector('#cloche');
