@@ -18,6 +18,8 @@ const google = require('./google-simule');
   const r1 = g.appel({ action: 'rec_terminer', jeton: j, rec_id: rid, fournisseur: { id: 40, nom: 'LARPLAST' }, reponses: rep, aSignaler: true, remarque: 'cartons humides',
     produits: { 1: { pid: 105, qte: 1000 } }, photos: [ph('doc'), ph('etiquette', 1), ph('produit', 1)] });
   if (!r1.ok) throw new Error(r1.erreur);
+  g.odoo.fournisseurs[0].on_time_rate = 72; g.odoo.fournisseurs[1].on_time_rate = 95;
+  g.odoo.supplierinfo = [{ partner_id: [40, 'L'], product_tmpl_id: [104, 'E'], att: true }, { partner_id: [40, 'L'], product_tmpl_id: [105, 'F'] }, { partner_id: [41, 'A'], product_tmpl_id: [106, 'G'], att: true }];
   const out = process.argv[2] || '/tmp', dir = path.join(__dirname, '..');
   const b = await chromium.launch();
   const p = await b.newPage({ viewport: { width: 1280, height: 800 } });
@@ -50,6 +52,7 @@ const google = require('./google-simule');
   await p.click('[data-o="kpi"]'); await p.waitForSelector('#t-kpi .carte');
   await p.fill('#c-k1', '30'); await p.click('#c-k1 + .btn'); await p.waitForTimeout(300);
   await p.fill('#c-k7', '85'); await p.click('#c-k7 + .btn'); await p.waitForTimeout(300);
+  await p.waitForSelector('#t-evalf table'); await p.waitForTimeout(200);
   await p.screenshot({ path: out + '/a6-kpi.png', fullPage: true });
   console.log('cibles :', g.lire_('Reglages').find((x) => x.cle === 'kpi_cibles').valeur);
   await p.click('[data-o="nc"]'); await p.click('#o-nc .btn'); await p.waitForSelector('#t-nc .panneau'); await p.screenshot({ path: out + '/a3-nc.png' });

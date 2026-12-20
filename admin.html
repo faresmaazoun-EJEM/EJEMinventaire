@@ -118,7 +118,7 @@
       <select id="f-rsig"><option value="">Toutes</option><option value="signaler">À signaler</option><option value="rouge">Score rouge</option><option value="orange">Score orange</option><option value="vert">Score vert</option><option value="odoo">Infos Odoo à corriger</option><option value="a_rattacher">À rattacher</option></select>
       <button class="btn sec" onclick="charger()">Actualiser</button>
     </div>
-    <p class="aide">Journal des fiches de réception (FOR-LOG-02, procédure PRO-LOG-01), 90 derniers jours par défaut. Score pondéré : vert ≥ 90 %, orange ≥ 75 %, rouge en dessous. L'achat vérifie les produits avec le PDF, corrige les infos Odoo signalées, décide dans Odoo (contrôle qualité : Réussite / Échec) puis rattache la fiche à la réception Odoo.</p>
+    <p class="aide">Journal des fiches de réception (FOR-LOG-02, procédure PRO-LOG-01), 90 derniers jours par défaut. Score pondéré : vert ≥ 90 %, orange ≥ 70 %, rouge en dessous (une réception est conforme dès 70 %). L'achat vérifie les produits avec le PDF, corrige les infos Odoo signalées, décide dans Odoo (contrôle qualité : Réussite / Échec) puis rattache la fiche à la réception Odoo.</p>
     <h3 style="margin:14px 0 6px">Score par fournisseur <span class="aide" style="font-weight:normal">(période choisie ci-dessus ; du plus mauvais au meilleur ; clic = détail)</span></h3>
     <table><thead><tr><th>Fournisseur</th><th>Réceptions</th><th>Score moyen</th><th>Dernière réception</th><th>Points faibles</th></tr></thead><tbody id="t-four"></tbody></table>
     <div id="d-four"></div>
@@ -131,6 +131,10 @@
     <div class="barre"><button class="btn" onclick="kpi()">Calculer (lecture Odoo)</button>
       <span class="aide">Réalisé calculé par l'appli à partir de ses enregistrements et d'Odoo. Cible : à toi de la fixer et de la relever au fil du déploiement (chaque changement est daté).</span></div>
     <div id="t-kpi"></div>
+    <h3 style="margin:22px 0 6px">Évaluation des fournisseurs <span class="aide" style="font-weight:normal">(KPI n° 1 « fournisseurs classés A », PRO-ACH-01 ; 12 mois glissants)</span></h3>
+    <div class="barre"><button class="btn" onclick="evalFournisseurs(true)">Évaluer (lecture Odoo)</button>
+      <span class="aide">Score = réception 50 % (fiches FOR-LOG-02) + délais 25 % (taux à l'heure Odoo) + attestations 25 % (articles alimentaires en stock avec PDF). Critère sans donnée = retiré, son poids va aux autres. A ≥ 80, B ≥ 60, C en dessous.</span></div>
+    <div id="t-evalf"></div>
   </section>
 
   <section id="o-nc" hidden>
@@ -219,7 +223,7 @@ var FN = { adminDonnees: 'donnees', adminDetail: 'detail', adminPdf: 'pdf', admi
   adminHaccp: 'haccp', adminHaccpImg: 'haccpImg', adminHaccpPdf: 'haccpPdf', adminHaccpCloturer: 'haccpCloturer', adminHaccpReglages: 'haccpReglages',
   adminHaccpPassage: 'haccpPassage', adminHaccpContrat: 'haccpContrat', adminHaccpSupprimer: 'haccpSupprimer', adminHaccpContratPdf: 'haccpContratPdf',
   adminHaccpPassagePdf: 'haccpPassagePdf', adminHaccpRegistrePdf: 'haccpRegistrePdf', adminEquipe: 'equipe', adminPoids: 'poids',
-  adminMessages: 'messages', adminMessage: 'message', adminVersion: 'version' };
+  adminMessages: 'messages', adminMessage: 'message', adminVersion: 'version', adminFournisseurs: 'fournisseurs' };
 function appel(fn, args, suite) {
   if (!CLE) return msg('Lien d\'administration invalide : utiliser le bouton « Inventaire » dans Odoo.', false);
   fetch(window.RELAY_URL, { method: 'POST', body: JSON.stringify({ action: 'admin', fn: FN[fn], k: CLE, j: JET, args: args || [] }) })
@@ -269,6 +273,7 @@ document.querySelectorAll('nav button').forEach(function (b) {
     ['inv', 'bl', 'rec', 'kpi', 'nc', 'scores', 'haccp', 'mag', 'msg', 'reg'].forEach(function (o) { $('o-' + o).hidden = o !== b.dataset.o; });
     if (b.dataset.o === 'bl' && !J) journalBL();
     if (b.dataset.o === 'kpi' && !K) kpi();
+    if (b.dataset.o === 'kpi' && !EF) evalFournisseurs(false);
     if (b.dataset.o === 'haccp' && !HA) haccp();
     if (b.dataset.o === 'scores' && !EQ) scores();
     if (b.dataset.o === 'msg') messages(!MS);
@@ -386,7 +391,7 @@ function scoresFournisseurs(l) {
     return x;
   }).sort(function (a, b) { return (a.moy === null) - (b.moy === null) || a.moy - b.moy || b.n - a.n; });
 }
-function couleurDe(s) { return s === null || s === undefined ? 'gris' : s >= 90 ? 'vert' : s >= 75 ? 'orange' : 'rouge'; }
+function couleurDe(s) { return s === null || s === undefined ? 'gris' : s >= 90 ? 'vert' : s >= 70 ? 'orange' : 'rouge'; }
 function afficherFournisseurs(l) {
   FOURS = scoresFournisseurs(l);
   $('t-four').innerHTML = FOURS.length ? FOURS.map(function (x, i) {
@@ -477,6 +482,26 @@ function afficherKpi() {
         '<div class="carte-c"><input id="c-' + d.k + '" style="width:70px" placeholder="%"> <button class="btn sec" onclick="cible(\'' + d.k + '\')">Fixer l\'objectif</button>' +
         (hist.length ? '<div class="aide">depuis le ' + hist[hist.length - 1].d.split('-').reverse().join('/') + '</div>' : '') + '</div></div>';
     }).join('') + '</div><p class="aide">Vert : objectif atteint · orange : à moins de 20 % de l\'objectif · rouge : en dessous · gris : pas de donnée. La couverture inventaire n\'est calculée que pour le mois en cours.</p>';
+}
+var EF = null;
+function evalFournisseurs(forcer) {
+  $('t-evalf').innerHTML = '<p class="aide">Lecture d\'Odoo (fournisseurs, délais, attestations)…</p>';
+  appel('adminFournisseurs', [!!forcer], function (r) { EF = r; afficherEvalFournisseurs(); });
+}
+function afficherEvalFournisseurs() {
+  var r = EF, k = r.kpi, cl = { A: '#1e8449', B: '#d68910', C: '#c0392b' };
+  var cell = function (v, n, t) { return v === null || v === undefined ? '<span class="aide">pas de donnée</span>' : pc(v) + (t ? ' <span class="aide">(' + n + ' / ' + t + ')</span>' : ''); };
+  $('t-evalf').innerHTML = (r.erreurs.length ? '<div class="msg ko" style="display:block">' + r.erreurs.map(esc).join('<br>') + '</div>' : '') +
+    '<div class="cartes"><div class="carte"><div class="carte-t"><b>Taux de fournisseurs classés A</b></div><div style="text-align:center">' + jaugeSvg(k.v, null) +
+    '<div class="aide">' + k.n + ' A · ' + k.b + ' B · ' + k.c + ' C sur ' + k.t + ' fournisseurs notés' + (k.sans ? ' (' + k.sans + ' sans donnée)' : '') + '</div>' +
+    '<div class="aide">Calculé le ' + new Date(r.calcule_le).toLocaleString('fr-FR') + '</div></div></div></div>' +
+    '<table><thead><tr><th>Fournisseur</th><th>Classe</th><th>Score</th><th>Réception (50 %)</th><th>Délais (25 %)</th><th>Attestations (25 %)</th></tr></thead><tbody>' +
+    (r.fournisseurs.length ? r.fournisseurs.map(function (f) {
+      return '<tr><td><b>' + esc(f.nom) + '</b></td><td>' + (f.classe ? '<b style="color:#fff;background:' + cl[f.classe] + ';padding:2px 8px;border-radius:10px">' + f.classe + '</b>' : '–') + '</td>' +
+        '<td><b>' + pc(f.score) + '</b></td><td>' + cell(f.rec, f.nRec, 0) + (f.nRec ? ' <span class="aide">(' + f.nRec + ' fiche' + (f.nRec > 1 ? 's' : '') + ')</span>' : '') + '</td>' +
+        '<td>' + cell(f.delai) + '</td><td>' + cell(f.att, f.nAtt, f.tAtt) + '</td></tr>';
+    }).join('') : '<tr><td colspan="6" class="aide">Aucun fournisseur reçu au dépôt sur 12 mois.</td></tr>') + '</tbody></table>' +
+    '<p class="aide">Périmètre : fournisseurs dont une réception d\'achat d\'articles en vente a été validée au dépôt dans les 12 derniers mois. Les prestataires HACCP auront leur propre évaluation annuelle.</p>';
 }
 function cible(k) {
   var v = $('c-' + k).value; if (v === '') return msg('Tape la cible en %.', false);
