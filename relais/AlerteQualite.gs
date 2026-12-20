@@ -19,6 +19,7 @@ var AQ_DEFAUTS = ['Déformé / cassé', 'Percé / fuite', 'Fermeture / couvercle
 var AQ_LIEUX = { reception: 'Réception fournisseur', stockage: 'Stockage', preparation: 'Préparation', chargement: 'Chargement' };
 var AQ_ISOLE = { oui: 'Oui', non: 'Non', aucun: 'Pas de stock' };
 var AQ_ETAPE = 'Signalée par le dépôt';
+var AQ_EMAIL_DEFAUT = 'contact@ejem.tn';   // choix de Fares (20/12/2026) : les mails des alertes qualité arrivent sur contact@
 
 function aqIdValide_(id) {
   id = String(id || '');
@@ -150,7 +151,7 @@ function aqOdoo_(a, art, f, v, blobs) {
 }
 
 function aqMail_(a, blobs) {
-  var dest = reglage_('aq_emails', reglage_('destinataires', DESTINATAIRES_DEFAUT));
+  var dest = reglage_('aq_emails', AQ_EMAIL_DEFAUT);
   if (!dest) return;
   var essai = a.mode !== 'reel';
   MailApp.sendEmail({

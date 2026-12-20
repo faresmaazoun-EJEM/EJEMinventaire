@@ -49,6 +49,7 @@ test('alerte qualité en mode ESSAI : rien dans Odoo, mail [ESSAI] avec photos, 
   const m = g.mails[0];
   assert.match(m.subject, /^\[ESSAI\] ALERTE QUALITÉ AQ-.*REF-E.* LARPLAST \(Stockage\)/);
   assert.equal(m.attachments.length, 1);
+  assert.equal(m.to, 'contact@ejem.tn');
   assert.equal(g.envois.length, 1);
   assert.match(g.envois[0].headings.fr, /Alerte qualité AQ-/);
   assert.deepEqual(g.envois[0].include_subscription_ids, [ABO]);
