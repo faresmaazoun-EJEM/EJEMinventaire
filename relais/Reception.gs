@@ -286,6 +286,16 @@ function ameliorationsHtml_(rep) {
   return '<div style="border:2px solid #714B67;padding:6px 10px;margin:8px 0;page-break-inside:avoid"><b>Axes d’amélioration pour le fournisseur</b><ul style="margin:2px 0">' +
     l.map(function (x) { return '<li><b>' + esc_(x[0]) + '</b> : ' + esc_(x[1]) + '</li>'; }).join('') + '</ul></div>';
 }
+function reglesHtml_() {
+  var F = FICHE_RECEPTION, poids = [];
+  F.blocs.forEach(function (b) { b.lignes.forEach(function (x) { poids.push(esc_(x[1]) + ' (' + x[2] + ')'); }); });
+  return '<div style="border:1px solid #999;padding:6px 10px;margin:8px 0;font-size:11px;page-break-inside:avoid"><b>Règles de calcul du score (FOR-LOG-02 v' + F.version + ')</b><ul style="margin:2px 0">' +
+    '<li>Chaque critère vaut un nombre de points (entre parenthèses) : ' + poids.join(' ; ') + '.</li>' +
+    '<li>Conforme (C) = tous les points. Non conforme (NC) = tous les points perdus ; la moitié seulement si le défaut a été corrigé sur place à la réception.</li>' +
+    '<li>État du carton et quantité par carton (PCB) : les points perdus sont au prorata des cartons concernés (ex. 1 carton abîmé sur 40, critère à 2 points : −0,05 point).</li>' +
+    '<li>N/A (non applicable) ne compte pas et ne baisse pas le score. Score = points obtenus ÷ points possibles.</li>' +
+    '<li>Vert ≥ ' + F.seuils.vert + ' % ; orange de ' + F.seuils.orange + ' à ' + F.seuils.vert + ' % ; rouge sous ' + F.seuils.orange + ' %. Une réception est conforme si son score est d’au moins ' + SEUIL_RECEPTION_CONFORME + ' %.</li></ul></div>';
+}
 function nombreFr_(n) { return String(Math.round(Number(n || 0) * 100) / 100).replace('.', ','); }
 
 function pdfReception_(r, photos) {
@@ -322,7 +332,7 @@ function pdfReception_(r, photos) {
     (r.signalement ? '<p style="color:#c0392b"><b>À signaler à l\'achat :</b> ' + esc_(r.remarque) + '</p>' : (r.remarque ? '<p><b>Remarque :</b> ' + esc_(r.remarque) + '</p>' : '')) +
     '<h2>Produits reçus</h2>' + tableProduits_(detail) +
     '<table><tr><th>Décision de l\'achat (dans Odoo, contrôle qualité de la réception)</th><th>Visa magasinier</th></tr>' +
-    '<tr><td style="height:40px">Réussite / Échec et consignes : voir Odoo</td><td>' + esc_(r.nom) + ' (connecté par code personnel)</td></tr></table>' + ameliorationsHtml_(rep) +
+    '<tr><td style="height:40px">Réussite / Échec et consignes : voir Odoo</td><td>' + esc_(r.nom) + ' (connecté par code personnel)</td></tr></table>' + ameliorationsHtml_(rep) + reglesHtml_() +
     '<div style="page-break-before:always"></div><h2>Documents (facture, BL fournisseur)</h2>' +
     docs.map(function (p) { return '<div style="page-break-inside:avoid;margin-bottom:8px">' + img(p, '90%').replace('max-height:230px', 'max-height:820px') + '</div>'; }).join('') +
     '<div style="page-break-before:always"></div>' + produits + '</body></html>';
