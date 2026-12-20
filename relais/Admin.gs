@@ -24,9 +24,11 @@ function adminDonnees(cle) {
     inventaires: invs, controles: controles, receptions: receptionsListe_(),
     zones: EMPLACEMENTS.map(function (z) { return { code: z.code, zones: zonesDe_(z), rangement: !!z.rangeParZone }; }),
     magasiniers: lire_('Magasiniers').map(function (m) {
-      return { id: m.id, nom: m.nom, email: m.email, pin: m.pin_hash ? (m.pin_source === 'CIN' ? 'CIN (Odoo)' : 'personnalisé') : 'aucun', actif: m.actif !== 'non', role: m.role === 'qualite' ? 'qualite' : '' };
+      return { id: m.id, nom: m.nom, email: m.email, pin: m.pin_hash ? (m.pin_source === 'CIN' ? 'CIN (Odoo)' : 'personnalisé') : 'aucun', actif: m.actif !== 'non', role: m.role === 'qualite' ? 'qualite' : '', alertes: m.alertes_qa === 'oui' };
     }),
+    alertes: aqListe_(),
     reglages: { mode: essai_() ? 'essai' : 'reel', destinataires: reglage_('destinataires', DESTINATAIRES_DEFAUT), manuel: manuelAutorise_(),
+      aqEmails: reglage_('aq_emails', AQ_EMAIL_DEFAUT),
       bilanDernier: reglage_('bilan_dernier', ''),
       docs: Object.keys(DOCS_ISO_DEFAUT).map(function (c) { var d = docIso_(c); d.cle = c; return d; }) },
     odoo: etatCle_(), compteurInventaire: (function () { try { return compteurInventaire_(); } catch (e) { return null; } })()
@@ -92,13 +94,14 @@ function adminMagasinier(cle, x) {
   if (!x.id) {
     if (!pin) throw new Error('Code PIN obligatoire pour un nouveau magasinier');
     var sel = Utilities.getUuid();
-    ajouter_('Magasiniers', { id: 'M' + Date.now(), employe_id: '', nom: nom, email: email, sel: sel, pin_hash: hash_(sel, pin), pin_source: 'perso', actif: 'oui', role: x.role === 'qualite' ? 'qualite' : '' });
+    ajouter_('Magasiniers', { id: 'M' + Date.now(), employe_id: '', nom: nom, email: email, sel: sel, pin_hash: hash_(sel, pin), pin_source: 'perso', actif: 'oui', role: x.role === 'qualite' ? 'qualite' : '', alertes_qa: x.alertes === true ? 'oui' : '' });
     return adminDonnees(cle);
   }
   var m = trouver_('Magasiniers', 'id', x.id);
   if (!m) throw new Error('Magasinier introuvable');
   var ch = { nom: nom, email: email, actif: x.actif === false ? 'non' : 'oui' };
   if (x.role !== undefined) ch.role = x.role === 'qualite' ? 'qualite' : '';
+  if (x.alertes === true || x.alertes === false) ch.alertes_qa = x.alertes ? 'oui' : '';
   if (pin) { ch.sel = Utilities.getUuid(); ch.pin_hash = hash_(ch.sel, pin); ch.pin_source = 'perso'; }
   majLigne_('Magasiniers', 'id', x.id, ch);
   if (pin || email !== norm_(m.email) || ch.actif === 'non') deconnecter_(x.id);
@@ -121,6 +124,7 @@ function adminReglages(cle, x) {
   admin_(cle);
   if (x.mode === 'essai' || x.mode === 'reel') setReglage_('mode', x.mode);
   if (x.destinataires !== undefined) setReglage_('destinataires', String(x.destinataires).trim());
+  if (x.aqEmails !== undefined) setReglage_('aq_emails', String(x.aqEmails).trim());
   if (x.manuel === true || x.manuel === false) setReglage_('pointage_manuel', x.manuel ? 'oui' : 'non');
   if (x.docs) {
     var docs = {};

@@ -200,6 +200,7 @@
       <button class="btn grand choix sec" id="haccp"><span>🧹</span>HACCP dépôt<small>Photos du mois, anomalies, hygiène</small></button>
       <div class="g2"><button class="btn sec" id="nui">🐀 Lutte contre les nuisibles<small class="mut">${esc(pr('nuisibles'))}</small></button><button class="btn sec" id="ext">🧯 Contrôle des extincteurs<small class="mut">${esc(pr('extincteurs'))}</small></button></div>
       <button class="btn sec" id="verif">🔍 Vérificateur de code-barres</button>
+      <button class="btn grand choix rougebtn" id="aq"><span>⚠</span>Alerte qualité<small>Casse ou défaut trouvé au stockage, à la préparation ou au chargement</small></button>
       ${samediHtml(eq.ouvertes)}${todoHtml(eq.todo)}
       ${eq.scores ? scoresHtml(eq.scores) : ''}
       <button class="lien" id="maj">Actualiser</button></div>`;
@@ -207,6 +208,7 @@
     document.getElementById('bl').onclick = () => ecranBL();
     document.getElementById('rec').onclick = () => receptionDebut();
     document.getElementById('verif').onclick = () => ecranVerif();
+    document.getElementById('aq').onclick = () => alerteQualite(null);
     document.getElementById('haccp').onclick = () => haccp(true);
     document.getElementById('nui').onclick = () => ecranPresta('nuisibles', true);
     document.getElementById('ext').onclick = () => ecranPresta('extincteurs', true);
@@ -1183,10 +1185,12 @@
       ${etape(6, 'Si un problème n\'est pas dans la fiche (odeur, nuisibles, produit inconnu…), coche la case et écris-le. Puis valide.')}
       <div class="c"><label class="motif"><input type="checkbox" id="sig" ${R.aSignaler ? 'checked' : ''}> À signaler à l'achat</label>
         <textarea class="in" id="rem" rows="3" placeholder="${R.aSignaler ? 'Écris ce qu\'il faut signaler (obligatoire)' : 'Remarque (facultatif)'}">${esc(R.remarque || '')}</textarea></div>
-      <div id="err"></div><button class="btn grand" id="valider">✓ Valider la réception</button></div>`;
+      <div id="err"></div><button class="btn grand" id="valider">✓ Valider la réception</button>
+      <button class="btn grand rougebtn" id="aqRec">⚠ Alerte qualité</button><p class="mut centre">Pour un défaut grave à signaler tout de suite (la fiche reste en cours).</p></div>`;
     retourAccueil();
     A.querySelectorAll('[data-id]').forEach((b) => b.onclick = () => editerPhoto(b.dataset.id, recRevue));
     document.getElementById('fiche').onclick = recFiche;
+    document.getElementById('aqRec').onclick = () => { garderRec(); alerteQualite(R); };
     document.getElementById('docs').onclick = recDocs;
     document.getElementById('prods').onclick = recProduits;
     document.getElementById('sig').onchange = (e) => { R.aSignaler = e.target.checked; R.remarque = document.getElementById('rem').value; garderRec(); const y = scrollY; recRevue(); scrollTo(0, y); };
@@ -1216,6 +1220,112 @@
         <button class="btn grand" id="autre">Nouvelle réception</button><button class="btn sec" id="acc">Accueil</button></div>`;
     document.getElementById('autre').onclick = () => receptionDebut();
     document.getElementById('acc').onclick = () => accueil();
+  }
+
+  /* ---------- Alerte qualité (bouton rouge, choix de Fares 20/12/2026) ---------- */
+  // Le dépôt n'ouvre jamais de ticket : il signale ici. En mode RÉEL l'appli crée l'alerte dans Odoo (étape « Signalée par le dépôt »),
+  // l'acheteuse la valide ou la rejette. Photos réduites sur le téléphone (3 au plus, ~200 Ko chacune).
+  const AQ_DEFAUTS = ['Déformé / cassé', 'Percé / fuite', 'Fermeture / couvercle', 'Quantité manquante', 'Mauvais article', 'Impression / étiquette', 'Sale / odeur / corps étranger', 'Abîmé au transport', 'Autre'];
+  const AQ_LIEUX = [['stockage', 'Stockage'], ['preparation', 'Préparation'], ['chargement', 'Chargement']];
+  const AQ_ISOLE = [['oui', 'Oui'], ['non', 'Non'], ['aucun', 'Pas de stock']];
+  let Q = null;
+  const aqId = () => 'AQT-' + nouvelId().slice(4);
+
+  /** Fenêtre obligatoire avant le formulaire. depuis = fiche de réception en cours (ou rien = accueil). */
+  function alerteQualite(depuis) {
+    activerSon();
+    const f = document.createElement('div'); f.className = 'modal';
+    f.innerHTML = `<div class="boite aqm"><b class="rouge">⚠ Alerte qualité</b><p><b>Avez-vous appelé l’achat avant ?</b></p>
+      <p>La direction générale sera informée et une réclamation officielle va être émise.</p>
+      <button class="btn rougebtn" data-r="1">Oui, j’ai appelé l’achat : continuer</button><button class="btn sec" data-r="0">Non, j’appelle d’abord</button></div>`;
+    document.body.append(f);
+    f.querySelectorAll('[data-r]').forEach((b) => b.onclick = () => {
+      f.remove();
+      if (b.dataset.r !== '1') return;
+      Q = { id: aqId(), appele: true, lieu: depuis ? 'reception' : 'stockage', reception_id: depuis ? depuis.id : '', fournisseur_id: depuis && depuis.fournisseur ? depuis.fournisseur.id : '',
+        retour: depuis ? 'rec' : 'acc', produit: null, defauts: [], precisions: '', quantite: '', emplacement: '', isole: '', photos: [],
+        choix: depuis ? numsProduits().map((n) => depuis.produits[n]).filter((x) => x && x.pid).map((x) => ({ id: x.pid, ref: x.ref, nom: x.nom })) : [] };
+      if (Q.choix.length === 1) Q.produit = Q.choix[0];
+      aqFormulaire();
+    });
+  }
+  function aqRetour() { const r = Q && Q.retour; Q = null; if (r === 'rec' && R) return recRevue(); accueil(); }
+
+  function aqFormulaire(msg) {
+    activite();
+    const rec = Q.lieu === 'reception', seg = (l, k) => `<div class="chips">${l.map(([v, t]) => `<button class="chip${Q[k] === v ? ' on' : ''}" data-${k}="${v}">${t}</button>`).join('')}</div>`;
+    A.innerHTML = entete('⚠ Alerte qualité', rec ? 'Réception · ' + (R && R.fournisseur ? R.fournisseur.nom : '') : 'Dépôt', '<button id="ret">Annuler</button>') + `<div class="scr">
+      ${rec ? '' : `<div class="c"><h3>Où ?</h3>${seg(AQ_LIEUX, 'lieu')}</div>`}
+      <div class="c"><h3>Produit concerné</h3>
+        ${Q.produit ? `<div class="row"><b>[${esc(Q.produit.ref)}] ${esc(Q.produit.nom)}</b><button class="lien" id="chg">Changer</button></div>` : `
+        ${Q.choix.length ? `<div class="chips">${Q.choix.map((p, i) => `<button class="chip" data-pc="${i}">${esc(p.ref || p.nom)}</button>`).join('')}</div><p class="mut">ou cherche un autre article :</p>` : ''}
+        <div class="row"><input class="in" id="cherche" placeholder="Code ou nom de l’article"><button class="btn sec" id="go">Chercher</button></div><div id="res"></div>`}</div>
+      <div class="c"><h3>Type de défaut <small class="mut">(un ou plusieurs)</small></h3><div class="chips">${AQ_DEFAUTS.map((d, i) => `<button class="chip malus${Q.defauts.includes(d) ? ' on' : ''}" data-df="${i}">${esc(d)}</button>`).join('')}</div>
+        <textarea class="in" id="prec" rows="2" placeholder="${Q.defauts.includes('Autre') ? 'Précise le défaut (obligatoire)' : 'Précisions (facultatif)'}">${esc(Q.precisions)}</textarea></div>
+      <div class="c"><h3>Quantité concernée (unités)</h3><input class="in" id="qte" inputmode="decimal" value="${esc(Q.quantite)}" placeholder="ex. 100"></div>
+      ${rec ? '' : `<div class="c"><h3>Emplacement</h3><input class="in" id="emp" value="${esc(Q.emplacement)}" placeholder="ex. SS2 · palette P-0457"></div>`}
+      <div class="c"><h3>Photos <small class="mut">(au moins 1, 3 au plus)</small></h3><div class="phs">${Q.photos.map((p, i) => `<button class="ph" data-ph="${i}"><img src="${p.mini}" alt=""></button>`).join('')}
+        ${Q.photos.length < 3 ? '<button class="ph ajout" id="photo">📷<small>Ajouter</small></button>' : ''}</div></div>
+      <div class="c"><h3>Stock isolé en zone NC ?</h3>${seg(AQ_ISOLE, 'isole')}</div>
+      <div id="err">${msg ? `<div class="alert bad">${esc(msg)}</div>` : ''}</div>
+      <button class="btn grand rougebtn" id="envoyer">Envoyer l’alerte</button></div>`;
+    const lire = () => { const g = (id) => document.getElementById(id); Q.precisions = g('prec').value; Q.quantite = g('qte').value; if (g('emp')) Q.emplacement = g('emp').value; };
+    const redessiner = () => { lire(); const y = scrollY; aqFormulaire(); scrollTo(0, y); };
+    document.getElementById('ret').onclick = () => confirmer('Annuler l’alerte ?', 'Rien ne sera envoyé.', 'Oui, annuler', 'Non, continuer', (oui) => { if (oui) aqRetour(); });
+    A.querySelectorAll('[data-lieu]').forEach((b) => b.onclick = () => { Q.lieu = b.dataset.lieu; redessiner(); });
+    A.querySelectorAll('[data-isole]').forEach((b) => b.onclick = () => { Q.isole = b.dataset.isole; redessiner(); });
+    A.querySelectorAll('[data-df]').forEach((b) => b.onclick = () => { const d = AQ_DEFAUTS[+b.dataset.df]; Q.defauts = Q.defauts.includes(d) ? Q.defauts.filter((x) => x !== d) : Q.defauts.concat(d); redessiner(); });
+    A.querySelectorAll('[data-pc]').forEach((b) => b.onclick = () => { Q.produit = Q.choix[+b.dataset.pc]; redessiner(); });
+    A.querySelectorAll('[data-ph]').forEach((b) => b.onclick = () => confirmer('Retirer cette photo ?', '', 'Retirer', 'Garder', (oui) => { if (oui) { Q.photos.splice(+b.dataset.ph, 1); redessiner(); } }));
+    const chg = document.getElementById('chg'); if (chg) chg.onclick = () => { Q.produit = null; redessiner(); };
+    const go = document.getElementById('go');
+    if (go) {
+      const chercher = async () => {
+        const t = document.getElementById('cherche').value.trim(); if (!t) return;
+        let r; try { r = await attendre('Recherche…', () => api('rec_chercher', { t })); } catch (e) { document.getElementById('res').innerHTML = `<div class="alert bad">${esc(e.message)}</div>`; return; }
+        const l = r.produits || [];
+        document.getElementById('res').innerHTML = l.length ? l.map((p, i) => `<button class="btn sec art" data-ar="${i}"><b>${esc(p.ref)}</b> ${esc(p.nom)}</button>`).join('') : '<p class="mut">Aucun article trouvé.</p>';
+        A.querySelectorAll('[data-ar]').forEach((b) => b.onclick = () => { const p = l[+b.dataset.ar]; Q.produit = { id: p.id, ref: p.ref, nom: p.nom }; redessiner(); });
+      };
+      go.onclick = chercher;
+      document.getElementById('cherche').onkeydown = (e) => { if (e.key === 'Enter') chercher(); };
+    }
+    const ph = document.getElementById('photo');
+    if (ph) ph.onclick = async () => {
+      lire();
+      const f = await choisirPhoto(); if (!f) return;
+      try {
+        await attendre('Envoi de la photo…', async () => {
+          const grande = await reduire(f, 1100, 0.62), mini = await reduire(f, 220, 0.6);
+          let r; try { r = await api('aq_photo', { aq_id: Q.id, data: grande }); } catch (e) { r = await api('aq_photo', { aq_id: Q.id, data: grande }); }
+          Q.photos.push({ id: r.id, mini }); bipOk();
+        });
+      } catch (e) { bipAlerte(); alert('Photo non envoyée : ' + e.message + '. Vérifie le réseau et recommence.'); }
+      aqFormulaire();
+    };
+    document.getElementById('envoyer').onclick = () => {
+      lire();
+      const pb = !Q.produit ? 'Choisis le produit concerné.' : !Q.defauts.length ? 'Choisis au moins un type de défaut.' : Q.defauts.includes('Autre') && !Q.precisions.trim() ? 'Précise le défaut « Autre ».'
+        : !(Number(String(Q.quantite).replace(',', '.')) > 0) ? 'Indique la quantité concernée.' : !Q.photos.length ? 'Prends au moins une photo.' : !Q.isole ? 'Indique si le stock est isolé en zone NC.' : '';
+      if (pb) { bipAlerte(); document.getElementById('err').innerHTML = `<div class="alert bad">${esc(pb)}</div>`; document.getElementById('err').scrollIntoView({ block: 'center' }); return; }
+      aqEnvoyer();
+    };
+  }
+
+  async function aqEnvoyer() {
+    let r;
+    try {
+      r = await attendre('Envoi de l’alerte…', () => api('aq_envoyer', { aq_id: Q.id, appele: true, lieu: Q.lieu, reception_id: Q.reception_id, fournisseur_id: Q.fournisseur_id,
+        produit_id: Q.produit.id, defauts: Q.defauts, precisions: Q.precisions, quantite: Q.quantite, emplacement: Q.emplacement, isole: Q.isole, photos: Q.photos.map((p) => p.id) }));
+    } catch (e) { bipAlerte(); return aqFormulaire('Envoi impossible : ' + e.message + '. Rien n’est perdu, réessaie.'); }
+    const retour = Q.retour; Q = null; bipOk();
+    A.innerHTML = entete('✓ Alerte envoyée', r.id) + `<div class="scr"><div class="c centre"><b>Alerte ${esc(r.id)} envoyée</b>
+      <p>${r.essai ? 'Mode ESSAI : rien n’est créé dans Odoo.' : r.odoo ? 'NC ' + esc(r.odoo) + ' créée dans Odoo à l’étape « Signalée par le dépôt ».' : ''}</p>
+      <p class="mut">La direction générale et l’achat sont informés par mail avec les photos.${r.fournisseur ? ' Fournisseur : ' + esc(r.fournisseur) + '.' : ''}</p>
+      <p class="mut">Le dépôt ne décide rien : l’acheteuse valide ou rejette la NC, puis envoie la réclamation officielle au fournisseur.</p></div>
+      ${r.erreur ? `<div class="alert warn">Attention : ${esc(r.erreur)}</div>` : ''}
+      <button class="btn grand" id="fin">${retour === 'rec' && R ? 'Revenir à la réception' : 'Accueil'}</button></div>`;
+    document.getElementById('fin').onclick = () => { if (retour === 'rec' && R) return recRevue(); accueil(); };
   }
 
   /* ---------- Caméra ---------- */
@@ -1869,7 +1979,7 @@
       const t = document.createElement('div'); t.className = 'toast'; t.textContent = '✓ Messages du bureau activés'; document.body.append(t); setTimeout(() => t.remove(), 2200);
     } catch (e) { PUSH.attente = false; PUSH.msg = e.message; majBandeauPush(); }
   }
-  const TYPES_N = { bureau: ['Message du bureau', 'nb'], version: ['Nouvelle version', 'nv'], haccp: ['Rappel HACCP', 'nh'], inventaire: ['Rappel inventaire', 'ni'] };
+  const TYPES_N = { bureau: ['Message du bureau', 'nb'], version: ['Nouvelle version', 'nv'], haccp: ['Rappel HACCP', 'nh'], inventaire: ['Rappel inventaire', 'ni'], qualite: ['Alerte qualité', 'ni'] };
   let filtreN = 'tout';
   const quandN = (iso) => { const d = new Date(iso); if (isNaN(d)) return ''; const h = heure(d); return d.toLocaleDateString('sv-SE') === new Date().toLocaleDateString('sv-SE') ? 'aujourd\'hui, ' + h : d.toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit' }) + ', ' + h; };
   async function notifications() {

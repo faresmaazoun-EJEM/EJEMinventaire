@@ -142,3 +142,5 @@ button.jauge{background:none;border:0;padding:4px;font:inherit;color:inherit}
 .nf .t{font-size:13px;color:var(--sec)}.nf.nv .t{color:#2b5fb4}.nf.nh .t{color:var(--warn)}.nf.ni .t{color:var(--bad)}
 .nf.neuf{background:#f1f8f8}
 .toast{position:fixed;left:16px;right:16px;bottom:24px;max-width:480px;margin:0 auto;background:var(--ok);color:#fff;border-radius:12px;padding:12px;font-weight:700;text-align:center;z-index:20}
+/* Alerte qualité (bouton rouge) */
+.choix.rougebtn{color:#fff}.aqm .btn{width:100%}.aqm p{margin:0}
