@@ -29,7 +29,7 @@ var NON_COMPTE_JOURS = 90;
 var TZ = 'Africa/Tunis';
 
 var ONGLETS = {
-  Magasiniers: ['id', 'employe_id', 'nom', 'email', 'sel', 'pin_hash', 'pin_source', 'actif', 'role'],
+  Magasiniers: ['id', 'employe_id', 'nom', 'email', 'sel', 'pin_hash', 'pin_source', 'actif', 'role', 'push_id', 'push_le', 'notifs_vu'],
   Sessions: ['jeton', 'magasinier_id', 'expire'],
   Inventaires: ['id', 'emplacement_id', 'emplacement', 'magasinier_id', 'nom', 'mode', 'statut', 'debut', 'fin',
     'maj', 'attendu', 'palettes', 'points', 'comptes', 'comptes2', 'recap', 'pdf_id', 'odoo', 'erreur', 'type', 'zones', 'unite'],
@@ -39,7 +39,8 @@ var ONGLETS = {
   Receptions: ['id', 'fournisseur_id', 'fournisseur', 'magasinier_id', 'nom', 'mode', 'debut', 'fin', 'signalement', 'remarque', 'nc',
     'reponses', 'produits', 'docs', 'pdf_id', 'reception', 'reception_id', 'controle_id', 'rattache_le', 'odoo', 'score', 'points', 'detail', 'cartons', 'version'],
   Controles: ['id', 'bl_id', 'bl', 'client', 'magasinier_id', 'nom', 'mode', 'debut', 'fin', 'statut', 'motif', 'texte', 'lignes', 'manuel', 'pdf_id'],
-  Reglages: ['cle', 'valeur']
+  Reglages: ['cle', 'valeur'],
+  Messages: ['id', 'envoye_le', 'par', 'type', 'texte', 'destinataires', 'nb', 'envoyes', 'recus', 'onesignal_id', 'erreur', 'version']
 };
 
 /* ===================== Points d'entrée ===================== */
@@ -86,6 +87,8 @@ function doPost(e) {
       else if (a === 'historique_stock') r = historiqueStock_(m, q);
       else if (a === 'doc_pdf') r = docPdf_(m, q);
       else if (a === 'haccp_img') r = imageH_(q.id);
+      else if (a === 'push') r = push_(m, q);
+      else if (a === 'notifs') r = notifs_(m);
       else throw new Error('Action inconnue');
     }
     r.ok = true;
@@ -166,7 +169,7 @@ function accueil_(m) {
   var invs = lire_('Inventaires'), occ = {};
   try { occ = occupationOdoo_(); } catch (e) { occ = {}; }
   return {
-    magasinier: { id: m.id, nom: m.nom, qualite: m.role === 'qualite' }, essai: essai_(), manuel: manuelAutorise_(), equipe: equipeAccueil_(),
+    magasinier: { id: m.id, nom: m.nom, qualite: m.role === 'qualite' }, push: pushAccueil_(m), essai: essai_(), manuel: manuelAutorise_(), equipe: equipeAccueil_(),
     compteurInventaire: (function () { try { return compteurInventaire_(); } catch (e) { return null; } })(),
     emplacements: EMPLACEMENTS.map(function (z) {
       var enCours = invs.filter(function (i) { return Number(i.emplacement_id) === z.id && i.statut === 'en_cours' && i.zones; })[0];   // les comptages d'avant les zones (sans « zones ») sont ignorés
@@ -499,7 +502,8 @@ function adminAppel_(q) {
     rattacher: adminRattacher, supprimerReception: adminSupprimerReception, kpi: adminKpi, cible: adminCible, journalBL: adminJournalBL,
     haccp: adminHaccp, haccpImg: adminHaccpImg, haccpPdf: adminHaccpPdf, haccpCloturer: adminHaccpCloturer, haccpReglages: adminHaccpReglages,
     haccpPassage: adminHaccpPassage, haccpContrat: adminHaccpContrat, haccpSupprimer: adminHaccpSupprimer, haccpContratPdf: adminHaccpContratPdf, haccpRegistrePdf: adminHaccpRegistrePdf,
-    haccpPassagePdf: adminHaccpPassagePdf, equipe: adminEquipe, poids: adminPoids }[q.fn];
+    haccpPassagePdf: adminHaccpPassagePdf, equipe: adminEquipe, poids: adminPoids,
+    messages: adminMessages, message: adminMessage, version: adminVersion }[q.fn];
   if (!f && ['pinEtat', 'pinEntrer', 'pinChanger'].indexOf(q.fn) < 0) throw new Error('Fonction admin inconnue');
   var cle = String(q.k || '');
   admin_(cle);

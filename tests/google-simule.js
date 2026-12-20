@@ -165,6 +165,7 @@ function google() {
     HtmlService: { createHtmlOutput: (h) => ({ html: h }), createTemplateFromFile: (f) => { const t = { fichier: f, evaluate: () => { const o = { t, setTitle: () => o, addMetaTag: () => o }; return o; } }; return t; } },
     UrlFetchApp: {
       fetch: (u, o) => {
+        if (u.startsWith('https://api.onesignal.com/')) { if (!ctx.onesignal) throw new Error('OneSignal injoignable'); return ctx.onesignal(u, o); }
         if (!u.endsWith('/jsonrpc')) return { getResponseCode: () => 404, getContent: () => [] };
         const p = JSON.parse(o.payload).params; let result, error;
         try {
@@ -172,13 +173,14 @@ function google() {
           else { const [db, uid, key, model, method, args, kw] = p.args; result = odoo.execute(model, method, args, kw); }
         } catch (e) { error = { message: e.message }; }
         return { getResponseCode: () => 200, getContentText: () => JSON.stringify(error ? { error } : { result }) };
-      }
+      },
+      fetchAll: (l) => l.map((r) => ctx.UrlFetchApp.fetch(r.url, r))
     },
     ScriptApp: { getService: () => ({ getUrl: () => 'https://script/exec' }), getProjectTriggers: () => [], deleteTrigger() {}, newTrigger: (f) => { const t = { timeBased: () => t, at: (d) => { ctx.declencheurAt = d; return t; }, atHour: () => t, nearMinute: () => t, everyDays: () => t, inTimezone: () => t, create() { (ctx.declencheurs = ctx.declencheurs || []).push(f); ctx.declencheur = f; } }; return t; } },
     Logger: { log() {} }
   };
   vm.createContext(ctx);
-  ['Metier.gs', 'Code.gs', 'Odoo.gs', 'Pdf.gs', 'Admin.gs', 'Controle.gs', 'Reception.gs', 'Kpi.gs', 'Rappel.gs', 'Verif.gs', 'Haccp.gs', 'Equipe.gs'].forEach((f) => vm.runInContext(fs.readFileSync(__dirname + '/../relais/' + f, 'utf8'), ctx));
+  ['Metier.gs', 'Code.gs', 'Odoo.gs', 'Pdf.gs', 'Admin.gs', 'Controle.gs', 'Reception.gs', 'Kpi.gs', 'Rappel.gs', 'Verif.gs', 'Haccp.gs', 'Equipe.gs', 'Push.gs'].forEach((f) => vm.runInContext(fs.readFileSync(__dirname + '/../relais/' + f, 'utf8'), ctx));
   ctx.appel = (q) => JSON.parse(ctx.doPost({ postData: { contents: JSON.stringify(q) } }).t);
   Object.assign(ctx, { mails, feuilles, props, odoo, fichiers, dossiers, cache });
   return ctx;
