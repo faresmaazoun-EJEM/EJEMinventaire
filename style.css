@@ -127,3 +127,18 @@ button.jauge{background:none;border:0;padding:4px;font:inherit;color:inherit}
 .todo b{display:block;font-size:15px}.todo small{display:block;color:var(--mut);font-size:13px}.todo.retard{border-left-color:var(--bad)}
 .vignettes{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:6px 0}
 .c .row .chips{flex-wrap:nowrap}
+
+/* Notifications : cloche et pastille, bandeau d'activation, page Notifications (v5.0) */
+.top .cl{position:relative;margin-left:auto;font-size:18px;padding:5px 10px}
+.top .cl + .q{margin-left:8px}
+.dot{position:absolute;top:-7px;right:-7px;min-width:18px;height:18px;padding:0 5px;border-radius:99px;background:var(--bad);color:#fff;font-size:11px;font-weight:800;line-height:18px;font-style:normal}
+.ban{border:2px solid var(--sec);background:#e6f2f2;border-radius:12px;padding:12px 14px}
+.ban b{display:block;font-size:16px;margin-bottom:4px}.ban p{margin:0 0 8px;font-size:14px}
+.ban .btn{background:var(--sec)}.ban .err{color:var(--bad)}
+.ban.bad{border-color:var(--bad);background:var(--badbg)}
+.filtre{display:grid;grid-template-columns:repeat(4,1fr);border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.filtre button{border:0;background:var(--card);padding:10px 4px;cursor:pointer}.filtre button.on{background:var(--pri);color:#fff;font-weight:700}
+.nf{border-left:4px solid var(--sec)}.nf.nv{border-left-color:#2b5fb4}.nf.nh{border-left-color:var(--warn)}.nf.ni{border-left-color:var(--bad)}
+.nf .t{font-size:13px;color:var(--sec)}.nf.nv .t{color:#2b5fb4}.nf.nh .t{color:var(--warn)}.nf.ni .t{color:var(--bad)}
+.nf.neuf{background:#f1f8f8}
+.toast{position:fixed;left:16px;right:16px;bottom:24px;max-width:480px;margin:0 auto;background:var(--ok);color:#fff;border-radius:12px;padding:12px;font-weight:700;text-align:center;z-index:20}

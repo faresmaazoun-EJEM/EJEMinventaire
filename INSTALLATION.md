@@ -53,6 +53,16 @@ Ajouter une rubrique qui ouvre le lien admin de l'étape 2.7, visible seulement 
 4. Les ajouts (HACCP, prestataires) démarrent en mode ESSAI (admin › HACCP dépôt › Réglages). Pointage BL, réception et inventaire restent dans leur mode actuel. Aucune écriture Odoo ici : photos dans Drive (dossier « HACCP »), données dans la feuille (onglets Haccp…).
 5. Admin › **Scores et primes** : scores d'équipe du mois, primes (stock et HACCP, admin seulement) et poids réglables.
 
+## 7. Notifications et page Notifications (v5.0)
+
+1. Même compte OneSignal que Carburant (contact@ejem.tn, appli « EJEM Applis », Site URL `https://faresmaazoun-ejem.github.io`).
+2. Relais › **Paramètres du projet › Propriétés du script** : ajouter `ONESIGNAL_APP_ID` (le même que Carburant) et `ONESIGNAL_KEY` (clé API OneSignal, à coller soi-même, jamais dans une conversation).
+3. Coller `relais/projet-google/Code.gs` (il contient `Push.gs`), puis **Nouvelle version** du déploiement (même lien /exec).
+4. Chaque personne ouvre l'appli et appuie sur **Activer** dans le bandeau. Même sans activer, tout est dans la cloche 🔔 en haut de l'accueil (3 mois, pastille rouge de non lus).
+5. Admin › **Messages** : message à toute l'équipe, nouvelle version à annoncer, ✓/✗ par personne, « reçu par X sur Y ».
+6. À chaque mise en ligne, mettre à jour `VERSION_APPLI` et `VERSION_NOTES` en haut de `Push.gs` (2-3 lignes, 300 caractères au plus). Rien ne part tout seul.
+7. Rappels automatiques (par `haccpQuotidien`, 7 h) : HACCP au profil Contrôle qualité (campagne photo 7 jours avant la fin du mois, passage prestataire 7 jours avant l'échéance et le jour du retard) ; zones d'inventaire pas encore comptées le 18 et le 24 à tous (date limite le 27). Le score de rapidité garde le 20.
+
 ## Sécurité
 - Le relais n'écrit dans Odoo que la quantité comptée des lignes de stock, avec une liste blanche vérifiée dans `Odoo.gs`. Toute autre écriture est refusée.
 - Le stock ne change qu'au clic **Appliquer** d'un administrateur dans Odoo.

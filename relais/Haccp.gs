@@ -668,6 +668,7 @@ function activerHaccp() {
 /**
  * Tous les jours vers 7 h : le 1er, clôture du mois précédent (journal de bord) ; rappel de la campagne photo 7 jours avant la fin du mois ;
  * passage prestataire en retard (un mail par échéance). Rien d'autre (liste fermée des mails).
+ * En plus, notifications (Push.gs) : HACCP au contrôle qualité, zones d'inventaire à compter le 18 et le 24.
  */
 function haccpQuotidien(maintenant) {
   if (maintenant instanceof Date || typeof maintenant === 'string') HACCP_HORLOGE = new Date(maintenant).toISOString();
@@ -689,6 +690,8 @@ function haccpQuotidien(maintenant) {
     setReglage_(cle, val);
     fait.push('retard-' + t);
   });
+  // Notifications (Push.gs) : rappels HACCP au contrôle qualité, zones d'inventaire le 18 et le 24.
+  try { rappelsHaccp_(now); rappelInventaire_(now); } catch (e) { /* les e-mails sont déjà partis */ }
   return fait;
 }
 

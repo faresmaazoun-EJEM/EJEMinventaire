@@ -67,6 +67,7 @@
   <button data-o="scores">Scores et primes</button>
   <button data-o="haccp">HACCP dépôt</button>
   <button data-o="mag">Magasiniers</button>
+  <button data-o="msg">Messages</button>
   <button data-o="reg">Réglages</button>
 </nav>
 <div id="pin" style="position:fixed;inset:0;background:rgba(113,75,103,.96);display:none;align-items:center;justify-content:center;z-index:50">
@@ -155,6 +156,12 @@
     <div id="edit"></div>
   </section>
 
+  <section id="o-msg" hidden>
+    <div class="barre"><button class="btn sec" onclick="messages(true)">Actualiser</button>
+      <span class="aide">Messages du bureau et nouvelles versions : en notification sur les téléphones en ✓, et gardés 3 mois dans la cloche 🔔 de l'appli de chacun.</span></div>
+    <div id="m-page"></div>
+  </section>
+
   <section id="o-reg" hidden>
     <div class="panneau">
       <h3>Mode de fonctionnement</h3>
@@ -211,7 +218,8 @@ var FN = { adminDonnees: 'donnees', adminDetail: 'detail', adminPdf: 'pdf', admi
   adminRattacher: 'rattacher', adminSupprimerReception: 'supprimerReception', adminKpi: 'kpi', adminCible: 'cible', adminJournalBL: 'journalBL',
   adminHaccp: 'haccp', adminHaccpImg: 'haccpImg', adminHaccpPdf: 'haccpPdf', adminHaccpCloturer: 'haccpCloturer', adminHaccpReglages: 'haccpReglages',
   adminHaccpPassage: 'haccpPassage', adminHaccpContrat: 'haccpContrat', adminHaccpSupprimer: 'haccpSupprimer', adminHaccpContratPdf: 'haccpContratPdf',
-  adminHaccpPassagePdf: 'haccpPassagePdf', adminHaccpRegistrePdf: 'haccpRegistrePdf', adminEquipe: 'equipe', adminPoids: 'poids' };
+  adminHaccpPassagePdf: 'haccpPassagePdf', adminHaccpRegistrePdf: 'haccpRegistrePdf', adminEquipe: 'equipe', adminPoids: 'poids',
+  adminMessages: 'messages', adminMessage: 'message', adminVersion: 'version' };
 function appel(fn, args, suite) {
   if (!CLE) return msg('Lien d\'administration invalide : utiliser le bouton « Inventaire » dans Odoo.', false);
   fetch(window.RELAY_URL, { method: 'POST', body: JSON.stringify({ action: 'admin', fn: FN[fn], k: CLE, j: JET, args: args || [] }) })
@@ -258,11 +266,12 @@ function date(iso) { if (!iso) return ''; var d = new Date(iso); return d.toLoca
 document.querySelectorAll('nav button').forEach(function (b) {
   b.onclick = function () {
     document.querySelectorAll('nav button').forEach(function (x) { x.classList.toggle('on', x === b); });
-    ['inv', 'bl', 'rec', 'kpi', 'nc', 'scores', 'haccp', 'mag', 'reg'].forEach(function (o) { $('o-' + o).hidden = o !== b.dataset.o; });
+    ['inv', 'bl', 'rec', 'kpi', 'nc', 'scores', 'haccp', 'mag', 'msg', 'reg'].forEach(function (o) { $('o-' + o).hidden = o !== b.dataset.o; });
     if (b.dataset.o === 'bl' && !J) journalBL();
     if (b.dataset.o === 'kpi' && !K) kpi();
     if (b.dataset.o === 'haccp' && !HA) haccp();
     if (b.dataset.o === 'scores' && !EQ) scores();
+    if (b.dataset.o === 'msg') messages(!MS);
   };
 });
 // Réceptions : 90 derniers jours par défaut (le champ « Du » peut être vidé pour tout voir).
@@ -747,6 +756,38 @@ function afficherScores() {
 function enregistrerPoids() {
   var g = function (p, l) { var o = {}; l.forEach(function (k) { o[k] = $(p + k).value; }); return o; };
   appel('adminPoids', [{ score: g('ps-', ['av', 'ex', 'rap']), prime: g('pp-', ['inventaire', 'reception', 'pointage']), mois: EMOIS }], function (e) { EQ = e; afficherScores(); msg('Poids enregistrés.', true); });
+}
+
+/* ---------- Messages à l'équipe du dépôt (notifications OneSignal + cloche 🔔 de l'appli) ---------- */
+var MS = null, MBR = '', VBR = null, MMAX = 200;
+function messages(relire) {
+  if (relire || !MS) { $('m-page').innerHTML = '<p class="aide">Chargement…</p>'; return appel('adminMessages', [], function (v) { MS = v; messages(); }); }
+  var V = MS.version, actifs = MS.equipe.filter(function (x) { return x.actif; }).length, n = MS.equipe.length;
+  if (!VBR || VBR.num !== V.num) VBR = { num: V.num, txt: V.notes };
+  var recu = function (m) { return m.erreur ? '<span class="pill p-erreur">dans la cloche seulement</span>' : m.recus == null ? '<span class="pill p-en_cours">en cours (' + m.envoyes + ' envoyé' + (m.envoyes > 1 ? 's' : '') + ')</span>' : '<span class="pill ' + (m.recus >= m.nb ? 'p-termine' : 'p-en_cours') + '">reçu par ' + m.recus + ' sur ' + m.nb + '</span>'; };
+  $('m-page').innerHTML = (MS.configure ? '' : '<div class="msg ko">OneSignal n\'est pas encore configuré : les messages restent dans la cloche 🔔 de l\'appli, mais rien n\'arrive sur les téléphones. Ajoute ONESIGNAL_APP_ID et ONESIGNAL_KEY dans les propriétés du script du relais, puis crée une nouvelle version.</div>') +
+    (V.annoncee ? '<div class="msg ok">✓ Version ' + esc(V.num) + ' annoncée. La prochaine sera préparée ici à la prochaine mise en ligne.</div>' :
+    '<div class="panneau" style="border:2px dashed #2b5fb4"><h3>📦 Nouvelle version à annoncer · v' + esc(V.num) + ' <span class="pill p-reel">préparé par Claude</span></h3>' +
+    '<textarea id="m-vtxt" rows="3" maxlength="' + V.max + '" style="width:100%;font-size:15px;font-family:inherit">' + esc(VBR.txt) + '</textarea>' +
+    '<div class="barre" style="justify-content:space-between;margin:6px 0 0"><span class="aide" id="m-vcnt">' + VBR.txt.length + ' / ' + V.max + ' caractères</span><button class="btn" id="m-venv">Annoncer à tous</button></div>' +
+    '<p class="aide">Relis et corrige si besoin. Rien ne part tout seul.</p></div>') +
+    '<div class="panneau"><h3>Message à l\'équipe du dépôt</h3><textarea id="m-txt" rows="3" maxlength="' + MMAX + '" style="width:100%;font-size:15px;font-family:inherit" placeholder="Ex. : Camion conteneur demain 9 h, quai 2 libre avant 8 h 30.">' + esc(MBR) + '</textarea>' +
+    '<div class="barre" style="justify-content:space-between;margin:6px 0 0"><span class="aide" id="m-cnt">' + MBR.length + ' / ' + MMAX + ' caractères</span><button class="btn" id="m-env"' + (MBR.trim() ? '' : ' disabled') + '>Envoyer à tous</button></div>' +
+    '<p class="aide">Pour une seule personne, passe par WhatsApp.</p></div>' +
+    '<div class="panneau"><h3>Notifications sur les téléphones</h3><table><tbody>' + (MS.equipe.map(function (x) { return '<tr><td>' + esc(x.nom) + '</td><td class="aide">' + esc(x.role) + '</td><td><span class="pill ' + (x.actif ? 'p-termine' : 'p-erreur') + '">' + (x.actif ? '✓ activé' : '✗ pas activé') + '</span>' + (x.actif && x.depuis ? ' <span class="aide">depuis le ' + x.depuis.split('-').reverse().join('/') + '</span>' : '') + '</td></tr>'; }).join('') || '<tr><td class="aide">Personne d\'actif.</td></tr>') +
+    '</tbody></table><p class="aide">✗ = rien sur son écran verrouillé, mais tout l\'attend dans la cloche 🔔 de l\'appli. Pour l\'activer : ouvrir l\'appli et appuyer sur « Activer » dans le bandeau.</p></div>' +
+    '<div class="panneau"><h3>Envois</h3><table><thead><tr><th>Envoyé le</th><th>Message</th><th>Reçu</th></tr></thead><tbody>' + (MS.messages.map(function (m) { return '<tr><td style="white-space:nowrap">' + date(m.le) + '</td><td><span class="pill ' + (m.type === 'version' ? 'p-reel' : 'p-annule') + '">' + (m.type === 'version' ? 'Nouvelle version' : 'Message du bureau') + '</span> ' + esc(m.texte) + (m.erreur ? '<div class="rouge" style="font-weight:400">Pas de notification : ' + esc(m.erreur) + '</div>' : '') + '</td><td>' + recu(m) + '</td></tr>'; }).join('') || '<tr><td colspan="3" class="aide">Aucun envoi pour l\'instant.</td></tr>') +
+    '</tbody></table><p class="aide">« Reçu » = arrivé sur le téléphone (selon OneSignal), pas forcément lu. Les rappels automatiques (HACCP au contrôle qualité, zones d\'inventaire le 18 et le 24) ne sont pas dans cette liste : ils vont à la personne concernée. Tout est dans l\'onglet « Messages » de la feuille.</p></div>';
+  var t = $('m-txt');
+  t.oninput = function () { MBR = t.value.slice(0, MMAX); $('m-cnt').textContent = MBR.length + ' / ' + MMAX + ' caractères'; $('m-env').disabled = !MBR.trim(); };
+  var tv = $('m-vtxt');
+  if (tv) tv.oninput = function () { VBR.txt = tv.value.slice(0, V.max); $('m-vcnt').textContent = VBR.txt.length + ' / ' + V.max + ' caractères'; $('m-venv').disabled = !VBR.txt.trim(); };
+  var envoi = function (fn, txt, titre, ok, apres) {
+    if (!txt || !confirm(titre + ' à ' + n + ' personnes ?\n\n« ' + txt + ' »\n\n' + actifs + ' sur ' + n + ' ont activé les notifications. Tous le verront dans la cloche 🔔.')) return;
+    appel(fn, [txt], function (v) { MS = v; apres(); messages(); msg(v.avertissement || ok, !v.avertissement); });
+  };
+  $('m-env').onclick = function () { envoi('adminMessage', MBR.trim(), 'Envoyer', 'Message envoyé.', function () { MBR = ''; }); };
+  if ($('m-venv')) $('m-venv').onclick = function () { envoi('adminVersion', VBR.txt.trim(), 'Annoncer la nouvelle version', 'Nouvelle version annoncée.', function () { }); };
 }
 
 if (JET) charger(); else demanderPin();
