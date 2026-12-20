@@ -341,19 +341,21 @@ function cibleA_(hist, dateIso) {
   return c;
 }
 
+/** Une réception est « conforme » si le score de sa fiche est au moins de 90 % (choix de la direction, 20/12/2026). */
+var SEUIL_RECEPTION_CONFORME = 90;
 var KPI_DEF = [
   { k: 'k1', nom: 'Taux de BL pointés', calcul: 'BL contrôlés ÷ BL du dépôt validés dans Odoo', iso: 'Couverture du contrôle à la sortie (PCS-LOG-01)' },
   { k: 'k2', nom: 'Taux de BL conformes', calcul: 'BL conformes ÷ BL contrôlés', iso: 'Taux d\'erreur de préparation / livraison = 100 % − ce taux (EN-QUA-05, LOG)' },
   { k: 'k3', nom: 'Taux de scan', calcul: 'Unités scannées ÷ unités pointées (scan + à la main)', iso: 'Avancement de la pose des codes-barres' },
   { k: 'k4', nom: 'Taux de réceptions avec fiche', calcul: 'Fiches de réception ÷ réceptions du dépôt validées dans Odoo', iso: 'Couverture PRO-LOG-01' },
-  { k: 'k5', nom: 'Taux de réceptions conformes', calcul: 'Contrôles qualité Réussite ÷ contrôles décidés (Réussite + Échec) dans Odoo', iso: 'Taux de conformité des réceptions (LOG) et des achats à la réception (ACH), EN-QUA-05' },
+  { k: 'k5', nom: 'Taux de réceptions conformes', calcul: 'Fiches de réception FOR-LOG-02 avec un score ≥ 90 % ÷ fiches avec score (décision de la direction du 20/12/2026)', iso: 'Taux de conformité des réceptions (LOG) et des achats à la réception (ACH), EN-QUA-05' },
   { k: 'k6', nom: 'Couverture inventaire', calcul: 'Articles en stock comptés depuis moins de 90 jours ÷ articles en stock', iso: 'Exactitude du stock (PRO-LOG-03)' },
   { k: 'k7', nom: 'Score moyen des réceptions', calcul: 'Moyenne des scores des fiches de réception du mois (points pondérés C ÷ C + NC)', iso: 'Qualité des livraisons fournisseurs (PRO-LOG-01, évaluation PRO-ACH-01)' }
 ];
 
 /**
  * KPI d'un mois. d = { mois:'AAAA-MM', blValides:[{id}], controles:[{bl_id, statut, lignes, fin}] (dernier contrôle par BL),
- *   receptionsOdoo:n, fiches:n, qualite:{pass, fail} | null, couverture:{comptes, total} | null }
+ *   receptionsOdoo:n, fiches:n, scores:[n], couverture:{comptes, total} | null }
  */
 function kpiMois_(d) {
   var pc = function (n, t) { return t ? Math.round(n / t * 1000) / 10 : null; };
@@ -368,7 +370,7 @@ function kpiMois_(d) {
     k2: { v: pc(ctlMois.filter(function (c) { return c.statut === 'conforme'; }).length, ctlMois.length), n: ctlMois.filter(function (c) { return c.statut === 'conforme'; }).length, t: ctlMois.length },
     k3: { v: pc(scan, tot), n: Math.round(scan), t: Math.round(tot) },
     k4: { v: pc(Math.min(d.fiches, d.receptionsOdoo), d.receptionsOdoo), n: d.fiches, t: d.receptionsOdoo },
-    k5: d.qualite ? { v: pc(d.qualite.pass, d.qualite.pass + d.qualite.fail), n: d.qualite.pass, t: d.qualite.pass + d.qualite.fail } : { v: null, n: 0, t: 0 },
+    k5: (function (s) { var ok = s.filter(function (x) { return x >= SEUIL_RECEPTION_CONFORME; }).length; return { v: pc(ok, s.length), n: ok, t: s.length }; })(d.scores || []),
     k6: d.couverture ? { v: pc(d.couverture.comptes, d.couverture.total), n: d.couverture.comptes, t: d.couverture.total } : { v: null, n: 0, t: 0 },
     k7: (function (s) { s = (s || []).filter(function (x) { return x !== null && x !== '' && isFinite(x); }).map(Number);
       return { v: s.length ? Math.round(s.reduce(function (a, b) { return a + b; }, 0) / s.length * 10) / 10 : null, n: s.length, t: s.length }; })(d.scores)

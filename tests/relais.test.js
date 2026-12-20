@@ -652,7 +652,7 @@ test('KPI : 6 indicateurs du mois, cibles datées modifiables dans l\'admin', ()
   assert.deepEqual([m.k2.n, m.k2.t], [1, 1]);
   assert.equal(m.k3.v, Math.round(2400 / 3400 * 1000) / 10);
   assert.deepEqual([m.k4.n, m.k4.t, m.k4.v], [1, 2, 50]);
-  assert.deepEqual([m.k5.n, m.k5.t, m.k5.v], [1, 2, 50]);
+  assert.deepEqual([m.k5.n, m.k5.t, m.k5.v], [1, 1, 100], 'réception conforme = fiche ≥ 90 %');
   assert.ok(m.k6.t >= 4);
   g.CacheService.getScriptCache().put('kpi_eq_v1_' + g.moisCourant_(), '', 1);   // indicateurs Odoo gardés 30 min
   const eq = g.appel({ action: 'accueil', jeton: riadh }).equipe;
@@ -668,7 +668,9 @@ test('KPI : 6 indicateurs du mois, cibles datées modifiables dans l\'admin', ()
   assert.throws(() => g.adminCible(k, 'k2', 150), /entre 0 et 100/);
   g.odoo.pasQualite = true;
   r = g.adminKpi(k, 3);
-  assert.equal(r.mois.length, 3); assert.equal(r.mois[0].k5.v, null); assert.ok(r.erreurs.length);
+  assert.equal(r.mois.length, 3); assert.equal(r.mois[0].k5.v, 100, 'k5 ne dépend plus des contrôles qualité Odoo');
+  const k5 = g.kpiMois_({ mois: '2026-12', blValides: [], controles: [], receptionsOdoo: 3, fiches: 3, scores: [95, 90, 89.9], couverture: null }).k5;
+  assert.deepEqual([k5.n, k5.t, k5.v], [2, 3, 66.7], 'seuil 90 % inclus, 89,9 % non conforme');
   assert.equal(g.cibleA_([{ d: '2026-12-01', v: 50 }, { d: '2027-01-15', v: 80 }], '2027-01-31'), 80);
   assert.equal(g.cibleA_([{ d: '2026-12-01', v: 50 }, { d: '2027-01-15', v: 80 }], '2026-12-31'), 50);
 });
