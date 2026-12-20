@@ -1000,14 +1000,14 @@ function kpiMois_(d) {
 /**
  * EJEM Inventaire – accès Odoo (JSON-RPC, clé API du compte magasinier).
  * Liste blanche : lecture partout ; écriture UNIQUEMENT sur stock.quant (colonne « Compté ») et, pour la réception,
- * une pièce jointe sur un contrôle qualité ou une réception ; pour le bouton « Alerte qualité », la création de l'alerte et de ses photos.
+ * une pièce jointe sur un contrôle qualité ou une réception ; pour le bouton « Alerte qualité », la création de l'alerte (photos comprises).
  */
 
 var LECTURE = ['search_read', 'read', 'search_count', 'formatted_read_group'];
 var ECRITURE_QUANT = ['write', 'create'];
 // Réception : seule autre écriture, une pièce jointe (PDF de la fiche) sur le contrôle qualité ou la réception.
-// Alerte qualité du dépôt (20/12/2026) : création de l'alerte (quality.alert) et de ses photos.
-var PIECE_JOINTE_SUR = ['quality.check', 'stock.picking', 'quality.alert'];
+// Alerte qualité du dépôt (20/12/2026) : création de l'alerte (quality.alert), photos dans ses champs Photo 1/2/3.
+var PIECE_JOINTE_SUR = ['quality.check', 'stock.picking'];
 var ZONES_ODOO = { 5: 'SS1', 15: 'SS2', 16: 'SS2BIS', 39: 'ZONE colorant', 19: 'SS3', 32: 'SS3 Production' };
 
 function cfgSans_() {
@@ -3975,7 +3975,7 @@ function adminFournisseurPdf(cle, id, annee) {
  *  - notification sur les téléphones des personnes cochées « Reçoit les alertes qualité » (Fares et Jamel) ;
  *  - photos réduites sur le téléphone (3 au plus).
  * Mode ESSAI : rien n'est écrit dans Odoo, le mail part avec [ESSAI].
- * Odoo : seules écritures permises ici, la création de l'alerte (quality.alert) et ses photos (ir.attachment sur quality.alert).
+ * Odoo : seule écriture permise ici, la création de l'alerte (quality.alert), photos comprises (champs Photo 1 / 2 / 3).
  */
 
 var AQ_PHOTOS_MAX = 3, AQ_PHOTO_MAX_OCTETS = 1024 * 1024;
@@ -4087,7 +4087,7 @@ function aqEnvoyer_(m, q) {
   return { id: a.id, odoo: a.odoo_nom, essai: essai, fournisseur: f.nom, erreur: a.erreur };
 }
 
-/** Création de l'alerte dans Odoo, puis ses photos en pièces jointes. */
+/** Création de l'alerte dans Odoo, avec ses photos (champs dédiés). */
 function aqOdoo_(a, art, f, v, blobs) {
   var desc = '<p><b>Alerte ' + esc_(a.id) + ' (EJEM Stock)</b>, signalée par ' + esc_(a.nom) + ' le ' + dateFr_(a.date) + '.</p><ul>' +
     '<li>Lieu : ' + esc_(a.lieu) + (a.emplacement ? ' – ' + esc_(a.emplacement) : '') + '</li>' +
@@ -4105,14 +4105,12 @@ function aqOdoo_(a, art, f, v, blobs) {
   if (tags.length) vals.tag_ids = [[6, 0, tags]];
   var equipe = odoo_('quality.alert.team', 'search_read', [[]], { fields: ['id'], order: 'sequence asc, id asc', limit: 1 })[0];
   if (equipe) vals.team_id = equipe.id;
+  // Photos dans les champs dédiés « Photo 1 / 2 / 3 » de l'onglet Fiche de non-conformité (choix de Fares, 20/12/2026, plutôt que le trombone).
+  blobs.forEach(function (b, i) { vals['x_studio_photo_' + (i + 1)] = Utilities.base64Encode(b.getBytes()); });
   var id = odoo_('quality.alert', 'create', [vals]);
   id = Array.isArray(id) ? id[0] : id;
   a.odoo_id = id;
   try { a.odoo_nom = odoo_('quality.alert', 'read', [[id]], { fields: ['name'] })[0].name || ''; } catch (e) { a.odoo_nom = ''; }
-  blobs.forEach(function (b) {
-    odoo_('ir.attachment', 'create', [{ name: a.id + '-' + b.getName(), type: 'binary', datas: Utilities.base64Encode(b.getBytes()),
-      res_model: 'quality.alert', res_id: id, mimetype: 'image/jpeg' }]);
-  });
 }
 
 function aqMail_(a, blobs) {

@@ -1,14 +1,14 @@
 /**
  * EJEM Inventaire – accès Odoo (JSON-RPC, clé API du compte magasinier).
  * Liste blanche : lecture partout ; écriture UNIQUEMENT sur stock.quant (colonne « Compté ») et, pour la réception,
- * une pièce jointe sur un contrôle qualité ou une réception ; pour le bouton « Alerte qualité », la création de l'alerte et de ses photos.
+ * une pièce jointe sur un contrôle qualité ou une réception ; pour le bouton « Alerte qualité », la création de l'alerte (photos comprises).
  */
 
 var LECTURE = ['search_read', 'read', 'search_count', 'formatted_read_group'];
 var ECRITURE_QUANT = ['write', 'create'];
 // Réception : seule autre écriture, une pièce jointe (PDF de la fiche) sur le contrôle qualité ou la réception.
-// Alerte qualité du dépôt (20/12/2026) : création de l'alerte (quality.alert) et de ses photos.
-var PIECE_JOINTE_SUR = ['quality.check', 'stock.picking', 'quality.alert'];
+// Alerte qualité du dépôt (20/12/2026) : création de l'alerte (quality.alert), photos dans ses champs Photo 1/2/3.
+var PIECE_JOINTE_SUR = ['quality.check', 'stock.picking'];
 var ZONES_ODOO = { 5: 'SS1', 15: 'SS2', 16: 'SS2BIS', 39: 'ZONE colorant', 19: 'SS3', 32: 'SS3 Production' };
 
 function cfgSans_() {

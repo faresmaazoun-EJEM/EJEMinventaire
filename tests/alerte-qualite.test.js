@@ -63,7 +63,7 @@ test('alerte qualité en mode ESSAI : rien dans Odoo, mail [ESSAI] avec photos, 
   assert.equal(g.adminDonnees('K').alertes[0].id, r.id);
 });
 
-test('alerte qualité en mode RÉEL depuis la réception : alerte Odoo à l’étape « Signalée par le dépôt » + photos jointes', () => {
+test('alerte qualité en mode RÉEL depuis la réception : alerte Odoo à l’étape « Signalée par le dépôt » + photos dans les champs dédiés', () => {
   const { g, riadh } = pret();
   g.setReglage_('mode', 'reel');
   g.odoo.etapesAlerte = [{ id: 5, name: 'Signalée par le dépôt' }];
@@ -85,9 +85,9 @@ test('alerte qualité en mode RÉEL depuis la réception : alerte Odoo à l’é
   assert.equal(v.x_studio_stock_isole, 'Non');
   assert.match(v.description, /Cartons mouillés/);
   assert.match(v.description, /REC-20261220-210000-xyz12/);
-  const pj = g.odoo.ecritures.filter((e) => e.model === 'ir.attachment');
-  assert.equal(pj.length, 2);
-  assert.ok(pj.every((e) => e.args[0].res_model === 'quality.alert' && e.args[0].res_id === 999));
+  assert.ok(v.x_studio_photo_1 && v.x_studio_photo_2, 'photos dans les champs Photo 1 et 2');
+  assert.equal(v.x_studio_photo_3, undefined);
+  assert.equal(g.odoo.ecritures.filter((e) => e.model === 'ir.attachment').length, 0, 'plus de pièce jointe (trombone)');
   assert.doesNotMatch(g.mails[0].subject, /ESSAI/);
   assert.match(g.mails[0].htmlBody, /QA00021 créée/);
 });
@@ -98,4 +98,5 @@ test('liste blanche Odoo : seule la création d’alerte est permise en plus (pa
   assert.throws(() => g.odoo_('quality.alert', 'unlink', [[1]]), /interdite/);
   assert.throws(() => g.odoo_('helpdesk.ticket', 'create', [{ name: 'x' }]), /interdite/);
   assert.throws(() => g.odoo_('ir.attachment', 'create', [{ res_model: 'helpdesk.ticket', res_id: 1 }]), /interdite/);
+  assert.throws(() => g.odoo_('ir.attachment', 'create', [{ res_model: 'quality.alert', res_id: 1 }]), /interdite/);
 });
