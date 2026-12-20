@@ -114,18 +114,21 @@
 
   <section id="o-rec" hidden>
     <div class="barre">
-      <input id="f-rfour" placeholder="Fournisseur…">
+      <input id="f-rfour" list="l-rfour" placeholder="Fournisseur…"><datalist id="l-rfour"></datalist>
+      <select id="f-ran" title="Année"><option value="">Toutes années</option></select>
+      <select id="f-rmo" title="Mois"><option value="">Tous les mois</option><option value="01">Janvier</option><option value="02">Février</option><option value="03">Mars</option><option value="04">Avril</option><option value="05">Mai</option><option value="06">Juin</option><option value="07">Juillet</option><option value="08">Août</option><option value="09">Septembre</option><option value="10">Octobre</option><option value="11">Novembre</option><option value="12">Décembre</option></select>
       <label class="aide">Du <input type="date" id="f-rdu"></label><label class="aide">au <input type="date" id="f-rau"></label>
-      <select id="f-rsig"><option value="">Toutes</option><option value="signaler">À signaler</option><option value="rouge">Score rouge</option><option value="orange">Score orange</option><option value="vert">Score vert</option><option value="odoo">Infos Odoo à corriger</option><option value="a_rattacher">À rattacher</option></select>
+      <select id="f-rsig"><option value="">Toutes</option><option value="signaler">À signaler</option><option value="rouge">Score rouge</option><option value="orange">Score orange</option><option value="vert">Score vert</option><option value="odoo">Infos Odoo à corriger</option><option value="sans_odoo">Sans réception Odoo</option></select>
       <button class="btn sec" onclick="charger()">Actualiser</button>
+      <button class="btn" onclick="zipReceptions()">Télécharger les PDF (ZIP)</button> <button class="btn sec" onclick="excelReceptions()">Excel</button>
     </div>
-    <p class="aide">Journal des fiches de réception (FOR-LOG-02, procédure PRO-LOG-01), 90 derniers jours par défaut. Score pondéré : vert ≥ 90 %, orange ≥ 70 %, rouge en dessous (une réception est conforme dès 70 %). L'achat vérifie les produits avec le PDF, corrige les infos Odoo signalées, décide dans Odoo (contrôle qualité : Réussite / Échec) puis rattache la fiche à la réception Odoo.</p>
+    <p class="aide">Journal des fiches de réception (FOR-LOG-02, procédure PRO-LOG-01), 90 derniers jours par défaut. Score pondéré : vert ≥ 90 %, orange ≥ 70 %, rouge en dessous (une réception est conforme dès 70 %). Le magasinier choisit la réception Odoo dans l'appli : le PDF y est joint automatiquement à la fin (sinon la nuit, s'il n'y a qu'une réception validée du même fournisseur à ±2 jours). L'achat vérifie les produits avec le PDF et corrige les infos Odoo signalées ; un défaut passe par une alerte qualité. Filtres Fournisseur + Année + Mois : « Télécharger » donne les PDF de la liste en ZIP (en plusieurs parties au-delà de 15 Mo).</p>
+    <div id="r-resume" class="aide"></div>
     <h3 style="margin:14px 0 6px">Score par fournisseur <span class="aide" style="font-weight:normal">(période choisie ci-dessus ; du plus mauvais au meilleur ; clic = détail)</span></h3>
     <table><thead><tr><th>Fournisseur</th><th>Réceptions</th><th>Score moyen</th><th>Dernière réception</th><th>Points faibles</th></tr></thead><tbody id="t-four"></tbody></table>
     <div id="d-four"></div>
     <h3 style="margin:18px 0 6px">Journal des fiches</h3>
     <table><thead><tr><th>Date</th><th>Fournisseur</th><th>Magasinier</th><th>Score</th><th>À signaler</th><th>Produits</th><th>Infos Odoo</th><th>Réception Odoo</th><th>Mode</th><th></th></tr></thead><tbody id="t-rec"></tbody></table>
-    <div id="rattache"></div>
   </section>
 
   <section id="o-kpi" hidden>
@@ -231,8 +234,8 @@ function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function 
 function msg(t, ok) { var m = $('msg'); m.textContent = t; m.className = 'msg ' + (ok ? 'ok' : 'ko'); if (ok) setTimeout(function () { m.className = 'msg'; }, 4000); }
 var FN = { adminDonnees: 'donnees', adminDetail: 'detail', adminPdf: 'pdf', adminMagasinier: 'magasinier', adminImporter: 'importer',
   adminReglages: 'reglages', adminAnnuler: 'annuler', adminLiberer: 'liberer', adminCleOdoo: 'cle', adminRouvrirZone: 'rouvrir',
-  adminNonComptes: 'nonComptes', adminPdfControle: 'pdfControle', adminPdfReception: 'pdfReception', adminReceptionsOdoo: 'receptionsOdoo',
-  adminRattacher: 'rattacher', adminSupprimerReception: 'supprimerReception', adminKpi: 'kpi', adminCible: 'cible', adminJournalBL: 'journalBL',
+  adminNonComptes: 'nonComptes', adminPdfControle: 'pdfControle', adminPdfReception: 'pdfReception', adminZipReceptions: 'zipReceptions',
+  adminSupprimerReception: 'supprimerReception', adminKpi: 'kpi', adminCible: 'cible', adminJournalBL: 'journalBL',
   adminHaccp: 'haccp', adminHaccpImg: 'haccpImg', adminHaccpPdf: 'haccpPdf', adminHaccpCloturer: 'haccpCloturer', adminHaccpReglages: 'haccpReglages',
   adminHaccpPassage: 'haccpPassage', adminHaccpContrat: 'haccpContrat', adminHaccpSupprimer: 'haccpSupprimer', adminHaccpContratPdf: 'haccpContratPdf',
   adminHaccpPassagePdf: 'haccpPassagePdf', adminHaccpRegistrePdf: 'haccpRegistrePdf', adminEquipe: 'equipe', adminPoids: 'poids',
@@ -297,6 +300,7 @@ document.querySelectorAll('nav button').forEach(function (b) {
 $('f-rdu').value = new Date(Date.now() - 90 * 86400000).toISOString().slice(0, 10);
 ['f-mag', 'f-emp', 'f-st', 'f-rdu', 'f-rau', 'f-rsig'].forEach(function (i) { $(i).onchange = afficher; });
 $('f-rfour').oninput = afficher;
+['f-ran', 'f-rmo'].forEach(function (i) { $(i).onchange = function () { if ($('f-ran').value || $('f-rmo').value) { $('f-rdu').value = ''; $('f-rau').value = ''; } afficher(); }; });
 ['f-bl', 'f-blmode'].forEach(function (i) { $(i).onchange = afficherJournal; });
 $('f-jours').onchange = journalBL;
 var J = null, K = null;
@@ -375,23 +379,35 @@ function afficherJournal() {
 }
 
 var COUL = { vert: '#1e8449', orange: '#d68910', rouge: '#c0392b', gris: '#7f8c8d' };
+var RL = [];
+function periodeOk(r) {
+  var j = String(r.fin).slice(0, 10), du = $('f-rdu').value, au = $('f-rau').value, an = $('f-ran').value, mo = $('f-rmo').value;
+  return (!du || j >= du) && (!au || j <= au) && (!an || j.slice(0, 4) === an) && (!mo || j.slice(5, 7) === mo);
+}
 function afficherReceptions() {
-  var f = $('f-rfour').value.trim().toLowerCase(), du = $('f-rdu').value, au = $('f-rau').value, sg = $('f-rsig').value;
-  afficherFournisseurs((D.receptions || []).filter(function (r) {
-    var j = String(r.fin).slice(0, 10);
-    return (!f || String(r.fournisseur).toLowerCase().indexOf(f) >= 0) && (!du || j >= du) && (!au || j <= au);
+  var f = $('f-rfour').value.trim().toLowerCase(), sg = $('f-rsig').value, tout = D.receptions || [];
+  var ans = {}, fo = {}; tout.forEach(function (r) { ans[String(r.fin).slice(0, 4)] = 1; fo[r.fournisseur] = 1; });
+  var sa = $('f-ran'), va = sa.value;
+  sa.innerHTML = '<option value="">Toutes années</option>' + Object.keys(ans).filter(function (a) { return /^\d{4}$/.test(a); }).sort().reverse().map(function (a) { return '<option' + (a === va ? ' selected' : '') + '>' + a + '</option>'; }).join('');
+  $('l-rfour').innerHTML = Object.keys(fo).sort().map(function (n) { return '<option value="' + esc(n) + '">'; }).join('');
+  afficherFournisseurs(tout.filter(function (r) {
+    return (!f || String(r.fournisseur).toLowerCase().indexOf(f) >= 0) && periodeOk(r);
   }));
-  var l = (D.receptions || []).filter(function (r) {
-    var j = String(r.fin).slice(0, 10), sig = !!r.signalement;
-    return (!f || String(r.fournisseur).toLowerCase().indexOf(f) >= 0) && (!du || j >= du) && (!au || j <= au) &&
-      (!sg || (sg === 'a_rattacher' ? !r.reception : sg === 'signaler' ? sig : sg === 'odoo' ? r.alertes > 0 : r.couleur === sg));
+  var l = RL = tout.filter(function (r) {
+    var sig = !!r.signalement;
+    return (!f || String(r.fournisseur).toLowerCase().indexOf(f) >= 0) && periodeOk(r) &&
+      (!sg || (sg === 'sans_odoo' ? !r.reception : sg === 'signaler' ? sig : sg === 'odoo' ? r.alertes > 0 : r.couleur === sg));
   });
+  var notes = l.filter(function (r) { return r.score !== null && r.score !== undefined; });
+  var moy = notes.length ? Math.round(notes.reduce(function (a, r) { return a + r.score; }, 0) / notes.length * 10) / 10 : null;
+  $('r-resume').innerHTML = '<b>' + l.length + ' fiche(s)</b> dans la liste · score moyen <b style="color:' + COUL[couleurDe(moy)] + '">' + pc(moy) + '</b> · ' +
+    l.filter(function (r) { return r.reception; }).length + ' jointe(s) à une réception Odoo';
   $('t-rec').innerHTML = l.length ? l.map(function (r) {
     return '<tr><td>' + date(r.fin) + '</td><td>' + esc(r.fournisseur) + '</td><td>' + esc(r.nom) + '</td>' +
       '<td><b style="color:' + (COUL[r.couleur] || COUL.gris) + ';font-size:16px">' + pc(r.score) + '</b>' + (r.points ? '<div class="aide">' + esc(r.points) + ' pts · ' + r.nc + ' NC</div>' : '') + '</td>' +
       '<td>' + (r.signalement ? '<span class="rouge">Oui</span>' : '') + (r.remarque ? '<div class="aide">' + esc(r.remarque) + '</div>' : '') + '</td>' +
       '<td>' + r.produits + '</td><td>' + (r.alertes ? '<span class="rouge">' + r.alertes + ' à corriger</span>' : (r.points ? '<span class="vert">OK</span>' : '')) + '</td><td>' +
-      (r.reception ? esc(r.reception) + '<div class="aide">' + esc(r.odoo) + '</div>' : '<button class="btn sec" onclick="rattacher(\'' + esc(r.id) + '\')">Rattacher</button>') +
+      (r.reception ? esc(r.reception) + '<div class="aide">' + esc(r.odoo) + '</div>' : '<span class="aide">— (rattachement auto la nuit)</span>') +
       '</td><td><span class="pill p-' + r.mode + '">' + (r.mode === 'reel' ? 'Réel' : 'Essai') + '</span></td><td><button class="btn sec" onclick="pdfRec(\'' + esc(r.id) + '\')">PDF</button> <button class="btn sec" style="color:#c0392b" title="Effacer la fiche pour que le magasinier la refasse" onclick="supprimerRec(\'' + esc(r.id) + '\')">Supprimer</button></td></tr>';
   }).join('') : '<tr><td colspan="10" class="aide">Aucune fiche.</td></tr>';
 }
@@ -441,23 +457,30 @@ function supprimerRec(id) {
     '\n\nCette action ne peut pas être annulée depuis l\'appli.')) return;
   appel('adminSupprimerReception', [id], function (d) { D = d; afficher(); msg('Fiche effacée. Le magasinier peut refaire la réception.', true); });
 }
-function rattacher(id) {
-  var r = D.receptions.filter(function (x) { return x.id === id; })[0];
-  $('rattache').innerHTML = '<div class="panneau"><h3>Rattacher la fiche ' + esc(r.fournisseur) + ' du ' + date(r.fin) + '</h3><p class="aide">Lecture des réceptions Odoo du fournisseur…</p></div>';
-  $('rattache').scrollIntoView({ behavior: 'smooth' });
-  appel('adminReceptionsOdoo', [id], function (l) {
-    $('rattache').innerHTML = '<div class="panneau"><h3>Rattacher la fiche ' + esc(r.fournisseur) + ' du ' + date(r.fin) + '</h3>' +
-      '<p class="aide">' + (D.reglages.mode === 'reel' ? 'Le PDF sera joint au contrôle qualité de la réception choisie dans Odoo.' : 'Mode ESSAI : le lien est noté ici, rien n\'est écrit dans Odoo.') + '</p>' +
-      (l.length ? '<table><tr><th>Réception</th><th>Fournisseur</th><th>Document d\'origine</th><th>État</th><th>Date</th><th></th></tr>' + l.map(function (p) {
-        return '<tr><td>' + esc(p.name) + '</td><td>' + esc(p.fournisseur) + '</td><td>' + esc(p.origine) + '</td><td>' + esc({ done: 'Fait', assigned: 'Prêt', confirmed: 'En attente', draft: 'Brouillon', waiting: 'En attente' }[p.etat] || p.etat) + '</td><td>' + date(p.date) +
-          '</td><td><button class="btn" onclick="rattacherA(\'' + esc(id) + '\',' + p.id + ',\'' + esc(p.name) + '\')">Choisir</button></td></tr>';
-      }).join('') + '</table>' : '<p class="rouge">Aucune réception Odoo pour ce fournisseur sur 120 jours : l\'achat doit d\'abord la créer.</p>') +
-      '<p><button class="btn sec" onclick="$(\'rattache\').innerHTML=\'\'">Fermer</button></p></div>';
-  });
+function titreReceptions() {
+  var f = $('f-rfour').value.trim(), an = $('f-ran').value, mo = $('f-rmo').value;
+  return 'Receptions' + (f ? '-' + f : '') + (an ? '-' + an : '') + (mo ? '-' + mo : '');
 }
-function rattacherA(id, pid, nom) {
-  if (!confirm('Rattacher cette fiche à ' + nom + ' ?')) return;
-  appel('adminRattacher', [id, pid], function (d) { D = d; afficher(); $('rattache').innerHTML = ''; msg('Fiche rattachée à ' + nom + '.', true); });
+function zipReceptions() {
+  var ids = RL.map(function (r) { return r.id; });
+  if (!ids.length) return msg('Aucune fiche dans la liste.', false);
+  if (ids.length > 30 && !confirm(ids.length + ' fiches : le téléchargement peut se faire en plusieurs fichiers ZIP. Continuer ?')) return;
+  var part = function (debut) {
+    msg('Préparation du ZIP (' + (debut + 1) + ' à ' + ids.length + ')…', true);
+    appel('adminZipReceptions', [ids, debut, titreReceptions()], function (z) {
+      var b = atob(z.base64), a = new Uint8Array(b.length);
+      for (var k = 0; k < b.length; k++) a[k] = b.charCodeAt(k);
+      var l = document.createElement('a'); l.href = URL.createObjectURL(new Blob([a], { type: 'application/zip' })); l.download = z.nom; l.click();
+      if (z.suivant !== null && z.suivant !== undefined) setTimeout(function () { part(z.suivant); }, 800);
+      else msg('Téléchargement terminé.', true);
+    });
+  };
+  part(0);
+}
+function excelReceptions() {
+  if (!RL.length) return msg('Aucune fiche dans la liste.', false);
+  csvF(titreReceptions().replace(/[^\w-]+/g, '-') + '.csv', [['Date', 'Fournisseur', 'Magasinier', 'Score %', 'Points', 'NC', 'À signaler', 'Remarque', 'Produits', 'Infos Odoo à corriger', 'Réception Odoo', 'Mode']]
+    .concat(RL.map(function (r) { return [String(r.fin).slice(0, 10), r.fournisseur, r.nom, nbF(r.score), r.points || '', r.nc || 0, r.signalement ? 'Oui' : '', r.remarque || '', r.produits, r.alertes || 0, r.reception || '', r.mode === 'reel' ? 'Réel' : 'Essai']; })));
 }
 
 function pc(x) { return x === null || x === undefined ? '–' : String(x).replace('.', ',') + ' %'; }

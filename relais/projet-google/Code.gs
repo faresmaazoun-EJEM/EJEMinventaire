@@ -72,6 +72,7 @@ function doPost(e) {
       else if (a === 'rec_debut') r = recDebut_(m);
       else if (a === 'rec_photo') r = recPhoto_(m, q);
       else if (a === 'rec_produits') r = recProduits_(m, q);
+      else if (a === 'rec_odoo') r = recOdoo_(m, q);
       else if (a === 'rec_chercher') r = recChercher_(m, q);
       else if (a === 'rec_terminer') r = recTerminer_(m, q);
       else if (a === 'aq_photo') r = aqPhoto_(m, q);
@@ -503,8 +504,8 @@ function lienAdmin() { Logger.log(PAGE_ADMIN + '#k=' + PropertiesService.getScri
 function adminAppel_(q) {
   var f = { donnees: adminDonnees, detail: adminDetail, pdf: adminPdf, magasinier: adminMagasinier, importer: adminImporter,
     reglages: adminReglages, annuler: adminAnnuler, liberer: adminLiberer, cle: adminCleOdoo, rouvrir: adminRouvrirZone,
-    nonComptes: adminNonComptes, pdfControle: adminPdfControle, pdfReception: adminPdfReception, receptionsOdoo: adminReceptionsOdoo,
-    rattacher: adminRattacher, supprimerReception: adminSupprimerReception, kpi: adminKpi, cible: adminCible, journalBL: adminJournalBL,
+    nonComptes: adminNonComptes, pdfControle: adminPdfControle, pdfReception: adminPdfReception, zipReceptions: adminZipReceptions,
+    supprimerReception: adminSupprimerReception, kpi: adminKpi, cible: adminCible, journalBL: adminJournalBL,
     haccp: adminHaccp, haccpImg: adminHaccpImg, haccpPdf: adminHaccpPdf, haccpCloturer: adminHaccpCloturer, haccpReglages: adminHaccpReglages,
     haccpPassage: adminHaccpPassage, haccpContrat: adminHaccpContrat, haccpSupprimer: adminHaccpSupprimer, haccpContratPdf: adminHaccpContratPdf, haccpRegistrePdf: adminHaccpRegistrePdf,
     haccpPassagePdf: adminHaccpPassagePdf, equipe: adminEquipe, poids: adminPoids,
@@ -1007,7 +1008,7 @@ var LECTURE = ['search_read', 'read', 'search_count', 'formatted_read_group'];
 var ECRITURE_QUANT = ['write', 'create'];
 // Réception : seule autre écriture, une pièce jointe (PDF de la fiche) sur le contrôle qualité ou la réception.
 // Alerte qualité du dépôt (20/12/2026) : création de l'alerte (quality.alert), photos dans ses champs Photo 1/2/3.
-var PIECE_JOINTE_SUR = ['quality.check', 'stock.picking'];
+var PIECE_JOINTE_SUR = ['stock.picking'];   // v5.4 : plus de contrôle qualité Odoo à la réception
 var ZONES_ODOO = { 5: 'SS1', 15: 'SS2', 16: 'SS2BIS', 39: 'ZONE colorant', 19: 'SS3', 32: 'SS3 Production' };
 
 function cfgSans_() {
@@ -1881,11 +1882,14 @@ function htmlKpi_(k) {
  * Le magasinier CONSTATE et documente : fournisseur, fiche C / NC / N/A, photos des documents (facture, BL),
  * et pour chaque produit : l'article Odoo (choisi dans la liste), la quantité totale en unités et 3 photos
  * (étiquette, produit, palette avec l'étiquette EJEM si au moins une palette). L'appli calcule cartons et palettes
- * avec les infos Odoo et signale ce qui manque. Score pondéré de la fiche. L'achat décide dans Odoo
- * (contrôle qualité Réussite / Échec) et rattache la fiche à la bonne réception depuis la page admin.
+ * avec les infos Odoo et signale ce qui manque. Score pondéré de la fiche.
+ * v5.4 (20/12/2026, choix de Fares) : le magasinier choisit, après le fournisseur, la réception Odoo attendue
+ * (liste des réceptions en attente du fournisseur + validées des 7 derniers jours). À la fin, le PDF est joint
+ * tout seul à cette réception. Une fiche faite sans réception est rattachée la nuit si une seule réception du
+ * fournisseur a été validée à ± 2 jours. Plus de bouton « Rattacher » dans l'admin ; plus de contrôle qualité Odoo.
  *
- * Odoo : lecture des fournisseurs et des réceptions. Seule écriture possible : en mode RÉEL et au rattachement
- * fait par l'admin, une pièce jointe (le PDF) sur le contrôle qualité de la réception (ou sur la réception).
+ * Odoo : lecture des fournisseurs et des réceptions. Seule écriture possible : en mode RÉEL, une pièce jointe
+ * (le PDF) sur la réception Odoo (stock.picking).
  */
 
 var TYPE_RECEPTION_DEPOT = 1;   // « Dépôt principal Sidi sofiène: Réceptions »
@@ -1951,6 +1955,78 @@ var FICHE_RECEPTION = {
 /* ===================== Téléphone ===================== */
 
 /** Début d'une fiche : la fiche, les fournisseurs (Odoo, mis en cache 6 h) et le mode. */
+var REC_JOURS_VALIDEES = 7, REC_NUIT_JOURS = 2, REC_NUIT_RECUL = 30;
+
+/** Réceptions Odoo du dépôt pour ce fournisseur : en attente, puis validées depuis 7 jours (sans les retours clients). */
+function receptionsOdooFournisseur_(fid) {
+  fid = parseInt(fid, 10);
+  if (!fid) return [];
+  var base = [['picking_type_id', '=', TYPE_RECEPTION_DEPOT], ['partner_id', 'child_of', [fid]]];
+  var champs = { fields: ['name', 'origin', 'state', 'scheduled_date', 'date_done', 'partner_id'], order: 'scheduled_date asc', limit: 30 };
+  var attente = odoo_('stock.picking', 'search_read', [base.concat([['state', 'in', ['assigned', 'confirmed', 'waiting']]])], champs);
+  var faites = odoo_('stock.picking', 'search_read', [base.concat([['state', '=', 'done'], ['date_done', '>=', utcOdoo_(new Date(Date.now() - REC_JOURS_VALIDEES * 86400000))]])], champs);
+  var l = attente.concat(faites).filter(function (p) { return !/^retour/i.test(String(p.origin || '')); });
+  var arts = {};
+  if (l.length) {
+    odoo_('stock.move', 'search_read', [[['picking_id', 'in', l.map(function (p) { return p.id; })]]], { fields: ['picking_id', 'product_id'] }).forEach(function (mv) {
+      var pid = Array.isArray(mv.picking_id) ? mv.picking_id[0] : mv.picking_id, pr = mv.product_id || [];
+      (arts[pid] = arts[pid] || []).push({ pid: pr[0], nom: String(pr[1] || '') });
+    });
+  }
+  return l.map(function (p) {
+    return { id: p.id, name: p.name, origine: p.origin || '', etat: p.state, prevue: isoOdoo_(p.scheduled_date), validee: p.date_done ? isoOdoo_(p.date_done) : '',
+      articles: (arts[p.id] || []).filter(function (a, i, x) { return x.findIndex(function (y) { return y.pid === a.pid; }) === i; }) };
+  });
+}
+
+/** Appli : liste des réceptions Odoo du fournisseur choisi (étape 1 bis). */
+function recOdoo_(m, q) { return { receptions: receptionsOdooFournisseur_(q.fournisseur_id) }; }
+
+/** Vérifie qu'une réception Odoo appartient bien au dépôt et au fournisseur de la fiche. */
+function receptionDeFiche_(pickingId, fid) {
+  var id = parseInt(pickingId, 10);
+  if (!id) return null;
+  var dom = [['id', '=', id], ['picking_type_id', '=', TYPE_RECEPTION_DEPOT]];
+  if (parseInt(fid, 10)) dom.push(['partner_id', 'child_of', [parseInt(fid, 10)]]);
+  var p = odoo_('stock.picking', 'search_read', [dom], { fields: ['name'] })[0];
+  if (!p) throw new Error('Cette réception Odoo n\'est pas une réception de ce fournisseur au dépôt');
+  return { id: p.id, name: p.name };
+}
+
+/** Joint le PDF de la fiche à la réception Odoo (RÉEL) ou note seulement le lien (ESSAI). Renvoie les champs du journal. */
+function joindreFiche_(r, p, blob) {
+  var etat = 'essai : lien noté';
+  if (!essai_()) {
+    try { joindreOdoo_('stock.picking', p.id, blob.getName() || (r.id + '.pdf'), Utilities.base64Encode(blob.getBytes())); etat = 'joint à la réception'; }
+    catch (e) { return { odoo: 'erreur : ' + e.message }; }
+  }
+  return { reception: p.name, reception_id: p.id, rattache_le: new Date().toISOString(), odoo: etat };
+}
+
+/**
+ * Chaque nuit (appelé par haccpQuotidien) : une fiche des 30 derniers jours sans réception Odoo est rattachée
+ * s'il existe UNE seule réception validée du même fournisseur à ± 2 jours, pas déjà liée à une autre fiche.
+ */
+function rattacherNuit_() {
+  var fiches = lire_('Receptions'), prises = {}, faits = [];
+  fiches.forEach(function (r) { if (r.reception_id) prises[String(r.reception_id)] = 1; });
+  var limite = Date.now() - REC_NUIT_RECUL * 86400000;
+  fiches.filter(function (r) { return !r.reception_id && r.fournisseur_id && r.pdf_id && new Date(r.fin).getTime() >= limite; }).forEach(function (r) {
+    try {
+      var fin = new Date(r.fin).getTime(), j = REC_NUIT_JOURS * 86400000;
+      var l = odoo_('stock.picking', 'search_read', [[['picking_type_id', '=', TYPE_RECEPTION_DEPOT], ['partner_id', 'child_of', [Number(r.fournisseur_id)]], ['state', '=', 'done'],
+        ['date_done', '>=', utcOdoo_(new Date(fin - j))], ['date_done', '<', utcOdoo_(new Date(fin + j))]]], { fields: ['name', 'origin'] })
+        .filter(function (p) { return !prises[String(p.id)] && !/^retour/i.test(String(p.origin || '')); });
+      if (l.length !== 1) return;
+      var ch = joindreFiche_(r, l[0], DriveApp.getFileById(r.pdf_id).getBlob());
+      if (!ch.reception_id) return;
+      ch.odoo += ' (automatique la nuit)';
+      majLigne_('Receptions', 'id', r.id, ch); prises[String(l[0].id)] = 1; faits.push(r.id);
+    } catch (e) { /* on réessaie la nuit suivante */ }
+  });
+  return faits;
+}
+
 function recDebut_(m) {
   return { fiche: FICHE_RECEPTION, fournisseurs: fournisseurs_(), essai: essai_() };
 }
@@ -2077,6 +2153,7 @@ function recTerminer_(m, q) {
   var recId = recIdValide_(q.rec_id), deja = trouver_('Receptions', 'id', recId);
   if (deja) return { id: recId, deja: true, score: deja.score === '' ? null : Number(deja.score), couleur: couleurScore_(deja.score, FICHE_RECEPTION.seuils), signale: !!deja.signalement };
   var v = verifierFiche_(FICHE_RECEPTION, q, infosArticles_(q.produits));
+  var picking = q.picking_id ? receptionDeFiche_(q.picking_id, v.fournisseur.id) : null;
   var photos = v.photos.map(function (p) {
     var b = DriveApp.getFileById(p.id).getBlob();
     return { type: p.type, produit: p.produit, data: 'data:image/jpeg;base64,' + Utilities.base64Encode(b.getBytes()) };
@@ -2085,9 +2162,10 @@ function recTerminer_(m, q) {
     mode: essai_() ? 'essai' : 'reel', debut: q.debut || new Date().toISOString(), fin: new Date().toISOString(),
     signalement: v.signalement, remarque: v.remarque, nc: v.nc, reponses: JSON.stringify(v.reponses),
     produits: v.produits, docs: v.docs, score: v.score.pct === null ? '' : v.score.pct, points: nombreFr_(v.score.points) + '/' + v.score.max, cartons: v.ctx.cartons, version: FICHE_RECEPTION.version,
-    detail: JSON.stringify(v.detail), pdf_id: '', reception: '', reception_id: '', controle_id: '', rattache_le: '', odoo: '' };
+    detail: JSON.stringify(v.detail), pdf_id: '', reception: picking ? picking.name : '', reception_id: '', controle_id: '', rattache_le: '', odoo: '' };
   var pdf = pdfReception_(r, photos), erreur = '';
   r.pdf_id = dossierReceptions_().createFile(pdf).getId();
+  if (picking) { var ch = joindreFiche_(r, picking, pdf); Object.keys(ch).forEach(function (k) { r[k] = ch[k]; }); if (!ch.reception_id) r.reception = ''; }
   try { mailReception_(r, pdf); } catch (e) { erreur = 'mail non envoyé : ' + e.message; }
   ajouter_('Receptions', r);
   // Les photos sont dans le PDF : le dossier temporaire part à la corbeille (récupérable 30 jours).
@@ -2096,7 +2174,8 @@ function recTerminer_(m, q) {
     if (did) { DriveApp.getFolderById(did).setTrashed(true); pp.deleteProperty(dk); }
   } catch (e) { /* sans gravité */ }
   return { id: recId, score: v.score.pct, points: nombreFr_(v.score.points) + '/' + v.score.max, couleur: couleurScore_(v.score.pct, FICHE_RECEPTION.seuils),
-    signale: !!v.signalement, alertes: v.detail.reduce(function (s, d) { return s + d.alertes.length; }, 0), erreur: erreur };
+    signale: !!v.signalement, alertes: v.detail.reduce(function (s, d) { return s + d.alertes.length; }, 0), erreur: erreur,
+    reception: r.reception_id ? r.reception : '', odoo: r.odoo };
 }
 
 function scoreTexte_(r) { return r.score === '' || r.score === undefined || r.score === null ? 'sans score' : String(r.score).replace('.', ',') + ' %'; }
@@ -2133,7 +2212,9 @@ function mailReception_(r, pdf) {
       '<p><b>Produits reçus</b></p>' + tableProduits_(detail).replace(/<table>/, '<table border="1" cellpadding="4" style="border-collapse:collapse;font-size:13px">') +
       (nc.length ? '<p>Points non conformes (l\'acheteur est informé par ce mail) :</p><ul>' + nc.map(function (x) { return '<li>' + esc_(x) + '</li>'; }).join('') + '</ul>' : '') +
       '<p>' + r.docs + ' photo(s) de documents, ' + r.produits + ' produit(s). Tout est dans le PDF joint (' + docIso_('reception').code + ' v' + docIso_('reception').version + ').</p>' +
-      '<p><b>Achat :</b> vérifier les produits avec les documents et les photos, compléter dans Odoo les infos signalées en rouge, décider dans Odoo (contrôle qualité de la réception : Réussite ou Échec, consignes dans la note), puis rattacher cette fiche à la réception dans la page admin.</p>' +
+      (r.reception_id ? '<p>Fiche jointe à la réception Odoo <b>' + esc_(r.reception) + '</b>' + (r.mode !== 'reel' ? ' (mode essai : lien seulement noté)' : '') + '.</p>' :
+        '<p><b>Aucune réception Odoo choisie par le magasinier.</b> L\'appli la rattachera cette nuit si une seule réception de ce fournisseur est validée à ± 2 jours ; sinon, glisser ce PDF dans la réception Odoo.</p>') +
+      '<p><b>Achat :</b> vérifier les produits avec les documents et les photos, compléter dans Odoo les infos signalées en rouge ; toute NC à traiter devient une alerte qualité (PRO-MAN-02).</p>' +
       ameliorationsHtml_(rep) + (r.mode !== 'reel' ? '<p>Mode ESSAI.</p>' : '') + alerteCle_(),
     attachments: [pdf]
   });
@@ -2242,7 +2323,7 @@ function pourquoiScore_(F, rep, r) {
     (na.length ? '<small>Non comptés (N/A, ne baissent pas le score) : ' + na.map(esc_).join(', ') + '.</small>' : '') + '</div>';
 }
 
-/* ===================== Admin : journal et rattachement ===================== */
+/* ===================== Admin : journal et téléchargement ===================== */
 
 function receptionsListe_() {
   return lire_('Receptions').map(function (r) {
@@ -2270,6 +2351,34 @@ function adminPdfReception(cle, id) {
   return { nom: b.getName() || (id + '.pdf'), base64: Utilities.base64Encode(b.getBytes()) };
 }
 
+var ZIP_MAX_OCTETS = 15 * 1024 * 1024;
+/**
+ * Téléchargement des fiches choisies dans l'admin (filtres Fournisseur, Année, Mois) : ZIP des PDF par parts
+ * d'environ 15 Mo. ids = fiches dans l'ordre de l'écran ; debut = première fiche de cette part.
+ * Renvoie { nom, base64, n, suivant } (suivant = index de la part suivante, ou null).
+ */
+function adminZipReceptions(cle, ids, debut, titre) {
+  admin_(cle);
+  ids = (ids || []).map(String); debut = Math.max(0, parseInt(debut, 10) || 0);
+  if (!ids.length) throw new Error('Aucune fiche à télécharger');
+  var par = {}; lire_('Receptions').forEach(function (r) { par[r.id] = r; });
+  var blobs = [], taille = 0, i = debut, noms = {};
+  for (; i < ids.length; i++) {
+    var r = par[ids[i]];
+    if (!r || !r.pdf_id) continue;
+    var b = DriveApp.getFileById(r.pdf_id).getBlob(), n = b.getBytes().length;
+    if (blobs.length && taille + n > ZIP_MAX_OCTETS) break;
+    var nom = b.getName() || (r.id + '.pdf');
+    if (noms[nom]) nom = nom.replace(/\.pdf$/i, '') + '-' + r.id + '.pdf';
+    noms[nom] = 1; b.setName(nom); blobs.push(b); taille += n;
+  }
+  if (!blobs.length) throw new Error('Aucun PDF trouvé pour ces fiches');
+  var part = Math.floor(debut) === 0 && i >= ids.length ? '' : '-part' + (debut + 1) + '-' + i;
+  var base = String(titre || 'Receptions').replace(/[^A-Za-z0-9_-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60) || 'Receptions';
+  var zip = Utilities.zip(blobs, base + part + '.zip');
+  return { nom: base + part + '.zip', base64: Utilities.base64Encode(zip.getBytes()), n: blobs.length, suivant: i < ids.length ? i : null };
+}
+
 /**
  * Efface complètement une fiche (erreur du magasinier, à refaire) : ligne du journal supprimée (donc hors scores et KPI),
  * PDF et éventuel dossier photos mis à la corbeille Drive. Un PDF déjà joint dans Odoo (mode réel) y reste.
@@ -2284,41 +2393,6 @@ function adminSupprimerReception(cle, id) {
     if (did) { DriveApp.getFolderById(did).setTrashed(true); pp.deleteProperty(dk); }
   } catch (e) { /* sans gravité */ }
   supprimerLigne_('Receptions', 'id', id);
-  return adminDonnees(cle);
-}
-
-/** Réceptions Odoo du dépôt pour ce fournisseur (120 derniers jours), pour choisir où rattacher la fiche. */
-function adminReceptionsOdoo(cle, id) {
-  admin_(cle);
-  var r = trouver_('Receptions', 'id', id);
-  if (!r) throw new Error('Fiche introuvable');
-  var dom = [['picking_type_id', '=', TYPE_RECEPTION_DEPOT], ['state', '!=', 'cancel'], ['create_date', '>=', utcOdoo_(new Date(Date.now() - 120 * 86400000))]];
-  if (r.fournisseur_id) dom.push(['partner_id', 'child_of', Number(r.fournisseur_id)]);
-  return odoo_('stock.picking', 'search_read', [dom], { fields: ['name', 'partner_id', 'origin', 'state', 'scheduled_date', 'date_done'], order: 'id desc', limit: 60 })
-    .map(function (p) { return { id: p.id, name: p.name, fournisseur: Array.isArray(p.partner_id) ? p.partner_id[1] : '', origine: p.origin || '', etat: p.state, date: isoOdoo_(p.date_done || p.scheduled_date) }; });
-}
-
-/**
- * Rattache une fiche à une réception Odoo. ESSAI : le lien est seulement noté ici. RÉEL : le PDF est joint
- * au contrôle qualité de la réception (à défaut, à la réception elle-même).
- */
-function adminRattacher(cle, id, pickingId) {
-  admin_(cle);
-  var r = trouver_('Receptions', 'id', id);
-  if (!r) throw new Error('Fiche introuvable');
-  var p = odoo_('stock.picking', 'search_read', [[['id', '=', parseInt(pickingId, 10)], ['picking_type_id', '=', TYPE_RECEPTION_DEPOT]]], { fields: ['name'] })[0];
-  if (!p) throw new Error('Réception Odoo introuvable');
-  var qc = null;
-  try { qc = odoo_('quality.check', 'search_read', [[['picking_id', '=', p.id]]], { fields: ['name'], order: 'id desc', limit: 1 })[0] || null; } catch (e) { qc = null; }
-  var etat = 'essai';
-  if (!essai_()) {
-    try {
-      var b = DriveApp.getFileById(r.pdf_id).getBlob();
-      joindreOdoo_(qc ? 'quality.check' : 'stock.picking', qc ? qc.id : p.id, b.getName() || (id + '.pdf'), Utilities.base64Encode(b.getBytes()));
-      etat = qc ? 'joint au contrôle ' + qc.name : 'joint à la réception';
-    } catch (e) { etat = 'erreur : ' + e.message; }
-  }
-  majLigne_('Receptions', 'id', id, { reception: p.name, reception_id: p.id, controle_id: qc ? qc.id : '', rattache_le: new Date().toISOString(), odoo: etat });
   return adminDonnees(cle);
 }
 
@@ -3193,6 +3267,8 @@ function haccpQuotidien(maintenant) {
   });
   // Notifications (Push.gs) : rappels HACCP au contrôle qualité, zones d'inventaire le 18 et le 24.
   try { rappelsHaccp_(now); rappelInventaire_(now); } catch (e) { /* les e-mails sont déjà partis */ }
+  // Réception (v5.4) : fiches sans réception Odoo rattachées s'il n'y a qu'une réception possible.
+  try { if (rattacherNuit_().length) fait.push('rattachement'); } catch (e) { /* on réessaie demain */ }
   return fait;
 }
 
@@ -3536,8 +3612,8 @@ function adminPoids(cle, x) {
  *    à tous les magasiniers (date limite le 27). Les e-mails au bureau continuent.
  */
 
-var VERSION_APPLI = '5.2';
-var VERSION_NOTES = 'Nouveau : bouton rouge « Alerte qualité » (sur l’accueil et en bas de la fiche de réception). Pour une casse ou un défaut : appelle d’abord l’achat, puis remplis la fiche avec 1 à 3 photos. La direction et l’achat sont prévenus tout de suite. Le reste de l’appli ne change pas.';
+var VERSION_APPLI = '5.4';
+var VERSION_NOTES = 'Nouveau : bouton rouge « Alerte qualité » (accueil et fiche de réception) : appelle l’achat puis envoie 1 à 3 photos. Réception : après le fournisseur, choisis la réception Odoo de la livraison ; la fiche PDF y est jointe toute seule.';
 var PUSH_MAX = 200, VERSION_MAX = 300, NOTIFS_JOURS = 90;
 var PUSH_API = 'https://api.onesignal.com/notifications';
 var PUSH_APPLI = 'https://faresmaazoun-ejem.github.io/EJEMinventaire/';
@@ -4066,7 +4142,7 @@ function aqVerifier_(q) {
   if (photos.length > AQ_PHOTOS_MAX) throw new Error('3 photos au plus');
   return { lieu: lieu, pid: pid, defauts: defauts, precisions: precisions, qte: qte, isole: isole, photos: photos,
     emplacement: String(q.emplacement || '').trim().slice(0, 80), reception_id: String(q.reception_id || '').slice(0, 40),
-    fournisseur_id: parseInt(q.fournisseur_id, 10) || 0 };
+    fournisseur_id: parseInt(q.fournisseur_id, 10) || 0, picking_id: parseInt(q.picking_id, 10) || 0 };
 }
 
 /** Fournisseur : celui de la fiche de réception, sinon le premier fournisseur de l'article dans Odoo. */
@@ -4129,6 +4205,8 @@ function aqOdoo_(a, art, f, v, blobs) {
   var vals = { name: 'NC ' + (art.ref || art.nom) + ' – ' + a.defauts.split(', ')[0] + ' (' + a.lieu + ')', description: desc,
     product_id: art.id, product_tmpl_id: art.tmpl, x_studio_origine_de_la_nc: AQ_LIEUX[v.lieu], x_studio_stock_isole: AQ_ISOLE[v.isole] };
   if (f.id) vals.partner_id = f.id;
+  // v5.4 : alerte lancée depuis une fiche liée à une réception Odoo → champ standard « Transfert » de l'alerte.
+  if (v.picking_id && v.lieu === 'reception') { try { var pk = receptionDeFiche_(v.picking_id, f.id); if (pk) vals.picking_id = pk.id; } catch (e) { /* lien ignoré */ } }
   var etape = aqIds_('quality.alert.stage', [AQ_ETAPE])[0];
   if (etape) vals.stage_id = etape;
   var tags = aqIds_('quality.tag', a.defauts.split(', '));

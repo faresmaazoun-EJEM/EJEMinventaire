@@ -24,7 +24,12 @@ const google = require('./google-simule');
   await p.waitForSelector('#rec'); await shot('r0-accueil');
   await p.click('#rec'); await p.waitForSelector('#q');
   await p.fill('#q', 'larp'); await shot('r1-fournisseur');
-  await p.click('[data-f="40"]'); await p.waitForSelector('[data-t="etiquette"]');
+  // v5.4 : deux réceptions Odoo ouvertes pour LARPLAST → écran de choix
+  g.odoo.pickings.find((x) => x.id === 600).date_done = new Date().toISOString().replace('T', ' ').slice(0, 19);
+  g.odoo.pickings.push({ id: 602, name: 'RCP2612-03040', partner_id: [40, 'LARPLAST'], scheduled_date: '2026-12-21 09:00:00', state: 'assigned', picking_type_id: 1, origin: 'PO124' });
+  await p.click('[data-f="40"]'); await p.waitForSelector('[data-i]'); await shot('r1b-reception-odoo');
+  console.log('réceptions proposées :', await p.$$eval('[data-i] b', (l) => l.map((x) => x.textContent)));
+  await p.click('[data-i]:has-text("RCP2612-03040")'); await p.waitForSelector('[data-t="etiquette"]');
   await p.click('#suiv'); console.log('produit vide :', (await p.textContent('#err')).trim());
   // produit 1 : choisi parmi les articles déjà reçus du fournisseur
   await p.click('[data-art="1"]'); await p.waitForSelector('[data-a]'); await shot('r4a-article');
@@ -72,6 +77,7 @@ const google = require('./google-simule');
   await p.click('#aj'); await p.waitForSelector('.phs img'); await p.click('#aj'); await p.waitForFunction(() => document.querySelectorAll('.phs img').length === 2);
   await shot('r4-documents');
   await p.click('#suiv'); await p.waitForSelector('#valider');
+  console.log("revue réception Odoo :", (await p.$eval(".scr .c", (e) => e.innerText)).replace(/\s+/g, " ").slice(0, 300));
   // refaire une photo de document
   await p.click('.phs [data-id]'); await p.waitForSelector('#refaire'); await shot('r5-editer');
   await p.click('#refaire'); await p.waitForSelector('#valider'); await p.waitForTimeout(300);
@@ -95,6 +101,7 @@ const google = require('./google-simule');
   console.log('mail :', m.subject, '| PJ', m.attachments.map((a) => a.name).join(', '), '| photos dans le PDF', (Buffer.from(m.attachments[0].bytes).toString().match(/data:image\/jpeg/g) || []).length);
   const l = g.lire_('Receptions')[0];
   console.log('ligne :', l.fournisseur, l.signalement, 'score', l.score, l.points, 'nc', l.nc, 'produits', l.produits, 'docs', l.docs, JSON.parse(l.detail).map((d) => d.ref + ':' + d.alertes.length).join(' '));
+  console.log('réception jointe :', l.reception, l.odoo);
   console.log('fiche en cours effacée :', await p.evaluate(() => localStorage.getItem('rec_courant')));
   console.log('erreurs JS :', erreurs);
   await b.close();

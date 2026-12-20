@@ -70,7 +70,7 @@ function aqVerifier_(q) {
   if (photos.length > AQ_PHOTOS_MAX) throw new Error('3 photos au plus');
   return { lieu: lieu, pid: pid, defauts: defauts, precisions: precisions, qte: qte, isole: isole, photos: photos,
     emplacement: String(q.emplacement || '').trim().slice(0, 80), reception_id: String(q.reception_id || '').slice(0, 40),
-    fournisseur_id: parseInt(q.fournisseur_id, 10) || 0 };
+    fournisseur_id: parseInt(q.fournisseur_id, 10) || 0, picking_id: parseInt(q.picking_id, 10) || 0 };
 }
 
 /** Fournisseur : celui de la fiche de réception, sinon le premier fournisseur de l'article dans Odoo. */
@@ -133,6 +133,8 @@ function aqOdoo_(a, art, f, v, blobs) {
   var vals = { name: 'NC ' + (art.ref || art.nom) + ' – ' + a.defauts.split(', ')[0] + ' (' + a.lieu + ')', description: desc,
     product_id: art.id, product_tmpl_id: art.tmpl, x_studio_origine_de_la_nc: AQ_LIEUX[v.lieu], x_studio_stock_isole: AQ_ISOLE[v.isole] };
   if (f.id) vals.partner_id = f.id;
+  // v5.4 : alerte lancée depuis une fiche liée à une réception Odoo → champ standard « Transfert » de l'alerte.
+  if (v.picking_id && v.lieu === 'reception') { try { var pk = receptionDeFiche_(v.picking_id, f.id); if (pk) vals.picking_id = pk.id; } catch (e) { /* lien ignoré */ } }
   var etape = aqIds_('quality.alert.stage', [AQ_ETAPE])[0];
   if (etape) vals.stage_id = etape;
   var tags = aqIds_('quality.tag', a.defauts.split(', '));
