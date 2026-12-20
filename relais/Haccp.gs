@@ -692,6 +692,8 @@ function haccpQuotidien(maintenant) {
   });
   // Notifications (Push.gs) : rappels HACCP au contrôle qualité, zones d'inventaire le 18 et le 24.
   try { rappelsHaccp_(now); rappelInventaire_(now); } catch (e) { /* les e-mails sont déjà partis */ }
+  // Réception (v5.4) : fiches sans réception Odoo rattachées s'il n'y a qu'une réception possible.
+  try { if (rattacherNuit_().length) fait.push('rattachement'); } catch (e) { /* on réessaie demain */ }
   return fait;
 }
 

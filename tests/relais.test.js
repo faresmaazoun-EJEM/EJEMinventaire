@@ -558,31 +558,57 @@ test('réception : article libre, signalement, produits du fournisseur et recher
   assert.deepEqual([d.score, d.couleur, d.alertes, d.signalement], [100, 'vert', 1, 'signaler']);
 });
 
-test('réception RAS : sujet sans ANOMALIE ; admin : journal, réceptions Odoo du fournisseur, rattachement essai puis réel', () => {
+test('réception RAS ; v5.4 : réceptions Odoo du fournisseur, PDF joint à la fin (essai puis réel), rattachement de nuit, ZIP', () => {
   const { g, riadh, louay } = pret();
+  const k = g.props.ADMIN_KEY;
+  const l0 = g.appel({ action: 'rec_odoo', jeton: riadh, fournisseur_id: 40 });
+  assert.ok(Array.isArray(l0.receptions), JSON.stringify(l0));
+  // fiche sans réception choisie : rien de joint, mail le dit
   const id = 'REC-20261213-101500-xyz';
   assert.ok(g.appel(ficheComplete(g, riadh, id)).ok);
-  assert.match(g.mails.pop().subject, /^\[ESSAI\] Réception fournisseur LARPLAST/);
-  const k = g.props.ADMIN_KEY;
-  const d = g.adminDonnees(k);
-  assert.equal(d.receptions.length, 1); assert.equal(d.receptions[0].signalement, '');
-  const rec = g.adminReceptionsOdoo(k, id);
-  assert.deepEqual(rec.map((p) => p.name), ['RCP2612-03021', 'RCP2612-03022']);
-  g.adminRattacher(k, id, 600);
-  let l = g.lire_('Receptions')[0];
-  assert.equal(l.reception, 'RCP2612-03021'); assert.equal(l.odoo, 'essai'); assert.equal(l.controle_id, '486');
+  let m = g.mails.pop(); assert.match(m.subject, /^\[ESSAI\] Réception fournisseur LARPLAST/); assert.match(m.htmlBody, /Aucune réception Odoo choisie/);
+  assert.equal(g.adminDonnees(k).receptions[0].signalement, '');
+  // essai : réception 600 choisie → lien noté, rien écrit dans Odoo
+  const id1 = 'REC-20261213-103000-ess';
+  const r1 = g.appel(ficheComplete(g, riadh, id1, { picking_id: 600 }));
+  assert.ok(r1.ok, r1.erreur); assert.equal(r1.reception, 'RCP2612-03021');
+  let l = g.lire_('Receptions').find((x) => x.id === id1);
+  assert.equal(l.reception, 'RCP2612-03021'); assert.match(String(l.odoo), /essai/);
   assert.ok(!g.odoo.ecritures.length, 'essai : rien écrit dans Odoo');
+  assert.match(g.mails.pop().htmlBody, /jointe à la réception Odoo <b>RCP2612-03021<\/b>/);
+  // une réception d'un autre fournisseur est refusée
+  assert.ok(!g.appel(ficheComplete(g, riadh, 'REC-20261213-104000-aut', { picking_id: 601 })).ok);
+  // réel : PDF joint sur stock.picking 600
   g.setReglage_('mode', 'reel');
   const id2 = 'REC-20261213-111500-abc';
-  assert.ok(g.appel(ficheComplete(g, louay, id2)).ok);
-  g.adminRattacher(k, id2, 600);
+  assert.ok(g.appel(ficheComplete(g, louay, id2, { picking_id: 600 })).ok);
   l = g.lire_('Receptions').find((x) => x.id === id2);
-  assert.equal(l.odoo, 'joint au contrôle QC00486');
-  const w = g.odoo.ecritures.pop();
-  assert.equal(w.model, 'ir.attachment'); assert.equal(w.args[0].res_model, 'quality.check'); assert.equal(w.args[0].res_id, 486);
+  assert.equal(l.reception, 'RCP2612-03021');
+  const w = g.odoo.ecritures.filter((x) => x.model === 'ir.attachment').pop();
+  assert.equal(w.args[0].res_model, 'stock.picking'); assert.equal(w.args[0].res_id, 600);
   assert.match(g.adminPdfReception(k, id2).nom, /^Reception-LARPLAST-.*\.pdf$/);
+  // ZIP des PDF de la liste
+  const z = g.adminZipReceptions(k, [id, id1, id2], 0, 'Receptions-LARPLAST-2026');
+  assert.equal(z.n, 3); assert.equal(z.suivant, null); assert.match(z.nom, /^Receptions-LARPLAST-2026\.zip$/);
+  assert.throws(() => g.adminZipReceptions(k, [], 0, 'x'), /Aucune fiche/);
+  assert.equal(typeof g.adminRattacher, 'undefined', 'rattachement manuel retiré de l\'admin');
+  // garde-fous Odoo inchangés
   assert.throws(() => g.odoo_('ir.attachment', 'create', [{ res_model: 'res.partner', res_id: 1 }]), /interdite/);
+  assert.throws(() => g.odoo_('ir.attachment', 'create', [{ res_model: 'quality.check', res_id: 486 }]), /interdite/);
   assert.throws(() => g.odoo_('quality.check', 'write', [[486], { quality_state: 'pass' }]), /interdite/);
+});
+
+test('rattachement de nuit : une seule réception validée du fournisseur à ±2 jours → jointe ; sinon rien', () => {
+  const { g, riadh } = pret();
+  const now = new Date().toISOString().replace('T', ' ').slice(0, 19);
+  g.odoo.pickings.forEach((p) => { if (p.id === 600) { p.state = 'done'; p.date_done = now; } });
+  const id = 'REC-20261213-120000-nui';
+  assert.ok(g.appel(ficheComplete(g, riadh, id)).ok);
+  const faits = g.rattacherNuit_();
+  assert.equal(faits.length, 1, JSON.stringify(faits));
+  const l = g.lire_('Receptions').find((x) => x.id === id);
+  assert.equal(l.reception, 'RCP2612-03021'); assert.match(String(l.odoo), /automatique la nuit/);
+  assert.equal(g.rattacherNuit_().length, 0, 'déjà rattachée, et réception déjà prise');
 });
 
 test('contrôle après envoi : Odoo relu ; conforme = rien ; différence = statut anomalie + mail ANOMALIE', () => {

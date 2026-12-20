@@ -69,7 +69,7 @@ test('alerte qualité en mode RÉEL depuis la réception : alerte Odoo à l’é
   g.odoo.etapesAlerte = [{ id: 5, name: 'Signalée par le dépôt' }];
   g.odoo.etiquettesAlerte = [{ id: 7, name: 'Percé / fuite' }];
   const id = 'AQT-20261220-213500-fghij', p1 = photo(g, riadh, id), p2 = photo(g, riadh, id);
-  const r = ok(g.appel({ action: 'aq_envoyer', jeton: riadh, ...base(id, [p1, p2]), lieu: 'reception', fournisseur_id: 40, reception_id: 'REC-20261220-210000-xyz12',
+  const r = ok(g.appel({ action: 'aq_envoyer', jeton: riadh, ...base(id, [p1, p2]), lieu: 'reception', fournisseur_id: 40, reception_id: 'REC-20261220-210000-xyz12', picking_id: 600,
     defauts: ['Percé / fuite', 'Autre'], precisions: 'Cartons mouillés', isole: 'non' }));
   assert.equal(r.essai, false);
   assert.equal(r.odoo, 'QA00021');
@@ -79,6 +79,7 @@ test('alerte qualité en mode RÉEL depuis la réception : alerte Odoo à l’é
   assert.equal(v.partner_id, 40);
   assert.equal(v.product_id, 104);
   assert.equal(v.stage_id, 5);
+  assert.equal(v.picking_id, 600, 'Transfert = réception Odoo choisie (v5.4)');
   assert.deepEqual(v.tag_ids, [[6, 0, [7]]]);
   assert.equal(v.team_id, 1);
   assert.equal(v.x_studio_origine_de_la_nc, 'Réception fournisseur');
@@ -96,6 +97,7 @@ test('alerte qualité en mode RÉEL depuis la réception : alerte Odoo à l’é
   const v2 = g.odoo.ecritures.filter((e) => e.model === 'quality.alert')[1].args[0];
   assert.equal(v2.x_studio_origine_de_la_nc, 'Préparation');
   assert.equal(v2.x_studio_stock_isole, 'Pas de stock');
+  assert.equal(v2.picking_id, undefined, 'pas de Transfert hors réception');
 });
 
 test('liste blanche Odoo : seule la création d’alerte est permise en plus (pas de modification ni de suppression)', () => {

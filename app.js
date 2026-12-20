@@ -911,6 +911,35 @@
   function enteteRec(sous) { return entete('Réception', sous || (R && R.fournisseur ? R.fournisseur.nom : 'Fiche de contrôle'), '<button id="ret">Accueil</button>'); }
   function retourAccueil() { document.getElementById('ret').onclick = () => accueil(); }
 
+  /** Étape 1 bis (v5.4) : la réception Odoo de cette livraison. 0 → on continue sans, 1 → choisie d'office, plusieurs → liste.
+   *  La fiche PDF y sera jointe à la fin. Sans réseau ou sans réception, on continue : le relais rattache la nuit. */
+  async function recReceptionOdoo(force) {
+    let liste = [];
+    try { liste = (await attendre('Recherche des réceptions Odoo…', () => api('rec_odoo', { fournisseur_id: R.fournisseur.id }))).receptions || []; } catch (e) { liste = []; }
+    R.odooListe = liste;
+    if (!liste.length) { R.picking = null; garderRec(); return recProduits(); }
+    if (liste.length === 1 && !force) { R.picking = liste[0]; garderRec(); return recProduits(); }
+    recChoixReception();
+  }
+  function recChoixReception() {
+    const liste = R.odooListe || [];
+    const fr = (d) => d ? new Date(d).toLocaleDateString('fr-FR') : '';
+    A.innerHTML = enteteRec() + `<div class="scr">${etape(1, 'Choisis la <b>réception Odoo</b> de cette livraison (regarde le n° de commande sur le BL). La fiche y sera jointe.')}
+      ${liste.map((x, i) => `<button class="c emp" data-i="${i}"><b>${esc(x.name)}</b>${x.origine ? ' · ' + esc(x.origine) : ''}
+        <div class="mut">${x.validee ? 'Validée le ' + fr(x.validee) : 'Prévue le ' + fr(x.prevue)} · ${x.articles.length} article(s)</div>
+        <div class="mut">${esc(x.articles.slice(0, 4).map((a) => a.nom).join(', '))}${x.articles.length > 4 ? '…' : ''}</div></button>`).join('')}
+      <button class="btn sec" id="aucune">La livraison n'est pas dans la liste</button></div>`;
+    retourAccueil();
+    A.querySelectorAll('[data-i]').forEach((b) => b.onclick = () => { R.picking = liste[Number(b.dataset.i)]; garderRec(); recAller(); });
+    document.getElementById('aucune').onclick = () => { R.picking = null; garderRec(); recAller(); };
+  }
+  /** Produits saisis absents de la réception Odoo choisie (avertissement, ne bloque pas). */
+  function horsReception() {
+    if (!R.picking || !R.picking.articles) return [];
+    const ok = new Set(R.picking.articles.map((a) => String(a.pid)));
+    return numsProduits().map((n) => R.produits[n] || {}).filter((x) => x.pid && !ok.has(String(x.pid))).map((x) => x.ref || x.nom);
+  }
+
   /** Étape 1 : le fournisseur. */
   function recFournisseur() {
     A.innerHTML = enteteRec('Nouvelle fiche') + `<div class="scr">${recRef.essai ? '<div class="alert warn">MODE ESSAI : la fiche est marquée ESSAI.</div>' : ''}
@@ -926,8 +955,8 @@
       l.querySelectorAll('[data-f]').forEach((b) => b.onclick = () => {
         const f = recRef.fournisseurs.find((x) => String(x.id) === b.dataset.f);
         const reponses = {}; lignesFiche().forEach((l) => { if ((l[3] || {}).defaut) reponses[l[0]] = { v: l[3].defaut }; });
-        R = { id: nouvelId(), debut: new Date().toISOString(), fournisseur: f, reponses, photos: [], nbProduits: 1, produits: {}, aSignaler: false, remarque: '' };
-        garderRec(); recProduits();
+        R = { id: nouvelId(), debut: new Date().toISOString(), fournisseur: f, reponses, photos: [], nbProduits: 1, produits: {}, aSignaler: false, remarque: '', picking: null };
+        garderRec(); recReceptionOdoo();
       });
     };
     q.oninput = montrer; montrer();
@@ -1176,6 +1205,8 @@
     const nums = numsProduits(), sc = scoreRec();
     A.innerHTML = enteteRec() + `<div class="scr">${etape(5, 'Vérifie tout. <b>Touche une photo</b> pour la refaire ou la supprimer.')}
       <div class="c"><div class="row"><b>${esc(R.fournisseur.nom)}</b><button class="lien" id="fiche">Modifier la fiche</button></div>
+        <div class="row"><span class="mut">Réception Odoo : <b>${R.picking ? esc(R.picking.name) : 'aucune (rattachement automatique la nuit)'}</b></span>${(R.odooListe || []).length ? '<button class="lien" id="chgRec">Changer</button>' : ''}</div>
+        ${horsReception().length ? `<div class="alert warn">Pas dans la réception ${esc(R.picking.name)} : ${esc(horsReception().join(', '))}. Vérifie l'article ou la réception choisie.</div>` : ''}
         <div class="score" style="color:${COUL[sc.couleur]}">Score ${pctFr(sc.pct)} <small>(${sc.pts}/${sc.max} points)</small></div>
         <div class="mut">${nc.length ? `<span class="rouge">${nc.length} point(s) NC</span> : ${esc(nc.join(', '))}` : 'Tous les points sont C ou N/A.'}</div></div>
       <div class="c"><div class="row"><h3>Documents (${docs.length})</h3><button class="lien" id="docs">Ajouter</button></div><div class="phs">${docs.map((p) => vig(p, `data-id="${p.id}"`)).join('')}</div></div>
@@ -1190,6 +1221,7 @@
     retourAccueil();
     A.querySelectorAll('[data-id]').forEach((b) => b.onclick = () => editerPhoto(b.dataset.id, recRevue));
     document.getElementById('fiche').onclick = recFiche;
+    const chg = document.getElementById('chgRec'); if (chg) chg.onclick = recChoixReception;
     document.getElementById('aqRec').onclick = () => { garderRec(); alerteQualite(R); };
     document.getElementById('docs').onclick = recDocs;
     document.getElementById('prods').onclick = recProduits;
@@ -1207,7 +1239,7 @@
     try {
       const produits = {}; numsProduits().forEach((n) => { const x = R.produits[n] || {}; produits[n] = { pid: x.pid || '', libre: x.libre || '', qte: x.qte }; });
       r = await attendre('Création de la fiche et envoi du mail…', () => api('rec_terminer', { rec_id: R.id, debut: R.debut, fournisseur: R.fournisseur, reponses: R.reponses,
-        produits, aSignaler: !!R.aSignaler, remarque: R.remarque, photos: R.photos.map(({ id, type, produit }) => ({ id, type, produit })) }));
+        produits, picking_id: R.picking ? R.picking.id : '', aSignaler: !!R.aSignaler, remarque: R.remarque, photos: R.photos.map(({ id, type, produit }) => ({ id, type, produit })) }));
     } catch (e) { bipAlerte(); alert('Envoi impossible : ' + e.message + '. Rien n\'est perdu, réessaie.'); return recRevue(); }
     const fournisseur = R.fournisseur.nom; R = null; garderRec();
     const top = r.couleur === 'vert' && !r.signale;
@@ -1215,6 +1247,7 @@
     A.innerHTML = entete('Réception terminée', fournisseur) +
       `<div class="scr"><div class="c centre">${jauge(r.score, null, COUL[r.couleur || 'gris'])}
         <b>${esc(fournisseur)}</b><div class="mut">Score ${pctFr(r.score)} (${esc(r.points || '')} points)${r.signale ? ' · signalé à l\'achat' : ''}</div>
+        ${r.reception ? `<div class="mut">Fiche jointe à la réception Odoo <b>${esc(r.reception)}</b></div>` : ''}
         ${r.alertes ? `<div class="rouge">${r.alertes} info(s) Odoo à corriger signalée(s) à l'achat</div>` : ''}</div>
         ${r.erreur ? `<div class="alert warn">Attention : ${esc(r.erreur)}</div>` : '<p class="mut centre">La fiche PDF a été envoyée par mail au dépôt et aux emballages.</p>'}
         <button class="btn grand" id="autre">Nouvelle réception</button><button class="btn sec" id="acc">Accueil</button></div>`;
@@ -1242,7 +1275,7 @@
     f.querySelectorAll('[data-r]').forEach((b) => b.onclick = () => {
       f.remove();
       if (b.dataset.r !== '1') return;
-      Q = { id: aqId(), appele: true, lieu: depuis ? 'reception' : 'stockage', reception_id: depuis ? depuis.id : '', fournisseur_id: depuis && depuis.fournisseur ? depuis.fournisseur.id : '',
+      Q = { id: aqId(), appele: true, lieu: depuis ? 'reception' : 'stockage', reception_id: depuis ? depuis.id : '', picking_id: depuis && depuis.picking ? depuis.picking.id : '', fournisseur_id: depuis && depuis.fournisseur ? depuis.fournisseur.id : '',
         retour: depuis ? 'rec' : 'acc', produit: null, defauts: [], precisions: '', quantite: '', emplacement: '', isole: '', photos: [],
         choix: depuis ? numsProduits().map((n) => depuis.produits[n]).filter((x) => x && x.pid).map((x) => ({ id: x.pid, ref: x.ref, nom: x.nom })) : [] };
       if (Q.choix.length === 1) Q.produit = Q.choix[0];
@@ -1315,7 +1348,7 @@
   async function aqEnvoyer() {
     let r;
     try {
-      r = await attendre('Envoi de l’alerte…', () => api('aq_envoyer', { aq_id: Q.id, appele: true, lieu: Q.lieu, reception_id: Q.reception_id, fournisseur_id: Q.fournisseur_id,
+      r = await attendre('Envoi de l’alerte…', () => api('aq_envoyer', { aq_id: Q.id, appele: true, lieu: Q.lieu, reception_id: Q.reception_id, picking_id: Q.picking_id || '', fournisseur_id: Q.fournisseur_id,
         produit_id: Q.produit.id, defauts: Q.defauts, precisions: Q.precisions, quantite: Q.quantite, emplacement: Q.emplacement, isole: Q.isole, photos: Q.photos.map((p) => p.id) }));
     } catch (e) { bipAlerte(); return aqFormulaire('Envoi impossible : ' + e.message + '. Rien n’est perdu, réessaie.'); }
     const retour = Q.retour; Q = null; bipOk();
