@@ -892,7 +892,7 @@
   }
   /** Score de la fiche, même calcul que le relais (logique.js) : NC = tous les points, la moitié si corrigé sur place, ou au prorata des cartons. */
   function scoreRec() {
-    const sc = L.scoreFiche(recRef.fiche, R.reponses, ctxRec()), pct = sc.pct, s = recRef.fiche.seuils || { vert: 90, orange: 75 };
+    const sc = L.scoreFiche(recRef.fiche, R.reponses, ctxRec()), pct = sc.pct, s = recRef.fiche.seuils || { vert: 90, orange: 70 };
     return { pts: String(sc.points).replace('.', ','), max: sc.max, pct, couleur: pct === null ? 'gris' : pct >= s.vert ? 'vert' : pct >= s.orange ? 'orange' : 'rouge' };
   }
   const COUL = { vert: '#1e8449', orange: '#d68910', rouge: '#c0392b', gris: '#7f8c8d' };
@@ -1770,7 +1770,7 @@
     const inv = type === 'inventaire';
     A.innerHTML = entete(inv ? 'Inventaire' : 'Réception', 'Historique (90 jours)', '<button id="ret">Retour</button>') + `<div class="scr">
       ${conseil(inv ? 'Les inventaires terminés. Touche une ligne pour télécharger le rapport (PDF).' : 'Les fiches de réception terminées. Touche une ligne pour télécharger la fiche (PDF).')}
-      ${h.lignes.length ? h.lignes.map((l) => `<button class="c emp" data-id="${esc(l.id)}" ${l.pdf ? '' : 'disabled'}><div class="row"><b>${esc(l.titre)}</b><span class="pill ${inv ? (l.ecarts ? 'warn' : 'ok') : l.score === null ? 'info' : l.score >= 90 ? 'ok' : l.score >= 75 ? 'warn' : 'bad'}">${inv ? l.ecarts + ' écart' + (l.ecarts > 1 ? 's' : '') : l.score === null ? 'sans score' : String(l.score).replace('.', ',') + ' %'}</span></div>
+      ${h.lignes.length ? h.lignes.map((l) => `<button class="c emp" data-id="${esc(l.id)}" ${l.pdf ? '' : 'disabled'}><div class="row"><b>${esc(l.titre)}</b><span class="pill ${inv ? (l.ecarts ? 'warn' : 'ok') : l.score === null ? 'info' : l.score >= 90 ? 'ok' : l.score >= 70 ? 'warn' : 'bad'}">${inv ? l.ecarts + ' écart' + (l.ecarts > 1 ? 's' : '') : l.score === null ? 'sans score' : String(l.score).replace('.', ',') + ' %'}</span></div>
         <small class="mut">${jourMois(l.date)} · ${esc(l.nom)}${l.signale ? ' · signalée à l’achat' : ''}${l.essai ? ' · essai' : ''}${l.pdf ? '' : ' · pas de PDF'}</small></button>`).join('') : '<p class="mut centre">Rien sur les 90 derniers jours.</p>'}</div>`;
     document.getElementById('ret').onclick = retour;
     A.querySelectorAll('[data-id]').forEach((b) => b.onclick = () => pdfVers('doc_pdf', { type, id: b.dataset.id }));

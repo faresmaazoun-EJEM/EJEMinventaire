@@ -49,8 +49,8 @@ var FICHE_RECEPTION = {
       ['b3_palette', 'Nombre de cartons par palette conforme à l’ancien stock', 1, { fix: [['palette', 'Palette refaite']] }]] }
   ],
   // Score : C = poids ; NC = points perdus (tous, la moitié si corrigé sur place, ou au prorata des cartons) ; N/A ne compte pas.
-  // Couleurs : vert >= 90 %, orange >= 75 %, rouge en dessous.
-  seuils: { vert: 90, orange: 75 },
+  // Couleurs : vert >= 90 %, orange >= 70 %, rouge en dessous.
+  seuils: { vert: 90, orange: 70 },
   actions: [['acheteur', 'Informer l’acheteur'], ['autre', 'Autre (préciser)']],
   // Axe d'amélioration proposé au fournisseur pour chaque NC (encadré du PDF et du mail, à partager avec lui).
   ameliorations: {
