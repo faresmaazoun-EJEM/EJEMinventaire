@@ -1912,6 +1912,20 @@ var FICHE_RECEPTION = {
   // Couleurs : vert >= 90 %, orange >= 75 %, rouge en dessous.
   seuils: { vert: 90, orange: 75 },
   actions: [['acheteur', 'Informer l’acheteur'], ['autre', 'Autre (préciser)']],
+  // Axe d'amélioration proposé au fournisseur pour chaque NC (encadré du PDF et du mail, à partager avec lui).
+  ameliorations: {
+    b0_camion: 'Livrer avec un camion propre, sans odeur ni trace de nuisibles (nettoyage du plateau avant chargement).',
+    b1_code: 'Coller sur chaque carton une étiquette avec le code produit.',
+    b1_qte: 'Respecter la quantité par carton convenue (PCB), sans carton incomplet ni vrac.',
+    b1_fab: 'Indiquer le nom du fabricant sur l’étiquette de chaque carton.',
+    b1_cb: 'Imprimer un code-barres lisible sur chaque carton.',
+    b1_cert: 'Indiquer sur l’étiquette le n° d’attestation sanitaire, identique à celui transmis à EJEM.',
+    b2_sleeve: 'Conditionner le produit en sleeves / sacs comme convenu, avec la quantité habituelle par sleeve.',
+    b2_cbsleeve: 'Imprimer un code-barres sur chaque sleeve / sac.',
+    b2_etat: 'Mieux protéger les cartons pendant le transport (cartons plus solides, film, cornières, palettes stables).',
+    b2_qte: 'Livrer exactement la quantité inscrite sur le BL et la facture.',
+    b3_palette: 'Garder le même nombre de cartons par palette que les livraisons précédentes.'
+  },
   // Libellés des lignes des anciennes versions (fiches déjà faites).
   anciennes: { b3_carton: 'Quantité par carton conforme au système (anciens arrivages)' },
   anciennesActions: { etiquette: 'Étiquette ajoutée', achat: 'Signalé à l’achat' }
@@ -2103,7 +2117,7 @@ function mailReception_(r, pdf) {
       (nc.length ? '<p>Points non conformes (l\'acheteur est informé par ce mail) :</p><ul>' + nc.map(function (x) { return '<li>' + esc_(x) + '</li>'; }).join('') + '</ul>' : '') +
       '<p>' + r.docs + ' photo(s) de documents, ' + r.produits + ' produit(s). Tout est dans le PDF joint (' + docIso_('reception').code + ' v' + docIso_('reception').version + ').</p>' +
       '<p><b>Achat :</b> vérifier les produits avec les documents et les photos, compléter dans Odoo les infos signalées en rouge, décider dans Odoo (contrôle qualité de la réception : Réussite ou Échec, consignes dans la note), puis rattacher cette fiche à la réception dans la page admin.</p>' +
-      (r.mode !== 'reel' ? '<p>Mode ESSAI.</p>' : '') + alerteCle_(),
+      ameliorationsHtml_(rep) + (r.mode !== 'reel' ? '<p>Mode ESSAI.</p>' : '') + alerteCle_(),
     attachments: [pdf]
   });
 }
@@ -2123,6 +2137,14 @@ function texteNC_(l, x, ctx, detail) {
   if (o.nb && x.nb) t += x.nb + ' carton(s) sur ' + (ctx.cartons || '?') + ', ';
   if (o.parProduit && x.bl) t += (detail || []).map(function (d) { return (d.ref || ('produit ' + d.n)) + ' : ' + (d.cartons === null ? '?' : d.cartons) + ' carton(s) reçu(s) / ' + (x.bl[d.n] === undefined ? '?' : x.bl[d.n]) + ' sur le BL'; }).join(' ; ') + ', ';
   return t + libelleAction_(x) + (corrigeSurPlace_(l, x) && !o.nb ? ' (corrigé sur place)' : '');
+}
+/** Encadré « Axes d'amélioration pour le fournisseur » : une ligne par contrôle non conforme. */
+function ameliorationsHtml_(rep) {
+  var l = [];
+  FICHE_RECEPTION.blocs.forEach(function (b) { b.lignes.forEach(function (x) { if ((rep[x[0]] || {}).v === 'NC' && FICHE_RECEPTION.ameliorations[x[0]]) l.push([x[1], FICHE_RECEPTION.ameliorations[x[0]]]); }); });
+  if (!l.length) return '';
+  return '<div style="border:2px solid #714B67;padding:6px 10px;margin:8px 0;page-break-inside:avoid"><b>Axes d’amélioration pour le fournisseur</b><ul style="margin:2px 0">' +
+    l.map(function (x) { return '<li><b>' + esc_(x[0]) + '</b> : ' + esc_(x[1]) + '</li>'; }).join('') + '</ul></div>';
 }
 function nombreFr_(n) { return String(Math.round(Number(n || 0) * 100) / 100).replace('.', ','); }
 
@@ -2160,7 +2182,7 @@ function pdfReception_(r, photos) {
     (r.signalement ? '<p style="color:#c0392b"><b>À signaler à l\'achat :</b> ' + esc_(r.remarque) + '</p>' : (r.remarque ? '<p><b>Remarque :</b> ' + esc_(r.remarque) + '</p>' : '')) +
     '<h2>Produits reçus</h2>' + tableProduits_(detail) +
     '<table><tr><th>Décision de l\'achat (dans Odoo, contrôle qualité de la réception)</th><th>Visa magasinier</th></tr>' +
-    '<tr><td style="height:40px">Réussite / Échec et consignes : voir Odoo</td><td>' + esc_(r.nom) + ' (connecté par code personnel)</td></tr></table>' +
+    '<tr><td style="height:40px">Réussite / Échec et consignes : voir Odoo</td><td>' + esc_(r.nom) + ' (connecté par code personnel)</td></tr></table>' + ameliorationsHtml_(rep) +
     '<div style="page-break-before:always"></div><h2>Documents (facture, BL fournisseur)</h2>' +
     docs.map(function (p) { return '<div style="page-break-inside:avoid;margin-bottom:8px">' + img(p, '90%').replace('max-height:230px', 'max-height:820px') + '</div>'; }).join('') +
     '<div style="page-break-before:always"></div>' + produits + '</body></html>';

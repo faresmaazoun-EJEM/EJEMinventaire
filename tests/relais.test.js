@@ -512,6 +512,8 @@ test('réception : PDF unique, mail aux 2 adresses, photos temporaires à la cor
   assert.match(html, /Pourquoi ce score \?<\/b><br>Points obtenus 21,8 sur 22 points possibles = 21,8 ÷ 22 = <b>99,1 %/);
   assert.match(html, /État du carton[^<]* : 5 carton\(s\) sur 50, Carton changé \+ Informer l’acheteur : −0,2 point</);
   assert.match(html, /Non comptés \(N\/A[^<]*: Code à barres sur le sleeve/);
+  assert.match(html, /Axes d’amélioration pour le fournisseur<\/b><ul[^>]*><li><b>État du carton[^<]*<\/b> : Mieux protéger les cartons/);
+  assert.match(m.htmlBody, /Axes d’amélioration pour le fournisseur/);
   assert.equal(l.score, '99.1'); assert.equal(l.cartons, '50'); assert.equal(l.version, '08'); assert.equal(JSON.parse(l.detail)[0].palettes, 2);
   assert.equal(l.fournisseur, 'LARPLAST'); assert.equal(l.nc, '1'); assert.equal(l.produits, '2'); assert.equal(l.docs, '2'); assert.equal(l.mode, 'essai');
   assert.ok(Object.values(g.dossiers).some((d) => /photos/.test(d.nom || '') && d.corbeille), 'dossier photos à la corbeille');
