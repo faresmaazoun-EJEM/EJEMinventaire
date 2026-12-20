@@ -18,7 +18,7 @@ function cibles_() { try { return JSON.parse(reglage_('kpi_cibles', '{}')) || {}
 /** KPI des n derniers mois, avec la cible en vigueur à la fin de chaque mois. */
 function kpi_(n, maintenant) {
   var mois = derniersMois_(n || 6, maintenant), debut = utcOdoo_(new Date(mois[mois.length - 1] + '-01T00:00:00Z').getTime() - 86400000);
-  var parMois = {}; mois.forEach(function (m) { parMois[m] = { bl: [], rec: 0, fiches: 0, scores: [], qualite: { pass: 0, fail: 0 } }; });
+  var parMois = {}; mois.forEach(function (m) { parMois[m] = { bl: [], rec: 0, fiches: 0, scores: [] }; });
   var erreurs = [];
   try {
     odoo_('stock.picking', 'search_read', [domaineBL_().concat([['state', '=', 'done'], ['date_done', '>=', debut]])], { fields: ['date_done'] })
@@ -26,12 +26,6 @@ function kpi_(n, maintenant) {
     odoo_('stock.picking', 'search_read', [[['picking_type_id', '=', TYPE_RECEPTION_DEPOT], ['state', '=', 'done'], ['date_done', '>=', debut]]], { fields: ['date_done'] })
       .forEach(function (p) { var m = parMois[moisDe_(isoOdoo_(p.date_done))]; if (m) m.rec++; });
   } catch (e) { erreurs.push('Odoo : ' + e.message); }
-  var qualiteOk = true;
-  try {
-    odoo_('quality.check', 'search_read', [[['picking_id.picking_type_id', '=', TYPE_RECEPTION_DEPOT], ['quality_state', 'in', ['pass', 'fail']], ['control_date', '>=', debut]]],
-      { fields: ['quality_state', 'control_date'] })
-      .forEach(function (c) { var m = parMois[moisDe_(isoOdoo_(c.control_date))]; if (m) m.qualite[c.quality_state]++; });
-  } catch (e) { qualiteOk = false; erreurs.push('Contrôles qualité illisibles avec ce compte Odoo'); }
   lire_('Receptions').forEach(function (r) { var m = parMois[moisDe_(r.fin)]; if (m) { m.fiches++; if (r.score !== '' && r.score !== undefined) m.scores.push(Number(r.score)); } });
   var ctl = derniersControles_();
   var controles = Object.keys(ctl).map(function (k) { var c = ctl[k]; return { bl_id: Number(c.bl_id), statut: c.statut, fin: c.fin, lignes: JSON.parse(c.lignes || '[]'), mois: moisDe_(c.fin) }; });
@@ -41,7 +35,7 @@ function kpi_(n, maintenant) {
   var lignes = mois.map(function (m, i) {
     var x = parMois[m];
     var r = kpiMois_({ mois: m, blValides: x.bl, controles: controles.filter(function (c) { return c.mois === m; }), receptionsOdoo: x.rec, fiches: x.fiches, scores: x.scores,
-      qualite: qualiteOk ? x.qualite : null, couverture: i === 0 ? couverture : null });
+      couverture: i === 0 ? couverture : null });
     var fin = m + '-31';
     KPI_DEF.forEach(function (d) { r[d.k].cible = cibleA_(cib[d.k], fin); });
     return r;

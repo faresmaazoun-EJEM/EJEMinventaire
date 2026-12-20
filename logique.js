@@ -79,6 +79,47 @@
     return s.join(' · ');
   }
 
-  const api = { norm, indexCodes, filtreLecture, bouger, totalPalettes, cadence, colisage, texteColisage };
+  /**
+   * Règles de la fiche de réception v08 (mêmes calculs sur le téléphone, logique.js, et dans le relais, Metier.gs).
+   * ctx = { cartons: cartons reçus (tous produits), alim: au moins un article alimentaire }.
+   */
+  function optsLigne_(l) { return l[3] || {}; }
+  /** Réponse effective : N/A d'office si la ligne ne s'applique pas (pas d'article alimentaire, sleeve N/A…). */
+  function reponseLigne_(l, rep, ctx) {
+    var o = optsLigne_(l), x = (rep || {})[l[0]] || {};
+    if (o.alim && ctx && ctx.alim === false) return { v: 'NA', auto: 'alim' };
+    if (o.si) { var y = (rep || {})[o.si] || {}; if (y.v !== 'C' && y.v !== 'NC') return { v: 'NA', auto: 'si' }; }
+    return x;
+  }
+  /** Actions cochées d'une NC (liste de codes ; une ancienne fiche n'en a qu'une dans « action »). */
+  function actionsNC_(x) { return x && x.actions && x.actions.length ? x.actions : x && x.action ? [x.action] : []; }
+  function corrigeSurPlace_(l, x) {
+    var a = actionsNC_(x);
+    return (optsLigne_(l).fix || []).some(function (f) { return a.indexOf(f[0]) >= 0; });
+  }
+  /** Points perdus par une NC : au prorata des cartons (lignes « nb »), sinon la moitié si corrigée sur place, sinon tout. */
+  function perteLigne_(l, x, ctx) {
+    var w = Number(l[2] || 1), o = optsLigne_(l), p = w;
+    if (o.nb) {
+      var c = Number(ctx && ctx.cartons) || 0, n = Math.max(0, Number(x && x.nb) || 0);
+      p = c > 0 ? w * Math.min(n, c) / c : w;
+    } else if (corrigeSurPlace_(l, x)) p = w / 2;
+    return Math.round(p * 100) / 100;
+  }
+  /** Score pondéré de la fiche. */
+  function scoreFicheV8_(F, rep, ctx) {
+    var pts = 0, max = 0;
+    F.blocs.forEach(function (b) {
+      b.lignes.forEach(function (l) {
+        var x = reponseLigne_(l, rep, ctx), w = Number(l[2] || 1);
+        if (x.v === 'C') { pts += w; max += w; } else if (x.v === 'NC') { max += w; pts += w - perteLigne_(l, x, ctx); }
+      });
+    });
+    pts = Math.round(pts * 100) / 100;
+    return { points: pts, max: max, pct: max ? Math.round(pts / max * 1000) / 10 : null };
+  }
+
+  const api = { norm, indexCodes, filtreLecture, bouger, totalPalettes, cadence, colisage, texteColisage,
+    reponseLigne: reponseLigne_, actionsNC: actionsNC_, corrigeSurPlace: corrigeSurPlace_, perteLigne: perteLigne_, scoreFiche: scoreFicheV8_ };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else racine.Logique = api;
 })(this);

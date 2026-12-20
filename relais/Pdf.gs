@@ -30,7 +30,7 @@ var STYLE_PDF_ = 'body{font-family:Arial,sans-serif;font-size:10pt;color:#222}h1
 /* ===================== Mise en page « document qualité » (ISO) ===================== */
 // Codes PROVISOIRES (sauf réception), modifiables dans admin › Réglages ; à aligner sur le projet ISO.
 var DOCS_ISO_DEFAUT = {
-  reception: { titre: 'Fiche de réception & contrôle', code: 'FOR-LOG-02', version: '07', procedure: 'PRO-LOG-01', date: '13/12/2026' },
+  reception: { titre: 'Fiche de réception & contrôle', code: 'FOR-LOG-02', version: '08', procedure: 'PRO-LOG-01', date: '20/12/2026' },
   inventaire: { titre: 'Rapport d\'inventaire', code: 'FOR-LOG-10', version: '01', procedure: 'PRO-LOG-02', date: '15/12/2026' },
   pointage: { titre: 'Pointage du bon de livraison', code: 'FOR-LOG-11', version: '01', procedure: 'PRO-LOG-03', date: '15/12/2026' },
   bilan: { titre: 'Bilan journalier du pointage BL', code: 'FOR-LOG-12', version: '01', procedure: 'PRO-LOG-03', date: '15/12/2026' },
