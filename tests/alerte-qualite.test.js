@@ -90,6 +90,12 @@ test('alerte qualité en mode RÉEL depuis la réception : alerte Odoo à l’é
   assert.equal(g.odoo.ecritures.filter((e) => e.model === 'ir.attachment').length, 0, 'plus de pièce jointe (trombone)');
   assert.doesNotMatch(g.mails[0].subject, /ESSAI/);
   assert.match(g.mails[0].htmlBody, /QA00021 créée/);
+  // Préparation et « Pas de stock » sont envoyés tels quels (choix ajoutés dans Odoo le 20/12/2026)
+  const id2 = 'AQT-20261220-214000-klmno', q1 = photo(g, riadh, id2);
+  ok(g.appel({ action: 'aq_envoyer', jeton: riadh, ...base(id2, [q1]), lieu: 'preparation', isole: 'aucun' }));
+  const v2 = g.odoo.ecritures.filter((e) => e.model === 'quality.alert')[1].args[0];
+  assert.equal(v2.x_studio_origine_de_la_nc, 'Préparation');
+  assert.equal(v2.x_studio_stock_isole, 'Pas de stock');
 });
 
 test('liste blanche Odoo : seule la création d’alerte est permise en plus (pas de modification ni de suppression)', () => {

@@ -795,6 +795,22 @@ test('évaluation des fournisseurs par année : 50/25/25, délais de l\'année, 
   assert.deepEqual(d.articles.map((x) => x.etat).sort(), ['alimentaire certifié', 'non alimentaire']);
   const pdf = g.adminFournisseurPdf(k, 40, 2026);
   assert.match(pdf.nom, /^Bilan-fournisseur-2026-LARPLAST/);
+  // Malus NC : 5 points par alerte de cause fournisseur, 20 au plus ; cause EJEM ignorée
+  assert.equal(G.scoreAvecMalus_(86.3, 1), 81.3);
+  assert.equal(G.scoreAvecMalus_(86.3, 9), 66.3, 'plafond 20 points');
+  assert.equal(G.scoreAvecMalus_(10, 4), 0, 'jamais sous 0');
+  assert.equal(G.scoreAvecMalus_(null, 3), null);
+  g.odoo.causesAlerte = [{ id: 1, name: 'Erreur de conditionnement fournisseur' }, { id: 2, name: 'Défaut de fabrication' }];
+  g.odoo.alertesQualite = [{ id: 1, name: 'QA00030', partner_id: [43, 'Contact LARPLAST'], reason_id: 2 }, { id: 2, name: 'QA00031', partner_id: [40, 'LARPLAST'], reason_id: 1 },
+    { id: 3, name: 'QA00032', partner_id: [40, 'LARPLAST'], reason_id: 5 }];
+  const rm = g.adminFournisseurs(k, true, 2026), lm = rm.fournisseurs.find((f) => f.id === 40);
+  assert.deepEqual([lm.nNC, lm.malus, lm.scoreBase, lm.score], [2, 10, 98.8, 88.8], 'contact rattaché à la société, cause EJEM (5) ignorée');
+  assert.match(g.adminFournisseurPdf(k, 40, 2026).nom, /LARPLAST/);
+  g.odoo.pasAlertes = true;
+  const rx = g.adminFournisseurs(k, true, 2026);
+  assert.ok(rx.erreurs.some((e) => /malus NC non appliqué/.test(e)));
+  assert.equal(rx.fournisseurs.find((f) => f.id === 40).score, 98.8);
+  g.odoo.pasAlertes = false; g.odoo.alertesQualite = [];
   // Odoo refuse les commandes d'achat : critère délais retiré, message
   g.odoo.pasAchats = true;
   const r2 = g.adminFournisseurs(k, true, 2026);

@@ -519,16 +519,18 @@ function afficherEvalFournisseurs() {
     '<div class="cartes"><div class="carte"><div class="carte-t"><b>KPI n° 1 : réceptions venant de fournisseurs classés A</b></div><div style="text-align:center">' + jaugeSvg(k.v, null) +
     '<div class="aide">' + k.recA + ' / ' + k.recT + ' réceptions ' + r.annee + ' · ' + k.a + ' A · ' + k.b + ' B · ' + k.c + ' C' + (k.sans ? ' · ' + k.sans + ' sans donnée' : '') + '</div>' +
     '<div class="aide">Calculé le ' + new Date(r.calcule_le).toLocaleString('fr-FR') + '</div></div></div></div>' +
-    '<table><thead><tr><th>Fournisseur</th><th>Réceptions</th><th>Fiches réception (50 %)</th><th>Délais ' + r.annee + ' (25 %)</th><th class="aide">Délais Odoo 12 mois (info)</th><th>Attestation (25 %)</th><th>Score</th><th>Classe</th></tr></thead><tbody>' +
+    '<table><thead><tr><th>Fournisseur</th><th>Réceptions</th><th>Fiches réception (50 %)</th><th>Délais ' + r.annee + ' (25 %)</th><th class="aide">Délais Odoo 12 mois (info)</th><th>Attestation (25 %)</th><th>Malus NC</th><th>Score</th><th>Classe</th></tr></thead><tbody>' +
     (r.fournisseurs.length ? r.fournisseurs.map(function (f) {
       return '<tr style="cursor:pointer" onclick="detailEvalF(' + f.id + ')"><td><b>' + esc(f.nom) + '</b></td><td>' + f.nRec + '</td>' +
         '<td>' + pcF(f.rec) + (f.nFiches ? ' <span class="aide">(' + f.nFiches + ' fiche' + (f.nFiches > 1 ? 's' : '') + ')</span>' : '') + '</td>' +
         '<td>' + pcF(f.delai) + '</td><td class="aide">' + (f.delaiOdoo === null ? '–' : pc(f.delaiOdoo)) + '</td>' +
-        '<td>' + pcF(f.att) + (f.tAtt ? ' <span class="aide">(' + f.nAtt + ' / ' + f.tAtt + ')</span>' : '') + '</td><td><b>' + pcF(f.score) + '</b></td><td>' + badgeF(f.classe) + '</td></tr>';
-    }).join('') : '<tr><td colspan="8" class="aide">Aucun fournisseur n\'a livré au dépôt en ' + r.annee + '.</td></tr>') + '</tbody></table>' +
+        '<td>' + pcF(f.att) + (f.tAtt ? ' <span class="aide">(' + f.nAtt + ' / ' + f.tAtt + ')</span>' : '') + '</td>' +
+        '<td' + (f.malus ? ' style="color:#c0392b" title="' + esc((f.nc || []).join(', ')) + '"' : '') + '>' + (f.malus ? '−' + f.malus + ' <span class="aide">(' + f.nNC + ' NC)</span>' : '–') + '</td>' +
+        '<td><b>' + pcF(f.score) + '</b></td><td>' + badgeF(f.classe) + '</td></tr>';
+    }).join('') : '<tr><td colspan="9" class="aide">Aucun fournisseur n\'a livré au dépôt en ' + r.annee + '.</td></tr>') + '</tbody></table>' +
     '<p class="aide"><b>Règles de calcul</b> : période du 01/01 au 31/12 ; seuls les fournisseurs ayant livré au dépôt (réception d\'achat d\'articles en vente) apparaissent. ' +
     'Fiches = moyenne des scores FOR-LOG-02 de l\'année. Délais = quantité reçue au plus tard le jour prévu ÷ quantité commandée (lignes prévues dans l\'année, même règle qu\'Odoo) ; le taux Odoo 12 mois glissants est affiché pour information. ' +
-    'Attestation = (articles alimentaires certifiés + articles non alimentaires) ÷ articles livrés dans l\'année. Critère sans donnée : poids réparti sur les autres. A ≥ 80, B 60–79, C &lt; 60, dès 1 réception. ' +
+    'Attestation = (articles alimentaires certifiés + articles non alimentaires) ÷ articles livrés dans l\'année. Malus NC = 5 points par alerte qualité de l\'année de cause fournisseur (Défaut de fabrication, Erreur de conditionnement fournisseur), 20 au plus, retirés du score. Critère sans donnée : poids réparti sur les autres. A ≥ 80, B 60–79, C &lt; 60, dès 1 réception. ' +
     'KPI = réceptions des fournisseurs A ÷ réceptions des fournisseurs notés.</p>';
 }
 function choixFournisseur() { var v = $('f-efo').value; if (v) detailEvalF(Number(v)); else $('t-evalfd').innerHTML = ''; }
@@ -562,8 +564,8 @@ function csvF(nom, lignes) {
 function nbF(v) { return v === null || v === undefined ? '' : String(v).replace('.', ','); }
 function excelFournisseurs() {
   if (!EF) return msg('Calcule d\'abord l\'évaluation.', false);
-  csvF('Evaluation-fournisseurs-' + EF.annee + '.csv', [['Fournisseur', 'Réceptions', 'Fiches réception %', 'Nb fiches', 'Délais ' + EF.annee + ' %', 'Délais Odoo 12 mois %', 'Attestation %', 'Articles conformes', 'Articles livrés', 'Score', 'Classe']]
-    .concat(EF.fournisseurs.map(function (f) { return [f.nom, f.nRec, nbF(f.rec), f.nFiches, nbF(f.delai), nbF(f.delaiOdoo), nbF(f.att), f.nAtt, f.tAtt, nbF(f.score), f.classe || '']; })));
+  csvF('Evaluation-fournisseurs-' + EF.annee + '.csv', [['Fournisseur', 'Réceptions', 'Fiches réception %', 'Nb fiches', 'Délais ' + EF.annee + ' %', 'Délais Odoo 12 mois %', 'Attestation %', 'Articles conformes', 'Articles livrés', 'NC fournisseur', 'Malus', 'Score', 'Classe']]
+    .concat(EF.fournisseurs.map(function (f) { return [f.nom, f.nRec, nbF(f.rec), f.nFiches, nbF(f.delai), nbF(f.delaiOdoo), nbF(f.att), f.nAtt, f.tAtt, f.nNC || 0, f.malus || 0, nbF(f.score), f.classe || '']; })));
 }
 function excelEvalF() {
   var d = EFD, f = d.fournisseur || { nom: 'fournisseur' };

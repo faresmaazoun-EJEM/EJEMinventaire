@@ -134,6 +134,8 @@ function odooFictif() {
     if (model === 'quality.alert.stage') return (o.etapesAlerte || []).filter((x) => dom[0][2].includes(x.name));
     if (model === 'quality.tag') return (o.etiquettesAlerte || []).filter((x) => dom[0][2].includes(x.name));
     if (model === 'quality.alert.team') return [{ id: 1 }];
+    if (model === 'quality.reason') return (o.causesAlerte || []).filter((x) => dom[0][2].includes(x.name));
+    if (model === 'quality.alert' && method === 'search_read') { if (o.pasAlertes) throw new Error('Accès refusé'); return (o.alertesQualite || []).filter((a) => dom[0][2].includes(a.reason_id)); }
     if (model === 'quality.alert') return args[0].map((id) => ({ id, name: 'QA00021' }));
     if (model === 'hr.employee') { if (o.pasRH) throw new Error('Accès refusé'); return o.employes; }
     if (model === 'hr.employee.public') return o.employes.map((e) => ({ id: e.id, name: e.name }));

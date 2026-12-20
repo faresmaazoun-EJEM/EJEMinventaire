@@ -131,9 +131,8 @@ function aqOdoo_(a, art, f, v, blobs) {
     (a.reception_id ? '<li>Fiche de réception : ' + esc_(a.reception_id) + '</li>' : '') + '</ul>' +
     '<p>L\'achat a été appelé par le dépôt avant l\'envoi. À l\'acheteuse de valider ou de rejeter la NC.</p>';
   var vals = { name: 'NC ' + (art.ref || art.nom) + ' – ' + a.defauts.split(', ')[0] + ' (' + a.lieu + ')', description: desc,
-    product_id: art.id, product_tmpl_id: art.tmpl, x_studio_origine_de_la_nc: v.lieu === 'reception' ? 'Réception fournisseur' : 'Stockage' };
+    product_id: art.id, product_tmpl_id: art.tmpl, x_studio_origine_de_la_nc: AQ_LIEUX[v.lieu], x_studio_stock_isole: AQ_ISOLE[v.isole] };
   if (f.id) vals.partner_id = f.id;
-  if (v.isole === 'oui' || v.isole === 'non') vals.x_studio_stock_isole = AQ_ISOLE[v.isole];
   var etape = aqIds_('quality.alert.stage', [AQ_ETAPE])[0];
   if (etape) vals.stage_id = etape;
   var tags = aqIds_('quality.tag', a.defauts.split(', '));
