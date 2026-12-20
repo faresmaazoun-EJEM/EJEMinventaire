@@ -755,26 +755,49 @@ test('réception v08 : actions multiples, moitié si corrigé sur place, prorata
   assert.equal(g.libelleAction_({ v: 'NC', action: 'achat' }), 'Signalé à l’achat');
 });
 
-test('évaluation des fournisseurs : score 50/25/25, critère sans donnée retiré, classes A/B/C (KPI n° 1)', () => {
+test('évaluation des fournisseurs par année : 50/25/25, délais de l\'année, attestation sur articles livrés, KPI pondéré', () => {
   const G = pret().g;
   assert.equal(G.scoreFournisseur_({ rec: 90, delai: null, att: 60 }), 80, 'délais absents : poids réparti');
   assert.equal(G.scoreFournisseur_({ rec: null, delai: null, att: null }), null);
   assert.deepEqual([80, 79.9, 60, 59.9, null].map((s) => G.classeFournisseur_(s)), ['A', 'B', 'B', 'C', null]);
+  const P = G.anneeFournisseurs_(2026, '2026-12-20T12:00:00Z');
+  assert.equal(new Date(P.debut).toISOString(), '2025-12-31T23:00:00.000Z', '01/01 minuit heure de Tunis');
   const { g, riadh } = pret();
   g.odoo.fournisseurs[0].on_time_rate = 50;
   g.odoo.fournisseurs.push({ id: 43, name: 'Contact LARPLAST', supplier_rank: 0, parent: 40 });
-  g.odoo.supplierinfo = [{ partner_id: [40, 'L'], product_tmpl_id: [104, 'E'], att: true }, { partner_id: [40, 'L'], product_tmpl_id: [105, 'F'] },
-    { partner_id: [43, 'C'], product_tmpl_id: [106, 'G'], att: true }, { partner_id: [40, 'L'], product_tmpl_id: [104, 'E'], att: true }];
+  // réception 600 (LARPLAST, 12/12) : F (non alimentaire) et E (alimentaire, sans attestation)
+  Object.assign(g.odoo.moves[3], { purchase_line_id: [70, 'L'], date: '2026-12-12 10:00:00' });
+  Object.assign(g.odoo.moves[4], { purchase_line_id: [71, 'L'], date: '2026-12-12 10:00:00' });
+  g.odoo.lignesAchat = [
+    { id: 70, partner_id: [40, 'L'], order_id: [9, 'PO123'], product_qty: 1000, date_planned: '2026-12-10 08:00:00', move_ids: [4] },  // reçu 2 jours en retard
+    { id: 71, partner_id: [43, 'C'], order_id: [9, 'PO123'], product_qty: 20000, date_planned: '2026-12-12 08:00:00', move_ids: [5] }, // à l'heure (contact)
+    { id: 72, partner_id: [40, 'L'], order_id: [8, 'PO100'], product_qty: 500, date_planned: '2025-06-01 08:00:00', move_ids: [] }     // autre année : ignoré
+  ];
   assert.ok(g.appel(ficheComplete(g, riadh, 'REC-20261219-101500-four')).ok);
   const k = g.props.ADMIN_KEY;
-  const r = g.adminFournisseurs(k, true);
+  const r = g.adminFournisseurs(k, true, 2026);
+  assert.equal(r.annee, 2026);
   const l = r.fournisseurs.find((f) => f.id === 40), a = r.fournisseurs.find((f) => f.id === 41);
-  assert.deepEqual([l.rec, l.nRec, l.delai, l.att, l.nAtt, l.tAtt], [100, 1, 50, 66.7, 2, 3], 'contact rattaché à sa société, article en double compté une fois');
-  assert.deepEqual([l.score, l.classe], [79.2, 'B']);
+  assert.deepEqual([l.nRec, l.rec, l.nFiches, l.delai, l.delaiOdoo], [1, 100, 1, 95.2, 50], 'délais = 20 000 à l\'heure / 21 000 commandés, contact rattaché');
+  assert.deepEqual([l.att, l.nAtt, l.tAtt, l.nonAlim, l.alimCert, l.alimSans], [50, 1, 2, 1, 0, 1], 'non alimentaire = conforme');
+  assert.deepEqual([l.score, l.classe], [86.3, 'A']);
   assert.deepEqual([a.score, a.classe], [null, null], 'aucune donnée : pas noté');
-  assert.deepEqual([r.kpi.v, r.kpi.n, r.kpi.t, r.kpi.b, r.kpi.sans], [0, 0, 1, 1, 1]);
-  g.odoo.pasDelais = true;
-  const r2 = g.adminFournisseurs(k, true);
+  assert.deepEqual([r.kpi.v, r.kpi.recA, r.kpi.recT, r.kpi.a, r.kpi.sans], [100, 1, 1, 1, 1], 'KPI pondéré par les réceptions');
+  // attestation ajoutée sur E : 100 %
+  g.odoo.produits[104].x_studio_attestation_sanitaire = 'PDF';
+  assert.equal(g.adminFournisseurs(k, true, 2026).fournisseurs.find((f) => f.id === 40).att, 100);
+  // autre année : personne n'a livré
+  assert.equal(g.adminFournisseurs(k, true, 2025).fournisseurs.length, 0);
+  // détail : réception, commande, retard, articles
+  const d = g.adminFournisseurDetail(k, 40, 2026);
+  assert.equal(d.receptions.length, 1);
+  assert.deepEqual([d.receptions[0].nom, d.receptions[0].commande, d.receptions[0].retard], ['RCP2612-03021', 'PO123', 2]);
+  assert.deepEqual(d.articles.map((x) => x.etat).sort(), ['alimentaire certifié', 'non alimentaire']);
+  const pdf = g.adminFournisseurPdf(k, 40, 2026);
+  assert.match(pdf.nom, /^Bilan-fournisseur-2026-LARPLAST/);
+  // Odoo refuse les commandes d'achat : critère délais retiré, message
+  g.odoo.pasAchats = true;
+  const r2 = g.adminFournisseurs(k, true, 2026);
   assert.ok(r2.erreurs.length);
-  assert.equal(r2.fournisseurs.find((f) => f.id === 40).score, 88.9, 'sans délais : (100×50 + 66,7×25) ÷ 75');
+  assert.equal(r2.fournisseurs.find((f) => f.id === 40).score, 100, 'sans délais : (100×50 + 100×25) ÷ 75');
 });

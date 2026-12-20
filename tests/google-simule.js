@@ -97,7 +97,19 @@ function odooFictif() {
     if (model === 'uom.uom') return args[0].map((id) => ({ id, factor: o.uoms[id][0], name: o.uoms[id][1] }));
     if (model === 'stock.quant' && dom[0][0] === 'product_id') return o.quants.filter((q) => q.product_id[0] === dom[0][2] && q.quantity > 0);
     if (model === 'stock.quant') return o.quants.filter((q) => dom[0][2].includes(q.location_id[0]));
+    if (model === 'product.template' && method === 'search_read') {
+      const ids = (dom.find((t) => t[0] === 'id') || [])[2] || [], att = dom.some((t) => t[0] === 'x_studio_attestation_sanitaire');
+      return ids.filter((id) => o.produits[id] && (!att || o.produits[id].x_studio_attestation_sanitaire))
+        .map((id) => ({ id, x_studio_article_alimentaire: !!o.produits[id].x_studio_article_alimentaire }));
+    }
     if (model === 'product.template') return args[0].map((id) => ({ id, uom_ids: (o.produits[id] || {}).uom_ids || [] }));
+    if (model === 'purchase.order.line' && method === 'read') return args[0].map((id) => (o.lignesAchat || []).find((l) => l.id === id)).filter(Boolean);
+    if (model === 'purchase.order.line') {
+      if (o.pasAchats) throw new Error('Accès refusé');
+      const parts = (dom.find((t) => t[0] === 'partner_id') || [])[2] || [];
+      const dp = dom.filter((t) => t[0] === 'date_planned');
+      return (o.lignesAchat || []).filter((l) => (!parts.length || parts.includes(l.partner_id[0]) || parts.includes((o.fournisseurs.find((f) => f.id === l.partner_id[0]) || {}).parent)) && filtre(l, dp));
+    }
     if (model === 'product.product' && method === 'search_read') {
       const bc = dom.find((x) => Array.isArray(x) && x[0] === 'barcode');
       if (bc) return Object.keys(o.produits).filter((id) => o.produits[id].barcode === bc[2]).map((id) => ({ id: Number(id) }));
@@ -105,8 +117,12 @@ function odooFictif() {
       return Object.keys(o.produits).map((id) => ({ id: Number(id), ...o.produits[id] })).filter((p) => !s || (p.default_code + ' ' + p.name).toLowerCase().includes(s));
     }
     if (model === 'product.product') return args[0].filter((id) => o.produits[id]).map((id) => ({ id, uom_id: [1, 'Unité(s)'], product_tmpl_id: [id, 'T'], ...o.produits[id] }));
-    if (model === 'stock.picking') return o.pickings.filter((p) => filtre(p, dom.filter((t) => !String(t[0]).includes('.'))));
-    if (model === 'stock.move') return o.moves.filter((m) => filtre(m, dom));
+    if (model === 'stock.picking') {
+      const co = dom.find((t) => t[1] === 'child_of' && Array.isArray(t[2]));
+      return o.pickings.filter((p) => filtre(p, dom.filter((t) => !String(t[0]).includes('.') && t !== co)) &&
+        (!co || co[2].includes(p.partner_id[0]) || co[2].includes((o.fournisseurs.find((f) => f.id === p.partner_id[0]) || {}).parent)));
+    }
+    if (model === 'stock.move') return o.moves.filter((m) => filtre(m, dom.filter((t) => !String(t[0]).includes('.') && t[0] !== 'picking_code')));
     if (model === 'stock.move.line') return o.mouvements;
     if (model === 'res.partner' && method === 'read') {
       if (o.pasDelais && kw && kw.fields && kw.fields.includes('on_time_rate')) throw new Error('Accès refusé');

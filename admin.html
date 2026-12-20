@@ -131,10 +131,12 @@
     <div class="barre"><button class="btn" onclick="kpi()">Calculer (lecture Odoo)</button>
       <span class="aide">Réalisé calculé par l'appli à partir de ses enregistrements et d'Odoo. Cible : à toi de la fixer et de la relever au fil du déploiement (chaque changement est daté).</span></div>
     <div id="t-kpi"></div>
-    <h3 style="margin:22px 0 6px">Évaluation des fournisseurs <span class="aide" style="font-weight:normal">(KPI n° 1 « fournisseurs classés A », PRO-ACH-01 ; 12 mois glissants)</span></h3>
-    <div class="barre"><button class="btn" onclick="evalFournisseurs(true)">Évaluer (lecture Odoo)</button>
-      <span class="aide">Score = réception 50 % (fiches FOR-LOG-02) + délais 25 % (taux à l'heure Odoo) + attestations 25 % (articles alimentaires en stock avec PDF). Critère sans donnée = retiré, son poids va aux autres. A ≥ 80, B ≥ 60, C en dessous.</span></div>
+    <h3 style="margin:22px 0 6px">Évaluation des fournisseurs <span class="aide" style="font-weight:normal">(KPI n° 1, PRO-ACH-01 ; année civile)</span></h3>
+    <div class="barre"><label>Année <select id="f-ean" onchange="evalFournisseurs(false)"></select></label>
+      <label>Fournisseur <select id="f-efo" onchange="choixFournisseur()"><option value="">Tous (triés par nombre de réceptions)</option></select></label>
+      <button class="btn" onclick="evalFournisseurs(true)">Recalculer (lecture Odoo)</button> <button class="btn sec" onclick="excelFournisseurs()">Exporter la liste (Excel)</button></div>
     <div id="t-evalf"></div>
+    <div id="t-evalfd"></div>
   </section>
 
   <section id="o-nc" hidden>
@@ -223,7 +225,8 @@ var FN = { adminDonnees: 'donnees', adminDetail: 'detail', adminPdf: 'pdf', admi
   adminHaccp: 'haccp', adminHaccpImg: 'haccpImg', adminHaccpPdf: 'haccpPdf', adminHaccpCloturer: 'haccpCloturer', adminHaccpReglages: 'haccpReglages',
   adminHaccpPassage: 'haccpPassage', adminHaccpContrat: 'haccpContrat', adminHaccpSupprimer: 'haccpSupprimer', adminHaccpContratPdf: 'haccpContratPdf',
   adminHaccpPassagePdf: 'haccpPassagePdf', adminHaccpRegistrePdf: 'haccpRegistrePdf', adminEquipe: 'equipe', adminPoids: 'poids',
-  adminMessages: 'messages', adminMessage: 'message', adminVersion: 'version', adminFournisseurs: 'fournisseurs' };
+  adminMessages: 'messages', adminMessage: 'message', adminVersion: 'version', adminFournisseurs: 'fournisseurs',
+  adminFournisseurDetail: 'fournisseurDetail', adminFournisseurPdf: 'fournisseurPdf' };
 function appel(fn, args, suite) {
   if (!CLE) return msg('Lien d\'administration invalide : utiliser le bouton « Inventaire » dans Odoo.', false);
   fetch(window.RELAY_URL, { method: 'POST', body: JSON.stringify({ action: 'admin', fn: FN[fn], k: CLE, j: JET, args: args || [] }) })
@@ -483,25 +486,74 @@ function afficherKpi() {
         (hist.length ? '<div class="aide">depuis le ' + hist[hist.length - 1].d.split('-').reverse().join('/') + '</div>' : '') + '</div></div>';
     }).join('') + '</div><p class="aide">Vert : objectif atteint · orange : à moins de 20 % de l\'objectif · rouge : en dessous · gris : pas de donnée. La couverture inventaire n\'est calculée que pour le mois en cours.</p>';
 }
-var EF = null;
+var EF = null, EFD = null;
 function evalFournisseurs(forcer) {
-  $('t-evalf').innerHTML = '<p class="aide">Lecture d\'Odoo (fournisseurs, délais, attestations)…</p>';
-  appel('adminFournisseurs', [!!forcer], function (r) { EF = r; afficherEvalFournisseurs(); });
+  var sel = $('f-ean');
+  if (!sel.options.length) { var a = new Date().getFullYear(); for (var y = a; y >= 2025; y--) sel.add(new Option(y, y)); }
+  $('t-evalf').innerHTML = '<p class="aide">Lecture d\'Odoo (réceptions, délais, attestations de ' + sel.value + ')…</p>'; $('t-evalfd').innerHTML = '';
+  appel('adminFournisseurs', [!!forcer, Number(sel.value)], function (r) { EF = r; afficherEvalFournisseurs(); });
 }
+var CLF = { A: '#1e8449', B: '#d68910', C: '#c0392b' };
+function badgeF(c) { return c ? '<b style="color:#fff;background:' + CLF[c] + ';padding:2px 8px;border-radius:10px">' + c + '</b>' : '–'; }
+function pcF(v) { return v === null || v === undefined ? '<span class="aide">pas de donnée</span>' : pc(v); }
 function afficherEvalFournisseurs() {
-  var r = EF, k = r.kpi, cl = { A: '#1e8449', B: '#d68910', C: '#c0392b' };
-  var cell = function (v, n, t) { return v === null || v === undefined ? '<span class="aide">pas de donnée</span>' : pc(v) + (t ? ' <span class="aide">(' + n + ' / ' + t + ')</span>' : ''); };
+  var r = EF, k = r.kpi, fo = $('f-efo');
+  fo.innerHTML = '<option value="">Tous (triés par nombre de réceptions)</option>' + r.fournisseurs.map(function (f) { return '<option value="' + f.id + '">' + esc(f.nom) + ' (' + f.nRec + ')</option>'; }).join('');
   $('t-evalf').innerHTML = (r.erreurs.length ? '<div class="msg ko" style="display:block">' + r.erreurs.map(esc).join('<br>') + '</div>' : '') +
-    '<div class="cartes"><div class="carte"><div class="carte-t"><b>Taux de fournisseurs classés A</b></div><div style="text-align:center">' + jaugeSvg(k.v, null) +
-    '<div class="aide">' + k.n + ' A · ' + k.b + ' B · ' + k.c + ' C sur ' + k.t + ' fournisseurs notés' + (k.sans ? ' (' + k.sans + ' sans donnée)' : '') + '</div>' +
+    '<div class="cartes"><div class="carte"><div class="carte-t"><b>KPI n° 1 : réceptions venant de fournisseurs classés A</b></div><div style="text-align:center">' + jaugeSvg(k.v, null) +
+    '<div class="aide">' + k.recA + ' / ' + k.recT + ' réceptions ' + r.annee + ' · ' + k.a + ' A · ' + k.b + ' B · ' + k.c + ' C' + (k.sans ? ' · ' + k.sans + ' sans donnée' : '') + '</div>' +
     '<div class="aide">Calculé le ' + new Date(r.calcule_le).toLocaleString('fr-FR') + '</div></div></div></div>' +
-    '<table><thead><tr><th>Fournisseur</th><th>Classe</th><th>Score</th><th>Réception (50 %)</th><th>Délais (25 %)</th><th>Attestations (25 %)</th></tr></thead><tbody>' +
+    '<table><thead><tr><th>Fournisseur</th><th>Réceptions</th><th>Fiches réception (50 %)</th><th>Délais ' + r.annee + ' (25 %)</th><th class="aide">Délais Odoo 12 mois (info)</th><th>Attestation (25 %)</th><th>Score</th><th>Classe</th></tr></thead><tbody>' +
     (r.fournisseurs.length ? r.fournisseurs.map(function (f) {
-      return '<tr><td><b>' + esc(f.nom) + '</b></td><td>' + (f.classe ? '<b style="color:#fff;background:' + cl[f.classe] + ';padding:2px 8px;border-radius:10px">' + f.classe + '</b>' : '–') + '</td>' +
-        '<td><b>' + pc(f.score) + '</b></td><td>' + cell(f.rec, f.nRec, 0) + (f.nRec ? ' <span class="aide">(' + f.nRec + ' fiche' + (f.nRec > 1 ? 's' : '') + ')</span>' : '') + '</td>' +
-        '<td>' + cell(f.delai) + '</td><td>' + cell(f.att, f.nAtt, f.tAtt) + '</td></tr>';
-    }).join('') : '<tr><td colspan="6" class="aide">Aucun fournisseur reçu au dépôt sur 12 mois.</td></tr>') + '</tbody></table>' +
-    '<p class="aide">Périmètre : fournisseurs dont une réception d\'achat d\'articles en vente a été validée au dépôt dans les 12 derniers mois. Les prestataires HACCP auront leur propre évaluation annuelle.</p>';
+      return '<tr style="cursor:pointer" onclick="detailEvalF(' + f.id + ')"><td><b>' + esc(f.nom) + '</b></td><td>' + f.nRec + '</td>' +
+        '<td>' + pcF(f.rec) + (f.nFiches ? ' <span class="aide">(' + f.nFiches + ' fiche' + (f.nFiches > 1 ? 's' : '') + ')</span>' : '') + '</td>' +
+        '<td>' + pcF(f.delai) + '</td><td class="aide">' + (f.delaiOdoo === null ? '–' : pc(f.delaiOdoo)) + '</td>' +
+        '<td>' + pcF(f.att) + (f.tAtt ? ' <span class="aide">(' + f.nAtt + ' / ' + f.tAtt + ')</span>' : '') + '</td><td><b>' + pcF(f.score) + '</b></td><td>' + badgeF(f.classe) + '</td></tr>';
+    }).join('') : '<tr><td colspan="8" class="aide">Aucun fournisseur n\'a livré au dépôt en ' + r.annee + '.</td></tr>') + '</tbody></table>' +
+    '<p class="aide"><b>Règles de calcul</b> : période du 01/01 au 31/12 ; seuls les fournisseurs ayant livré au dépôt (réception d\'achat d\'articles en vente) apparaissent. ' +
+    'Fiches = moyenne des scores FOR-LOG-02 de l\'année. Délais = quantité reçue au plus tard le jour prévu ÷ quantité commandée (lignes prévues dans l\'année, même règle qu\'Odoo) ; le taux Odoo 12 mois glissants est affiché pour information. ' +
+    'Attestation = (articles alimentaires certifiés + articles non alimentaires) ÷ articles livrés dans l\'année. Critère sans donnée : poids réparti sur les autres. A ≥ 80, B 60–79, C &lt; 60, dès 1 réception. ' +
+    'KPI = réceptions des fournisseurs A ÷ réceptions des fournisseurs notés.</p>';
+}
+function choixFournisseur() { var v = $('f-efo').value; if (v) detailEvalF(Number(v)); else $('t-evalfd').innerHTML = ''; }
+function detailEvalF(id) {
+  $('f-efo').value = String(id);
+  $('t-evalfd').innerHTML = '<div class="panneau"><p class="aide">Lecture des réceptions du fournisseur…</p></div>';
+  appel('adminFournisseurDetail', [id, EF.annee], function (d) { EFD = d; afficherDetailEvalF(); $('t-evalfd').scrollIntoView({ behavior: 'smooth' }); });
+}
+function afficherDetailEvalF() {
+  var d = EFD, f = d.fournisseur || { nom: '?', id: 0 };
+  var cpt = { 'alimentaire certifié': 0, 'alimentaire sans attestation': 0, 'non alimentaire': 0 }; d.articles.forEach(function (a) { cpt[a.etat]++; });
+  $('t-evalfd').innerHTML = '<div class="panneau"><div class="barre"><h3 style="margin:0">' + esc(f.nom) + ' – ' + d.annee + '</h3> ' + badgeF(f.classe) + ' <b>' + pcF(f.score) + '</b>' +
+    '<span style="flex:1"></span><button class="btn" onclick="pdfEvalF(' + f.id + ')">Bilan annuel PDF</button> <button class="btn sec" onclick="excelEvalF()">Excel</button></div>' +
+    '<p class="aide">' + d.receptions.length + ' réception(s) · articles livrés : ' + d.articles.length + ' dont ' + cpt['alimentaire certifié'] + ' alimentaires certifiés, ' +
+    cpt['alimentaire sans attestation'] + ' alimentaires sans attestation, ' + cpt['non alimentaire'] + ' non alimentaires</p>' +
+    '<table><thead><tr><th>Date</th><th>Réception</th><th>Commande</th><th>Score fiche</th><th>À l\'heure</th><th>Non-conformités</th></tr></thead><tbody>' +
+    d.receptions.map(function (r) {
+      return '<tr><td>' + r.date.split('-').reverse().join('/') + '</td><td>' + esc(r.nom) + '</td><td>' + esc(r.commande) + '</td><td>' + (r.fiche ? pcF(r.fiche.score) : '<span class="aide">pas de fiche</span>') + '</td>' +
+        '<td>' + (r.retard === null ? '<span class="aide">–</span>' : r.retard > 0 ? '<b style="color:#c0392b">Non (+' + r.retard + ' j)</b>' : '<b style="color:#1e8449">Oui</b>') + '</td><td>' + (r.fiche && r.fiche.nc.length ? esc(r.fiche.nc.join(' ; ')) : '–') + '</td></tr>';
+    }).join('') + '</tbody></table>' +
+    '<h4>Articles livrés en ' + d.annee + '</h4><table><thead><tr><th>Référence</th><th>Article</th><th>Lignes reçues</th><th>Attestation</th></tr></thead><tbody>' +
+    d.articles.map(function (a) { return '<tr><td>' + esc(a.code) + '</td><td>' + esc(a.nom) + '</td><td>' + a.livraisons + '</td><td' + (a.etat === 'alimentaire sans attestation' ? ' style="color:#c0392b"' : '') + '>' + esc(a.etat) + '</td></tr>'; }).join('') +
+    '</tbody></table></div>';
+}
+function pdfEvalF(id) { msg('Préparation du bilan PDF…', true); appel('adminFournisseurPdf', [id, EF.annee], telecharger); }
+/* Excel : fichier CSV (séparateur ;) que Excel ouvre directement. */
+function csvF(nom, lignes) {
+  var t = '\ufeff' + lignes.map(function (l) { return l.map(function (v) { v = v === null || v === undefined ? '' : String(v); return /[;"\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }).join(';'); }).join('\r\n');
+  var a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([t], { type: 'text/csv;charset=utf-8' })); a.download = nom; a.click();
+}
+function nbF(v) { return v === null || v === undefined ? '' : String(v).replace('.', ','); }
+function excelFournisseurs() {
+  if (!EF) return msg('Calcule d\'abord l\'évaluation.', false);
+  csvF('Evaluation-fournisseurs-' + EF.annee + '.csv', [['Fournisseur', 'Réceptions', 'Fiches réception %', 'Nb fiches', 'Délais ' + EF.annee + ' %', 'Délais Odoo 12 mois %', 'Attestation %', 'Articles conformes', 'Articles livrés', 'Score', 'Classe']]
+    .concat(EF.fournisseurs.map(function (f) { return [f.nom, f.nRec, nbF(f.rec), f.nFiches, nbF(f.delai), nbF(f.delaiOdoo), nbF(f.att), f.nAtt, f.tAtt, nbF(f.score), f.classe || '']; })));
+}
+function excelEvalF() {
+  var d = EFD, f = d.fournisseur || { nom: 'fournisseur' };
+  csvF('Receptions-' + String(f.nom).replace(/[^\w]+/g, '-') + '-' + d.annee + '.csv', [['Date', 'Réception', 'Commande', 'Score fiche', 'Retard (jours)', 'Non-conformités']]
+    .concat(d.receptions.map(function (r) { return [r.date.split('-').reverse().join('/'), r.nom, r.commande, r.fiche ? nbF(r.fiche.score) : '', r.retard === null ? '' : r.retard, r.fiche ? r.fiche.nc.join(' ; ') : '']; }))
+    .concat([[], ['Référence', 'Article', 'Lignes reçues', 'Attestation']]).concat(d.articles.map(function (a) { return [a.code, a.nom, a.livraisons, a.etat]; })));
 }
 function cible(k) {
   var v = $('c-' + k).value; if (v === '') return msg('Tape la cible en %.', false);
