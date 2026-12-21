@@ -85,6 +85,15 @@ test('nouvelle version : texte préparé, relu, annoncé une seule fois à tous'
   assert.equal(ok(g.appel({ action: 'notifs', jeton: louay })).notifs[0].type, 'version');
 });
 
+test('nouvelle version annoncée depuis l’éditeur Apps Script : texte préparé, une seule fois', () => {
+  const { g, louay } = pret();
+  ok(g.appel({ action: 'push', jeton: louay, id: ABO[2] }));
+  const r = g.annoncerVersionEditeur();
+  assert.equal(g.envois[0].corps.contents.fr, g.VERSION_NOTES);
+  assert.equal(r.version.annoncee, true);
+  assert.throws(() => g.annoncerVersionEditeur(), /déjà annoncée/);
+});
+
 test('rappels automatiques : HACCP au seul contrôle qualité, zones d\'inventaire le 18 et le 24, une seule fois', () => {
   const { g, riadh, louay, fares } = pret();
   [riadh, louay, fares].forEach((j, i) => ok(g.appel({ action: 'push', jeton: j, id: ABO[i] })));

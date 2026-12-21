@@ -144,3 +144,5 @@ button.jauge{background:none;border:0;padding:4px;font:inherit;color:inherit}
 .toast{position:fixed;left:16px;right:16px;bottom:24px;max-width:480px;margin:0 auto;background:var(--ok);color:#fff;border-radius:12px;padding:12px;font-weight:700;text-align:center;z-index:20}
 /* Alerte qualité (bouton rouge) */
 .choix.rougebtn{color:#fff}.aqm .btn{width:100%}.aqm p{margin:0}
+/* Compteur des prestataires (accueil) : J-X, retard en rouge */
+.btn small.cpt{font-weight:700;font-size:15px;margin-top:2px}.cpt.ok{color:var(--ok)}.cpt.warn{color:var(--warn)}.cpt.bad{color:var(--bad)}
