@@ -162,6 +162,13 @@ function adminVersion(cle, texte) {
   return envoiTous_('version', 'Nouvelle version', texte, VERSION_MAX, VERSION_APPLI);
 }
 function adminMessages(cle) { admin_(cle); return messagesAdmin_(); }
+/** À lancer depuis l'éditeur Apps Script (Exécuter) : annonce VERSION_APPLI à toute l'équipe avec VERSION_NOTES, comme le bouton « Annoncer à tous ». Une seule fois par version. */
+function annoncerVersionEditeur() {
+  if (lire_('Messages').some(function (m) { return m.type === 'version' && String(m.version) === VERSION_APPLI; })) throw new Error('La version ' + VERSION_APPLI + ' est déjà annoncée');
+  var r = envoiTous_('version', 'Nouvelle version', VERSION_NOTES, VERSION_MAX, VERSION_APPLI);
+  Logger.log('Version ' + VERSION_APPLI + ' annoncée' + (r.avertissement ? ' : ' + r.avertissement : ''));
+  return r;
+}
 
 /** Version à annoncer, ✓/✗ par personne et 20 derniers envois (messages et versions) avec « reçu par X sur Y » relu chez OneSignal (3 jours). */
 function messagesAdmin_() {
