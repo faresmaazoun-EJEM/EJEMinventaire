@@ -269,6 +269,35 @@ function notePresta_(j) {
   PRESTA_CRITERES.forEach(function (k) { var v = c[k[0]]; if (v !== 'oui' && v !== 'non') return; t++; if ((v === 'oui') === k[2]) n++; });
   return { n: n, t: t };
 }
+/**
+ * Évaluation annuelle d'un prestataire (PRO-ACH-01 § 3.5, décision de la direction du 21/12/2026) : % de « Oui » sur les
+ * 4 critères notés à chaque passage de l'année civile (téléphone, dates, tâches en entier, rapport), mêmes classes A/B/C
+ * que les fournisseurs. « Prestataire à changer ? » n'entre pas dans la note : il est compté à part.
+ */
+var PRESTA_EVAL = ['tel', 'dates', 'taches', 'rapport'];
+function evalPrestataire_(type, annee) {
+  var l = passagesActifs_(type).filter(function (p) { return String(p.date).slice(0, 4) === String(annee); }), oui = 0, t = 0, changer = 0;
+  l.forEach(function (p) {
+    var c = criteres_(p.criteres);
+    PRESTA_EVAL.forEach(function (k) { if (c[k] === 'oui' || c[k] === 'non') { t++; if (c[k] === 'oui') oui++; } });
+    if (c.changer === 'oui') changer++;
+  });
+  var note = t ? Math.round(oui / t * 1000) / 10 : null;
+  return { type: type, annee: Number(annee), passages: l.length, note: note, classe: classeFournisseur_(note), changer: changer };
+}
+/** Année en cours, et l'année écoulée si elle a des passages (bilan de janvier). */
+function evalPrestataires_() {
+  var an = Number(Utilities.formatDate(hNow_(), TZ, 'yyyy')), r = [];
+  Object.keys(HACCP_PRESTA).forEach(function (t) {
+    var p = evalPrestataire_(t, an - 1); if (p.passages) r.push(p);
+    r.push(evalPrestataire_(t, an));
+  });
+  return r;
+}
+function texteEvalPresta_(e) {
+  return 'Évaluation ' + e.annee + ' : ' + (e.note === null ? 'pas encore de passage noté' : e.note + ' % de « Oui » → classe ' + e.classe) + ' (' + e.passages + ' passage' + (e.passages > 1 ? 's' : '') + ')' +
+    (e.changer ? ' · « à changer » coché ' + e.changer + ' fois' : '');
+}
 function pagesPassage_(p) { var l = listeIds_(p.pages); return l.length ? l : p.photo_id ? [p.photo_id] : []; }
 function etatPassages_(type) {
   var l = passagesActifs_(type), d = l[l.length - 1], base = { type: type, lib: HACCP_PRESTA[type].lib, court: HACCP_PRESTA[type].court, contrat: contratDe_(type) };
@@ -433,7 +462,8 @@ function pdfRegistrePresta_(par, type) {
   var html = '<html><head><meta charset="utf-8"><style>' + stylePdf_('prestataires', par, essai) + '</style></head><body>' + (essai ? '<p><span class="essai">ESSAI : registre de test</span></p>' : '') +
     types.map(function (t) {
       var contrats = lire_('HaccpContrats').filter(function (c) { return c.type === t; }).map(etatContrat_), pass = lire_('HaccpPassages').filter(function (p) { return p.type === t; }).map(passageVue_).reverse();
-      return '<h2>' + esc_(HACCP_PRESTA[t].lib) + '</h2><table><tr><th>Prestataire</th><th>Contrat</th><th>Saisi par</th><th>État</th></tr>' +
+      return '<h2>' + esc_(HACCP_PRESTA[t].lib) + '</h2>' + evalPrestataires_().filter(function (e) { return e.type === t; }).map(function (e) { return '<p><b>' + esc_(texteEvalPresta_(e)) + '</b></p>'; }).join('') +
+        '<table><tr><th>Prestataire</th><th>Contrat</th><th>Saisi par</th><th>État</th></tr>' +
         (contrats.map(function (c) { return '<tr><td>' + esc_(c.prestataire) + '</td><td>' + esc_(texteContrat_(c)) + '</td><td>' + esc_(c.cree_par) + ' le ' + dateCourte_(c.cree_le) + '</td><td>' +
           (c.supprime_le ? 'Remplacé ou supprimé le ' + dateCourte_(c.supprime_le) + ' (' + esc_(c.motif_suppr) + ')' : c.statut === 'expire' ? '<b style="color:#c0392b">EXPIRÉ</b>' : 'En vigueur, verrouillé') + '</td></tr>'; }).join('') ||
           '<tr><td colspan="4">Aucun contrat enregistré.</td></tr>') + '</table>' +
@@ -711,7 +741,7 @@ function adminHaccp(cle, mois) {
     anomalies: lire_('HaccpAnomalies').map(function (a) { a.eff = statutAno_(a); return anoTel_(a); }).reverse(),
     economies: lire_('HaccpEconomies').filter(function (e) { return e.mois === mois; }).map(function (e) { return { id: e.id, quoi: e.quoi, montant: Number(e.montant), nom: e.nom, date: e.date, statut: statutEco_(e), photo: e.photo_id }; }),
     malus: lire_('HaccpMalus').filter(function (x) { return x.mois === mois; }).map(function (x) { return { zone: x.zone, mot: x.mot, valeur: x.valeur, nom: x.nom, date: x.date, photo: x.photo_id }; }),
-    prestataires: etatPrestataires_(), passages: lire_('HaccpPassages').map(passageVue_).reverse(),
+    prestataires: etatPrestataires_(), evalPresta: evalPrestataires_(), passages: lire_('HaccpPassages').map(passageVue_).reverse(),
     contrats: lire_('HaccpContrats').map(etatContrat_).reverse(), audit: lire_('HaccpAudit').reverse().slice(0, 200), inventaire: compteurInventaire_(mois),
     rapports: lire_('HaccpRapports').map(function (r) { return { mois: r.mois, libelle: moisFr_(r.mois), cloture_le: r.cloture_le, mode: r.mode, score: Number(r.score), prime: Number(r.prime), pdf: !!r.pdf_id }; })
       .sort(function (a, b) { return a.mois < b.mois ? 1 : -1; }),

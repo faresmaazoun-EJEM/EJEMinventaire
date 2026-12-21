@@ -215,3 +215,18 @@ test('Scores d’équipe : primes et poids dans l’admin seulement, historiques
   assert.match(g.appel({ action: 'doc_pdf', jeton: riadh, type: 'reception', id: 'x' }).erreur, /Pas de PDF/);
   assert.match(g.appel({ action: 'doc_pdf', jeton: riadh, type: 'autre', id: 'x' }).erreur, /inconnu/);
 });
+
+test('Prestataires : évaluation annuelle = % de « Oui » sur 4 critères, classes A/B/C, « à changer » compté à part (PRO-ACH-01, 21/12/2026)', () => {
+  const { g, riadh } = pret();
+  const p = (date, criteres) => ok(g.appel({ action: 'haccp_passage', jeton: riadh, type: 'nuisibles', date, technicien: 'T', criteres, pages: [PHOTO] }));
+  p('2026-10-08', { tel: 'oui', dates: 'oui', taches: 'oui', rapport: 'oui', changer: 'non' });
+  p('2026-12-08', { tel: 'oui', dates: 'non', taches: 'oui', rapport: 'non', changer: 'oui' });
+  const e = g.evalPrestataire_('nuisibles', 2026);
+  assert.deepEqual({ ...e }, { type: 'nuisibles', annee: 2026, passages: 2, note: 75, classe: 'B', changer: 1 });
+  assert.equal(g.evalPrestataire_('extincteurs', 2026).note, null);
+  const adm = g.adminAppel_({ fn: 'haccp', k: 'K', args: ['2026-12'] }).v;
+  assert.ok(adm.evalPresta.some((x) => x.type === 'nuisibles' && x.classe === 'B'));
+  const acc = ok(g.appel({ action: 'haccp_accueil', jeton: riadh }));
+  assert.equal(acc.evalPresta, undefined, 'pas d’évaluation sur le téléphone');
+  assert.match(g.texteEvalPresta_(e), /75 % de « Oui » → classe B \(2 passages\) · « à changer » coché 1 fois/);
+});

@@ -811,6 +811,9 @@ function prestaHtml(h) {
         ' · saisi par ' + esc(c.cree_par) + ' le ' + jour(c.cree_le) + ' ' + c.pages.map(function (id, i) { return hImg(id, 'Contrat page ' + (i + 1)); }).join(' ') + (c.pdf ? ' <button class="btn sec mini" onclick="pdfContrat(\'' + c.id + '\')">PDF</button>' : '') +
         ' <button class="btn sec mini" onclick="supprimerH(\'contrat\',\'' + c.id + '\')">Supprimer</button>' : '<span class="aide">aucun (le magasinier le saisit au téléphone)</span>') +
         ' <button class="btn sec mini" onclick="formContratAdmin(\'' + t + '\')">' + (c ? 'Remplacer le contrat' : 'Saisir le contrat') + '</button></p><div id="fc-' + t + '"></div>' +
+      (h.evalPresta || []).filter(function (x) { return x.type === t; }).map(function (x) {
+        return '<p><b>Évaluation ' + x.annee + ' :</b> ' + (x.note === null ? '<span class="aide">pas encore de passage noté</span>' : x.note + ' % de « Oui » → <b class="' + (x.classe === 'C' ? 'rouge' : '') + '">classe ' + x.classe + '</b>') +
+          ' <span class="aide">(' + x.passages + ' passage' + (x.passages > 1 ? 's' : '') + ' ; téléphone, dates, tâches, rapport ; mêmes classes que les fournisseurs, PRO-ACH-01)</span>' + (x.changer ? ' · <b class="rouge">« à changer » coché ' + x.changer + ' fois</b>' : '') + '</p>'; }).join('') +
       '<table><tr><th>Date</th><th>Technicien</th><th>Note</th><th>Commentaire</th><th>Enregistré par</th><th>Prochain</th><th>Fiche</th><th>État</th><th></th></tr>' +
       (pass.map(function (p) { return '<tr><td>' + dIso(p.date) + '</td><td>' + esc(p.technicien) + '</td><td>' + p.notePresta.n + '/' + p.notePresta.t + '</td><td>' + esc(p.note) + '</td><td>' + esc(p.nom) + '</td><td>' + dIso(p.prochain) + '</td><td>' +
         p.pages.map(function (id, i) { return hImg(id, 'Fiche page ' + (i + 1)); }).join(' ') + ' ' + p.photos.map(function (id, i) { return hImg(id, 'Ajout ' + (i + 1)); }).join(' ') + '</td><td>' +

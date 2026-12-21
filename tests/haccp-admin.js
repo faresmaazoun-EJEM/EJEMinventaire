@@ -39,7 +39,9 @@ const google = require('./google-simule');
     }
     rt.abort();
   });
-  await p.goto('https://app.test/admin.html#k=abc123');
+  await p.goto('https://app.test/admin.html#k=' + g.props.ADMIN_KEY);
+  // code PIN admin obligatoire depuis la v4
+  await p.waitForSelector('#pin-in2', { state: 'visible' }); await p.fill('#pin-in', '4821'); await p.fill('#pin-in2', '4821'); await p.click('#pin-ok');
   await p.click('[data-o="haccp"]'); await p.waitForSelector('#h-mois');
   await p.screenshot({ path: `${out}/a1-haccp-decembre.png`, fullPage: true });
   await p.click('.btn.mini'); await p.waitForSelector('.fenetre img'); await p.screenshot({ path: `${out}/a2-photo.png` }); await p.click('.fenetre');
