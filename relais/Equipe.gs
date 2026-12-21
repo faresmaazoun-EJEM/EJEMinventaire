@@ -121,7 +121,7 @@ function todoEquipe_() {
   Object.keys(HACCP_PRESTA).forEach(function (t) {
     var e = etatPassages_(t);
     if (e.retard || (e.jours !== null && e.jours <= 7)) l.push({ type: 'presta', presta: t, retard: !!e.retard,
-      titre: (t === 'nuisibles' ? 'Lutte contre les nuisibles' : 'Contrôle des extincteurs') + (e.retard ? ' : passage en retard' : ' : passage dans ' + e.jours + ' j'),
+      titre: (t === 'nuisibles' ? 'Lutte contre les nuisibles' : 'Contrôle des extincteurs') + (e.jours === null ? ' : aucun passage enregistré' : e.retard ? ' : retard de ' + (-e.jours) + ' j' : ' : J-' + e.jours),
       texte: e.echeance ? 'Prévu le ' + dateIso_(e.echeance) : 'Aucun passage enregistré' });
   });
   return l;
@@ -132,7 +132,9 @@ function equipeAccueil_() {
   var sc = null, todo = [];
   try { sc = scoresEquipe_(); } catch (e) { sc = null; }
   try { todo = todoEquipe_(); } catch (e) { todo = []; }
-  return { scores: sc ? sc.metiers.map(function (m) { return { k: m.k, nom: m.nom, score: m.score, conseils: m.conseils, criteres: m.criteres }; }) : null,
+  var presta = {};
+  try { Object.keys(HACCP_PRESTA).forEach(function (t) { var e = etatPassages_(t); presta[t] = { jours: e.jours, retard: !!e.retard, echeance: e.echeance }; }); } catch (e) { presta = {}; }
+  return { presta: presta, scores: sc ? sc.metiers.map(function (m) { return { k: m.k, nom: m.nom, score: m.score, conseils: m.conseils, criteres: m.criteres }; }) : null,
     todo: todo, ouvertes: todo.filter(function (x) { return x.type === 'anomalie'; }).length };
 }
 

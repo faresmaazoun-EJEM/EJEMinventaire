@@ -2659,6 +2659,8 @@ function finDuMois_(mois) { return mois + '-' + ('0' + joursDuMois_(mois)).slice
 var MOIS_FR = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
 function moisFr_(mois) { return MOIS_FR[+mois.slice(5, 7) - 1] + ' ' + mois.slice(0, 4); }
 function joursEntre_(a, b) { return (new Date(b).getTime() - new Date(a).getTime()) / 86400000; }
+/** Jours calendaires (heure de Tunis) entre a et b : 0 = le même jour, négatif = b est passé. */
+function joursCal_(a, b) { var f = function (d) { return Utilities.formatDate(new Date(d), TZ, 'yyyy-MM-dd'); }; return Math.round((Date.parse(f(b)) - Date.parse(f(a))) / 86400000); }
 function plusJours_(iso, j) { return new Date(new Date(iso).getTime() + j * 86400000).toISOString(); }
 function dateCourte_(iso) { return iso ? Utilities.formatDate(new Date(iso), TZ, 'dd/MM/yyyy') : ''; }
 
@@ -2879,7 +2881,8 @@ function etatPassages_(type) {
   if (!d) { base.dernier = null; base.echeance = null; base.retard = true; base.jours = null; return base; }
   var ech = echeancePassage_(d);
   base.dernier = d.date; base.technicien = d.technicien || ''; base.note = notePresta_(d.criteres); base.echeance = ech;
-  base.retard = hNow_().toISOString() > ech; base.jours = Math.floor(joursEntre_(hNow_(), ech)); base.passages = l.length;
+  // compteur en jours calendaires (21/12/2026) : J-X jusqu'au jour prévu inclus, « retard de X j » à partir du lendemain
+  base.jours = joursCal_(hNow_(), ech); base.retard = base.jours < 0; base.passages = l.length;
   return base;
 }
 function etatNuisibles_() { return etatPassages_('nuisibles'); }
@@ -3511,7 +3514,7 @@ function todoEquipe_() {
   Object.keys(HACCP_PRESTA).forEach(function (t) {
     var e = etatPassages_(t);
     if (e.retard || (e.jours !== null && e.jours <= 7)) l.push({ type: 'presta', presta: t, retard: !!e.retard,
-      titre: (t === 'nuisibles' ? 'Lutte contre les nuisibles' : 'Contrôle des extincteurs') + (e.retard ? ' : passage en retard' : ' : passage dans ' + e.jours + ' j'),
+      titre: (t === 'nuisibles' ? 'Lutte contre les nuisibles' : 'Contrôle des extincteurs') + (e.jours === null ? ' : aucun passage enregistré' : e.retard ? ' : retard de ' + (-e.jours) + ' j' : ' : J-' + e.jours),
       texte: e.echeance ? 'Prévu le ' + dateIso_(e.echeance) : 'Aucun passage enregistré' });
   });
   return l;
@@ -3522,7 +3525,9 @@ function equipeAccueil_() {
   var sc = null, todo = [];
   try { sc = scoresEquipe_(); } catch (e) { sc = null; }
   try { todo = todoEquipe_(); } catch (e) { todo = []; }
-  return { scores: sc ? sc.metiers.map(function (m) { return { k: m.k, nom: m.nom, score: m.score, conseils: m.conseils, criteres: m.criteres }; }) : null,
+  var presta = {};
+  try { Object.keys(HACCP_PRESTA).forEach(function (t) { var e = etatPassages_(t); presta[t] = { jours: e.jours, retard: !!e.retard, echeance: e.echeance }; }); } catch (e) { presta = {}; }
+  return { presta: presta, scores: sc ? sc.metiers.map(function (m) { return { k: m.k, nom: m.nom, score: m.score, conseils: m.conseils, criteres: m.criteres }; }) : null,
     todo: todo, ouvertes: todo.filter(function (x) { return x.type === 'anomalie'; }).length };
 }
 
@@ -3642,8 +3647,8 @@ function adminPoids(cle, x) {
  *    à tous les magasiniers (date limite le 27). Les e-mails au bureau continuent.
  */
 
-var VERSION_APPLI = '5.4';
-var VERSION_NOTES = 'Nouveau : bouton rouge « Alerte qualité » (accueil et fiche de réception) : appelle l’achat puis envoie 1 à 3 photos. Réception : après le fournisseur, choisis la réception Odoo de la livraison ; la fiche PDF y est jointe toute seule.';
+var VERSION_APPLI = '5.5';
+var VERSION_NOTES = 'Accueil : les boutons « Lutte contre les nuisibles » et « Contrôle des extincteurs » affichent le compte à rebours avant le prochain passage (J-12), et « Retard de 3 j » en rouge si le passage est en retard.';
 var PUSH_MAX = 200, VERSION_MAX = 300, NOTIFS_JOURS = 90;
 var PUSH_API = 'https://api.onesignal.com/notifications';
 var PUSH_APPLI = 'https://faresmaazoun-ejem.github.io/EJEMinventaire/';

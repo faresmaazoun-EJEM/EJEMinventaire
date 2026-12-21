@@ -10,8 +10,8 @@
  *    à tous les magasiniers (date limite le 27). Les e-mails au bureau continuent.
  */
 
-var VERSION_APPLI = '5.4';
-var VERSION_NOTES = 'Nouveau : bouton rouge « Alerte qualité » (accueil et fiche de réception) : appelle l’achat puis envoie 1 à 3 photos. Réception : après le fournisseur, choisis la réception Odoo de la livraison ; la fiche PDF y est jointe toute seule.';
+var VERSION_APPLI = '5.5';
+var VERSION_NOTES = 'Accueil : les boutons « Lutte contre les nuisibles » et « Contrôle des extincteurs » affichent le compte à rebours avant le prochain passage (J-12), et « Retard de 3 j » en rouge si le passage est en retard.';
 var PUSH_MAX = 200, VERSION_MAX = 300, NOTIFS_JOURS = 90;
 var PUSH_API = 'https://api.onesignal.com/notifications';
 var PUSH_APPLI = 'https://faresmaazoun-ejem.github.io/EJEMinventaire/';

@@ -230,3 +230,19 @@ test('Prestataires : évaluation annuelle = % de « Oui » sur 4 critères, clas
   assert.equal(acc.evalPresta, undefined, 'pas d’évaluation sur le téléphone');
   assert.match(g.texteEvalPresta_(e), /75 % de « Oui » → classe B \(2 passages\) · « à changer » coché 1 fois/);
 });
+
+test('Prestataires : compteur J-X sur l’accueil, « Retard de X j » à partir du lendemain du jour prévu (21/12/2026)', () => {
+  const { g, riadh } = pret();
+  let a = ok(g.appel({ action: 'accueil', jeton: riadh }));
+  assert.equal(a.equipe.presta.nuisibles.jours, null, 'aucun passage');
+  ok(g.appel({ action: 'haccp_passage', jeton: riadh, type: 'nuisibles', date: '2026-12-08', technicien: 'T', prochain: '2026-12-20',
+    criteres: { tel: 'oui', dates: 'oui', taches: 'oui', rapport: 'oui', changer: 'non' }, pages: [PHOTO] }));
+  a = ok(g.appel({ action: 'accueil', jeton: riadh }));
+  assert.deepEqual([a.equipe.presta.nuisibles.jours, a.equipe.presta.nuisibles.retard], [10, false], 'J-10 le 10/12');
+  horloge(g, '2026-12-20T22:30:00Z'); // 23 h 30 à Tunis, le jour prévu
+  assert.deepEqual([g.etatPassages_('nuisibles').jours, g.etatPassages_('nuisibles').retard], [0, false], 'J-0 jusqu’à minuit');
+  horloge(g, '2026-12-23T08:00:00Z');
+  a = ok(g.appel({ action: 'accueil', jeton: riadh }));
+  assert.deepEqual([a.equipe.presta.nuisibles.jours, a.equipe.presta.nuisibles.retard], [-3, true]);
+  assert.ok(a.equipe.todo.some((x) => x.titre === 'Lutte contre les nuisibles : retard de 3 j'));
+});

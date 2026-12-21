@@ -84,6 +84,8 @@ function finDuMois_(mois) { return mois + '-' + ('0' + joursDuMois_(mois)).slice
 var MOIS_FR = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
 function moisFr_(mois) { return MOIS_FR[+mois.slice(5, 7) - 1] + ' ' + mois.slice(0, 4); }
 function joursEntre_(a, b) { return (new Date(b).getTime() - new Date(a).getTime()) / 86400000; }
+/** Jours calendaires (heure de Tunis) entre a et b : 0 = le même jour, négatif = b est passé. */
+function joursCal_(a, b) { var f = function (d) { return Utilities.formatDate(new Date(d), TZ, 'yyyy-MM-dd'); }; return Math.round((Date.parse(f(b)) - Date.parse(f(a))) / 86400000); }
 function plusJours_(iso, j) { return new Date(new Date(iso).getTime() + j * 86400000).toISOString(); }
 function dateCourte_(iso) { return iso ? Utilities.formatDate(new Date(iso), TZ, 'dd/MM/yyyy') : ''; }
 
@@ -304,7 +306,8 @@ function etatPassages_(type) {
   if (!d) { base.dernier = null; base.echeance = null; base.retard = true; base.jours = null; return base; }
   var ech = echeancePassage_(d);
   base.dernier = d.date; base.technicien = d.technicien || ''; base.note = notePresta_(d.criteres); base.echeance = ech;
-  base.retard = hNow_().toISOString() > ech; base.jours = Math.floor(joursEntre_(hNow_(), ech)); base.passages = l.length;
+  // compteur en jours calendaires (21/12/2026) : J-X jusqu'au jour prévu inclus, « retard de X j » à partir du lendemain
+  base.jours = joursCal_(hNow_(), ech); base.retard = base.jours < 0; base.passages = l.length;
   return base;
 }
 function etatNuisibles_() { return etatPassages_('nuisibles'); }

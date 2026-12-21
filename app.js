@@ -191,14 +191,14 @@
     arreterCamera(); S = null; B = null; V = null;
     let d; try { d = await chargerAccueil(recharger); } catch (e) { return erreurEcran(e, () => accueil(true)); }
     const ec = d.emplacements.filter((z) => z.enCours), eq = d.equipe || { scores: null, todo: [], ouvertes: 0 }, ci = d.compteurInventaire;
-    const pr = (t) => { const x = eq.todo.find((y) => y.type === 'presta' && y.presta === t); return x ? x.titre.split(' : ')[1] : 'Passages, contrat, historique'; };
+    const pr = (t) => compteurPresta((eq.presta || {})[t]);
     A.innerHTML = entete('Bonjour ' + d.magasinier.nom.split(' ')[0], 'Que veux-tu faire ?', cloche() + '<button id="sortir" class="q">Quitter</button>') +
       `<div class="scr">${d.essai ? '<div class="alert warn">MODE ESSAI : rien ne sera envoyé dans Odoo.</div>' : ''}
       <button class="btn grand choix" id="inv"><span>📦</span>Inventaire<small>${ec.length ? ec.map((z) => z.code).join(', ') + ' en cours' : ci ? ci.faites + ' zones sur ' + ci.total + ' comptées ce mois' : 'SS1, SS2, SS2 BIS, SS3'}</small></button>
       <button class="btn grand choix sec" id="bl"><span>🚚</span>Pointage BL<small>Contrôle d'une commande avant le départ</small></button>
       <button class="btn grand choix sec" id="rec"><span>📥</span>Réception<small>${stock.get('rec_courant') ? 'Une fiche est en cours' : 'Fiche de contrôle d\'une livraison fournisseur'}</small></button>
       <button class="btn grand choix sec" id="haccp"><span>🧹</span>HACCP dépôt<small>Photos du mois, anomalies, hygiène</small></button>
-      <div class="g2"><button class="btn sec" id="nui">🐀 Lutte contre les nuisibles<small class="mut">${esc(pr('nuisibles'))}</small></button><button class="btn sec" id="ext">🧯 Contrôle des extincteurs<small class="mut">${esc(pr('extincteurs'))}</small></button></div>
+      <div class="g2"><button class="btn sec" id="nui">🐀 Lutte contre les nuisibles${pr('nuisibles')}</button><button class="btn sec" id="ext">🧯 Contrôle des extincteurs${pr('extincteurs')}</button></div>
       <button class="btn sec" id="verif">🔍 Vérificateur de code-barres</button>
       <button class="btn grand choix rougebtn" id="aq"><span>⚠</span>Alerte qualité<small>Casse ou défaut trouvé au stockage, à la préparation ou au chargement</small></button>
       ${samediHtml(eq.ouvertes)}${todoHtml(eq.todo)}
@@ -1806,13 +1806,21 @@
   const plusMois = (iso, n) => { const d = new Date(iso + 'T12:00:00'); d.setMonth(d.getMonth() + n); return jourIso(d); };
   const notePresta = (n) => n && n.t ? n.n + '/' + n.t : '–';
 
+  /** Compteur du prochain passage (bouton de l'accueil, écran du prestataire) : J-X, ou « Retard de X j » en rouge. */
+  function compteurPresta(e) {
+    if (!e) return '<small class="mut">Passages, contrat, historique</small>';
+    if (e.jours === null || e.jours === undefined) return '<small class="cpt bad">Aucun passage enregistré</small>';
+    if (e.retard) return `<small class="cpt bad">Retard de ${-e.jours} j</small>`;
+    return `<small class="cpt ${e.jours <= 7 ? 'warn' : 'ok'}">J-${e.jours}</small>`;
+  }
+
   async function ecranPresta(t, recharger) {
     arreterCamera(); S = null; B = null; V = null;
     let d; try { d = await chargerH(recharger); } catch (e) { return erreurEcran(e, () => ecranPresta(t, true)); }
     const P = PRESTA[t], e = d.prestataires[t], c = e.contrat;
     A.innerHTML = enteteH('Passages et contrat', P.titre) + `<div class="scr">${d.essai ? '<div class="alert warn">MODE ESSAI : les mails sont marqués ESSAI.</div>' : ''}
       ${conseil('Le jour du passage, photographie la <b>fiche de passage</b> remplie et signée par le technicien, puis réponds à 5 questions. Tu n’as rien à recopier : les contrôles sont sur sa fiche.')}
-      <div class="c"><div class="row"><b>Prochain passage</b><span class="pill ${e.retard ? 'bad' : e.jours !== null && e.jours <= 7 ? 'warn' : 'ok'}">${e.dernier ? (e.retard ? 'En retard' : 'Dans ' + e.jours + ' j') : 'Aucun passage'}</span></div>
+      <div class="c"><div class="row"><b>Prochain passage</b><span class="pill ${e.retard ? 'bad' : e.jours !== null && e.jours <= 7 ? 'warn' : 'ok'}">${e.dernier ? (e.retard ? 'Retard de ' + (-e.jours) + ' j' : 'J-' + e.jours) : 'Aucun passage'}</span></div>
         <div class="mut">${e.dernier ? 'Dernier passage le ' + dateFrC(e.dernier) + (e.technicien ? ' (' + esc(e.technicien) + ')' : '') + ', note ' + notePresta(e.note) + ' · prochain le ' + dateFrC(e.echeance) : 'Enregistre le premier passage.'}</div></div>
       <button class="btn grand choix" id="pass"><span>${P.ico}</span>Enregistrer un passage<small>Photo de la fiche du prestataire</small></button>
       <div class="c"><h3>Contrat</h3>${c ? `<div><b>${esc(c.prestataire)}</b>${c.numero ? ' · n° ' + esc(c.numero) : ''}</div><div class="mut">${c.tacite ? 'Tacite reconduction depuis le ' + dateFrC(c.debut) : 'Du ' + dateFrC(c.debut) + ' au ' + dateFrC(c.fin)}${c.statut === 'expire' ? ' · <b class="rouge">EXPIRÉ</b>' : ''}</div>
