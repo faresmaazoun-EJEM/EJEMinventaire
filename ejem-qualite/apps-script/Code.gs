@@ -167,16 +167,17 @@ function cloturer(ids, quand) {
 }
 
 /* ---------- Indicateurs ---------- */
-function kpiStock_(forcer) {
+/** annee : année demandée à EJEM Stock (vide = année en cours). Chaque année a son propre cache. */
+function kpiStock_(forcer, annee) {
   var p = props_(), url = p.getProperty('STOCK_URL'), cle = p.getProperty('QUALITE_KEY');
   if (!url || !cle) return { erreur: 'Lien avec EJEM Stock pas encore réglé (STOCK_URL et QUALITE_KEY).' };
-  var cache = CacheService.getScriptCache(), x = forcer ? null : cache.get('kpi');
+  var cache = CacheService.getScriptCache(), k = 'kpi' + (annee ? '_' + annee : ''), x = forcer ? null : cache.get(k);
   if (x) return JSON.parse(x);
   try {
     var r = JSON.parse(UrlFetchApp.fetch(url, { method: 'post', contentType: 'text/plain', muteHttpExceptions: true,
-      payload: JSON.stringify({ action: 'kpi_qualite', cle: cle, forcer: !!forcer }) }).getContentText());
+      payload: JSON.stringify({ action: 'kpi_qualite', cle: cle, forcer: !!forcer, annee: annee }) }).getContentText());
     if (!r.ok) return { erreur: 'EJEM Stock : ' + r.erreur };
-    cache.put('kpi', JSON.stringify(r), 1800);
+    cache.put(k, JSON.stringify(r), 1800);
     return r;
   } catch (e) { return { erreur: 'EJEM Stock injoignable : ' + e.message }; }
 }
@@ -189,8 +190,8 @@ function avant_(hist, k, mois) {
   var l = hist.filter(function (h) { return h.kpi === k && h.mois < mois && h.valeur !== null; }).sort(function (a, b) { return a.mois < b.mois ? 1 : -1; });
   return l.length ? l[0] : null;
 }
-function kpis_(forcer) {
-  var s = kpiStock_(forcer), hist = historique_(), mois = Utilities.formatDate(new Date(), TZ, 'yyyy-MM'), l = [];
+function kpis_(forcer, annee) {
+  var s = kpiStock_(forcer, annee), hist = historique_(), mois = Utilities.formatDate(new Date(), TZ, 'yyyy-MM'), l = [];
   PROCESSUS.forEach(function (P) {
     P.kpi.forEach(function (d) {
       var x = (s[P.id === 'ach' ? 'achats' : P.id] || {})[d.k] || {}, v = x.v === undefined ? null : x.v, a = avant_(hist, d.k, mois);
@@ -211,10 +212,12 @@ function etat(forcer) {
 
 /** Le 1er du mois à 8 h : relève les valeurs du mois écoulé, puis envoie le bilan avec la variation. */
 function bilanMensuel() {
-  var K = kpis_(true), d = new Date(); d.setDate(0);
-  var mois = Utilities.formatDate(d, TZ, 'yyyy-MM'), f = classeur_().getSheetByName('Historique'), quand = maintenant_();
+  var d = new Date(); d.setDate(0);
+  var mois = Utilities.formatDate(d, TZ, 'yyyy-MM'), K = kpis_(true, Number(mois.slice(0, 4)));   // année du mois écoulé : le 1er janvier, c'est l'année d'avant
+  var f = classeur_().getSheetByName('Historique'), quand = maintenant_();
+  // EJEM Stock injoignable : rien n'est enregistré, pour pouvoir relancer bilanMensuel() plus tard.
   var deja = historique_().some(function (h) { return h.mois === mois; });
-  if (!deja) K.liste.forEach(function (k) { f.appendRow([mois, k.k, k.v === null ? '' : k.v, k.n === undefined ? '' : k.n, k.t === undefined ? '' : k.t, quand]); });
+  if (!deja && !K.erreur) K.liste.forEach(function (k) { f.appendRow([mois, k.k, k.v === null ? '' : k.v, k.n === undefined ? '' : k.n, k.t === undefined ? '' : k.t, quand]); });
   var hist = historique_(), docs = lireDocs_(), att = docs.filter(function (x) { return x.statut === 'attente'; });
   var lignes = K.liste.map(function (k) {
     var a = avant_(hist, k.k, mois), delta = variation_(k.v, a ? a.valeur : null);

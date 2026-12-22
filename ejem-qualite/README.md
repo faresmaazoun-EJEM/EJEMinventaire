@@ -4,7 +4,7 @@ Appli de pilotage ISO 9001 / HACCP de la direction d'EJEM : menu par processus (
 
 - `apps-script/` : projet Google Apps Script (compte contact@ejem.tn). Appli web « Exécuter en tant que : moi », accès « Moi uniquement » : la connexion Google sert de porte.
 - Aucune clé Odoo ici. Les indicateurs sont demandés au relais EJEM Stock (action `kpi_qualite`), avec la clé `QUALITE_KEY`.
-- `tests/` : `node --test tests/logique.test.js` et `node tests/ecran.js`.
+- `tests/` : `node --test tests/logique.test.js tests/bilan.test.js` et `node tests/ecran.js`.
 
 ## Mise en place (une fois)
 
