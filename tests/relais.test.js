@@ -530,6 +530,11 @@ test('réception RAS ; v5.4 : réceptions Odoo du fournisseur, PDF joint à la f
   const k = g.props.ADMIN_KEY;
   const l0 = g.appel({ action: 'rec_odoo', jeton: riadh, fournisseur_id: 40 });
   assert.ok(Array.isArray(l0.receptions), JSON.stringify(l0));
+  // commande en attente : articles avec infos Odoo, quantités additionnées, lignes annulées ignorées
+  g.odoo.pickings.push({ id: 610, name: 'RCP2612-03050', partner_id: [40, 'LARPLAST'], scheduled_date: '2026-12-24 09:00:00', state: 'assigned', picking_type_id: 1, origin: 'CF1' });
+  [[105, 1000, 'assigned'], [105, 800, 'assigned'], [104, 500, 'cancel']].forEach((x, i) => g.odoo.moves.push({ id: 90 + i, picking_id: 610, product_id: [x[0], 'P'], product_uom_qty: x[1], state: x[2] }));
+  const c = g.appel({ action: 'rec_odoo', jeton: riadh, fournisseur_id: 40 }).receptions.find((x) => x.id === 610);
+  assert.deepEqual(c.articles.map((a) => [a.pid, a.ref, a.pcb, a.upp, a.qte]), [[105, 'REF-F', 200, 4000, 1800]]);
   // fiche sans réception choisie : rien de joint, mail le dit
   const id = 'REC-20261213-101500-xyz';
   assert.ok(g.appel(ficheComplete(g, riadh, id)).ok);

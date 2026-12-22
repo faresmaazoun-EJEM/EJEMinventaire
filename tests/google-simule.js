@@ -130,7 +130,7 @@ function odooFictif() {
       return o.pickings.filter((p) => filtre(p, dom.filter((t) => !String(t[0]).includes('.') && t !== co)) &&
         (!co || co[2].includes(p.partner_id[0]) || co[2].includes((o.fournisseurs.find((f) => f.id === p.partner_id[0]) || {}).parent)));
     }
-    if (model === 'stock.move') return o.moves.filter((m) => filtre(m, dom.filter((t) => !String(t[0]).includes('.') && t[0] !== 'picking_code')));
+    if (model === 'stock.move') return o.moves.filter((m) => filtre(m, dom.filter((t) => !String(t[0]).includes('.') && t[0] !== 'picking_code'))).map((m) => ({ product_qty: m.product_uom_qty, ...m }));
     if (model === 'stock.move.line' && dom.some((t) => t[0] === 'move_id.is_inventory')) {
       const d = dom.find((t) => t[0] === 'date')[2], pids = dom.find((t) => t[0] === 'product_id')[2];
       return o.mouvementsLac.filter((x) => x.date >= d && pids.includes(x.product_id[0]));

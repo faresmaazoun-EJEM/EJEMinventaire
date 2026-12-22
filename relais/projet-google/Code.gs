@@ -2002,7 +2002,8 @@ var FICHE_RECEPTION = {
 /** Début d'une fiche : la fiche, les fournisseurs (Odoo, mis en cache 6 h) et le mode. */
 var REC_JOURS_VALIDEES = 7, REC_NUIT_JOURS = 2, REC_NUIT_RECUL = 30;
 
-/** Réceptions Odoo du dépôt pour ce fournisseur : en attente, puis validées depuis 7 jours (sans les retours clients). */
+/** Réceptions Odoo du dépôt pour ce fournisseur : en attente, puis validées depuis 7 jours (sans les retours clients).
+ *  Chaque article porte ses infos Odoo et la quantité commandée (unités), pour être proposé d'office au magasinier. */
 function receptionsOdooFournisseur_(fid) {
   fid = parseInt(fid, 10);
   if (!fid) return [];
@@ -2011,16 +2012,21 @@ function receptionsOdooFournisseur_(fid) {
   var attente = odoo_('stock.picking', 'search_read', [base.concat([['state', 'in', ['assigned', 'confirmed', 'waiting']]])], champs);
   var faites = odoo_('stock.picking', 'search_read', [base.concat([['state', '=', 'done'], ['date_done', '>=', utcOdoo_(new Date(Date.now() - REC_JOURS_VALIDEES * 86400000))]])], champs);
   var l = attente.concat(faites).filter(function (p) { return !/^retour/i.test(String(p.origin || '')); });
-  var arts = {};
+  var arts = {}, infos = {};
   if (l.length) {
-    odoo_('stock.move', 'search_read', [[['picking_id', 'in', l.map(function (p) { return p.id; })]]], { fields: ['picking_id', 'product_id'] }).forEach(function (mv) {
-      var pid = Array.isArray(mv.picking_id) ? mv.picking_id[0] : mv.picking_id, pr = mv.product_id || [];
-      (arts[pid] = arts[pid] || []).push({ pid: pr[0], nom: String(pr[1] || '') });
+    var mvs = odoo_('stock.move', 'search_read', [[['picking_id', 'in', l.map(function (p) { return p.id; })], ['state', '!=', 'cancel']]], { fields: ['picking_id', 'product_id', 'product_qty'] });
+    var pids = mvs.map(function (mv) { return m2o_(mv.product_id); }).filter(function (id, i, x) { return id && x.indexOf(id) === i; });
+    if (pids.length) odoo_('product.product', 'read', [pids], { fields: CHAMPS_ARTICLE }).forEach(function (p) { infos[p.id] = article_(p); });
+    mvs.forEach(function (mv) {
+      var pk = m2o_(mv.picking_id), pid = m2o_(mv.product_id), la = arts[pk] = arts[pk] || [];
+      var a = la.filter(function (x) { return x.pid === pid; })[0], i = infos[pid] || {};
+      if (!a) la.push(a = { pid: pid, ref: i.ref || '', nom: i.nom || String((mv.product_id || [])[1] || ''), pcb: i.pcb || 0, upp: i.upp || 0, alim: !!i.alim, att: i.att || '', qte: 0 });
+      a.qte += Number(mv.product_qty || 0);
     });
   }
   return l.map(function (p) {
     return { id: p.id, name: p.name, origine: p.origin || '', etat: p.state, prevue: isoOdoo_(p.scheduled_date), validee: p.date_done ? isoOdoo_(p.date_done) : '',
-      articles: (arts[p.id] || []).filter(function (a, i, x) { return x.findIndex(function (y) { return y.pid === a.pid; }) === i; }) };
+      articles: arts[p.id] || [] };
   });
 }
 
