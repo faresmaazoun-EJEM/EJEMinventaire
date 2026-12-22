@@ -95,7 +95,7 @@ function odooFictif() {
     if (model === 'stock.quant' && dom.some((t) => t[0] === 'inventory_quantity_set')) {
       const locs = dom.find((t) => t[0] === 'location_id')[2], pids = (dom.find((t) => t[0] === 'product_id') || [])[2];
       if (o.ignorerEcritures) return [];
-      return o.quants.map((q) => Object.assign({}, q, o.comptes[q.id] || {})).concat(o.crees)
+      return o.quants.concat(o.crees).map((q) => Object.assign({}, q, o.comptes[q.id] || {}))
         .filter((q) => locs.includes(q.location_id[0]) && (!pids || pids.includes(q.product_id[0])) && q.inventory_quantity !== undefined)
         .map((q) => Object.assign({ inventory_quantity_set: true }, q));
     }

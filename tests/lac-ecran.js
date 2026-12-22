@@ -78,6 +78,7 @@ const google = require('./google-simule');
   await a.goto('https://app.test/admin.html#k=' + g.props.ADMIN_KEY); await a.waitForSelector('#pin-in2', { state: 'visible' }); await a.fill('#pin-in', '4821'); await a.fill('#pin-in2', '4821'); await a.click('#pin-ok');
   await a.waitForFunction(() => document.querySelectorAll('#t-mag tr').length > 3);
   await a.click('[data-o="lac"]'); await a.waitForSelector('text=Derniers comptages'); await a.locator('button:has-text("Écarts")').last().click(); await a.waitForSelector('#lac-detail table'); await a.screenshot({ path: out + '/l20-admin-suivi.png', fullPage: true });
+  assert.equal(await a.getByText('À vérifier', { exact: true }).count(), 0, 'aucune anomalie Odoo');
   await a.click('text=Zones et accès'); await a.click('text=Ajouter une zone'); await a.locator('[data-lz]').last().fill('Mezzanine'); await a.click('#lac-page .btn:text-is("Enregistrer")'); await a.waitForFunction(() => document.querySelectorAll('[data-lz]').length === 7 && document.querySelector('[value="Mezzanine"]'));
   await a.screenshot({ path: out + '/l21-admin-acces.png', fullPage: true });
   await a.click('[data-o="mag"]'); await a.screenshot({ path: out + '/l22-admin-magasiniers.png', fullPage: true });
