@@ -43,7 +43,7 @@ function doGet() {
 /* ---------- Documents ---------- */
 function lireDocs_() {
   var v = classeur_().getSheetByName('Documents').getDataRange().getValues(), t = v.shift();
-  return v.map(function (l, i) { var o = { ligne: i + 2 }; t.forEach(function (c, j) { o[c] = l[j] === null ? '' : String(l[j]); }); return o; });
+  return v.map(function (l, i) { var o = { ligne: i + 2 }; t.forEach(function (c, j) { o[c] = l[j] === null ? '' : String(l[j]); }); if (/^\d$/.test(o.version)) o.version = '0' + o.version; return o; });
 }
 function ecrire_(ligne, champs) {
   var f = classeur_().getSheetByName('Documents');
@@ -100,6 +100,31 @@ function pdf(id) {
   var d = lireDocs_().filter(function (x) { return x.id === id && x.statut === 'attente' && x.fichier_id; })[0];
   if (!d) throw new Error('Document introuvable');
   return Utilities.base64Encode(DriveApp.getFileById(d.fichier_id).getBlob().getBytes());
+}
+
+/**
+ * Dossier complet pour l'auditeur : un ZIP des documents en vigueur (dernière version de chaque code, approuvée ou en attente)
+ * avec un sommaire. Rangé dans le dossier Drive de l'appli ; l'export précédent part à la corbeille.
+ */
+function archive() {
+  var par = docsCourants_(lireDocs_()), codes = Object.keys(par).sort();
+  if (!codes.length) throw new Error('Aucun document à télécharger');
+  var propre = function (t) { return String(t).replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim(); };
+  var lignes = [['Code', 'Version', 'Titre', 'Statut', 'Déposé le', 'Approuvé par', 'Approuvé le', 'Empreinte SHA-256 du PDF déposé', 'Fichier']];
+  var blobs = codes.map(function (c) {
+    var d = par[c], ok = d.statut === 'approuve';
+    var nom = propre(d.code + '_v' + d.version + '_' + d.titre + (ok ? ' (approuvé)' : ' (en attente d\'approbation)')) + '.pdf';
+    lignes.push([d.code, d.version, d.titre, ok ? 'Approuvé' : 'En attente d\'approbation', d.depose_le, d.approuve_par, d.approuve_le, d.empreinte, nom]);
+    return DriveApp.getFileById(d.fichier_id).getBlob().setName(nom);
+  });
+  var csv = '\uFEFF' + lignes.map(function (l) { return l.map(function (x) { return '"' + String(x === null || x === undefined ? '' : x).replace(/"/g, '""') + '"'; }).join(';'); }).join('\r\n');
+  blobs.unshift(Utilities.newBlob(csv, 'text/csv', '00_Sommaire.csv'));
+  var dossier = DriveApp.getFolderById(props_().getProperty('DOSSIER_ID')), prefixe = 'EJEM Qualité – dossier complet ';
+  var vieux = dossier.getFiles();
+  while (vieux.hasNext()) { var f = vieux.next(); if (f.getName().indexOf(prefixe) === 0) f.setTrashed(true); }
+  var nomZip = prefixe + Utilities.formatDate(new Date(), TZ, "yyyy-MM-dd HH'h'mm") + '.zip';
+  var zip = dossier.createFile(Utilities.zip(blobs, nomZip));
+  return { id: zip.getId(), nom: nomZip, n: codes.length };
 }
 
 /**

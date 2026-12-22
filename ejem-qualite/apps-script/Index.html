@@ -94,7 +94,7 @@ function ecranKpi(P) {
   var cl = { atteint: ['atteint', 'atteint', '#1d6b3a'], sous: ['sous-cible', 'sous la cible', '#a14a00'], vide: ['vide', 'pas encore mesuré', '#5d5864'] };
   return (E.kpis.erreur ? '<div class="erreur">' + h(E.kpis.erreur) + '</div>' : '') + '<div class="grille">' + l.map(function (k) {
     var c = cl[k.etat], v = k.v === null ? 0 : Math.max(0, Math.min(100, k.v));
-    var vr = k.variation === null ? '' : ' · ' + (k.variation === 0 ? 'stable' : (k.variation > 0 ? '+' : '−') + String(Math.abs(k.variation)).replace('.', ',') + ' pt') + ' depuis ' + h(k.moisAvant);
+    var vr = k.variation == null || isNaN(k.variation) ? '' : ' · ' + (k.variation === 0 ? 'stable' : (k.variation > 0 ? '+' : '−') + String(Math.abs(k.variation)).replace('.', ',') + ' pt') + ' depuis ' + h(k.moisAvant);
     return '<div class="carte"><div class="haut"><span>' + h(k.nom) + '</span><span class="pastille ' + c[0] + '">' + c[1] + '</span></div>' +
       '<div><span class="val" style="color:' + c[2] + '">' + pc(k.v) + '</span> <span class="sous">cible : ≥ ' + k.cible + ' %' + vr + '</span></div>' +
       '<div class="jauge"><i style="width:' + v + '%;background:' + c[2] + '"></i><u style="left:' + k.cible + '%"></u></div>' +
@@ -120,6 +120,7 @@ function ecranAppro() {
   return '<h2 style="margin:0;font-size:17px">À approuver (' + att.length + ')</h2>' +
     (att.length ? '<div class="liste">' + att.map(function (d) { return ligne(d, true); }).join('') + '</div><button class="btn plein" data-a="tout"' + (nsel ? '' : ' disabled') + '>Tout approuver (' + nsel + ' coché' + (nsel > 1 ? 's' : '') + ')</button>' : '<div class="vide-bloc">Rien à approuver.</div>') +
     '<h2 style="margin:8px 0 0;font-size:17px">En vigueur (' + ok.length + ')</h2>' + (ok.length ? '<div class="liste">' + ok.map(function (d) { return ligne(d, false); }).join('') + '</div>' : '<div class="vide-bloc">Aucun document approuvé pour l\'instant.</div>') +
+    '<h2 style="margin:8px 0 0;font-size:17px">Dossier complet pour l\'auditeur</h2>' + (V.zip ? '<a class="btn plein" style="text-decoration:none;text-align:center" target="_blank" rel="noopener" href="https://drive.google.com/uc?export=download&id=' + encodeURIComponent(V.zip.id) + '">Télécharger le ZIP (' + V.zip.n + ' document' + (V.zip.n > 1 ? 's' : '') + ' et le sommaire)</a>' : '<button class="btn" data-a="zip" style="align-self:flex-start"' + (att.length + ok.length ? '' : ' disabled') + '>Tout télécharger</button>') + '<span class="petit">Un seul fichier ZIP : la dernière version de chaque document, approuvée ou en attente, et un sommaire.</span>' +
     '<p class="petit">Déposer un PDF (nom : CODE_vNN_Titre.pdf) : <input type="file" id="fichier" accept="application/pdf"></p>';
 }
 function ecranDoc() {
@@ -129,6 +130,7 @@ function ecranDoc() {
     (d.statut === 'approuve' ? '<div class="mention"><b>Approuvé par ' + h(d.approuve_par) + ' le ' + h(d.approuve_le) + '</b><br>Empreinte du document : ' + h(d.empreinte) + '</div>'
       : '<button class="btn plein" data-a="un">Approuver</button><span class="petit">Pas d\'accord ? Dis-le à Fares. Le document reste en attente. Empreinte : ' + h(d.empreinte) + '</span>') +
     '<a class="btn" style="align-self:flex-start;text-decoration:none" target="_blank" rel="noopener" href="https://drive.google.com/file/d/' + encodeURIComponent(d.fichier_id) + '/view">Ouvrir le PDF dans un nouvel onglet</a>' +
+    '<a class="btn" style="align-self:flex-start;text-decoration:none" target="_blank" rel="noopener" href="https://drive.google.com/uc?export=download&id=' + encodeURIComponent(d.fichier_id) + '">Télécharger le PDF</a>' +
     '<iframe title="Aperçu du PDF" src="https://drive.google.com/file/d/' + encodeURIComponent(d.fichier_id) + '/preview"></iframe>';
 }
 /** Promesse autour de google.script.run. */
@@ -167,12 +169,13 @@ async function approuver(ids, bouton) {
 document.addEventListener('click', function (e) {
   var t = e.target.closest('[data-p],[data-o],[data-doc],[data-a],#cloche'); if (!t) { document.getElementById('panneau').hidden = true; return; }
   if (t.id === 'cloche') { var p = document.getElementById('panneau'); p.hidden = !p.hidden; return; }
-  if (t.dataset.p) { V.p = t.dataset.p; V.doc = null; V.o = 'kpi'; }
+  if (t.dataset.p) { V.p = t.dataset.p; V.doc = null; V.o = 'kpi'; V.zip = null; }
   else if (t.dataset.o) V.o = t.dataset.o;
   else if (t.dataset.doc) V.doc = t.dataset.doc;
   else if (t.dataset.a === 'retour') V.doc = null;
   else if (t.dataset.a === 'recalculer') { t.disabled = true; appel('etat', [true]); return; }
   else if (t.dataset.a === 'tout') { t.disabled = true; approuver(Object.keys(V.sel).filter(function (k) { return V.sel[k]; }), t); return; }
+  else if (t.dataset.a === 'zip') { t.disabled = true; t.textContent = 'Préparation du ZIP…'; serveur('archive').then(function (z) { V.zip = z; dessiner(); }, function (e) { t.disabled = false; t.textContent = 'Tout télécharger'; document.getElementById('main').insertAdjacentHTML('afterbegin', '<div class="erreur">' + h(e.message) + '</div>'); }); return; }
   else if (t.dataset.a === 'un') { t.disabled = true; approuver([V.doc], t); return; }
   dessiner();
 });
