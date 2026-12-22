@@ -29,7 +29,7 @@ var NON_COMPTE_JOURS = 90;
 var TZ = 'Africa/Tunis';
 
 var ONGLETS = {
-  Magasiniers: ['id', 'employe_id', 'nom', 'email', 'sel', 'pin_hash', 'pin_source', 'actif', 'role', 'push_id', 'push_le', 'notifs_vu', 'alertes_qa'],
+  Magasiniers: ['id', 'employe_id', 'nom', 'email', 'sel', 'pin_hash', 'pin_source', 'actif', 'role', 'push_id', 'push_le', 'notifs_vu', 'alertes_qa', 'site', 'odoo_user'],
   Sessions: ['jeton', 'magasinier_id', 'expire'],
   Inventaires: ['id', 'emplacement_id', 'emplacement', 'magasinier_id', 'nom', 'mode', 'statut', 'debut', 'fin',
     'maj', 'attendu', 'palettes', 'points', 'comptes', 'comptes2', 'recap', 'pdf_id', 'odoo', 'erreur', 'type', 'zones', 'unite'],
@@ -41,6 +41,10 @@ var ONGLETS = {
   Controles: ['id', 'bl_id', 'bl', 'client', 'magasinier_id', 'nom', 'mode', 'debut', 'fin', 'statut', 'motif', 'texte', 'lignes', 'manuel', 'pdf_id'],
   AlertesQualite: ['id', 'date', 'magasinier_id', 'nom', 'source', 'lieu', 'reception_id', 'fournisseur_id', 'fournisseur', 'produit_id', 'produit',
     'defauts', 'precisions', 'quantite', 'emplacement', 'isole', 'photos', 'mode', 'odoo_id', 'odoo_nom', 'erreur'],
+  LacComptages: ['id', 'zone', 'zone_nom', 'loc', 'tour', 'statut', 'par_id', 'par', 'noms', 'debut', 'maj', 'fin', 'mode', 'comptes', 'a_recompter', 'recomptes',
+    'recap', 'pdf_id', 'odoo', 'erreur', 'envoi', 'notes_vu'],
+  LacSignaux: ['id', 'date', 'code', 'pid', 'ref', 'zone', 'par', 'vu'],
+  LacIntrouvables: ['id', 'date', 'par', 'tour', 'mode', 'pid', 'ref', 'nom', 'type', 'zone', 'q', 'odoo_q', 'valeur', 'odoo', 'erreur'],
   Reglages: ['cle', 'valeur'],
   Messages: ['id', 'envoye_le', 'par', 'type', 'texte', 'destinataires', 'nb', 'envoyes', 'recus', 'onesignal_id', 'erreur', 'version']
 };
@@ -53,10 +57,13 @@ function doPost(e) {
     var q = JSON.parse((e && e.postData && e.postData.contents) || '{}');
     var a = q.action;
     if (a === 'connexion') r = connexion_(q);
+    else if (a === 'visages') r = visages_(q);
+    else if (a === 'connexion_visage') r = connexionVisage_(q);
     else if (a === 'admin') r = adminAppel_(q);
     else {
       var m = session_(q.jeton);
-      if (a === 'accueil') r = accueil_(m);
+      if (siteDe_(m) === 'lac') r = actionLac_(m, a, q);
+      else if (a === 'accueil') r = accueilDe_(m);
       else if (a === 'demarrer') r = demarrer_(m, q);
       else if (a === 'sauver') r = sauver_(m, q);
       else if (a === 'finir_zone') r = finirZone_(m, q);
@@ -130,10 +137,7 @@ function connexion_(q) {
     throw new Error('E-mail ou code PIN incorrect (' + (ESSAIS_MAX - n) + ' essais restants)');
   }
   p.setProperty('ECHECS_' + email, '0');
-  var jeton = Utilities.getUuid();
-  ajouter_('Sessions', { jeton: jeton, magasinier_id: m.id, expire: new Date(Date.now() + JETON_JOURS * 86400000).toISOString() });
-  var r = accueil_(m); r.jeton = jeton;
-  return r;
+  return ouvrirSession_(m);
 }
 
 function session_(jeton) {
@@ -509,7 +513,8 @@ function adminAppel_(q) {
     haccpPassage: adminHaccpPassage, haccpContrat: adminHaccpContrat, haccpSupprimer: adminHaccpSupprimer, haccpContratPdf: adminHaccpContratPdf, haccpRegistrePdf: adminHaccpRegistrePdf,
     haccpPassagePdf: adminHaccpPassagePdf, equipe: adminEquipe, poids: adminPoids,
     messages: adminMessages, message: adminMessage, version: adminVersion, fournisseurs: adminFournisseurs,
-    fournisseurDetail: adminFournisseurDetail, fournisseurPdf: adminFournisseurPdf }[q.fn];
+    fournisseurDetail: adminFournisseurDetail, fournisseurPdf: adminFournisseurPdf,
+    lac: adminLac, lacReglages: adminLacReglages, lacAction: adminLacAction, lacDetail: adminLacDetail, lacPdf: adminLacPdf }[q.fn];
   if (!f && ['pinEtat', 'pinEntrer', 'pinChanger'].indexOf(q.fn) < 0) throw new Error('Fonction admin inconnue');
   var cle = String(q.k || '');
   admin_(cle);

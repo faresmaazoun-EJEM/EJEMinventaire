@@ -24,7 +24,7 @@ function adminDonnees(cle) {
     inventaires: invs, controles: controles, receptions: receptionsListe_(),
     zones: EMPLACEMENTS.map(function (z) { return { code: z.code, zones: zonesDe_(z), rangement: !!z.rangeParZone }; }),
     magasiniers: lire_('Magasiniers').map(function (m) {
-      return { id: m.id, nom: m.nom, email: m.email, pin: m.pin_hash ? (m.pin_source === 'CIN' ? 'CIN (Odoo)' : 'personnalisé') : 'aucun', actif: m.actif !== 'non', role: m.role === 'qualite' ? 'qualite' : '', alertes: m.alertes_qa === 'oui' };
+      return { id: m.id, nom: m.nom, email: m.email, pin: m.pin_hash ? (m.pin_source === 'CIN' ? 'CIN (Odoo)' : 'personnalisé') : 'aucun', actif: m.actif !== 'non', role: m.role === 'qualite' ? 'qualite' : '', alertes: m.alertes_qa === 'oui', site: siteDe_(m) };
     }),
     alertes: aqListe_(),
     reglages: { mode: essai_() ? 'essai' : 'reel', destinataires: reglage_('destinataires', DESTINATAIRES_DEFAUT), manuel: manuelAutorise_(),
@@ -86,25 +86,27 @@ function adminPdf(cle, id) {
 function adminMagasinier(cle, x) {
   admin_(cle);
   var nom = String(x.nom || '').trim(), email = norm_(x.email), pin = String(x.pin || '').replace(/\D/g, '');
-  if (!nom || !email) throw new Error('Nom et e-mail obligatoires');
+  var lac = x.site === 'lac' || (x.site === undefined && x.id && siteDe_(trouver_('Magasiniers', 'id', x.id) || {}) === 'lac');
+  if (!nom || (!email && !lac)) throw new Error('Nom et e-mail obligatoires');
   if (x.pin && pin.length < 4) throw new Error('Le code PIN doit avoir au moins 4 chiffres');
   var autres = lire_('Magasiniers').filter(function (m) { return m.id !== x.id && m.actif !== 'non' && norm_(m.email) === email; });
-  if (pin && autres.some(function (m) { return m.pin_hash && hash_(m.sel, pin) === m.pin_hash; }))
+  if (pin && email && autres.some(function (m) { return m.pin_hash && hash_(m.sel, pin) === m.pin_hash; }))
     throw new Error('Ce code PIN est déjà utilisé par une autre personne avec le même e-mail');
   if (!x.id) {
     if (!pin) throw new Error('Code PIN obligatoire pour un nouveau magasinier');
     var sel = Utilities.getUuid();
-    ajouter_('Magasiniers', { id: 'M' + Date.now(), employe_id: '', nom: nom, email: email, sel: sel, pin_hash: hash_(sel, pin), pin_source: 'perso', actif: 'oui', role: x.role === 'qualite' ? 'qualite' : '', alertes_qa: x.alertes === true ? 'oui' : '' });
+    ajouter_('Magasiniers', { id: 'M' + Date.now(), employe_id: '', nom: nom, email: email, sel: sel, pin_hash: hash_(sel, pin), pin_source: 'perso', actif: 'oui', role: x.role === 'qualite' && !lac ? 'qualite' : '', alertes_qa: x.alertes === true && !lac ? 'oui' : '', site: lac ? 'lac' : '' });
     return adminDonnees(cle);
   }
   var m = trouver_('Magasiniers', 'id', x.id);
   if (!m) throw new Error('Magasinier introuvable');
   var ch = { nom: nom, email: email, actif: x.actif === false ? 'non' : 'oui' };
-  if (x.role !== undefined) ch.role = x.role === 'qualite' ? 'qualite' : '';
-  if (x.alertes === true || x.alertes === false) ch.alertes_qa = x.alertes ? 'oui' : '';
+  if (x.site !== undefined) ch.site = lac ? 'lac' : '';
+  if (x.role !== undefined || lac) ch.role = x.role === 'qualite' && !lac ? 'qualite' : '';
+  if (x.alertes === true || x.alertes === false) ch.alertes_qa = x.alertes && !lac ? 'oui' : '';
   if (pin) { ch.sel = Utilities.getUuid(); ch.pin_hash = hash_(ch.sel, pin); ch.pin_source = 'perso'; }
   majLigne_('Magasiniers', 'id', x.id, ch);
-  if (pin || email !== norm_(m.email) || ch.actif === 'non') deconnecter_(x.id);
+  if (pin || email !== norm_(m.email) || ch.actif === 'non' || (ch.site !== undefined && siteDe_(ch) !== siteDe_(m))) deconnecter_(x.id);
   return adminDonnees(cle);
 }
 

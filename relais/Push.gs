@@ -22,7 +22,8 @@ function pushCles_() {
   return { app: p.getProperty('ONESIGNAL_APP_ID') || '', cle: p.getProperty('ONESIGNAL_KEY') || '' };
 }
 function pushIdValide_(id) { return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(id || '')); }
-function actifsPush_() { return lire_('Magasiniers').filter(function (m) { return m.actif !== 'non'; }); }
+/** Équipe du dépôt seulement : l'équipe du magasin Lac ne reçoit ni messages ni rappels du dépôt. */
+function actifsPush_() { return lire_('Magasiniers').filter(function (m) { return m.actif !== 'non' && siteDe_(m) === 'depot'; }); }
 
 /** Ce que l'accueil du téléphone reçoit : l'appli OneSignal, l'abonnement connu et le nombre de non lus. */
 function pushAccueil_(m) {
