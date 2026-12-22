@@ -169,10 +169,12 @@
 
   <section id="o-mag" hidden>
     <div class="barre">
-      <button class="btn" onclick="editer()">Ajouter un magasinier</button>
-      <button class="btn sec" onclick="importer()">Importer depuis Odoo (Logistique & Magasinage)</button>
+      <button class="btn" onclick="personnel('comparer')">Comparer avec Odoo</button>
+      <button class="btn sec" onclick="editer()">Ajouter à la main</button><span class="aide" id="pers-le"></span>
     </div>
-    <table><thead><tr><th>Nom</th><th>Équipe</th><th>E-mail de connexion</th><th>Code PIN</th><th>Profil</th><th>Alertes qualité</th><th>Actif</th><th></th></tr></thead><tbody id="t-mag"></tbody></table>
+    <p class="aide">Une personne archivée dans Odoo perd son accès toute seule, au plus tard le lendemain matin vers 7 h. « Comparer avec Odoo » le fait tout de suite et montre les arrivées.</p>
+    <div id="pers"></div>
+    <table><thead><tr><th>Nom</th><th>Équipe</th><th>E-mail de connexion</th><th>Code</th><th>Profil</th><th>Alertes qualité</th><th>Actif</th><th></th></tr></thead><tbody id="t-mag"></tbody></table>
     <div id="edit"></div>
   </section>
 
@@ -246,7 +248,7 @@ var FN = { adminDonnees: 'donnees', adminDetail: 'detail', adminPdf: 'pdf', admi
   adminHaccpPassagePdf: 'haccpPassagePdf', adminHaccpRegistrePdf: 'haccpRegistrePdf', adminEquipe: 'equipe', adminPoids: 'poids',
   adminMessages: 'messages', adminMessage: 'message', adminVersion: 'version', adminFournisseurs: 'fournisseurs',
   adminFournisseurDetail: 'fournisseurDetail', adminFournisseurPdf: 'fournisseurPdf',
-  adminLac: 'lac', adminLacReglages: 'lacReglages', adminLacAction: 'lacAction', adminLacDetail: 'lacDetail', adminLacPdf: 'lacPdf' };
+  adminLac: 'lac', adminLacReglages: 'lacReglages', adminLacAction: 'lacAction', adminLacDetail: 'lacDetail', adminLacPdf: 'lacPdf', adminPersonnel: 'personnel' };
 function appel(fn, args, suite) {
   if (!CLE) return msg('Lien d\'administration invalide : utiliser le bouton « Inventaire » dans Odoo.', false);
   fetch(window.RELAY_URL, { method: 'POST', body: JSON.stringify({ action: 'admin', fn: FN[fn], k: CLE, j: JET, args: args || [] }) })
@@ -360,9 +362,12 @@ function afficher() {
       (i.statut === 'en_cours' ? '<button class="btn" onclick="event.stopPropagation();liberer(\'' + esc(i.id) + '\')">Libérer</button> <button class="btn dang" onclick="event.stopPropagation();annuler(\'' + esc(i.id) + '\')">Annuler</button>' : '') + '</td></tr>';
   }).join('') : '<tr><td colspan="12" class="aide">Aucun inventaire.</td></tr>';
   $('t-mag').innerHTML = D.magasiniers.map(function (m) {
-    return '<tr><td>' + esc(m.nom) + '</td><td>' + (m.site === 'lac' ? 'Magasin Lac' : 'Dépôt') + '</td><td>' + (esc(m.email) || '–') + '</td><td>' + esc(m.pin) + '</td><td>' + (m.site === 'lac' ? 'Inventaire du Lac' : m.role === 'qualite' ? '<b>Contrôle qualité</b>' : 'Magasinier') + '</td><td>' + (m.alertes ? '🔔 Oui' : '–') + '</td><td>' + (m.actif ? 'Oui' : '<span class="rouge">Non</span>') +
-      '</td><td><button class="btn sec" onclick="editer(\'' + esc(m.id) + '\')">Modifier</button></td></tr>';
-  }).join('') || '<tr><td colspan="8" class="aide">Aucun magasinier. Cliquer sur « Importer depuis Odoo ».</td></tr>';
+    return '<tr><td>' + esc(m.nom) + '</td><td>' + (m.site === 'lac' ? 'Magasin Lac' : 'Dépôt') + '</td><td>' + (esc(m.email) || '–') + '</td><td>' + (m.pin === 'aucun' ? '<span class="rouge">Aucun</span>' : esc(m.pin)) + (m.bloque ? ' <span class="pill p-erreur">Bloqué</span>' : '') + '</td><td>' + (m.site === 'lac' ? 'Inventaire du Lac' : m.role === 'qualite' ? '<b>Contrôle qualité</b>' : 'Magasinier') + '</td><td>' + (m.alertes ? '🔔 Oui' : '–') + '</td><td>' + (m.actif ? 'Oui' : '<span class="rouge">Non</span>' + (m.parti ? '<div class="aide">Parti (Odoo), le ' + date(m.parti) + '</div>' : '')) +
+      '</td><td><button class="btn sec mini" onclick="editer(\'' + esc(m.id) + '\')">Modifier</button>' +
+      (m.bloque ? ' <button class="btn mini" onclick="personnel(\'debloquer\', \'' + esc(m.id) + '\')">Débloquer</button>' : '') +
+      (m.actif && m.odoo && m.pin !== 'CIN (Odoo)' ? ' <button class="btn sec mini" onclick="personnel(\'code\', \'' + esc(m.id) + '\')">Reprendre le numéro d\'Odoo</button>' : '') + '</td></tr>';
+  }).join('') || '<tr><td colspan="8" class="aide">Aucun magasinier. Cliquer sur « Comparer avec Odoo ».</td></tr>';
+  $('pers-le').textContent = D.personnelLe ? 'Dernière comparaison : ' + date(D.personnelLe) : '';
 }
 
 var MODES = { pas_pointe: '<span class="pill p-erreur">Pas pointé</span>', scanne: '<span class="vert">Scanné</span>', main: '<span class="pill p-en_cours">À la main</span>', mixte: '<span class="pill p-essai">Mixte</span>', vide: 'Rien pointé' };
@@ -688,7 +693,20 @@ function sauverMag(id) {
   appel('adminMagasinier', [x], function (d) { D = d; afficher(); $('edit').innerHTML = ''; msg('Enregistré.', true); });
 }
 
-function importer() { appel('adminImporter', [], function (d) { D = d; afficher(); msg(d.importes + ' magasinier(s) ajouté(s).', true); }); }
+/* Arrivées et départs, lus dans Odoo (rien n'y est écrit). */
+function personnel(quoi, id, site) {
+  if (quoi === 'code' && !confirm('Remettre le numéro de sa fiche Odoo comme code ? Ses téléphones seront déconnectés.')) return;
+  if (quoi === 'comparer') $('pers').innerHTML = '<p class="aide">Lecture d\'Odoo…</p>';
+  appel('adminPersonnel', [quoi, id || '', site || ''], function (d) {
+    D = d; afficher(); var r = d.personnel;
+    if (r) $('pers').innerHTML = '<div class="panneau"><h3>Équipe dans Odoo</h3>' +
+      '<p>' + (r.partis.length ? '<b>Accès coupé (partis dans Odoo) :</b> ' + esc(r.partis.join(', ')) : 'Aucun nouveau départ.') + (r.codes.length ? '<br><b>Code repris d\'Odoo :</b> ' + esc(r.codes.join(', ')) : '') + '</p>' +
+      (r.ajouter.length ? '<table><thead><tr><th>Pas dans l\'appli</th><th>Département Odoo</th><th>Numéro dans Odoo</th><th>Équipe</th><th></th></tr></thead><tbody>' + r.ajouter.map(function (e) {
+        return '<tr><td>' + (e.equipe ? '<b>' + esc(e.nom) + '</b>' : esc(e.nom)) + '</td><td>' + (esc(e.dep) || '–') + '</td><td>' + (e.code === null ? 'Non lisible' : e.code ? 'Oui' : '<span class="rouge">Manquant</span>') + '</td><td><select id="pe-' + e.id + '"><option value="">Choisir</option><option value="depot"' + (e.equipe === 'depot' ? ' selected' : '') + '>Dépôt</option><option value="lac"' + (e.equipe === 'lac' ? ' selected' : '') + '>Magasin Lac</option></select></td><td><button class="btn mini" onclick="personnel(\'ajouter\', \'' + e.id + '\', $(\'pe-' + e.id + '\').value)">Ajouter</button></td></tr>';
+      }).join('') + '</tbody></table>' : '<p class="aide">Toutes les personnes d\'Odoo sont dans l\'appli.</p>') + '</div>';
+    if (quoi !== 'comparer') msg('Fait.', true);
+  });
+}
 
 function enregistrerCle() {
   var k = $('cle-key').value.trim(); if (!k) return msg('Colle d\'abord la clé.', false);

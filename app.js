@@ -1998,7 +1998,7 @@
   let tampon = '', tamponA = 0;
   document.addEventListener('keydown', (e) => {
     if ((!S && !B && !V && !LAC.scanActif()) || ['INPUT', 'TEXTAREA'].includes(e.target.tagName)) return;
-    const t = Date.now(); if (t - tamponA > 100) tampon = ''; tamponA = t;
+    const t = e.timeStamp; if (t - tamponA > 100) tampon = ''; tamponA = t;   // heure de frappe : un écran lent à se dessiner ne coupe pas un scan
     if (e.key === 'Enter') { if (tampon.length > 2) { filtre.oublier(); LAC.scanActif() ? LAC.scan(tampon, true) : V ? verifierCode(tampon, true) : B ? luBL(tampon) : lu(tampon); } tampon = ''; }
     else if (e.key.length === 1) tampon += e.key;
   });

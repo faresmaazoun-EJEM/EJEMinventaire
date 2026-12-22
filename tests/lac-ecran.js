@@ -7,7 +7,7 @@ const google = require('./google-simule');
   const g = google(); g.installer(); g.importerLac_(); g.setReglage_('lac_mode', 'reel');
   // Équipe complète (prénoms inventés) : 6 au dépôt, 7 au Lac, une personne avec les deux accès.
   const fiche = (id, nom, site) => g.ajouter_('Magasiniers', { id, employe_id: '', nom, email: '', sel: 's', pin_hash: g.hash_('s', site ? '7654321' : '87654321'), actif: 'oui', site });
-  ['Abderrahmane', 'Mohieddine', 'Sami', 'Tarek'].forEach((n, i) => fiche('D' + i, n + ' Test', '')); ['Amel', 'Chaima', 'Fatma', 'Leila', 'Nour'].forEach((n, i) => fiche('X' + i, n + ' Test', 'lac'));
+  ['Abderrahmane', 'Moheddine', 'Sami', 'Tarek'].forEach((n, i) => fiche('D' + i, n + ' Test', '')); ['Amel', 'Chaima', 'Fatma', 'Leila', 'Nour'].forEach((n, i) => fiche('X' + i, n + ' Test', 'lac'));
   fiche('Z1', 'Zied Test', ''); fiche('Z2', 'Zied Test', 'lac');
   g.odoo.quants.push({ id: 950, product_id: [104, 'E'], location_id: [21, 'LAC'], quantity: 1200 }, { id: 951, product_id: [105, 'F'], location_id: [21, 'LAC'], quantity: 100 }, { id: 952, product_id: [103, 'D'], location_id: [21, 'LAC'], quantity: 50 });
   g.odoo.produits[104].name = 'Bol en kraft 500 ml alimentaire — 10 sacs × 50 unités · 1000 / carton COS'; g.odoo.produits[104].default_code = '16oz_Kraft_Bowl_Brown'; g.odoo.produits[104].standard_price = 0.23;
@@ -83,6 +83,11 @@ const google = require('./google-simule');
   const a = await page(); await a.setViewportSize({ width: 1280, height: 900 });
   await a.goto('https://app.test/admin.html#k=' + g.props.ADMIN_KEY); await a.waitForSelector('#pin-in2', { state: 'visible' }); await a.fill('#pin-in', '4821'); await a.fill('#pin-in2', '4821'); await a.click('#pin-ok');
   await a.waitForFunction(() => document.querySelectorAll('#t-mag tr').length > 3);
+  // Équipe : départ et arrivée lus dans Odoo, puis ajout en un clic.
+  g.odoo.employes[1].active = false; g.odoo.employes.push({ id: 30, name: 'SALMA TEST', identification_id: '30303030' });
+  await a.click('[data-o="mag"]'); await a.click('text=Comparer avec Odoo'); await a.waitForSelector('#pers table'); assert.ok((await a.innerText('#pers')).includes('Louay Ben Hareb')); assert.ok(!(await a.innerText('#o-mag')).includes('30303030'));
+  await a.screenshot({ path: out + '/l23-admin-equipe.png', fullPage: true });
+  await a.click('#pers tr:has-text("Salma") button'); await a.waitForFunction(() => document.querySelector('#t-mag').innerText.includes('Salma')); assert.ok(!(await a.innerText('#pers')).includes('Salma'));
   await a.click('[data-o="lac"]'); await a.waitForSelector('text=Derniers comptages'); await a.locator('button:has-text("Écarts")').last().click(); await a.waitForSelector('#lac-detail table'); await a.screenshot({ path: out + '/l20-admin-suivi.png', fullPage: true });
   assert.equal(await a.getByText('À vérifier', { exact: true }).count(), 0, 'aucune anomalie Odoo');
   await a.click('text=Zones et accès'); await a.click('text=Ajouter une zone'); await a.locator('[data-lz]').last().fill('Mezzanine'); await a.click('#lac-page .btn:text-is("Enregistrer")'); await a.waitForFunction(() => document.querySelectorAll('[data-lz]').length === 7 && document.querySelector('[value="Mezzanine"]'));

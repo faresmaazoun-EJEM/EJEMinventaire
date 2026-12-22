@@ -24,8 +24,10 @@ function adminDonnees(cle) {
     inventaires: invs, controles: controles, receptions: receptionsListe_(),
     zones: EMPLACEMENTS.map(function (z) { return { code: z.code, zones: zonesDe_(z), rangement: !!z.rangeParZone }; }),
     magasiniers: lire_('Magasiniers').map(function (m) {
-      return { id: m.id, nom: m.nom, email: m.email, pin: m.pin_hash ? (m.pin_source === 'CIN' ? 'CIN (Odoo)' : 'personnalisé') : 'aucun', actif: m.actif !== 'non', role: m.role === 'qualite' ? 'qualite' : '', alertes: m.alertes_qa === 'oui', site: siteDe_(m) };
+      return { id: m.id, nom: m.nom, email: m.email, pin: m.pin_hash ? (m.pin_source === 'CIN' ? 'CIN (Odoo)' : 'personnalisé') : 'aucun', actif: m.actif !== 'non', role: m.role === 'qualite' ? 'qualite' : '', alertes: m.alertes_qa === 'oui', site: siteDe_(m), odoo: !!m.employe_id, parti: m.actif === 'non' ? m.parti || '' : '',
+        bloque: Date.now() < Number(PropertiesService.getScriptProperties().getProperty('BLOQUE_' + m.id) || 0) };
     }),
+    personnelLe: reglage_('personnel_le', ''),
     alertes: aqListe_(),
     reglages: { mode: essai_() ? 'essai' : 'reel', destinataires: reglage_('destinataires', DESTINATAIRES_DEFAUT), manuel: manuelAutorise_(),
       aqEmails: reglage_('aq_emails', AQ_EMAIL_DEFAUT),

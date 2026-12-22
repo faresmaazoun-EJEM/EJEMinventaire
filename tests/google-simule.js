@@ -149,6 +149,10 @@ function odooFictif() {
     if (model === 'quality.reason') return (o.causesAlerte || []).filter((x) => dom[0][2].includes(x.name));
     if (model === 'quality.alert' && method === 'search_read') { if (o.pasAlertes) throw new Error('Accès refusé'); return (o.alertesQualite || []).filter((a) => dom[0][2].includes(a.reason_id)); }
     if (model === 'quality.alert') return args[0].map((id) => ({ id, name: 'QA00021' }));
+    if (/^hr\.employee/.test(model) && dom[0] && dom[0][0] === 'active') {
+      if (o.pasRH && model === 'hr.employee') throw new Error('Accès refusé');
+      return o.employes.map((e) => ({ department_id: [5, 'Logistique & Magasinage'], ...e })).concat(o.employesLac.map((e) => ({ department_id: [8, 'VENTE'], ...e }))).map((e) => (model === 'hr.employee' ? e : { ...e, identification_id: undefined }));
+    }
     if (/^hr\.employee/.test(model) && dom[0] && dom[0][0] === 'id') {
       if (o.pasRH && model === 'hr.employee') throw new Error('Accès refusé');
       return o.employes.concat(o.employesLac).filter((e) => dom[0][2].includes(e.id));
@@ -223,7 +227,7 @@ function google() {
     Logger: { log() {} }
   };
   vm.createContext(ctx);
-  ['Metier.gs', 'Code.gs', 'Odoo.gs', 'Pdf.gs', 'Admin.gs', 'Controle.gs', 'Reception.gs', 'Kpi.gs', 'Rappel.gs', 'Verif.gs', 'Haccp.gs', 'Equipe.gs', 'Push.gs', 'Fournisseurs.gs', 'AlerteQualite.gs', 'Lac.gs'].forEach((f) => vm.runInContext(fs.readFileSync(__dirname + '/../relais/' + f, 'utf8'), ctx));
+  ['Metier.gs', 'Code.gs', 'Odoo.gs', 'Pdf.gs', 'Admin.gs', 'Controle.gs', 'Reception.gs', 'Kpi.gs', 'Rappel.gs', 'Verif.gs', 'Haccp.gs', 'Equipe.gs', 'Push.gs', 'Fournisseurs.gs', 'AlerteQualite.gs', 'Lac.gs', 'Personnel.gs'].forEach((f) => vm.runInContext(fs.readFileSync(__dirname + '/../relais/' + f, 'utf8'), ctx));
   ctx.appel = (q) => JSON.parse(ctx.doPost({ postData: { contents: JSON.stringify(q) } }).t);
   Object.assign(ctx, { mails, feuilles, props, odoo, fichiers, dossiers, cache });
   return ctx;

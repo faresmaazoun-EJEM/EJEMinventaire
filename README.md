@@ -12,6 +12,8 @@ Connexion (dépôt et Lac) : toucher son visage (photo de la fiche employé Odoo
 
 Magasin Lac : l'équipe du Lac ne voit que l'inventaire du Lac (6 zones + INSSPA à part) et le vérificateur de code-barres ; le dépôt ne voit pas le Lac. Comptage à l'aveugle en unités Odoo : chaque scan ajoute le contenu du code, boutons −/+, chiffre tapé, recherche sans réseau, notes, code inconnu signalé. Les articles en écart sont recomptés une fois sans montrer l'écart. Un article dans deux zones : les quantités s'additionnent, en tenant compte des ventes entre deux dates. Quand toutes les zones sont comptées : articles introuvables, « Je l'ai trouvé » ou « Confirmer 0 » un par un. PDF de chaque zone à emballages@ejem.tn. Mode essai / réel séparé du dépôt.
 
+Équipe : `relais/Personnel.gs` compare l'appli avec les fiches employé d'Odoo (lecture seule). Départ = accès coupé chaque matin ; arrivée = proposée dans l'admin, ajoutée en un clic ; code = numéro d'identification d'Odoo, ou code personnalisé. Tests : `tests/personnel.test.js`.
+
 Code : `relais/Lac.gs`, `lac.js`, connexion dans `app.js`, onglet « Magasin Lac » de `admin.html`. Tests : `tests/lac.test.js`, parcours `tests/lac-ecran.js`. Après chaque changement du relais : `node relais/assembler.js`.
 
 ## HACCP dépôt, prestataires, scores d'équipe (v4, FOR-LOG-03 / 13 / 14, PRO-LOG-02)
