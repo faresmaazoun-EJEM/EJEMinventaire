@@ -38,8 +38,12 @@ const google = require('./google-simule');
   await p.goto('https://app.test/'); await p.click('#act');
   await p.fill('#lienTel', 'https://x/#tel=' + g.cleTel_()); await p.click('#lienOk');
   await p.waitForSelector('[data-v="M2"]'); assert.equal(await p.locator('[data-v]').count(), 14); assert.equal(await p.locator('.vis.deux [data-v]').count(), 1); assert.equal(await p.locator('.lieux section').count(), 2); await shot('l01-visages');
+  // Lien rouvert sans réseau : les visages gardés dans le téléphone s'affichent tout de suite.
+  coupe = true; const p0 = await page(); await p0.goto('https://app.test/#tel=' + g.cleTel_()); await p0.waitForSelector('[data-v="M2"]', { timeout: 3000 }); assert.equal(await p0.locator('[data-v]').count(), 14); await p0.close(); coupe = false;
   await p.click('[data-v="M2"]'); await p.goBack(); await p.click('[data-v="M2"]'); await shot('l01b-code'); await code('00000000'); await dit('4 essais restants');
   await code('33333333'); await dit('Bonjour Houda'); await shot('l02-accueil');
+  // Téléphone déjà connecté qui n'a pas encore les visages : chargés d'avance, en arrière-plan.
+  await p.evaluate(() => localStorage.removeItem('visages')); await p.reload(); await dit('Bonjour Houda'); await p.waitForFunction(() => JSON.parse(localStorage.getItem('visages') || '[]').length === 14, null, { timeout: 8000 });
   assert.ok(!(await p.innerText('#app')).includes('HACCP'));
   // Zones, puis comptage : scan ajoute, +/−, chiffre tapé, annuler.
   await p.click('#linv'); await dit('INSSPA'); await shot('l03-zones'); await clic('Zone B gauche'); await p.waitForSelector('#lcher');

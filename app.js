@@ -106,7 +106,9 @@
   /** Lien d'activation du téléphone (page admin) : …/#tel=<clé>. */
   function lireActivation(texte) {
     const m = /#tel=([0-9a-f]{32})/.exec(texte || ''); if (!m) return false;
-    stock.set('tel', m[1]); stock.set('visages', null); gens = null; parMail = false;
+    // Même lien rouvert : les visages déjà gardés dans le téléphone restent (pas de nouveau chargement).
+    if (stock.get('tel') !== m[1]) { stock.set('tel', m[1]); stock.set('visages', null); gens = null; }
+    parMail = false;
     return true;
   }
   const image64 = (b) => 'data:image/' + (b.startsWith('/9j') ? 'jpeg' : b.startsWith('UklG') ? 'webp' : b.startsWith('PHN2') || b.startsWith('PD94') ? 'svg+xml' : 'png') + ';base64,' + b;
@@ -124,8 +126,9 @@
     if (gens && Date.now() - visagesLe < 600000) return;
     visagesLe = Date.now();
     try {
-      gens = (await api('visages', { tel: stock.get('tel') })).gens; stock.set('visages', JSON.stringify(gens));
-      if (!jeton && !parMail) loginVisages();
+      const recus = (await api('visages', { tel: stock.get('tel') })).gens, change = JSON.stringify(recus) !== JSON.stringify(gens);
+      gens = recus; stock.set('visages', JSON.stringify(gens));
+      if (change && !jeton && !parMail) loginVisages();
     } catch (e) {
       visagesLe = 0;
       if (e.message === 'TELEPHONE') { stock.set('tel', null); stock.set('visages', null); gens = null; err = 'Ce téléphone n\'est plus activé : demande le nouveau lien.'; if (!jeton) loginMail(); }
@@ -170,8 +173,8 @@
     };
     brancherPave();
   }
-  /** Retient l'accueil reçu, la clé du téléphone (il montrera les visages la prochaine fois) et l'équipe. */
-  function memoriser(d) { accueilData = d; if (d.tel) { stock.set('tel', d.tel); stock.set('tel_site', d.site === 'lac' ? 'lac' : 'depot'); } }
+  /** Retient l'accueil reçu, la clé du téléphone et l'équipe ; charge d'avance les visages pour la prochaine connexion. */
+  function memoriser(d) { accueilData = d; if (d.tel) { stock.set('tel', d.tel); stock.set('tel_site', d.site === 'lac' ? 'lac' : 'depot'); if (!stock.get('visages')) setTimeout(majVisages, 3000); } }
   let connexionEnCours = false;
   async function touche(k) {
     if (connexionEnCours) return;
