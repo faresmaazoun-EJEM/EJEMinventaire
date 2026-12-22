@@ -119,7 +119,16 @@
     return { points: pts, max: max, pct: max ? Math.round(pts / max * 1000) / 10 : null };
   }
 
-  const api = { norm, indexCodes, filtreLecture, bouger, totalPalettes, cadence, colisage, texteColisage,
+  /** Compteur d'échéance d'un travail mensuel : { c: couleur, t: texte court, s: précision }. ideal = date conseillée (facultatif). */
+  function compteurMois(d, fini, limite, ideal) {
+    const j = d.getDate(), r = limite - j, nom = (x) => x.toLocaleDateString('fr-FR', { month: 'long' }), mois = nom(d);
+    if (fini) return { c: 'ok', t: '✓ Terminé', s: 'Prochaine limite : ' + limite + ' ' + nom(new Date(d.getFullYear(), d.getMonth() + 1, 1)) };
+    if (r < 0) return { c: 'bad', t: 'Retard de ' + -r + ' j', s: 'Limite dépassée (' + limite + ' ' + mois + ')' };
+    if (ideal && j <= ideal) return { c: 'ok', t: j === ideal ? 'Aujourd’hui' : 'J-' + (ideal - j), s: 'Idéal le ' + ideal + ' · limite le ' + limite };
+    return { c: r <= 2 ? 'bad' : ideal || r <= 7 ? 'warn' : 'ok', t: r ? 'J-' + r : 'Dernier jour', s: ideal ? 'Idéal du ' + ideal + ' passé · limite le ' + limite : 'Limite le ' + limite + ' ' + mois };
+  }
+
+  const api = { compteurMois, norm, indexCodes, filtreLecture, bouger, totalPalettes, cadence, colisage, texteColisage,
     reponseLigne: reponseLigne_, actionsNC: actionsNC_, corrigeSurPlace: corrigeSurPlace_, perteLigne: perteLigne_, scoreFiche: scoreFicheV8_ };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else racine.Logique = api;
 })(this);

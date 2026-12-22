@@ -254,19 +254,26 @@
     return x.type === 'photos' ? haccpGroupes() : haccpAnomalies();
   }
 
+  /** Compteur d'échéance sur un bouton de l'accueil. x = { faites, total, limite, ideal } du relais ; rien si le relais ne l'envoie pas. */
+  function echeance(x) {
+    if (!x || !x.limite) return '';
+    const k = L.compteurMois(new Date(), x.faites >= x.total, x.limite, x.ideal);
+    return `<div class="ech"><b class="${k.c}">${k.t}</b><i>${k.s}</i></div>`;
+  }
+
   /** Accueil : les métiers en haut, puis le compteur du samedi et « À faire », puis les scores d’équipe en bas. */
   async function accueil(recharger) {
     arreterCamera(); S = null; B = null; V = null;
     let d; try { d = await chargerAccueil(recharger); } catch (e) { return erreurEcran(e, () => accueil(true)); }
     if (d.site === 'lac') return LAC.accueil(d);
-    const ec = d.emplacements.filter((z) => z.enCours), eq = d.equipe || { scores: null, todo: [], ouvertes: 0 }, ci = d.compteurInventaire;
+    const ec = d.emplacements.filter((z) => z.enCours), eq = d.equipe || { scores: null, todo: [], ouvertes: 0 }, ci = d.compteurInventaire, cp = eq.campagne;
     const pr = (t) => compteurPresta((eq.presta || {})[t]);
     A.innerHTML = entete('Bonjour ' + d.magasinier.nom.split(' ')[0], 'Que veux-tu faire ?', cloche() + '<button id="sortir" class="q">Quitter</button>') +
       `<div class="scr">${d.essai ? '<div class="alert warn">MODE ESSAI : rien ne sera envoyé dans Odoo.</div>' : ''}
-      <button class="btn grand choix" id="inv"><span>📦</span>Inventaire<small>${ec.length ? ec.map((z) => z.code).join(', ') + ' en cours' : ci ? ci.faites + ' zones sur ' + ci.total + ' comptées ce mois' : 'SS1, SS2, SS2 BIS, SS3'}</small></button>
+      <button class="btn grand choix" id="inv"><span>📦</span>Inventaire<small>${ec.length ? ec.map((z) => z.code).join(', ') + ' en cours' : ci ? ci.faites + ' zones sur ' + ci.total + ' comptées ce mois' : 'SS1, SS2, SS2 BIS, SS3'}</small>${echeance(ci)}</button>
       <button class="btn grand choix sec" id="bl"><span>🚚</span>Pointage BL<small>Contrôle d'une commande avant le départ</small></button>
       <button class="btn grand choix sec" id="rec"><span>📥</span>Réception<small>${stock.get('rec_courant') ? 'Une fiche est en cours' : 'Fiche de contrôle d\'une livraison fournisseur'}</small></button>
-      <button class="btn grand choix sec" id="haccp"><span>🧹</span>HACCP dépôt<small>Photos du mois, anomalies, hygiène</small></button>
+      <button class="btn grand choix sec" id="haccp"><span>🧹</span>HACCP dépôt<small>${cp ? cp.faites + ' photos sur ' + cp.total + ' prises ce mois' : 'Photos du mois, anomalies, hygiène'}</small>${echeance(cp)}</button>
       <div class="g2"><button class="btn sec" id="nui">🐀 Lutte contre les nuisibles${pr('nuisibles')}</button><button class="btn sec" id="ext">🧯 Contrôle des extincteurs${pr('extincteurs')}</button></div>
       <button class="btn sec" id="verif">🔍 Vérificateur de code-barres</button>
       <button class="btn grand choix rougebtn" id="aq"><span>⚠</span>Alerte qualité<small>Casse ou défaut trouvé au stockage, à la préparation ou au chargement</small></button>
@@ -1795,10 +1802,10 @@
   async function haccp(recharger) {
     arreterCamera(); S = null; B = null; V = null;
     let d; try { d = await chargerH(recharger); } catch (e) { return erreurEcran(e, () => haccp(true)); }
-    const c = d.campagne, ouvertes = d.anomalies;
+    const c = d.campagne, ouvertes = d.anomalies, k = L.compteurMois(new Date(), c.faites >= c.total, c.limite || 25, c.ideal);
     A.innerHTML = enteteH(c.libelle) + `<div class="scr">${d.essai ? '<div class="alert warn">MODE ESSAI : les mails sont marqués ESSAI.</div>' : ''}
       ${conseil(`Ce mois-ci, l’équipe prend <b>${c.total} photos</b>, une par endroit, avant le <b>${esc(c.fin)}</b>. Répartissez-vous le travail. Si tu vois un problème, signale-le avec une photo ; n’importe qui peut le corriger.`)}
-      <div class="c"><div class="row"><b>Campagne photo de ${esc(c.libelle)}</b><span class="pill ${c.faites === c.total ? 'ok' : c.joursRestants <= 2 ? 'bad' : 'info'}">${c.joursRestants} jour${c.joursRestants > 1 ? 's' : ''} restant${c.joursRestants > 1 ? 's' : ''}</span></div>
+      <div class="c"><div class="row"><b>Campagne photo de ${esc(c.libelle)}</b><span class="pill ${k.c}">${k.t}</span></div>
         <div class="bar"><span style="width:${Math.round(c.faites / c.total * 100)}%"></span></div><div class="mut">${c.faites} photos sur ${c.total}${c.faites === c.total ? ' : campagne complète, bravo !' : ''}</div></div>
       <button class="btn grand choix" id="camp"><span>📷</span>Campagne photos<small>${c.total - c.faites ? (c.total - c.faites) + ' photo' + (c.total - c.faites > 1 ? 's' : '') + ' à prendre' : 'Toutes les photos sont prises'}</small></button>
       <button class="btn grand choix sec" id="anos"><span>🛠️</span>Anomalies et choses à faire<small>${ouvertes.length ? ouvertes.length + ' à corriger' + (ouvertes.some((a) => a.retard) ? ', dont en retard' : '') : 'Rien à corriger'}</small></button>

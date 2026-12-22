@@ -5,7 +5,7 @@
  *  - message du bureau et nouvelle version : toujours à tous les utilisateurs actifs, gardés 3 mois dans la page Notifications
  *    (même sans notifications activées), pastille de non lus ; « reçu par X sur Y » dans l'admin ;
  *  - nouvelle version : texte préparé dans VERSION_APPLI / VERSION_NOTES à chaque mise en ligne, relu et envoyé par l'admin ;
- *  - rappels automatiques, et seulement ceux-là : HACCP au profil Contrôle qualité (campagne photo 7 jours avant la fin du mois,
+ *  - rappels automatiques, et seulement ceux-là : HACCP au profil Contrôle qualité (campagne photo 7 jours avant sa limite, le 18,
  *    passage prestataire 7 jours avant l'échéance et le jour du retard) ; zones d'inventaire pas encore comptées le 18 et le 24
  *    à tous les magasiniers (date limite le 27). Les e-mails au bureau continuent.
  */
@@ -121,14 +121,14 @@ function rappelInventaire_(now) {
   return true;
 }
 
-/** HACCP au profil Contrôle qualité : campagne photo 7 jours avant la fin du mois ; passages prestataires 7 jours avant et le jour du retard. */
+/** HACCP au profil Contrôle qualité : campagne photo 7 jours avant sa limite (le 18) ; passages prestataires 7 jours avant et le jour du retard. */
 function rappelsHaccp_(now) {
   var qui = qualitePush_(), fait = [];
   if (!qui.length) return fait;
   var mois = moisDe_(now), c = campagne_(mois);
-  if (joursDuMois_(mois) - jourDuMois_(now) === 7 && c.faites < c.total && !reglage_('push_campagne_' + mois, '')) {
+  if (HACCP_LIMITE - jourDuMois_(now) === 7 && c.faites < c.total && !reglage_('push_campagne_' + mois, '')) {
     setReglage_('push_campagne_' + mois, 'fait');
-    rappelPush_(qui, 'haccp', 'Dans 7 jours : fin de la campagne photo de ' + c.libelle + ' (' + c.faites + ' photos sur ' + c.total + '). Ouvre « HACCP dépôt ».');
+    rappelPush_(qui, 'haccp', 'Dans 7 jours : limite de la campagne photo de ' + c.libelle + ' (' + c.faites + ' photos sur ' + c.total + '). Ouvre « HACCP dépôt ».');
     fait.push('campagne');
   }
   Object.keys(HACCP_PRESTA).forEach(function (t) {

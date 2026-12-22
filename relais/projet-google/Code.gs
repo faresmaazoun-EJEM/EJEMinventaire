@@ -2629,7 +2629,7 @@ function verifier_(m, q) {
  * EJEM Stock – suivi HACCP du dépôt et prestataires (v4, 17/12/2026).
  * ------------------------------------------------------------------
  * Principe : la preuve, c'est la photo. Chaque mois, l'équipe prend 24 photos (une par point de contrôle) avant
- * le dernier jour. Tout le monde peut signaler une anomalie (photo avant) et la corriger (photo après), et
+ * le 25 (idéal : le 15). Tout le monde peut signaler une anomalie (photo avant) et la corriger (photo après), et
  * signaler une économie. AUCUNE VALIDATION : tout compte tout de suite. Le samedi, le profil « contrôle qualité »
  * (Fares) ajoute des anomalies et des « choses à faire », et peut donner un malus.
  *
@@ -2700,6 +2700,8 @@ Object.keys(HACCP_ONGLETS).forEach(function (k) { ONGLETS[k] = HACCP_ONGLETS[k];
 
 /* ===================== Temps et mois ===================== */
 
+/** Photos du mois : idéal le 15, limite le 25 (Fares, 22/12/2026). Le mois reste clôturé le 1er : une photo tardive compte encore. */
+var HACCP_IDEAL = 15, HACCP_LIMITE = 25;
 var HACCP_HORLOGE = null;   // tests : date fixée
 function hNow_() { return HACCP_HORLOGE ? new Date(HACCP_HORLOGE) : new Date(); }
 function moisDe_(d) { return Utilities.formatDate(new Date(d), TZ, 'yyyy-MM'); }
@@ -2787,9 +2789,8 @@ function campagne_(mois, m) {
       statut: d ? d.eff : 'w', photo_id: d ? d.drive_id : '', photo: d ? d.id : '', nom: d ? d.nom : '', date: d ? d.date : '', motif: d && d.eff === 'r' ? d.motif : '' };
   });
   var faites = points.filter(function (p) { return p.statut === 'a' || p.statut === 'v'; }).length;
-  var reste = joursDuMois_(mois) - jourDuMois_(now) + (moisDe_(now) === mois ? 0 : 0);
   return { mois: mois, libelle: moisFr_(mois), points: points, faites: faites, total: points.length,
-    joursRestants: moisDe_(now) === mois ? Math.max(0, joursDuMois_(mois) - jourDuMois_(now)) : 0, fin: dateCourte_(finDuMois_(mois) + 'T12:00:00Z') };
+    joursRestants: moisDe_(now) === mois ? Math.max(0, HACCP_LIMITE - jourDuMois_(now)) : 0, fin: dateCourte_(mois + '-' + HACCP_LIMITE + 'T12:00:00Z'), ideal: HACCP_IDEAL, limite: HACCP_LIMITE };
 }
 
 /* ===================== Téléphone ===================== */
@@ -3125,7 +3126,7 @@ function compteurInventaire_(mois) {
   var zones = [];
   EMPLACEMENTS.forEach(function (z) { zonesDe_(z).forEach(function (zone) { var f = faites[z.code + '|' + zone]; zones.push({ code: z.code, zone: zone, fait: !!f, nom: f ? f.nom : '', date: f ? f.date : '' }); }); });
   var n = zones.filter(function (x) { return x.fait; }).length;
-  return { mois: mois, libelle: moisFr_(mois), faites: n, total: zones.length, zones: zones,
+  return { mois: mois, libelle: moisFr_(mois), faites: n, total: zones.length, zones: zones, limite: INVENTAIRE_LIMITE,
     joursRestants: moisDe_(hNow_()) === mois ? Math.max(0, joursDuMois_(mois) - jourDuMois_(hNow_())) : 0 };
 }
 
@@ -3326,7 +3327,7 @@ function activerHaccp() {
 }
 
 /**
- * Tous les jours vers 7 h : le 1er, clôture du mois précédent (journal de bord) ; rappel de la campagne photo 7 jours avant la fin du mois ;
+ * Tous les jours vers 7 h : le 1er, clôture du mois précédent (journal de bord) ; rappel de la campagne photo 7 jours avant sa limite (le 18) ;
  * passage prestataire en retard (un mail par échéance). Rien d'autre (liste fermée des mails).
  * En plus, notifications (Push.gs) : HACCP au contrôle qualité, zones d'inventaire à compter le 18 et le 24.
  */
@@ -3335,7 +3336,7 @@ function haccpQuotidien(maintenant) {
   var now = hNow_(), mois = moisDe_(now), jour = jourDuMois_(now), fait = [];
   var prec = moisPrecedent_(mois);
   if (jour === 1 && !trouver_('HaccpRapports', 'mois', prec)) { cloturerMois_(prec, 'clôture automatique'); fait.push('journal'); }
-  var reste = joursDuMois_(mois) - jour, c = campagne_(mois);
+  var reste = HACCP_LIMITE - jour, c = campagne_(mois);
   if (reste === 7 && c.faites < c.total) {
     var manque = c.points.filter(function (p) { return p.statut !== 'v'; });
     mailH_('rappel : ' + c.faites + '/' + c.total + ' photos, reste 7 jours', '<p>La campagne photo de <b>' + esc_(c.libelle) + '</b> n\'est pas finie : <b>' + c.faites + ' photos sur ' + c.total +
@@ -3547,7 +3548,7 @@ function conseils_(metier, d) {
 }
 function conseilsHaccp_(h) {
   var b = h.blocs, l = [];
-  if (b.photosValidees < b.pointsIso) l.push('Prenez les ' + (b.pointsIso - b.photosValidees) + ' photo(s) qui manquent avant la fin du mois.');
+  if (b.photosValidees < b.pointsIso) l.push('Prenez les ' + (b.pointsIso - b.photosValidees) + ' photo(s) qui manquent avant le ' + HACCP_LIMITE + '.');
   if (b.retards) l.push('Corrigez les anomalies dans les 7 jours : ' + b.retards + ' en retard ce mois-ci.');
   l.push('Relevez et corrigez des anomalies avant la venue de Fares, signalez les économies : chacune fait monter le score.');
   return l;
@@ -3562,9 +3563,9 @@ function todoEquipe_() {
       par: a.signale, date: a.date, retard: a.retard, echeance: a.echeance, avant: a.avant });
   });
   var c = campagne_(mois);
-  if (c.faites < c.total) l.push({ type: 'photos', titre: 'Photos HACCP : ' + (c.total - c.faites) + ' à prendre', texte: c.faites + '/' + c.total + ' prises, fin le ' + c.fin, n: c.total - c.faites, jours: c.joursRestants });
+  if (c.faites < c.total) l.push({ type: 'photos', titre: 'Photos HACCP : ' + (c.total - c.faites) + ' à prendre', texte: c.faites + '/' + c.total + ' prises, limite le ' + c.fin, n: c.total - c.faites, jours: c.joursRestants, retard: jourDuMois_(now) > HACCP_LIMITE });
   var ci = compteurInventaire_(mois), reste = ci.zones.filter(function (z) { return !z.fait; });
-  if (reste.length) l.push({ type: 'inventaire', titre: 'Inventaire : ' + reste.length + ' zone(s) à compter', texte: reste.map(function (z) { return z.code + ' ' + z.zone; }).join(', '), n: reste.length });
+  if (reste.length) l.push({ type: 'inventaire', titre: 'Inventaire : ' + reste.length + ' zone(s) à compter', texte: reste.map(function (z) { return z.code + ' ' + z.zone; }).join(', '), n: reste.length, retard: jourDuMois_(now) > INVENTAIRE_LIMITE });
   Object.keys(HACCP_PRESTA).forEach(function (t) {
     var e = etatPassages_(t);
     if (e.retard || (e.jours !== null && e.jours <= 7)) l.push({ type: 'presta', presta: t, retard: !!e.retard,
@@ -3581,7 +3582,9 @@ function equipeAccueil_() {
   try { todo = todoEquipe_(); } catch (e) { todo = []; }
   var presta = {};
   try { Object.keys(HACCP_PRESTA).forEach(function (t) { var e = etatPassages_(t); presta[t] = { jours: e.jours, retard: !!e.retard, echeance: e.echeance }; }); } catch (e) { presta = {}; }
-  return { presta: presta, scores: sc ? sc.metiers.map(function (m) { return { k: m.k, nom: m.nom, score: m.score, conseils: m.conseils, criteres: m.criteres }; }) : null,
+  var campagne = null;
+  try { var c = campagne_(moisCourant_()); campagne = { faites: c.faites, total: c.total, ideal: c.ideal, limite: c.limite }; } catch (e) { campagne = null; }
+  return { presta: presta, campagne: campagne, scores: sc ? sc.metiers.map(function (m) { return { k: m.k, nom: m.nom, score: m.score, conseils: m.conseils, criteres: m.criteres }; }) : null,
     todo: todo, ouvertes: todo.filter(function (x) { return x.type === 'anomalie'; }).length };
 }
 
@@ -3697,7 +3700,7 @@ function adminPoids(cle, x) {
  *  - message du bureau et nouvelle version : toujours à tous les utilisateurs actifs, gardés 3 mois dans la page Notifications
  *    (même sans notifications activées), pastille de non lus ; « reçu par X sur Y » dans l'admin ;
  *  - nouvelle version : texte préparé dans VERSION_APPLI / VERSION_NOTES à chaque mise en ligne, relu et envoyé par l'admin ;
- *  - rappels automatiques, et seulement ceux-là : HACCP au profil Contrôle qualité (campagne photo 7 jours avant la fin du mois,
+ *  - rappels automatiques, et seulement ceux-là : HACCP au profil Contrôle qualité (campagne photo 7 jours avant sa limite, le 18,
  *    passage prestataire 7 jours avant l'échéance et le jour du retard) ; zones d'inventaire pas encore comptées le 18 et le 24
  *    à tous les magasiniers (date limite le 27). Les e-mails au bureau continuent.
  */
@@ -3813,14 +3816,14 @@ function rappelInventaire_(now) {
   return true;
 }
 
-/** HACCP au profil Contrôle qualité : campagne photo 7 jours avant la fin du mois ; passages prestataires 7 jours avant et le jour du retard. */
+/** HACCP au profil Contrôle qualité : campagne photo 7 jours avant sa limite (le 18) ; passages prestataires 7 jours avant et le jour du retard. */
 function rappelsHaccp_(now) {
   var qui = qualitePush_(), fait = [];
   if (!qui.length) return fait;
   var mois = moisDe_(now), c = campagne_(mois);
-  if (joursDuMois_(mois) - jourDuMois_(now) === 7 && c.faites < c.total && !reglage_('push_campagne_' + mois, '')) {
+  if (HACCP_LIMITE - jourDuMois_(now) === 7 && c.faites < c.total && !reglage_('push_campagne_' + mois, '')) {
     setReglage_('push_campagne_' + mois, 'fait');
-    rappelPush_(qui, 'haccp', 'Dans 7 jours : fin de la campagne photo de ' + c.libelle + ' (' + c.faites + ' photos sur ' + c.total + '). Ouvre « HACCP dépôt ».');
+    rappelPush_(qui, 'haccp', 'Dans 7 jours : limite de la campagne photo de ' + c.libelle + ' (' + c.faites + ' photos sur ' + c.total + '). Ouvre « HACCP dépôt ».');
     fait.push('campagne');
   }
   Object.keys(HACCP_PRESTA).forEach(function (t) {

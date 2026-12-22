@@ -100,7 +100,7 @@ function conseils_(metier, d) {
 }
 function conseilsHaccp_(h) {
   var b = h.blocs, l = [];
-  if (b.photosValidees < b.pointsIso) l.push('Prenez les ' + (b.pointsIso - b.photosValidees) + ' photo(s) qui manquent avant la fin du mois.');
+  if (b.photosValidees < b.pointsIso) l.push('Prenez les ' + (b.pointsIso - b.photosValidees) + ' photo(s) qui manquent avant le ' + HACCP_LIMITE + '.');
   if (b.retards) l.push('Corrigez les anomalies dans les 7 jours : ' + b.retards + ' en retard ce mois-ci.');
   l.push('Relevez et corrigez des anomalies avant la venue de Fares, signalez les économies : chacune fait monter le score.');
   return l;
@@ -115,9 +115,9 @@ function todoEquipe_() {
       par: a.signale, date: a.date, retard: a.retard, echeance: a.echeance, avant: a.avant });
   });
   var c = campagne_(mois);
-  if (c.faites < c.total) l.push({ type: 'photos', titre: 'Photos HACCP : ' + (c.total - c.faites) + ' à prendre', texte: c.faites + '/' + c.total + ' prises, fin le ' + c.fin, n: c.total - c.faites, jours: c.joursRestants });
+  if (c.faites < c.total) l.push({ type: 'photos', titre: 'Photos HACCP : ' + (c.total - c.faites) + ' à prendre', texte: c.faites + '/' + c.total + ' prises, limite le ' + c.fin, n: c.total - c.faites, jours: c.joursRestants, retard: jourDuMois_(now) > HACCP_LIMITE });
   var ci = compteurInventaire_(mois), reste = ci.zones.filter(function (z) { return !z.fait; });
-  if (reste.length) l.push({ type: 'inventaire', titre: 'Inventaire : ' + reste.length + ' zone(s) à compter', texte: reste.map(function (z) { return z.code + ' ' + z.zone; }).join(', '), n: reste.length });
+  if (reste.length) l.push({ type: 'inventaire', titre: 'Inventaire : ' + reste.length + ' zone(s) à compter', texte: reste.map(function (z) { return z.code + ' ' + z.zone; }).join(', '), n: reste.length, retard: jourDuMois_(now) > INVENTAIRE_LIMITE });
   Object.keys(HACCP_PRESTA).forEach(function (t) {
     var e = etatPassages_(t);
     if (e.retard || (e.jours !== null && e.jours <= 7)) l.push({ type: 'presta', presta: t, retard: !!e.retard,
@@ -134,7 +134,9 @@ function equipeAccueil_() {
   try { todo = todoEquipe_(); } catch (e) { todo = []; }
   var presta = {};
   try { Object.keys(HACCP_PRESTA).forEach(function (t) { var e = etatPassages_(t); presta[t] = { jours: e.jours, retard: !!e.retard, echeance: e.echeance }; }); } catch (e) { presta = {}; }
-  return { presta: presta, scores: sc ? sc.metiers.map(function (m) { return { k: m.k, nom: m.nom, score: m.score, conseils: m.conseils, criteres: m.criteres }; }) : null,
+  var campagne = null;
+  try { var c = campagne_(moisCourant_()); campagne = { faites: c.faites, total: c.total, ideal: c.ideal, limite: c.limite }; } catch (e) { campagne = null; }
+  return { presta: presta, campagne: campagne, scores: sc ? sc.metiers.map(function (m) { return { k: m.k, nom: m.nom, score: m.score, conseils: m.conseils, criteres: m.criteres }; }) : null,
     todo: todo, ouvertes: todo.filter(function (x) { return x.type === 'anomalie'; }).length };
 }
 
