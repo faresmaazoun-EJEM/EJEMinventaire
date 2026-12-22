@@ -73,8 +73,8 @@
   }
   const bipAlerte = () => { ton(220, 0, 0.32, 0.7); ton(180, 0.36, 0.42, 0.7); flash('rouge'); navigator.vibrate?.([300, 120, 300]); };
 
-  /* ---------- Déconnexion après 15 min sans activité ---------- */
-  const INACTIF_MS = 15 * 60000;
+  /* ---------- Déconnexion après 8 h sans activité ---------- */
+  const INACTIF_MS = 8 * 3600000;
   let derniereAct = Number(stock.get('act') || Date.now());
   function activite() { derniereAct = Date.now(); stock.set('act', String(derniereAct)); }
   ['pointerdown', 'keydown'].forEach((t) => document.addEventListener(t, activite, true));
@@ -82,7 +82,7 @@
     garderLocal(); garderBL(); try { await sauverServeur(true); } catch { }
     if (accueilData && accueilData.site === 'lac') await LAC.fermer();
     arreterCamera(); S = null; B = null; V = null; jeton = null; stock.set('jeton', null); accueilData = null; pin = ''; qui = null;
-    err = 'Déconnecté après 15 minutes sans activité. Ton comptage est sauvegardé : reconnecte-toi pour le reprendre.';
+    err = 'Déconnecté après 8 heures sans activité. Ton comptage est sauvegardé : reconnecte-toi pour le reprendre.';
     document.querySelectorAll('.modal').forEach((m) => m.remove());
     login();
   }

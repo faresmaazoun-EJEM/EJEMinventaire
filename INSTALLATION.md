@@ -84,7 +84,7 @@ Ajouter une rubrique qui ouvre le lien admin de l'étape 2.7, visible seulement 
 - Les prénoms et les photos ne sont donnés qu'à un téléphone activé. Le lien peut être changé dans l'admin.
 - Le relais n'écrit dans Odoo que la quantité comptée des lignes de stock, les pièces jointes des fiches et la création d'une alerte qualité (photos dans ses champs Photo 1/2/3), avec une liste blanche vérifiée dans `Odoo.gs`. Toute autre écriture (modification, suppression, ticket…) est refusée.
 - Le stock ne change qu'au clic **Appliquer** d'un administrateur dans Odoo.
-- Les PIN sont stockés hachés, jamais en clair. Après 5 essais faux, l'accès est bloqué 15 min. La connexion dure 30 jours.
+- Les PIN sont stockés hachés, jamais en clair. Après 5 essais faux, l'accès est bloqué 15 min. Un téléphone resté 8 h sans activité redemande le code (`INACTIF_MS` dans `app.js`). Une zone sans activité depuis 15 min peut toujours être reprise par un collègue.
 - Changer un PIN dans la page admin déconnecte les téléphones de la personne.
 
 ## Tests (développeur)
