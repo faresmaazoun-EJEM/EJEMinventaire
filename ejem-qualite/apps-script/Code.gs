@@ -43,7 +43,7 @@ function doGet() {
 /* ---------- Documents ---------- */
 function lireDocs_() {
   var v = classeur_().getSheetByName('Documents').getDataRange().getValues(), t = v.shift();
-  return v.map(function (l, i) { var o = { ligne: i + 2 }; t.forEach(function (c, j) { o[c] = l[j] === null ? '' : String(l[j]); }); return o; });
+  return v.map(function (l, i) { var o = { ligne: i + 2 }; t.forEach(function (c, j) { o[c] = l[j] === null ? '' : String(l[j]); }); if (/^\d$/.test(o.version)) o.version = '0' + o.version; return o; });
 }
 function ecrire_(ligne, champs) {
   var f = classeur_().getSheetByName('Documents');

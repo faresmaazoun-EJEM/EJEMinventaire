@@ -94,7 +94,7 @@ function ecranKpi(P) {
   var cl = { atteint: ['atteint', 'atteint', '#1d6b3a'], sous: ['sous-cible', 'sous la cible', '#a14a00'], vide: ['vide', 'pas encore mesuré', '#5d5864'] };
   return (E.kpis.erreur ? '<div class="erreur">' + h(E.kpis.erreur) + '</div>' : '') + '<div class="grille">' + l.map(function (k) {
     var c = cl[k.etat], v = k.v === null ? 0 : Math.max(0, Math.min(100, k.v));
-    var vr = k.variation === null ? '' : ' · ' + (k.variation === 0 ? 'stable' : (k.variation > 0 ? '+' : '−') + String(Math.abs(k.variation)).replace('.', ',') + ' pt') + ' depuis ' + h(k.moisAvant);
+    var vr = k.variation == null || isNaN(k.variation) ? '' : ' · ' + (k.variation === 0 ? 'stable' : (k.variation > 0 ? '+' : '−') + String(Math.abs(k.variation)).replace('.', ',') + ' pt') + ' depuis ' + h(k.moisAvant);
     return '<div class="carte"><div class="haut"><span>' + h(k.nom) + '</span><span class="pastille ' + c[0] + '">' + c[1] + '</span></div>' +
       '<div><span class="val" style="color:' + c[2] + '">' + pc(k.v) + '</span> <span class="sous">cible : ≥ ' + k.cible + ' %' + vr + '</span></div>' +
       '<div class="jauge"><i style="width:' + v + '%;background:' + c[2] + '"></i><u style="left:' + k.cible + '%"></u></div>' +
