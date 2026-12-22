@@ -112,7 +112,7 @@ window.Lac = (o) => {
     page('accueil', tete('Bonjour ' + d.magasinier.nom.split(' ')[0], 'Magasin Lac', 'Quitter') + `<div class="scr">${essai()}
       ${miennes.map((z) => `<div class="c"><b>${esc(z.nom)}</b><div class="mut">${z.etat === 'a_recompter' ? 'Articles à recompter' : nArt(z.n) + (z.n > 1 ? ' comptés' : ' compté')}</div><button class="btn" data-z="${esc(z.k)}" style="margin-top:10px">Reprendre cette zone</button></div>`).join('')}
       ${boutonTournant(d.tournant)}
-      <button class="btn grand choix sec" id="linv"><span>📋</span>Inventaire<small>${ta ? 'Tous les produits : ' + pluriel(ta.faites, 'zone comptée', 'zones comptées') + ' sur ' + ta.total : miennes.length ? 'Compter une autre zone' : 'Compter une zone'}</small>${ta ? echeance(ta) : ''}</button>
+      <button class="btn grand choix sec" id="linv"><span>📋</span>Inventaire${d.produits ? `<small class="lnb"><b>${nf(d.produits)}</b> produits au total</small>` : ''}<small>${ta ? pluriel(ta.faites, 'zone comptée', 'zones comptées') + ' sur ' + ta.total : miennes.length ? 'Compter une autre zone' : 'Compter une zone'}</small>${ta ? echeance(ta) : ''}</button>
       <button class="btn grand choix sec" id="lver"><span>🔍</span>Vérificateur de code-barres<small>Voir quel article correspond à un code</small></button></div>`,
     () => confirmer('Se déconnecter ?', 'Tu devras retoucher ton visage et retaper ton numéro.', 'Me déconnecter', 'Annuler', (oui) => { if (oui) o.quitter(); }));
     A.querySelectorAll('[data-z]').forEach((b) => b.onclick = () => ouvrir(b.dataset.z));
@@ -320,10 +320,10 @@ window.Lac = (o) => {
 
   /* ---------- Produits à compter (inventaire tournant) ---------- */
   let T = null, onglet = 0;       // T = liste de la période
-  function echeance(x) { const k = L.compteurJours(x.reste, x.faites >= x.total, x.limite); return `<div class="ech"><b class="${k.c}">${k.t}</b><i>${k.s}</i></div>`; }
+  function echeance(x) { const k = L.compteurJours(x.reste, x.faites >= x.total, x.limite, x.debut); return `<div class="ech"><b class="${k.c}">${k.t}</b><i>${k.s}</i></div>`; }
   function boutonTournant(x) {
     return !x ? '' : x.pause ? '<button class="btn grand choix" id="ltour" disabled><span>🔄</span>Produits à compter<small>Pause en août, reprise le 1er septembre</small></button>'
-      : `<button class="btn grand choix" id="ltour"><span>🔄</span>Produits à compter<small>${pluriel(x.faites, 'produit compté', 'produits comptés')} sur ${x.total}</small>${echeance(x)}</button>`;
+      : `<button class="btn grand choix" id="ltour"><span>🔄</span>Produits à compter<small class="lnb"><b>${nf(x.total)}</b> à faire · reste <b>${nf(x.total - x.faites)}</b></small>${echeance(x)}</button>`;
   }
   async function tournant() {
     activerSon();

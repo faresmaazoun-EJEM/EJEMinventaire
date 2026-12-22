@@ -301,16 +301,18 @@ test('tournant : en réel, « Compté » est rempli dans Odoo ; panne = rien de 
   const l = lac('lac_tour'); assert.equal(l.faites, 0); assert.equal(l.produits.find((x) => x.pid === 200).der, '2027-01-04');
 });
 
-test('tournant : pause d\'août, ventes illisibles, décembre = 7 zones avant le 25', () => {
+test('tournant : pause d\'août, ventes illisibles, décembre = 7 zones les 30 et 31', () => {
   const g = monterTour('', '2027-08-10T09:00:00.000Z'), lac = g.entrer('M2', '33333333');
   assert.deepEqual(lac('accueil').tournant, { pause: true }); assert.match(lac('lac_tour').erreur, /Pause en août/);
   g.HACCP_HORLOGE = '2027-09-02T09:00:00.000Z'; g.odoo.pasVentes = true;
   const a = lac('accueil'); assert.ok(a.ok && a.tournant === null && a.zones.length === 7, 'l\'accueil marche sans la liste');
+  assert.equal(a.produits, 24, '23 au magasin + 1 à INSSPA');
   assert.match(g.adminLac(g.props.ADMIN_KEY).tournant.erreur, /Accès refusé/);
   g.HACCP_HORLOGE = '2027-12-20T09:00:00.000Z';
-  const d = lac('accueil'); assert.equal(d.tournant, null); assert.deepEqual(d.totalAnnee, { faites: 0, total: 7, limite: '2027-12-25', reste: 5 });
+  const d = lac('accueil'); assert.equal(d.tournant, null); assert.deepEqual(d.totalAnnee, { faites: 0, total: 7, debut: '2027-12-30', limite: '2027-12-31', reste: 11 });
   compter(lac, 'AG', { 200: 10 }); const f = g.lire_('LacComptages').pop(); g.majLigne_('LacComptages', 'id', f.id, { fin: '2027-12-20T10:00:00.000Z' });
-  assert.equal(lac('accueil').totalAnnee.faites, 1);
+  assert.equal(lac('accueil').totalAnnee.faites, 0, 'comptée avant le 30 : ne compte pas');
+  g.majLigne_('LacComptages', 'id', f.id, { fin: '2027-12-30T10:00:00.000Z' }); assert.equal(lac('accueil').totalAnnee.faites, 1);
   g.HACCP_HORLOGE = '2026-12-22T09:00:00.000Z'; const h = lac('accueil'); assert.equal(h.tournant, null); assert.equal(h.totalAnnee, null);
 });
 

@@ -4558,7 +4558,7 @@ function accueilLac_(m) {
   if (t.complet) { var x = reglage_('lac_introuvables', '').split(':'); if (x[0] === mode && Number(x[1]) === t.n) reste = Number(x[2]); }
   return {
     site: 'lac', magasinier: { id: m.id, nom: m.nom }, essai: mode === 'essai',
-    introuvables: { ouvert: t.complet && reste !== 0, n: reste }, tournant: lacTourAccueil_(), totalAnnee: lacTotalAnnee_(der),
+    introuvables: { ouvert: t.complet && reste !== 0, n: reste }, tournant: lacTourAccueil_(), totalAnnee: lacTotalAnnee_(der), produits: lacNbProduits_(),
     zones: lacZones_().map(function (z) {
       var c = l.filter(function (x) { return x.zone === z.k && lacOuverte_(x); })[0], d = der[z.k];
       return { k: z.k, nom: z.nom, apart: z.loc !== LAC_LOC, dernier: d ? String(d.fin).slice(0, 10) : '',
@@ -4874,8 +4874,8 @@ function lacIntrouvable_(m, q) {
 
 /* ===================== Inventaire tournant : « Produits à compter » ===================== */
 
-// Choix de Fares (22/12/2026) : 4 listes par an, selon les ventes du Lac ; pas de liste en août (séance unique) ni en décembre (inventaire total, limite le 25).
-var LAC_TOUR_DEBUT = '2027-01-01', LAC_TOUR_MOIS = 3, LAC_TOTAL_LIMITE = '-12-25';
+// Choix de Fares (22/12/2026) : 4 listes par an, selon les ventes du Lac ; pas de liste en août (séance unique) ni en décembre (inventaire total les 30 et 31).
+var LAC_TOUR_DEBUT = '2027-01-01', LAC_TOUR_MOIS = 3, LAC_TOTAL = ['-12-30', '-12-31'];
 var LAC_TOUR_PERIODES = [['01-01', '03-31'], ['04-01', '05-31'], ['06-01', '09-30'], ['10-01', '11-30']];
 
 /** Période en cours : { cle, i, debut, limite, reste, pause } ; null avant le démarrage et en décembre. */
@@ -4935,11 +4935,21 @@ function lacTourAccueil_() {
   if (p.pause) return { pause: true };
   try { var e = lacTourEtat_(p, lacTourListe_(p)); return e.total ? e : null; } catch (e) { return null; }
 }
-/** Décembre : inventaire total, toutes les zones avant le 25. */
+/** Nombre de produits en stock au Lac, INSSPA compris (affiché sur « Inventaire »), gardé 6 h ; null si Odoo ne répond pas. */
+function lacNbProduits_() {
+  var c = CacheService.getScriptCache(), n = Number(c.get('lac_nb_produits') || 0), vus = {};
+  if (n) return n;
+  try {
+    [LAC_LOC, LAC_INSSPA].forEach(function (loc) { var s = lacStock_(loc); Object.keys(s).forEach(function (p) { if (s[p].q !== 0) vus[p] = true; }); });
+    n = Object.keys(vus).length; c.put('lac_nb_produits', String(n), 21600);
+    return n || null;
+  } catch (e) { return null; }
+}
+/** Décembre : inventaire total, toutes les zones les 30 et 31. Une zone comptée plus tôt dans le mois ne compte pas. */
 function lacTotalAnnee_(der) {
   var j = Utilities.formatDate(hNow_(), TZ, 'yyyy-MM-dd'), an = j.slice(0, 4), z = lacZones_();
   if (j < LAC_TOUR_DEBUT || j.slice(5, 7) !== '12') return null;
-  return { faites: z.filter(function (x) { return der[x.k] && Utilities.formatDate(new Date(der[x.k].fin), TZ, 'yyyy-MM') === an + '-12'; }).length, total: z.length, limite: an + LAC_TOTAL_LIMITE, reste: joursEntre_(j, an + LAC_TOTAL_LIMITE) };
+  return { faites: z.filter(function (x) { return der[x.k] && Utilities.formatDate(new Date(der[x.k].fin), TZ, 'yyyy-MM-dd') >= an + LAC_TOTAL[0]; }).length, total: z.length, debut: an + LAC_TOTAL[0], limite: an + LAC_TOTAL[1], reste: joursEntre_(j, an + LAC_TOTAL[1]) };
 }
 function lacTourOuverte_() {
   var p = lacPeriode_(hNow_());

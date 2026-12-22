@@ -29,7 +29,7 @@ const google = require('./google-simule');
   const p = await page();
   const shot = async (n) => { await p.evaluate(() => document.querySelectorAll('.flash,.fete').forEach((x) => x.remove())); await p.screenshot({ path: `${out}/${n}.png` });
     assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), n + ' dépasse en largeur'); };
-  const scan = async (c) => { await p.evaluate(() => document.activeElement.blur()); await p.keyboard.type(c, { delay: 2 }); await p.keyboard.press('Enter'); };
+  const scan = async (c) => { await p.evaluate(() => document.activeElement.blur()); await p.evaluate((t) => [...t, 'Enter'].forEach((key) => document.body.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }))), c); };   // d'un seul bloc : une machine chargée ne coupe pas le code
   const code = async (c) => { for (const k of c) await p.click(`[data-k="${k}"]`); };
   const val = () => p.inputValue('#lqte'), dit = (s) => p.waitForFunction((x) => document.body.innerText.includes(x), s);
   const clic = (t) => p.click(`button:has-text("${t}"):visible`);
@@ -84,6 +84,7 @@ const google = require('./google-simule');
   // Produits à compter : bouton avec compteur, liste, scan, comptage, écart recompté, 0 confirmé, pause d'août, décembre.
   assert.equal(await p.locator('#ltour').count(), 0, 'rien avant janvier');
   for (let i = 0; i < 40; i++) { g.odoo.produits[200 + i] = { default_code: 'REF_' + (100 + i), name: 'Produit de test numéro ' + i, barcode: '61900000' + (100 + i) }; g.odoo.quants.push({ id: 1200 + i, product_id: [200 + i, 'T'], location_id: [21, 'LAC'], quantity: 37 }); }
+  g.CacheService.getScriptCache().put('lac_nb_produits', '635', 21600);   // ordre de grandeur réel, pour les captures
   g.odoo.ventesLac = {}; for (let i = 0; i < 36; i++) g.odoo.ventesLac[200 + i] = 100;
   g.HACCP_HORLOGE = '2027-01-04T09:00:00.000Z'; await p.evaluate(() => localStorage.removeItem('lac_ref_le')); await p.reload(); await p.waitForSelector('#ltour'); await dit('J-86'); await dit('Limite le 31 mars'); await shot('l30-tournant-accueil');
   await p.click('#ltour'); await p.waitForSelector('#lscan'); await shot('l31-tournant-liste'); const avant = await p.locator('#lli [data-p]').count(); assert.ok(avant > 25);
@@ -94,9 +95,9 @@ const google = require('./google-simule');
   await p.click('#lli [data-p="202"]'); await p.click('#lval'); await dit('Confirmer 0 ?'); await clic('Continuer'); await p.fill('#lqte', '12'); coupe = true; await p.click('#lval'); await dit('Pas de réseau'); await clic('OK'); assert.equal(await val(), '12'); coupe = false; await p.click('#ret'); await p.click('.modal button:has-text("Quitter")');
   await p.click('[data-o="1"]'); await dit('Compté : 35, par Houda'); await shot('l34-tournant-comptes'); assert.equal(await p.locator('#lli [data-p]').count(), 2);
   assert.equal(await p.evaluate(() => localStorage.getItem('lac_c')), null, 'la fiche ne remplace jamais une zone gardée');
-  await p.goBack(); await p.waitForSelector('#ltour'); await dit('2 produits comptés');
+  await p.goBack(); await p.waitForSelector('#ltour'); await dit('reste ' + (avant - 2)); await dit(avant + ' à faire'); await dit('635 produits au total');
   g.HACCP_HORLOGE = '2027-08-10T09:00:00.000Z'; await p.reload(); await dit('Pause en août'); assert.ok(await p.isDisabled('#ltour')); await shot('l35-tournant-pause');
-  g.HACCP_HORLOGE = '2027-12-12T09:00:00.000Z'; await p.reload(); await dit('Limite le 25 décembre'); await dit('J-13'); assert.equal(await p.locator('#ltour').count(), 0); await shot('l36-decembre');
+  g.HACCP_HORLOGE = '2027-12-12T09:00:00.000Z'; await p.reload(); await dit('Les 30 et 31 décembre'); await dit('J-18'); assert.equal(await p.locator('#ltour').count(), 0); await shot('l36-decembre');
   g.HACCP_HORLOGE = '2027-01-04T09:00:00.000Z'; await p.reload(); await dit('Bonjour Houda');
   await p.click('#ret'); await clic('Me déconnecter'); await p.click('.vis.deux [data-v]'); await code('7654321'); await p.click('[data-k="OK"]'); await dit('Magasin Lac'); await p.click('#ret'); await clic('Me déconnecter');
   await p.click('.vis.deux [data-v]'); await code('87654321'); await p.waitForSelector('#haccp'); await p.click('#sortir'); await clic('Me déconnecter');
