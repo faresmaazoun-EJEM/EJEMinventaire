@@ -1,0 +1,189 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<base target="_top">
+<meta charset="utf-8">
+<style>
+*{box-sizing:border-box}
+body{margin:0;font-family:Inter,system-ui,-apple-system,Segoe UI,Arial,sans-serif;color:#1f1d24;background:#f6f4f7}
+button{font-family:inherit;cursor:pointer}
+header{background:#fff;border-bottom:1px solid #e4dfe6;padding:10px 18px;display:flex;align-items:center;gap:12px;position:sticky;top:0;z-index:5}
+header img{width:42px;height:42px;object-fit:contain}
+header .t{flex:1;min-width:0}header strong{font-size:18px;color:#714B67;display:block}header span.s{font-size:12px;color:#5d5864}
+.cloche{position:relative;border:1px solid #e4dfe6;background:#fff;border-radius:10px;width:48px;height:48px;font-size:0}
+.cloche b{position:absolute;top:-6px;right:-6px;background:#b3261e;color:#fff;border-radius:10px;font-size:11px;padding:2px 6px}
+.page{display:flex;flex-wrap:wrap;align-items:flex-start}
+nav{flex:1 1 230px;max-width:100%;background:#fff;border-right:1px solid #e4dfe6;padding:14px 10px;display:flex;flex-direction:column;gap:4px}
+nav h2{font-size:11px;letter-spacing:.06em;color:#5d5864;margin:10px 10px 4px}
+nav button{text-align:left;border:0;border-radius:8px;padding:10px;min-height:44px;background:transparent;color:#1f1d24}
+nav button.on{background:#714B67;color:#fff}nav button strong{display:block;font-size:14px}nav button small{font-size:11px;opacity:.85}
+main{flex:999 1 520px;min-width:0;padding:20px 22px;display:flex;flex-direction:column;gap:14px}
+h1{margin:0;font-size:22px}.sous{font-size:13px;color:#5d5864}
+.onglets{display:flex;flex-wrap:wrap;gap:6px;border-bottom:1px solid #e4dfe6}
+.onglets button{border:0;background:transparent;padding:10px 14px;min-height:44px;font-size:14px;font-weight:600;color:#5d5864;border-bottom:3px solid transparent}
+.onglets button.on{color:#714B67;border-bottom-color:#714B67}
+.grille{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:14px}
+.carte{background:#fff;border:1px solid #e4dfe6;border-radius:12px;padding:16px;display:flex;flex-direction:column;gap:10px}
+.haut{display:flex;justify-content:space-between;gap:10px;font-size:14px;font-weight:600}
+.pastille{font-size:11px;font-weight:700;border-radius:6px;padding:3px 8px;white-space:nowrap;align-self:flex-start}
+.atteint{color:#1d6b3a;background:#e3f2e8}.sous-cible{color:#a14a00;background:#fdeedd}.vide{color:#5d5864;background:#ece8ee}.attente{color:#714B67;background:#f1e8ef}
+.val{font-size:32px;font-weight:700}.jauge{position:relative;height:10px;background:#ece8ee;border-radius:5px}
+.jauge i{position:absolute;left:0;top:0;bottom:0;border-radius:5px}.jauge u{position:absolute;top:-4px;bottom:-4px;width:2px;background:#1f1d24}
+.petit{font-size:11px;color:#5d5864}.liste{background:#fff;border:1px solid #e4dfe6;border-radius:12px;overflow:hidden}
+.ligne{display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:12px 16px;border-bottom:1px solid #f0ecf1;font-size:14px}
+.ligne .c{font-weight:700;font-size:13px;width:110px}.ligne .n{flex:1;min-width:160px}
+.vide-bloc{background:#fff;border:2px dashed #d9d3dc;border-radius:12px;padding:24px;font-size:14px;color:#5d5864}
+.btn{border:1px solid #017E84;background:#fff;color:#017E84;border-radius:8px;padding:10px 12px;font-size:13px;font-weight:600;min-height:44px}
+.btn.plein{background:#714B67;border-color:#714B67;color:#fff;font-size:15px}.btn:disabled{opacity:.45;cursor:default}
+.panneau{position:absolute;top:66px;right:14px;width:min(380px,calc(100% - 28px));background:#fff;border:1px solid #d9d3dc;border-radius:12px;box-shadow:0 8px 24px rgba(0,0,0,.12);padding:14px;z-index:6}
+.panneau p{margin:8px 0;font-size:13px;line-height:1.4;display:flex;gap:8px}.panneau i{width:10px;height:10px;border-radius:5px;margin-top:4px;flex-shrink:0}
+.mention{border:2px solid #1d6b3a;border-radius:6px;padding:8px;font-size:12px;color:#1d6b3a;line-height:1.5;word-break:break-all}
+.erreur{background:#fdeedd;color:#7a3800;border-radius:8px;padding:10px;font-size:13px}
+iframe{width:100%;height:70vh;border:1px solid #d9d3dc;border-radius:8px;background:#fff}
+@media(max-width:700px){nav{flex-direction:row;overflow-x:auto;border-right:0;border-bottom:1px solid #e4dfe6;padding:8px}nav h2{display:none}nav button{flex:0 0 auto}main{padding:16px 14px}.ligne .c{width:auto}}
+input[type=checkbox]{width:22px;height:22px;accent-color:#714B67}
+</style>
+</head>
+<body>
+<header>
+<img src="data:image/jpeg;base64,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" alt="Logo EJEM">
+<div class="t"><strong>EJEM Qualité</strong><span class="s">ISO 9001 et HACCP · dépôt d'Ariana</span></div>
+<button class="cloche" id="cloche" aria-label="Notifications"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#714B67" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg><b id="nb" hidden></b></button>
+</header>
+<div class="panneau" id="panneau" hidden></div>
+<div class="page"><nav id="nav" aria-label="Processus"></nav><main id="main"><p class="sous">Chargement…</p></main></div>
+<?!= HtmlService.createHtmlOutputFromFile('PdfLib').getContent() ?>
+<script>
+var E = null, V = { p: 'ach', o: 'kpi', sel: {}, doc: null };
+var COUL = { appro: '#714B67', kpi: '#a14a00', nc: '#b3261e' };
+function h(s) { return String(s === null || s === undefined ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+function pc(v) { return v === null || v === undefined || v === '' ? 'à mesurer' : String(v).replace('.', ',') + ' %'; }
+function appel(fn, args, ok) {
+  var r = google.script.run.withSuccessHandler(function (x) { E = x; if (ok) ok(x); dessiner(); })
+    .withFailureHandler(function (e) { document.getElementById('main').insertAdjacentHTML('afterbegin', '<div class="erreur">' + h(e.message) + '</div>'); });
+  r[fn].apply(r, args || []);
+}
+function proc() { return V.p === 'appro' ? { id: 'appro', nom: 'Approbations', code: '', pilote: E.approbateur, kpi: [] } : E.processus.filter(function (p) { return p.id === V.p; })[0]; }
+function courants() {
+  var par = {};
+  E.docs.forEach(function (d) { var a = par[d.code]; if (!a || Number(d.version) > Number(a.version)) par[d.code] = d; });
+  return par;
+}
+function dessiner() {
+  var n = E.notifs.length, nb = document.getElementById('nb'); nb.hidden = !n; nb.textContent = n;
+  document.getElementById('panneau').innerHTML = '<strong>Notifications</strong>' + (n ? E.notifs.map(function (x) { return '<p><i style="background:' + COUL[x.t] + '"></i><span>' + h(x.txt) + '</span></p>'; }).join('') : '<p>Rien à signaler.</p>');
+  var att = E.docs.filter(function (d) { return d.statut === 'attente'; }).length;
+  var bouton = function (id, nom, sous) { return '<button data-p="' + id + '" class="' + (V.p === id ? 'on' : '') + '"><strong>' + h(nom) + '</strong>' + (sous ? '<small>' + h(sous) + '</small>' : '') + '</button>'; };
+  document.getElementById('nav').innerHTML = '<h2>PROCESSUS</h2>' + E.processus.filter(function (p) { return !p.transverse; }).map(function (p) { return bouton(p.id, p.nom, p.code + ' · ' + (p.kpi.length ? p.kpi.length + ' KPI' : 'à remplir')); }).join('') +
+    '<h2>TRANSVERSE</h2>' + E.processus.filter(function (p) { return p.transverse; }).map(function (p) { return bouton(p.id, p.nom, ''); }).join('') + bouton('appro', 'Approbations', att ? att + ' en attente' : 'à jour');
+  var P = proc(), m = '';
+  if (V.doc) { ecranDoc(); return; }
+  m += '<div><h1>' + h(P.nom) + '</h1><span class="sous">Pilote : ' + h(P.pilote) + (P.code ? ' · ' + h(P.code) : '') + '</span></div>';
+  if (V.p === 'appro') m += ecranAppro();
+  else {
+    var og = (P.transverse ? [] : [['kpi', 'Indicateurs']]).concat([['docs', 'Documents'], ['enr', 'Enregistrements']]);
+    if (!og.some(function (o) { return o[0] === V.o; })) V.o = og[0][0];
+    m += '<div class="onglets">' + og.map(function (o) { return '<button data-o="' + o[0] + '" class="' + (V.o === o[0] ? 'on' : '') + '">' + o[1] + '</button>'; }).join('') + '</div>';
+    m += V.o === 'kpi' ? ecranKpi(P) : V.o === 'docs' ? ecranDocs(P) : ecranEnr(P);
+  }
+  document.getElementById('main').innerHTML = m;
+}
+function ecranKpi(P) {
+  var l = E.kpis.liste.filter(function (k) { return k.p === P.id; });
+  if (!l.length) return '<div class="vide-bloc">Indicateurs de ce processus : à remplir au fur et à mesure (liste dans EN-QUA-05).</div>';
+  var cl = { atteint: ['atteint', 'atteint', '#1d6b3a'], sous: ['sous-cible', 'sous la cible', '#a14a00'], vide: ['vide', 'pas encore mesuré', '#5d5864'] };
+  return (E.kpis.erreur ? '<div class="erreur">' + h(E.kpis.erreur) + '</div>' : '') + '<div class="grille">' + l.map(function (k) {
+    var c = cl[k.etat], v = k.v === null ? 0 : Math.max(0, Math.min(100, k.v));
+    var vr = k.variation === null ? '' : ' · ' + (k.variation === 0 ? 'stable' : (k.variation > 0 ? '+' : '−') + String(Math.abs(k.variation)).replace('.', ',') + ' pt') + ' depuis ' + h(k.moisAvant);
+    return '<div class="carte"><div class="haut"><span>' + h(k.nom) + '</span><span class="pastille ' + c[0] + '">' + c[1] + '</span></div>' +
+      '<div><span class="val" style="color:' + c[2] + '">' + pc(k.v) + '</span> <span class="sous">cible : ≥ ' + k.cible + ' %' + vr + '</span></div>' +
+      '<div class="jauge"><i style="width:' + v + '%;background:' + c[2] + '"></i><u style="left:' + k.cible + '%"></u></div>' +
+      '<span class="petit">Source : ' + h(k.src) + (k.t ? ' · ' + k.n + ' sur ' + k.t : '') + (E.kpis.mesure_le ? ' · mesuré le ' + h(E.kpis.mesure_le) : '') + '</span></div>';
+  }).join('') + '</div><p class="petit">Le trait noir marque la cible. <button class="btn" data-a="recalculer">Recalculer maintenant</button></p>' +
+    (E.kpis.erreurs.length ? '<div class="erreur">' + E.kpis.erreurs.map(h).join('<br>') + '</div>' : '');
+}
+function etiquette(d) { return d ? (d.statut === 'attente' ? '<span class="pastille attente">en attente d\'approbation</span>' : '<span class="pastille atteint">approuvé le ' + h(d.approuve_le) + '</span>') : '<span class="pastille vide">pas encore déposé</span>'; }
+function ecranDocs(P) {
+  var par = courants();
+  return '<div class="liste">' + P.docs.map(function (c) { var d = par[c];
+    return '<div class="ligne"><span class="c">' + h(c) + (d ? ' · v' + h(d.version) : '') + '</span><span class="n">' + h(d ? d.titre : '') + '</span>' + etiquette(d) + (d ? '<button class="btn" data-doc="' + d.id + '">Voir</button>' : '') + '</div>'; }).join('') + '</div>';
+}
+function ecranEnr(P) {
+  if (!P.enr.length) return '<div class="vide-bloc">Rien encore ici : rubrique prête, à remplir au fur et à mesure.</div>';
+  return '<div class="liste">' + P.enr.map(function (e) { return '<div class="ligne"><span class="n"><b>' + h(e[0]) + '</b><br><span class="petit">' + h(e[1]) + '</span></span><span class="pastille ' + (e[2] === 'en service' ? 'atteint' : 'sous-cible') + '">' + h(e[2]) + '</span></div>'; }).join('') + '</div>';
+}
+function ecranAppro() {
+  var att = E.docs.filter(function (d) { return d.statut === 'attente'; }), ok = E.docs.filter(function (d) { return d.statut === 'approuve'; });
+  var nsel = att.filter(function (d) { return V.sel[d.id]; }).length;
+  var ligne = function (d, coche) { return '<div class="ligne">' + (coche ? '<input type="checkbox" data-sel="' + d.id + '" aria-label="Choisir ' + h(d.code) + '"' + (V.sel[d.id] ? ' checked' : '') + '>' : '') +
+    '<span class="c">' + h(d.code) + ' · v' + h(d.version) + '</span><span class="n">' + h(d.titre) + '<br><span class="petit">' + (coche ? 'Déposé le ' + h(d.depose_le) : 'Approuvé par ' + h(d.approuve_par) + ' le ' + h(d.approuve_le)) + '</span></span><button class="btn" data-doc="' + d.id + '">Voir</button></div>'; };
+  return '<h2 style="margin:0;font-size:17px">À approuver (' + att.length + ')</h2>' +
+    (att.length ? '<div class="liste">' + att.map(function (d) { return ligne(d, true); }).join('') + '</div><button class="btn plein" data-a="tout"' + (nsel ? '' : ' disabled') + '>Tout approuver (' + nsel + ' coché' + (nsel > 1 ? 's' : '') + ')</button>' : '<div class="vide-bloc">Rien à approuver.</div>') +
+    '<h2 style="margin:8px 0 0;font-size:17px">En vigueur (' + ok.length + ')</h2>' + (ok.length ? '<div class="liste">' + ok.map(function (d) { return ligne(d, false); }).join('') + '</div>' : '<div class="vide-bloc">Aucun document approuvé pour l\'instant.</div>') +
+    '<p class="petit">Déposer un PDF (nom : CODE_vNN_Titre.pdf) : <input type="file" id="fichier" accept="application/pdf"></p>';
+}
+function ecranDoc() {
+  var d = E.docs.filter(function (x) { return x.id === V.doc; })[0];
+  if (!d) { V.doc = null; dessiner(); return; }
+  document.getElementById('main').innerHTML = '<button class="btn" data-a="retour" style="align-self:flex-start">‹ Retour</button><div><h1>' + h(d.code) + ' · v' + h(d.version) + '</h1><span class="sous">' + h(d.titre) + ' · déposé le ' + h(d.depose_le) + '</span></div>' +
+    (d.statut === 'approuve' ? '<div class="mention"><b>Approuvé par ' + h(d.approuve_par) + ' le ' + h(d.approuve_le) + '</b><br>Empreinte du document : ' + h(d.empreinte) + '</div>'
+      : '<button class="btn plein" data-a="un">Approuver</button><span class="petit">Pas d\'accord ? Dis-le à Fares. Le document reste en attente. Empreinte : ' + h(d.empreinte) + '</span>') +
+    '<a class="btn" style="align-self:flex-start;text-decoration:none" target="_blank" rel="noopener" href="https://drive.google.com/file/d/' + encodeURIComponent(d.fichier_id) + '/view">Ouvrir le PDF dans un nouvel onglet</a>' +
+    '<iframe title="Aperçu du PDF" src="https://drive.google.com/file/d/' + encodeURIComponent(d.fichier_id) + '/preview"></iframe>';
+}
+/** Promesse autour de google.script.run. */
+function serveur(fn, args) {
+  return new Promise(function (ok, ko) { var r = google.script.run.withSuccessHandler(ok).withFailureHandler(ko); r[fn].apply(r, args || []); });
+}
+function octets(b64) { var s = atob(b64), u = new Uint8Array(s.length); for (var i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); return u; }
+function base64(u) { var s = ''; for (var i = 0; i < u.length; i += 0x8000) s += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000)); return btoa(s); }
+/** Écrit la mention d'approbation en bas de chaque page du PDF déposé. */
+async function tamponner(b64, d, quand) {
+  var pdf = await PDFLib.PDFDocument.load(octets(b64)), police = await pdf.embedFont(PDFLib.StandardFonts.HelveticaBold), fine = await pdf.embedFont(PDFLib.StandardFonts.Helvetica);
+  var vert = PDFLib.rgb(0.114, 0.42, 0.227), l1 = 'Approuvé par ' + E.approbateur + ' le ' + quand + '  ·  ' + d.code + ' v' + d.version, l2 = 'Empreinte du document déposé (SHA-256) : ' + d.empreinte;
+  pdf.getPages().forEach(function (p) {
+    var w = p.getWidth(), t2 = Math.min(6, (w - 40) / fine.widthOfTextAtSize(l2, 1));
+    p.drawRectangle({ x: 14, y: 6, width: w - 28, height: 22, color: PDFLib.rgb(1, 1, 1), borderColor: vert, borderWidth: 0.8 });
+    p.drawText(l1, { x: 20, y: 18, size: 7.5, font: police, color: vert });
+    p.drawText(l2, { x: 20, y: 10, size: t2, font: fine, color: vert });
+  });
+  return base64(await pdf.save());
+}
+async function approuver(ids, bouton) {
+  try {
+    var quand = await serveur('heure');
+    for (var i = 0; i < ids.length; i++) {
+      var d = E.docs.filter(function (x) { return x.id === ids[i]; })[0];
+      if (bouton) bouton.textContent = 'Approbation ' + (i + 1) + ' sur ' + ids.length + '…';
+      await serveur('approuverUn', [d.id, quand, await tamponner(await serveur('pdf', [d.id]), d, quand)]);
+    }
+    E = await serveur('cloturer', [ids, quand]); V.sel = {};
+  } catch (e) {
+    try { E = await serveur('etat'); } catch (x) { /* on garde l'écran */ }
+    dessiner(); document.getElementById('main').insertAdjacentHTML('afterbegin', '<div class="erreur">Approbation interrompue : ' + h(e.message || e) + '</div>'); return;
+  }
+  dessiner();
+}
+document.addEventListener('click', function (e) {
+  var t = e.target.closest('[data-p],[data-o],[data-doc],[data-a],#cloche'); if (!t) { document.getElementById('panneau').hidden = true; return; }
+  if (t.id === 'cloche') { var p = document.getElementById('panneau'); p.hidden = !p.hidden; return; }
+  if (t.dataset.p) { V.p = t.dataset.p; V.doc = null; V.o = 'kpi'; }
+  else if (t.dataset.o) V.o = t.dataset.o;
+  else if (t.dataset.doc) V.doc = t.dataset.doc;
+  else if (t.dataset.a === 'retour') V.doc = null;
+  else if (t.dataset.a === 'recalculer') { t.disabled = true; appel('etat', [true]); return; }
+  else if (t.dataset.a === 'tout') { t.disabled = true; approuver(Object.keys(V.sel).filter(function (k) { return V.sel[k]; }), t); return; }
+  else if (t.dataset.a === 'un') { t.disabled = true; approuver([V.doc], t); return; }
+  dessiner();
+});
+document.addEventListener('change', function (e) {
+  if (e.target.dataset.sel) { V.sel[e.target.dataset.sel] = e.target.checked; dessiner(); }
+  if (e.target.id === 'fichier' && e.target.files[0]) {
+    var f = e.target.files[0], r = new FileReader();
+    r.onload = function () { appel('deposer', [f.name, String(r.result).split(',')[1]]); }; r.readAsDataURL(f);
+  }
+});
+appel('etat');
+</script>
+</body>
+</html>

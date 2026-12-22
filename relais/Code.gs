@@ -62,6 +62,7 @@ function doPost(e) {
     else if (a === 'visages') r = visages_(q);
     else if (a === 'connexion_visage') r = connexionVisage_(q);
     else if (a === 'admin') r = adminAppel_(q);
+    else if (a === 'kpi_qualite') r = kpiQualite_(q);
     else {
       var m = session_(q.jeton);
       if (siteDe_(m) === 'lac') r = actionLac_(m, a, q);

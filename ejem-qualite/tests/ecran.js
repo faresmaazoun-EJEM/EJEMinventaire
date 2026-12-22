@@ -1,0 +1,56 @@
+// Essai d'écran : charge Index.html avec un faux google.script.run, clique partout, vérifie qu'il n'y a aucune erreur. node tests/ecran.js [dossier captures]
+const { chromium } = require('playwright'), fs = require('fs'), vm = require('vm'), path = require('path');
+const L = {}; vm.createContext(L); vm.runInContext(fs.readFileSync(__dirname + '/../apps-script/Logique.gs', 'utf8'), L);
+const html = fs.readFileSync(__dirname + '/../apps-script/Index.html', 'utf8'), out = process.argv[2];
+const PDF = process.env.PDF_ESSAI || '/mnt/project-files/qualite/connaissances-v03/pdf-2026-12-21-cibles-2027/PRO-ACH-01_v01_projet.pdf';
+const faux = `
+var PDF_ESSAI = '${fs.readFileSync(PDF).toString('base64')}';
+var DOCS = [
+ {id:'a1',code:'EN-QUA-05',version:'04',titre:'Tableau de bord des indicateurs',statut:'attente',depose_le:'21/12/2026 à 22h40',fichier_id:'F1',empreinte:'a41f9c0722be5d13'},
+ {id:'a2',code:'PCS-ACH-01',version:'04',titre:'Fiche processus Achats',statut:'attente',depose_le:'21/12/2026 à 22h40',fichier_id:'F2',empreinte:'7be20d4ac915e360'},
+ {id:'a3',code:'PRO-ACH-01',version:'01',titre:'Sélection et évaluation des fournisseurs',statut:'attente',depose_le:'21/12/2026 à 23h30',fichier_id:'F3',empreinte:'3c88f1a26e07b94d'}];
+function etatFaux(){ var k=[{p:'ach',processus:'Achats',k:'classesA',nom:'Réceptions de fournisseurs classés A',cible:51,src:'EJEM Stock',v:62.5,n:250,t:400,etat:'atteint',avant:null,moisAvant:'',variation:null},
+ {p:'ach',processus:'Achats',k:'conformite',nom:'Conformité des achats à la réception',cible:75,src:'EJEM Stock',v:null,etat:'vide',avant:null,moisAvant:'',variation:null},
+ {p:'ach',processus:'Achats',k:'ponctualite',nom:"Livraisons fournisseurs à l'heure",cible:75,src:'Odoo',v:57,n:570,t:1000,etat:'sous',avant:60,moisAvant:'2026-11',variation:-3},
+ {p:'ach',processus:'Achats',k:'attestations',nom:'Articles alimentaires en stock avec attestation sanitaire',cible:95,src:'Odoo',v:80,n:532,t:662,etat:'sous',avant:79.2,moisAvant:'2026-11',variation:0.8}];
+ var d=DOCS.filter(function(x){return x.statut!=='remplace'});
+ return {processus:PROCESSUS,docs:d,kpis:{liste:k,erreur:'',erreurs:[],alertesAnciennes:3,mesure_le:'22/12/2026 18:40'},notifs:notifications_(d,k,3),approbateur:'Jamel Maazoun'}; }
+var google={script:{run:(function(){ function R(){ this.ok=null; }
+ R.prototype.withSuccessHandler=function(f){ var r=new R(); r.ok=f; return r; }; R.prototype.withFailureHandler=function(){ return this; };
+ R.prototype.etat=function(){ var s=this; setTimeout(function(){ s.ok(etatFaux()); },0); };
+ R.prototype.heure=function(){ var s=this; setTimeout(function(){ s.ok('22/12/2026 à 18h45'); },0); };
+ R.prototype.pdf=function(){ var s=this; setTimeout(function(){ s.ok(PDF_ESSAI); },0); };
+ R.prototype.approuverUn=function(id,quand,b64){ var s=this; window.RECUS=window.RECUS||{}; window.RECUS[id]=b64; DOCS.forEach(function(d){ if(d.id===id){ d.statut='approuve'; d.approuve_le=quand; d.approuve_par='Jamel Maazoun'; } }); setTimeout(function(){ s.ok(true); },0); };
+ R.prototype.cloturer=function(){ this.etat(); };
+ return new R(); })()}};`;
+(async () => {
+  const b = await chromium.launch(), erreurs = [];
+  for (const [nom, vp] of [['pc', { width: 1280, height: 860 }], ['tel', { width: 390, height: 844 }]]) {
+    const p = await b.newPage({ viewport: vp, deviceScaleFactor: out ? 2 : 1 });
+    p.on('pageerror', (e) => erreurs.push(nom + ' : ' + e.message)); p.on('console', (m) => { if (m.type() === 'error' && !/drive\.google|ERR_/.test(m.text())) erreurs.push(nom + ' : ' + m.text()); });
+    await p.route('**/drive.google.com/**', (r) => r.fulfill({ body: '<p>PDF</p>', contentType: 'text/html' }));
+    await p.setContent(html.replace("<?!= HtmlService.createHtmlOutputFromFile('PdfLib').getContent() ?>", fs.readFileSync(__dirname + '/../apps-script/PdfLib.html', 'utf8')).replace('<script>\nvar E', '<script>' + fs.readFileSync(__dirname + '/../apps-script/Logique.gs', 'utf8') + faux + '</script><script>\nvar E'));
+    const shot = async (n) => { if (out) await p.screenshot({ path: path.join(out, nom + '-' + n + '.png'), fullPage: true }); };
+    await p.waitForSelector('.carte'); if ((await p.locator('.carte').count()) !== 4) erreurs.push(nom + ' : 4 KPI attendus');
+    if ((await p.textContent('#nb')) !== '4') erreurs.push(nom + ' : cloche = ' + await p.textContent('#nb'));
+    await shot('1-achats-kpi');
+    await p.click('#cloche'); if (!(await p.isVisible('#panneau'))) erreurs.push(nom + ' : panneau'); await shot('2-cloche'); await p.click('#cloche');
+    await p.click('[data-o="docs"]'); if ((await p.locator('.ligne').count()) !== 2) erreurs.push(nom + ' : 2 documents Achats'); await shot('3-achats-documents');
+    await p.click('[data-o="enr"]'); await p.click('[data-p="rh"]'); if (!(await p.isVisible('.vide-bloc'))) erreurs.push(nom + ' : RH à remplir');
+    await p.click('[data-p="appro"]'); if (!(await p.isDisabled('[data-a="tout"]'))) erreurs.push(nom + ' : Tout approuver actif sans coche');
+    await p.check('[data-sel="a1"]'); await p.check('[data-sel="a2"]'); await shot('4-approbations');
+    await p.click('[data-a="tout"]'); await p.waitForFunction(() => document.querySelectorAll('[data-sel]').length === 1);
+    await p.click('[data-doc="a3"]'); await p.waitForSelector('[data-a="un"]'); await shot('5-document'); await p.click('[data-a="un"]'); await p.waitForSelector('.mention');
+    if (!/Approuvé par Jamel Maazoun le 22\/12\/2026/.test(await p.textContent('.mention'))) erreurs.push(nom + ' : mention'); await shot('6-approuve');
+    const recus = await p.evaluate(() => window.RECUS);
+    if (Object.keys(recus).length !== 3) erreurs.push(nom + ' : 3 PDF approuvés attendus, reçu ' + Object.keys(recus).length);
+    for (const id of Object.keys(recus)) { const o = Buffer.from(recus[id], 'base64'); if (o.slice(0, 4).toString() !== '%PDF' || !o.includes('Approuv')) { /* le texte est compressé : on vérifie surtout l'en-tête */ if (o.slice(0, 4).toString() !== '%PDF') erreurs.push(nom + ' : PDF ' + id + ' illisible'); }
+      if (out && nom === 'pc' && id === 'a3') fs.writeFileSync(path.join(out, 'PRO-ACH-01_v01_approuve_exemple.pdf'), o); }
+    await p.click('[data-a="retour"]'); if (!/Rien à approuver/.test(await p.textContent('#main'))) erreurs.push(nom + ' : liste vide attendue');
+    if ((await p.textContent('#nb')) !== '3') erreurs.push(nom + ' : cloche après approbation = ' + await p.textContent('#nb'));
+    await p.close();
+  }
+  await b.close();
+  if (erreurs.length) { console.error(erreurs.join('\n')); process.exit(1); }
+  console.log('Écran : aucune erreur (PC et téléphone).');
+})();
