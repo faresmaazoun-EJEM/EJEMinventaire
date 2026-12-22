@@ -129,10 +129,12 @@ function ecranDoc() {
   document.getElementById('main').innerHTML = '<button class="btn" data-a="retour" style="align-self:flex-start">‹ Retour</button><div><h1>' + h(d.code) + ' · v' + h(d.version) + '</h1><span class="sous">' + h(d.titre) + ' · déposé le ' + h(d.depose_le) + '</span></div>' +
     (d.statut === 'approuve' ? '<div class="mention"><b>Approuvé par ' + h(d.approuve_par) + ' le ' + h(d.approuve_le) + '</b><br>Empreinte du document : ' + h(d.empreinte) + '</div>'
       : '<button class="btn plein" data-a="un">Approuver</button><span class="petit">Pas d\'accord ? Dis-le à Fares. Le document reste en attente. Empreinte : ' + h(d.empreinte) + '</span>') +
-    '<a class="btn" style="align-self:flex-start;text-decoration:none" target="_blank" rel="noopener" href="https://drive.google.com/file/d/' + encodeURIComponent(d.fichier_id) + '/view">Ouvrir le PDF dans un nouvel onglet</a>' +
+    '<a class="btn" style="align-self:flex-start;text-decoration:none" target="_blank" rel="noopener" href="https://drive.google.com/file/d/' + encodeURIComponent(d.fichier_id) + '/view?authuser=' + COMPTE + '">Ouvrir le PDF dans un nouvel onglet</a>' +
     '<button class="btn" style="align-self:flex-start" data-dl="' + d.id + '">Télécharger le PDF</button>' +
-    '<iframe title="Aperçu du PDF" src="https://drive.google.com/file/d/' + encodeURIComponent(d.fichier_id) + '/preview"></iframe>';
+    '<iframe title="Aperçu du PDF" src="https://drive.google.com/file/d/' + encodeURIComponent(d.fichier_id) + '/preview?authuser=' + COMPTE + '"></iframe>';
 }
+/** Compte Google de l'appli : dit à Drive quel compte utiliser quand le navigateur en a plusieurs (sinon erreur 403). */
+var COMPTE = encodeURIComponent('contact@ejem.tn');
 /** Promesse autour de google.script.run. */
 function serveur(fn, args) {
   return new Promise(function (ok, ko) { var r = google.script.run.withSuccessHandler(ok).withFailureHandler(ko); r[fn].apply(r, args || []); });
