@@ -7,6 +7,7 @@
 
 /** Équipe proposée selon le département Odoo : Logistique & Magasinage, Marketing & Design, VENTE. */
 var PERSONNEL_EQUIPES = { 5: 'depot', 7: 'lac', 8: 'lac' };
+var PERSONNEL_CAS = { 12: 'depot' };   // employé Odoo dont l'équipe n'est pas celle de son département (choix de Fares, 22/12/2026)
 
 /** Toutes les fiches employé, archivées comprises. rh = false : le compte ne voit pas les numéros d'identification. */
 function personnelOdoo_() {
@@ -15,7 +16,7 @@ function personnelOdoo_() {
   catch (e) { rh = false; l = odoo_('hr.employee.public', 'search_read', dom, { fields: ch }); }
   return l.map(function (e) {
     var d = m2o_(e.department_id);
-    return { id: e.id, nom: titre_(e.name), actif: e.active !== false, dep: Array.isArray(e.department_id) ? e.department_id[1] : '', equipe: PERSONNEL_EQUIPES[d] || '',
+    return { id: e.id, nom: titre_(e.name), actif: e.active !== false, dep: Array.isArray(e.department_id) ? e.department_id[1] : '', equipe: PERSONNEL_CAS[e.id] || PERSONNEL_EQUIPES[d] || '',
       code: String(e.identification_id || '').replace(/\D/g, ''), user: m2o_(e.user_id) || '', rh: rh };
   });
 }

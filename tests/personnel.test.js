@@ -68,3 +68,11 @@ test('fiche faite à la main : reliée à l\'employé Odoo de même nom, deux ac
   g.odoo.employesLac[2].identification_id = '12345678'; assert.deepEqual(plain(g.comparerPersonnel_().codes), [], 'code déjà pris par son autre accès');
   g.odoo.employesLac[2].active = false; assert.equal(g.comparerPersonnel_().partis.length, 2);
 });
+
+test('changer d\'équipe : même visage et même code, l\'autre interface ; une exception au département est proposée au bon endroit', () => {
+  const g = monter(); g.adminPersonnel(g.cle, 'ajouter', 2, 'lac');
+  g.adminMagasinier(g.cle, { id: 'M2', nom: 'Houda Test', email: '', site: 'depot' });
+  assert.ok(g.co('M2', '33333333').emplacements); assert.equal(g.appel({ action: 'visages', tel: g.tel }).gens.find((x) => x.id === 'M2').site, 'depot');
+  g.odoo.employesLac.push({ id: 12, name: 'NOUR TEST', identification_id: '12121212' });
+  assert.equal(g.comparerPersonnel_().ajouter.find((e) => e.id === 12).equipe, 'depot');
+});

@@ -10,7 +10,7 @@
  */
 
 var LAC_LOC = 21, LAC_INSSPA = 31;                       // emplacements Odoo LAC/SHOWROOM LAC et LAC/SHOWROOM LAC/INSSPA
-var LAC_EMPLOYES = [2, 4, 9, 10, 11, 12, 15, 16];        // fiches employé Odoo de l'équipe Lac (liste nominative)
+var LAC_EMPLOYES = [2, 4, 9, 10, 11, 15, 16];        // fiches employé Odoo de l'équipe Lac (liste nominative)
 var LAC_ZONES_DEFAUT = [
   { k: 'AG', nom: 'Zone A gauche' }, { k: 'AD', nom: 'Zone A droite' }, { k: 'BG', nom: 'Zone B gauche' },
   { k: 'BD', nom: 'Zone B droite' }, { k: 'CG', nom: 'Zone C gauche' }, { k: 'CD', nom: 'Zone C droite' }

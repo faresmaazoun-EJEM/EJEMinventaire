@@ -1495,6 +1495,7 @@ function adminMagasinier(cle, x) {
   admin_(cle);
   var nom = String(x.nom || '').trim(), email = norm_(x.email), pin = String(x.pin || '').replace(/\D/g, '');
   var lac = x.site === 'lac' || (x.site === undefined && x.id && siteDe_(trouver_('Magasiniers', 'id', x.id) || {}) === 'lac');
+  if (!lac && !email && x.id) email = EMAIL_DEFAUT;   // passage du Lac au dépôt : e-mail commun du dépôt
   if (!nom || (!email && !lac)) throw new Error('Nom et e-mail obligatoires');
   if (x.pin && pin.length < 4) throw new Error('Le code PIN doit avoir au moins 4 chiffres');
   var autres = lire_('Magasiniers').filter(function (m) { return m.id !== x.id && m.actif !== 'non' && norm_(m.email) === email; });
@@ -4329,7 +4330,7 @@ function aqListe_() {
  */
 
 var LAC_LOC = 21, LAC_INSSPA = 31;                       // emplacements Odoo LAC/SHOWROOM LAC et LAC/SHOWROOM LAC/INSSPA
-var LAC_EMPLOYES = [2, 4, 9, 10, 11, 12, 15, 16];        // fiches employé Odoo de l'équipe Lac (liste nominative)
+var LAC_EMPLOYES = [2, 4, 9, 10, 11, 15, 16];        // fiches employé Odoo de l'équipe Lac (liste nominative)
 var LAC_ZONES_DEFAUT = [
   { k: 'AG', nom: 'Zone A gauche' }, { k: 'AD', nom: 'Zone A droite' }, { k: 'BG', nom: 'Zone B gauche' },
   { k: 'BD', nom: 'Zone B droite' }, { k: 'CG', nom: 'Zone C gauche' }, { k: 'CD', nom: 'Zone C droite' }
@@ -4956,6 +4957,7 @@ function adminLacPdf(cle, id) {
 
 /** Équipe proposée selon le département Odoo : Logistique & Magasinage, Marketing & Design, VENTE. */
 var PERSONNEL_EQUIPES = { 5: 'depot', 7: 'lac', 8: 'lac' };
+var PERSONNEL_CAS = { 12: 'depot' };   // employé Odoo dont l'équipe n'est pas celle de son département (choix de Fares, 22/12/2026)
 
 /** Toutes les fiches employé, archivées comprises. rh = false : le compte ne voit pas les numéros d'identification. */
 function personnelOdoo_() {
@@ -4964,7 +4966,7 @@ function personnelOdoo_() {
   catch (e) { rh = false; l = odoo_('hr.employee.public', 'search_read', dom, { fields: ch }); }
   return l.map(function (e) {
     var d = m2o_(e.department_id);
-    return { id: e.id, nom: titre_(e.name), actif: e.active !== false, dep: Array.isArray(e.department_id) ? e.department_id[1] : '', equipe: PERSONNEL_EQUIPES[d] || '',
+    return { id: e.id, nom: titre_(e.name), actif: e.active !== false, dep: Array.isArray(e.department_id) ? e.department_id[1] : '', equipe: PERSONNEL_CAS[e.id] || PERSONNEL_EQUIPES[d] || '',
       code: String(e.identification_id || '').replace(/\D/g, ''), user: m2o_(e.user_id) || '', rh: rh };
   });
 }

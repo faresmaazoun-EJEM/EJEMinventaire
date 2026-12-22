@@ -89,6 +89,7 @@ function adminMagasinier(cle, x) {
   admin_(cle);
   var nom = String(x.nom || '').trim(), email = norm_(x.email), pin = String(x.pin || '').replace(/\D/g, '');
   var lac = x.site === 'lac' || (x.site === undefined && x.id && siteDe_(trouver_('Magasiniers', 'id', x.id) || {}) === 'lac');
+  if (!lac && !email && x.id) email = EMAIL_DEFAUT;   // passage du Lac au dépôt : e-mail commun du dépôt
   if (!nom || (!email && !lac)) throw new Error('Nom et e-mail obligatoires');
   if (x.pin && pin.length < 4) throw new Error('Le code PIN doit avoir au moins 4 chiffres');
   var autres = lire_('Magasiniers').filter(function (m) { return m.id !== x.id && m.actif !== 'non' && norm_(m.email) === email; });
