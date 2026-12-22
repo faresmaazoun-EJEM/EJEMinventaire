@@ -34,8 +34,8 @@ test('visages : rien sans la clé du téléphone, prénoms et sites avec', () =>
   assert.equal(g.appel({ action: 'visages', tel: 'x' }).erreur, 'TELEPHONE');
   assert.equal(g.appel({ action: 'connexion_visage', tel: '', id: 'M2', pin: '33333333' }).erreur, 'TELEPHONE');
   const l = g.appel({ action: 'visages', tel: g.tel }).gens;
-  assert.deepEqual(l.map((x) => [x.nom, x.site]), [['Riadh', 'depot'], ['Louay', 'depot'], ['Ahmed', 'depot'], ['Houda', 'lac'], ['Mariem', 'lac'], ['Fares', 'lac']]);
-  assert.ok(l[3].photo);
+  assert.deepEqual(l.map((x) => [x.nom, x.site]), [['Riadh', 'depot'], ['Louay', 'depot'], ['Houda', 'lac'], ['Mariem', 'lac']], 'Ahmed et Fares, sans code : ne s\'affichent pas');
+  assert.ok(l[2].photo);
   assert.ok(!JSON.stringify(l).includes('33333333') && !('pin_hash' in l[0]));
 });
 
@@ -68,6 +68,19 @@ test('importer le Lac deux fois : pas de doublon, le code ajouté plus tard dans
   assert.equal(g.importerLac_(), 1);
   g.entrer('M15', '55555555');
   assert.equal(g.lire_('Magasiniers').length, 6);
+});
+
+test('une personne peut avoir deux accès : une fiche dépôt et une fiche Lac, chacune avec son code', () => {
+  const g = google(); g.installer();
+  g.ajouter_('Magasiniers', { id: 'M15', employe_id: 15, nom: 'Fares Maazoun', email: 'x@y.tn', sel: 's', pin_hash: g.hash_('s', '12345678'), actif: 'oui', role: 'qualite' });
+  g.importerLac_(); g.importerLac_();
+  const f = g.lire_('Magasiniers').filter((m) => Number(m.employe_id) === 15);
+  assert.deepEqual(f.map((m) => [m.id, m.site || 'depot']), [['M15', 'depot'], ['L15', 'lac']]);
+  g.adminMagasinier(g.PropertiesService.getScriptProperties().getProperty('ADMIN_KEY'), { id: 'L15', nom: f[1].nom, email: '', site: 'lac', pin: '1234567' });
+  const tel = g.cleTel_(), co = (id, pin) => g.appel({ action: 'connexion_visage', tel, id, pin });
+  assert.deepEqual(g.appel({ action: 'visages', tel }).gens.filter((x) => x.nom.startsWith('Fares')).map((x) => [x.nom, x.site]), [['Fares', 'depot'], ['Fares', 'lac']]);
+  assert.equal(co('L15', '1234567').site, 'lac'); assert.ok(co('M15', '12345678').emplacements);
+  assert.match(co('M15', '1234567').erreur, /incorrect/); assert.match(co('L15', '12345678').erreur, /incorrect/);
 });
 
 test('articles et codes : contenu de chaque code, code de l\'article = 1', () => {

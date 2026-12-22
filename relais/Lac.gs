@@ -30,10 +30,10 @@ function verifierTel_(cle) { if (!cle || String(cle) !== cleTel_()) throw new Er
 function siteDe_(m) { return m.site === 'lac' ? 'lac' : 'depot'; }
 function prenom_(nom) { return String(nom || '').trim().split(/\s+/)[0]; }
 
-/** Prénoms et photos des personnes actives. Photos lues dans Odoo, gardées 6 h ; sans photo, l'appli affiche l'initiale. */
+/** Prénoms et photos des personnes actives qui ont un code (sans code, le visage ne mènerait nulle part). Photos lues dans Odoo, gardées 6 h ; sans photo, l'appli affiche l'initiale. */
 function visages_(q) {
   verifierTel_(q.tel);
-  var c = CacheService.getScriptCache(), l = lire_('Magasiniers').filter(function (m) { return m.actif !== 'non'; });
+  var c = CacheService.getScriptCache(), l = lire_('Magasiniers').filter(function (m) { return m.actif !== 'non' && m.pin_hash; });
   var photos = {}, manque = [];
   l.forEach(function (m) {
     if (!m.employe_id) return;
@@ -49,10 +49,12 @@ function visages_(q) {
       });
     } catch (e) { /* Odoo injoignable : prénoms sans photo */ }
   }
-  var nb = {}; l.forEach(function (m) { var p = prenom_(m.nom); nb[p] = (nb[p] || 0) + 1; });
+  // Les homonymes se comptent par équipe : une personne peut avoir un accès au dépôt et un autre au Lac.
+  var nb = {}, parNom = {};
+  l.forEach(function (m) { var k = siteDe_(m) + prenom_(m.nom); nb[k] = (nb[k] || 0) + 1; if (photos[m.employe_id]) parNom[norm_(m.nom)] = photos[m.employe_id]; });
   return { gens: l.map(function (m) {
     var p = prenom_(m.nom), reste = String(m.nom).trim().split(/\s+/)[1] || '';
-    return { id: m.id, nom: nb[p] > 1 && reste ? p + ' ' + reste.charAt(0) + '.' : p, site: siteDe_(m), photo: photos[m.employe_id] || '' };
+    return { id: m.id, nom: nb[siteDe_(m) + p] > 1 && reste ? p + ' ' + reste.charAt(0) + '.' : p, site: siteDe_(m), photo: photos[m.employe_id] || parNom[norm_(m.nom)] || '' };
   }) };
 }
 
@@ -108,21 +110,20 @@ function employesParId_(ids, champs) {
   catch (e) { return odoo_('hr.employee.public', 'search_read', dom, { fields: champs.filter(function (c) { return c !== 'identification_id'; }) }); }
 }
 
-/** Ajoute l'équipe Lac depuis Odoo. Une personne déjà là sans code reçoit le sien s'il est maintenant dans Odoo. */
+/** Ajoute l'équipe Lac depuis Odoo. Un accès au dépôt n'empêche pas un accès au Lac : ce sont deux fiches, chacune avec son code. Une personne déjà là sans code reçoit le sien s'il est maintenant dans Odoo. */
 function importerLac_() {
-  var deja = {}, n = 0;
-  lire_('Magasiniers').forEach(function (m) { if (m.employe_id) deja[m.employe_id] = m; });
+  var deja = {}, pris = {}, n = 0;
+  lire_('Magasiniers').forEach(function (m) { pris[m.id] = true; if (m.employe_id && m.site === 'lac') deja[m.employe_id] = m; });
   employesParId_(LAC_EMPLOYES, ['name', 'identification_id', 'user_id']).forEach(function (e) {
     var code = String(e.identification_id || '').replace(/\D/g, ''), sel = Utilities.getUuid(), m = deja[e.id];
     var c = code ? { sel: sel, pin_hash: hash_(sel, code), pin_source: 'CIN' } : {};
     if (m) {
-      if (m.site !== 'lac') return;
       c.odoo_user = m2o_(e.user_id) || '';
       if (m.pin_hash) { delete c.sel; delete c.pin_hash; delete c.pin_source; } else if (code) n++;
       majLigne_('Magasiniers', 'id', m.id, c);
       return;
     }
-    ajouter_('Magasiniers', { id: 'M' + e.id, employe_id: e.id, nom: titre_(e.name), email: '', sel: c.sel || sel, pin_hash: c.pin_hash || '',
+    ajouter_('Magasiniers', { id: (pris['M' + e.id] ? 'L' : 'M') + e.id, employe_id: e.id, nom: titre_(e.name), email: '', sel: c.sel || sel, pin_hash: c.pin_hash || '',
       pin_source: c.pin_source || 'aucun', actif: 'oui', site: 'lac', odoo_user: m2o_(e.user_id) || '' });
     n++;
   });

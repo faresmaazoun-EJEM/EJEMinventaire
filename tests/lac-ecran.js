@@ -33,7 +33,7 @@ const google = require('./google-simule');
   // Téléphone pas encore activé : lien collé ; mauvais code ; bon code.
   await p.goto('https://app.test/'); await p.click('#act');
   await p.fill('#lienTel', 'https://x/#tel=' + g.cleTel_() + '&s=lac'); await p.click('#lienOk');
-  await p.waitForSelector('[data-v="M2"]'); assert.equal(await p.locator('[data-v]').count(), 3); assert.ok(await p.isDisabled('[data-k="1"]'));
+  await p.waitForSelector('[data-v="M2"]'); assert.equal(await p.locator('[data-v]').count(), 2); assert.ok(await p.isDisabled('[data-k="1"]'));
   await p.click('[data-v="M2"]'); await shot('l01-visages'); await code('00000000'); await dit('4 essais restants');
   await code('33333333'); await dit('Bonjour Houda'); await shot('l02-accueil');
   assert.ok(!(await p.innerText('#app')).includes('HACCP'));
