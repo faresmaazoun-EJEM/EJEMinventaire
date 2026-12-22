@@ -22,6 +22,7 @@ var google={script:{run:(function(){ function R(){ this.ok=null; }
  R.prototype.pdf=function(){ var s=this; setTimeout(function(){ s.ok(PDF_ESSAI); },0); };
  R.prototype.approuverUn=function(id,quand,b64){ var s=this; window.RECUS=window.RECUS||{}; window.RECUS[id]=b64; DOCS.forEach(function(d){ if(d.id===id){ d.statut='approuve'; d.approuve_le=quand; d.approuve_par='Jamel Maazoun'; } }); setTimeout(function(){ s.ok(true); },0); };
  R.prototype.cloturer=function(){ this.etat(); };
+ R.prototype.archive=function(){ var s=this; setTimeout(function(){ s.ok({id:'ZIP1',nom:'x.zip',n:2}); },0); };
  return new R(); })()}};`;
 (async () => {
   const b = await chromium.launch(), erreurs = [];
@@ -38,6 +39,7 @@ var google={script:{run:(function(){ function R(){ this.ok=null; }
     await p.click('[data-o="docs"]'); if ((await p.locator('.ligne').count()) !== 2) erreurs.push(nom + ' : 2 documents Achats'); await shot('3-achats-documents');
     await p.click('[data-o="enr"]'); await p.click('[data-p="rh"]'); if (!(await p.isVisible('.vide-bloc'))) erreurs.push(nom + ' : RH à remplir');
     await p.click('[data-p="appro"]'); if (!(await p.isDisabled('[data-a="tout"]'))) erreurs.push(nom + ' : Tout approuver actif sans coche');
+    await p.click('[data-a="zip"]'); await p.waitForSelector('a[href*="id=ZIP1"]'); if (!/2 documents/.test(await p.textContent('a[href*="id=ZIP1"]'))) erreurs.push(nom + ' : lien ZIP'); await shot('7-tout-telecharger');
     await p.check('[data-sel="a1"]'); await p.check('[data-sel="a2"]'); await shot('4-approbations');
     await p.click('[data-a="tout"]'); await p.waitForFunction(() => document.querySelectorAll('[data-sel]').length === 1);
     await p.click('[data-doc="a3"]'); await p.waitForSelector('[data-a="un"]'); await shot('5-document'); await p.click('[data-a="un"]'); await p.waitForSelector('.mention');

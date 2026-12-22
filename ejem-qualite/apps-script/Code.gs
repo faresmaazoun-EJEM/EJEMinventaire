@@ -103,6 +103,31 @@ function pdf(id) {
 }
 
 /**
+ * Dossier complet pour l'auditeur : un ZIP des documents en vigueur (dernière version de chaque code, approuvée ou en attente)
+ * avec un sommaire. Rangé dans le dossier Drive de l'appli ; l'export précédent part à la corbeille.
+ */
+function archive() {
+  var par = docsCourants_(lireDocs_()), codes = Object.keys(par).sort();
+  if (!codes.length) throw new Error('Aucun document à télécharger');
+  var propre = function (t) { return String(t).replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim(); };
+  var lignes = [['Code', 'Version', 'Titre', 'Statut', 'Déposé le', 'Approuvé par', 'Approuvé le', 'Empreinte SHA-256 du PDF déposé', 'Fichier']];
+  var blobs = codes.map(function (c) {
+    var d = par[c], ok = d.statut === 'approuve';
+    var nom = propre(d.code + '_v' + d.version + '_' + d.titre + (ok ? ' (approuvé)' : ' (en attente d\'approbation)')) + '.pdf';
+    lignes.push([d.code, d.version, d.titre, ok ? 'Approuvé' : 'En attente d\'approbation', d.depose_le, d.approuve_par, d.approuve_le, d.empreinte, nom]);
+    return DriveApp.getFileById(d.fichier_id).getBlob().setName(nom);
+  });
+  var csv = '\uFEFF' + lignes.map(function (l) { return l.map(function (x) { return '"' + String(x === null || x === undefined ? '' : x).replace(/"/g, '""') + '"'; }).join(';'); }).join('\r\n');
+  blobs.unshift(Utilities.newBlob(csv, 'text/csv', '00_Sommaire.csv'));
+  var dossier = DriveApp.getFolderById(props_().getProperty('DOSSIER_ID')), prefixe = 'EJEM Qualité – dossier complet ';
+  var vieux = dossier.getFiles();
+  while (vieux.hasNext()) { var f = vieux.next(); if (f.getName().indexOf(prefixe) === 0) f.setTrashed(true); }
+  var nomZip = prefixe + Utilities.formatDate(new Date(), TZ, "yyyy-MM-dd HH'h'mm") + '.zip';
+  var zip = dossier.createFile(Utilities.zip(blobs, nomZip));
+  return { id: zip.getId(), nom: nomZip, n: codes.length };
+}
+
+/**
  * Approuve un document : reçoit le PDF portant la mention, le range à côté du PDF déposé (gardé : c'est lui que l'empreinte prouve),
  * retire l'ancienne version approuvée du même code. Toute approbation est signée du nom de l'approbateur (décision du 22/12/2026).
  */
