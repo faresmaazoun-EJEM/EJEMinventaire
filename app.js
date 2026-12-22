@@ -28,7 +28,7 @@
     const r = await fetch(window.RELAY_URL, { method: 'POST', body: JSON.stringify({ action, jeton, ...q }) });
     const j = await r.json();
     if (!j.ok) {
-      if (j.erreur === 'SESSION') { jeton = null; stock.set('jeton', null); arreterCamera(); S = null; B = null; V = null; document.querySelector('.wait')?.remove(); login(); throw new Error('Session expirée : reconnecte-toi'); }
+      if (j.erreur === 'SESSION') { jeton = null; stock.set('jeton', null); arreterCamera(); S = null; B = null; V = null; LAC.oublier(); document.querySelector('.wait')?.remove(); login(); throw new Error('Session expirée : reconnecte-toi'); }
       throw new Error(j.erreur);
     }
     return j;
@@ -80,7 +80,8 @@
   ['pointerdown', 'keydown'].forEach((t) => document.addEventListener(t, activite, true));
   async function deconnexionAuto() {
     garderLocal(); garderBL(); try { await sauverServeur(true); } catch { }
-    arreterCamera(); S = null; B = null; V = null; jeton = null; stock.set('jeton', null); accueilData = null; pin = '';
+    if (accueilData && accueilData.site === 'lac') await LAC.fermer();
+    arreterCamera(); S = null; B = null; V = null; jeton = null; stock.set('jeton', null); accueilData = null; pin = ''; qui = null;
     err = 'Déconnecté après 15 minutes sans activité. Ton comptage est sauvegardé : reconnecte-toi pour le reprendre.';
     document.querySelectorAll('.modal').forEach((m) => m.remove());
     login();
@@ -100,37 +101,94 @@
   }
   const vignette = (pid, suite) => { const p = photo(pid, suite); return p ? `<img class="vign" src="${p}" alt="">` : (p === '' ? '' : '<span class="vign vide"></span>'); };
 
-  /* ---------- Connexion ---------- */
+  /* ---------- Connexion : on touche son visage, puis on tape son numéro. L'e-mail ne sert qu'à activer un téléphone. ---------- */
+  let gens = null, qui = null, parMail = false;
+  /** Lien d'activation du téléphone (page admin) : …/#tel=<clé>, avec &s=lac pour ouvrir sur l'équipe du Lac. */
+  function lireActivation(texte) {
+    const m = /#tel=([0-9a-f]{32})(?:&s=(lac|depot))?/.exec(texte || ''); if (!m) return false;
+    stock.set('tel', m[1]); if (m[2]) stock.set('tel_site', m[2]); stock.set('visages', null); gens = null; parMail = false;
+    return true;
+  }
+  const image64 = (b) => 'data:image/' + (b.startsWith('/9j') ? 'jpeg' : b.startsWith('UklG') ? 'webp' : b.startsWith('PHN2') || b.startsWith('PD94') ? 'svg+xml' : 'png') + ';base64,' + b;
+  const pave = (actif) => `<div class="dots" role="img" aria-label="${pin.length} chiffres sur ${LONG_PIN}">${Array.from({ length: LONG_PIN }, (_, i) => `<span class="${i < pin.length ? 'f' : ''}"></span>`).join('')}</div>
+      <div class="err">${esc(err)}</div>
+      <div class="pad">${['1', '2', '3', '4', '5', '6', '7', '8', '9', '⌫', '0', 'OK'].map((k) => `<button data-k="${k}" class="${k === 'OK' ? 'go' : ''}" aria-label="${k === '⌫' ? 'Effacer' : k === 'OK' ? 'Entrer' : k}" ${actif ? '' : 'disabled'}>${k}</button>`).join('')}</div>`;
+  const brancherPave = () => A.querySelectorAll('[data-k]').forEach((b) => b.onclick = () => touche(b.dataset.k));
   function login() {
+    if (!stock.get('tel') || parMail) return loginMail();
+    if (!gens) gens = JSON.parse(stock.get('visages') || 'null');
+    loginVisages(); majVisages();
+  }
+  let visagesLe = 0;
+  async function majVisages() {
+    if (gens && Date.now() - visagesLe < 600000) return;
+    visagesLe = Date.now();
+    try {
+      gens = (await api('visages', { tel: stock.get('tel') })).gens; stock.set('visages', JSON.stringify(gens));
+      if (!jeton && !parMail) loginVisages();
+    } catch (e) {
+      visagesLe = 0;
+      if (e.message === 'TELEPHONE') { stock.set('tel', null); stock.set('visages', null); gens = null; err = 'Ce téléphone n\'est plus activé : demande le nouveau lien.'; if (!jeton) loginMail(); }
+      else if (!gens && !jeton) { err = 'Pas de réseau : réessaie.'; loginVisages(); }
+    }
+  }
+  function loginVisages() {
+    const site = stock.get('tel_site') === 'lac' ? 'lac' : 'depot', l = (gens || []).filter((g) => g.site === site), autre = (gens || []).some((g) => g.site !== site), g = l.find((x) => x.id === qui);
+    if (!g) { qui = null; pin = ''; }
+    A.innerHTML = `<div class="login visages"><div class="marque"><img src="logo-ejem.jpg" alt="EJEM"><b>EJEM Stock</b></div>
+      <b>Touche ton visage</b>
+      <div class="vis">${l.map((x) => `<button data-v="${esc(x.id)}" aria-pressed="${x.id === qui}">${x.photo ? `<img src="${image64(x.photo)}" alt="">` : `<span class="ini">${esc(x.nom.charAt(0))}</span>`}${esc(x.nom)}</button>`).join('')}</div>
+      ${gens ? (l.length ? '' : '<p class="mut centre">Personne dans cette équipe pour le moment.</p>') : `<p class="mut centre">${err ? '<button class="btn sec" id="re">Réessayer</button>' : 'Chargement des visages…'}</p>`}
+      <b>${g ? esc(g.nom) + ', tape ton numéro de carte d’identité' : 'Puis tape ton numéro de carte d’identité'}</b>${pave(!!g)}
+      ${autre ? `<button class="lien" id="site">${site === 'lac' ? 'Équipe du dépôt' : 'Équipe du magasin Lac'}</button>` : ''}<button class="lien discret" id="parmail">Mon visage n'est pas là</button></div>`;
+    A.querySelectorAll('[data-v]').forEach((b) => b.onclick = () => { activerSon(); qui = b.dataset.v; pin = ''; err = ''; loginVisages(); });
+    if (document.getElementById('site')) document.getElementById('site').onclick = () => { stock.set('tel_site', site === 'lac' ? 'depot' : 'lac'); qui = null; pin = ''; err = ''; loginVisages(); };
+    if (document.getElementById('re')) document.getElementById('re').onclick = () => { err = ''; loginVisages(); majVisages(); };
+    document.getElementById('parmail').onclick = () => { parMail = true; qui = null; pin = ''; err = ''; loginMail(); };
+    brancherPave();
+  }
+  function loginMail() {
     A.innerHTML = `<div class="login"><img src="logo-ejem.jpg" alt="EJEM"><b class="titre">EJEM Stock</b>
       <label class="mut" for="mail">E-mail</label>
       <input class="in" id="mail" type="email" autocomplete="username" value="${esc(mail)}">
       <span class="mut">Code PIN : ton numéro de CIN (8 chiffres)</span>
-      <div class="dots">${Array.from({ length: LONG_PIN }, (_, i) => `<span class="${i < pin.length ? 'f' : ''}"></span>`).join('')}</div>
-      <div class="err">${esc(err)}</div>
-      <div class="pad">${['1', '2', '3', '4', '5', '6', '7', '8', '9', '⌫', '0', 'OK'].map((k) => `<button data-k="${k}" class="${k === 'OK' ? 'go' : ''}" aria-label="${k === '⌫' ? 'Effacer' : k === 'OK' ? 'Entrer' : k}">${k}</button>`).join('')}</div>
+      ${pave(true)}
+      ${stock.get('tel') ? '<button class="lien" id="parvis">Revenir aux visages</button>' : '<button class="lien" id="act">J\'ai reçu un lien pour ce téléphone</button>'}
       <span class="mut centre">Code oublié ou bloqué ? Demande à l'administrateur.</span></div>`;
     const m = document.getElementById('mail');
     m.oninput = () => { mail = m.value.trim().toLowerCase(); };
-    A.querySelectorAll('[data-k]').forEach((b) => b.onclick = () => touche(b.dataset.k));
+    if (document.getElementById('parvis')) document.getElementById('parvis').onclick = () => { parMail = false; pin = ''; err = ''; login(); };
+    if (document.getElementById('act')) document.getElementById('act').onclick = () => {
+      const f = document.createElement('div'); f.className = 'modal';
+      f.innerHTML = '<div class="boite"><b>Activer ce téléphone</b><label for="lienTel">Colle ici le lien reçu du bureau</label><input class="in" id="lienTel" autocomplete="off"><div class="err" id="lienErr"></div><div class="g2"><button class="btn sec" data-r="0">Annuler</button><button class="btn" id="lienOk">Activer</button></div></div>';
+      document.body.append(f); f.querySelector('[data-r="0"]').onclick = () => f.remove();
+      f.querySelector('#lienOk').onclick = () => { if (lireActivation(f.querySelector('#lienTel').value)) { f.remove(); err = ''; login(); } else f.querySelector('#lienErr').textContent = 'Ce n\'est pas le bon lien'; };
+    };
+    brancherPave();
   }
+  /** Retient l'accueil reçu, la clé du téléphone (il montrera les visages la prochaine fois) et l'équipe. */
+  function memoriser(d) { accueilData = d; if (d.tel) { stock.set('tel', d.tel); stock.set('tel_site', d.site === 'lac' ? 'lac' : 'depot'); } }
+  let connexionEnCours = false;
   async function touche(k) {
+    if (connexionEnCours) return;
     activerSon(); err = '';
     if (k === '⌫') pin = pin.slice(0, -1);
     else if (k !== 'OK' && pin.length < LONG_PIN) pin += k;
     if (k === 'OK' || (k !== '⌫' && pin.length === LONG_PIN)) {
-      if (!mail) err = 'Entre d\'abord ton e-mail';
+      if (!qui && !mail) err = 'Entre d\'abord ton e-mail';
       else if (pin.length < 4) err = 'Code PIN trop court';
       else {
+        connexionEnCours = true;
         try {
-          const d = await attendre('Connexion…', () => api('connexion', { email: mail, pin }));
-          jeton = d.jeton; stock.set('jeton', jeton); stock.set('mail', mail); pin = ''; activite();
-          accueilData = d; return accueil();
-        } catch (e) { err = e.message; }
+          const d = await attendre('Connexion…', () => qui ? api('connexion_visage', { tel: stock.get('tel'), id: qui, pin }) : api('connexion', { email: mail, pin }));
+          jeton = d.jeton; stock.set('jeton', jeton); if (!qui) stock.set('mail', mail); pin = ''; qui = null; parMail = false; activite();
+          memoriser(d); return accueil();
+        } catch (e) { err = /fetch|network|load failed/i.test(e.message) ? 'Pas de réseau : réessaie.' : e.message; }
+        finally { connexionEnCours = false; }
         pin = '';
       }
     }
-    login();
+    if (qui) loginVisages(); else login();
   }
 
   /* ---------- Choix de l'emplacement ---------- */
@@ -138,12 +196,14 @@
     return `<div class="top"><img src="logo-ejem.jpg" alt="EJEM"><div><b>${esc(titre)}</b><small>${esc(sous || '')}</small></div>${bouton || ''}</div>`;
   }
   async function chargerAccueil(recharger) {
-    if (recharger || !accueilData) accueilData = await attendre('Chargement…', () => api('accueil'));
+    if (recharger || !accueilData) memoriser(await attendre('Chargement…', () => api('accueil')));
     return accueilData;
   }
   function erreurEcran(e, refaire) {
-    A.innerHTML = entete('EJEM Stock', '') + `<div class="scr"><div class="alert bad">${esc(e.message)}</div><button class="btn" id="re">Réessayer</button></div>`;
+    A.innerHTML = entete('EJEM Stock', '') + `<div class="scr"><div class="alert bad">${esc(e.message)}</div><button class="btn" id="re">Réessayer</button><div id="hl"></div></div>`;
     document.getElementById('re').onclick = refaire;
+    const h = stock.get('tel_site') === 'lac' && LAC.horsLigne();
+    if (h) { document.getElementById('hl').innerHTML = `<button class="btn sec" id="rehl">Continuer ${esc(h.nom)} sans réseau</button>`; document.getElementById('rehl').onclick = h.reprendre; }
   }
 
   /** Jauge en demi-cercle : remplie selon le réalisé, verte si l'objectif est atteint, orange si proche, rouge sinon. */
@@ -190,6 +250,7 @@
   async function accueil(recharger) {
     arreterCamera(); S = null; B = null; V = null;
     let d; try { d = await chargerAccueil(recharger); } catch (e) { return erreurEcran(e, () => accueil(true)); }
+    if (d.site === 'lac') return LAC.accueil(d);
     const ec = d.emplacements.filter((z) => z.enCours), eq = d.equipe || { scores: null, todo: [], ouvertes: 0 }, ci = d.compteurInventaire;
     const pr = (t) => compteurPresta((eq.presta || {})[t]);
     A.innerHTML = entete('Bonjour ' + d.magasinier.nom.split(' ')[0], 'Que veux-tu faire ?', cloche() + '<button id="sortir" class="q">Quitter</button>') +
@@ -1932,9 +1993,9 @@
   /* ---------- Douchette Bluetooth (clavier) : prête pour plus tard ---------- */
   let tampon = '', tamponA = 0;
   document.addEventListener('keydown', (e) => {
-    if ((!S && !B && !V) || ['INPUT', 'TEXTAREA'].includes(e.target.tagName)) return;
+    if ((!S && !B && !V && !LAC.scanActif()) || ['INPUT', 'TEXTAREA'].includes(e.target.tagName)) return;
     const t = Date.now(); if (t - tamponA > 100) tampon = ''; tamponA = t;
-    if (e.key === 'Enter') { if (tampon.length > 2) { filtre.oublier(); V ? verifierCode(tampon, true) : B ? luBL(tampon) : lu(tampon); } tampon = ''; }
+    if (e.key === 'Enter') { if (tampon.length > 2) { filtre.oublier(); LAC.scanActif() ? LAC.scan(tampon, true) : V ? verifierCode(tampon, true) : B ? luBL(tampon) : lu(tampon); } tampon = ''; }
     else if (e.key.length === 1) tampon += e.key;
   });
 
@@ -2041,8 +2102,25 @@
     };
     dessiner();
   }
-  const ouvrirSiNotif = () => { if (location.hash === '#notifs' && jeton && accueilData) { history.replaceState(null, '', location.pathname); notifications(); } };
+  const ouvrirSiNotif = () => { if (location.hash === '#notifs' && jeton && accueilData && accueilData.site !== 'lac') { history.replaceState(null, '', location.pathname); notifications(); } };
   window.addEventListener('hashchange', ouvrirSiNotif);
+
+  /* ---------- Bouton ou geste « retour » d'Android : comme le bouton Retour de l'écran, l'appli ne se ferme plus ---------- */
+  const rangNav = () => (history.state && history.state.ejem) || 0;
+  document.addEventListener('click', () => { if (rangNav() < 4) history.pushState({ ejem: rangNav() + 1 }, ''); }, true);
+  window.addEventListener('popstate', () => {
+    if (location.hash) return;
+    const m = [...document.querySelectorAll('.modal')].pop();
+    if (document.querySelector('.wait')) return;
+    if (m) { const non = m.querySelector('[data-r="0"]'); if (non) non.click(); else m.remove(); return; }
+    const b = jeton && document.querySelector('.top > button:not(#cloche):not(#sortir)');
+    if (b) b.click(); else if (rangNav()) history.go(-rangNav());      // accueil ou connexion : le retour suivant quitte l'appli
+  });
+
+  const LAC = window.Lac({ A, L, api, attendre, esc, nf, stock, vignette, confirmer, activerSon, activite, bipOk, bipAlerte, fete, demarrerCamera, arreterCamera, memoriser,
+    accueil: (recharger) => accueil(recharger), verificateur: () => ecranVerif(), quitter: () => { LAC.oublier(); jeton = null; stock.set('jeton', null); accueilData = null; pin = ''; err = ''; login(); } });
+  const activer = () => { if (lireActivation(location.hash)) { history.replaceState(null, '', location.pathname); if (!jeton) login(); } };
+  window.addEventListener('hashchange', activer); if (lireActivation(location.hash)) history.replaceState(null, '', location.pathname);
 
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => { });
   // Une notification touchée ouvre l'appli sur #notifs : on montre directement la page Notifications.

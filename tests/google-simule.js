@@ -93,17 +93,17 @@ function odooFictif() {
     const dom = args[0];
     // Contrôle après envoi : Odoo relu avec les quantités comptées écrites (sauf si o.ignorerEcritures).
     if (model === 'stock.quant' && dom.some((t) => t[0] === 'inventory_quantity_set')) {
-      const locs = dom.find((t) => t[0] === 'location_id')[2], pids = dom.find((t) => t[0] === 'product_id')[2];
+      const locs = dom.find((t) => t[0] === 'location_id')[2], pids = (dom.find((t) => t[0] === 'product_id') || [])[2];
       if (o.ignorerEcritures) return [];
       return o.quants.map((q) => Object.assign({}, q, o.comptes[q.id] || {})).concat(o.crees)
-        .filter((q) => locs.includes(q.location_id[0]) && pids.includes(q.product_id[0]) && q.inventory_quantity !== undefined)
+        .filter((q) => locs.includes(q.location_id[0]) && (!pids || pids.includes(q.product_id[0])) && q.inventory_quantity !== undefined)
         .map((q) => Object.assign({ inventory_quantity_set: true }, q));
     }
     if (model === 'stock.location') return args[0].map((id) => o.locations[id]);
     if (model === 'product.uom') return o.codes.filter((c) => filtre(c, dom));
     if (model === 'uom.uom') return args[0].map((id) => ({ id, factor: o.uoms[id][0], name: o.uoms[id][1] }));
     if (model === 'stock.quant' && dom[0][0] === 'product_id') return o.quants.filter((q) => q.product_id[0] === dom[0][2] && q.quantity > 0);
-    if (model === 'stock.quant') return o.quants.filter((q) => dom[0][2].includes(q.location_id[0]) && dom.every((t) => t[0] !== 'product_id' || t[2].includes(q.product_id[0])));
+    if (model === 'stock.quant') return o.quants.concat(dom[0][2].some((x) => x === 21 || x === 31) ? o.crees : []).filter((q) => dom[0][2].includes(q.location_id[0]) && dom.every((t) => t[0] !== 'product_id' || t[2].includes(q.product_id[0])));
     if (model === 'product.template' && method === 'search_read') {
       const ids = (dom.find((t) => t[0] === 'id') || [])[2] || [], att = dom.some((t) => t[0] === 'x_studio_attestation_sanitaire');
       return ids.filter((id) => o.produits[id] && (!att || o.produits[id].x_studio_attestation_sanitaire))

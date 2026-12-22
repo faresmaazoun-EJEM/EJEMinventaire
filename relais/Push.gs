@@ -10,8 +10,8 @@
  *    à tous les magasiniers (date limite le 27). Les e-mails au bureau continuent.
  */
 
-var VERSION_APPLI = '5.5';
-var VERSION_NOTES = 'Accueil : les boutons « Lutte contre les nuisibles » et « Contrôle des extincteurs » affichent le compte à rebours avant le prochain passage (J-12), et « Retard de 3 j » en rouge si le passage est en retard.';
+var VERSION_APPLI = '6.0';
+var VERSION_NOTES = 'Connexion plus simple : touche ton visage, puis tape seulement ton numéro de carte d\'identité. Plus d\'e-mail à taper. Le geste retour du téléphone revient à l\'écran d\'avant au lieu de fermer l\'appli.';
 var PUSH_MAX = 200, VERSION_MAX = 300, NOTIFS_JOURS = 90;
 var PUSH_API = 'https://api.onesignal.com/notifications';
 var PUSH_APPLI = 'https://faresmaazoun-ejem.github.io/EJEMinventaire/';

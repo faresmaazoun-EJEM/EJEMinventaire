@@ -72,12 +72,20 @@ Ajouter une rubrique qui ouvre le lien admin de l'étape 2.7, visible seulement 
 5. Admin › **Réglages** › « Destinataires des alertes qualité » : direction et acheteuses (Mariem, Houda).
 6. Admin › **Alertes qualité** : la liste, avec le n° Odoo (QA…) de chaque alerte. En mode ESSAI rien n'est créé dans Odoo.
 
+## 9. Magasin Lac et connexion par visage (v6.0)
+
+1. Coller `relais/projet-google/Code.gs` (il contient `Lac.gs`), puis **Nouvelle version** du déploiement (même lien /exec).
+2. Admin › **Magasin Lac** › Zones et accès › **Importer l'équipe depuis Odoo**. Une personne « Aucun » code : remplir le numéro d'identification sur sa fiche employé puis réimporter, ou saisir le code avec Modifier.
+3. Même page, **Activer un téléphone** : envoyer le lien « Magasin Lac » à l'équipe. Sur iPhone : installer l'appli, puis « J'ai reçu un lien pour ce téléphone » et coller le lien. Les téléphones du dépôt s'activent tout seuls à la prochaine ouverture.
+4. Le Lac démarre en **ESSAI**. Compter une zone, vérifier le PDF, puis passer le Lac en RÉEL (le mode du dépôt ne change pas). Avant le réel : traiter dans Odoo les comptages du Lac pas encore appliqués.
+
 ## Sécurité
+- Les prénoms et les photos ne sont donnés qu'à un téléphone activé. Le lien peut être changé dans l'admin.
 - Le relais n'écrit dans Odoo que la quantité comptée des lignes de stock, les pièces jointes des fiches et la création d'une alerte qualité (photos dans ses champs Photo 1/2/3), avec une liste blanche vérifiée dans `Odoo.gs`. Toute autre écriture (modification, suppression, ticket…) est refusée.
 - Le stock ne change qu'au clic **Appliquer** d'un administrateur dans Odoo.
 - Les PIN sont stockés hachés, jamais en clair. Après 5 essais faux, l'accès est bloqué 15 min. La connexion dure 30 jours.
 - Changer un PIN dans la page admin déconnecte les téléphones de la personne.
 
 ## Tests (développeur)
-`node --test tests/*.test.js` lance 15 tests, avec Google et Odoo simulés.
+`node --test tests/*.test.js` lance tous les tests, avec Google et Odoo simulés.
 `node tests/ecran.js <dossier>` lance le parcours complet dans Chromium et prend des captures.

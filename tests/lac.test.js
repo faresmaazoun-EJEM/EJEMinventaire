@@ -166,6 +166,9 @@ test('introuvables après les 6 zones : confirmer 0 un par un, ou trouvé ; puis
   assert.deepEqual(lac('lac_introuvable', { pid: 103 }).restants, [105]);
   assert.equal(g.odoo.comptes[952].inventory_quantity, 0);
   assert.match(lac('lac_introuvable', { pid: 105, zone: 'BG', q: 0 }).erreur, /quantité/);
+  const ex = g.odoo.execute; g.odoo.execute = (m, me, a, k) => { if (me === 'write') throw new Error('panne'); return ex(m, me, a, k); };
+  assert.match(lac('lac_introuvable', { pid: 105, zone: 'BG', q: 80 }).erreur, /rien n'est confirmé/);
+  g.odoo.execute = ex; assert.deepEqual(lac('lac_introuvables').liste.map((x) => x.pid), [105], 'toujours à traiter après une panne');
   assert.deepEqual(lac('lac_introuvable', { pid: 105, zone: 'BG', q: 80 }).restants, []);
   assert.equal(g.odoo.comptes[951].inventory_quantity, 80);
   assert.equal(lac('accueil').introuvables.ouvert, false);

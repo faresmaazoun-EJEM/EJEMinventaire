@@ -3655,8 +3655,8 @@ function adminPoids(cle, x) {
  *    à tous les magasiniers (date limite le 27). Les e-mails au bureau continuent.
  */
 
-var VERSION_APPLI = '5.5';
-var VERSION_NOTES = 'Accueil : les boutons « Lutte contre les nuisibles » et « Contrôle des extincteurs » affichent le compte à rebours avant le prochain passage (J-12), et « Retard de 3 j » en rouge si le passage est en retard.';
+var VERSION_APPLI = '6.0';
+var VERSION_NOTES = 'Connexion plus simple : touche ton visage, puis tape seulement ton numéro de carte d\'identité. Plus d\'e-mail à taper. Le geste retour du téléphone revient à l\'écran d\'avant au lieu de fermer l\'appli.';
 var PUSH_MAX = 200, VERSION_MAX = 300, NOTIFS_JOURS = 90;
 var PUSH_API = 'https://api.onesignal.com/notifications';
 var PUSH_APPLI = 'https://faresmaazoun-ejem.github.io/EJEMinventaire/';
@@ -4576,6 +4576,8 @@ function lacSignaux_(m, c, l) {
 function lacSauver_(m, q) {
   var c = lacComptage_(m, q.id);
   if (c.statut === 'termine') return { statut: c.statut };
+  // Zone ouverte par erreur puis quittée sans rien compter : elle redevient libre.
+  if (q.abandon && c.statut === 'en_cours' && c.comptes === '{}') { majLigne_('LacComptages', 'id', c.id, { statut: 'annule', fin: new Date().toISOString() }); return { statut: 'annule' }; }
   var ch = { maj: new Date().toISOString() };
   if (c.statut === 'en_cours' && q.comptes) ch.comptes = lacTexte_(lacPropres_(q.comptes, lacJson_(c.comptes, {})));
   if (c.statut === 'a_recompter' && q.recomptes) ch.recomptes = lacTexte_(lacPropres_(q.recomptes, lacJson_(c.recomptes, {})));
@@ -4777,14 +4779,13 @@ function lacIntrouvables_(mode) {
 function lacIntrouvable_(m, q) {
   var mode = lacMode_(), liste = lacIntrouvables_(mode), a = liste.filter(function (x) { return x.pid === Number(q.pid); })[0];
   if (!a) return { restants: liste.map(function (x) { return x.pid; }) };
-  var trouve = q.zone !== undefined && q.zone !== null && q.zone !== '', total = 0, z = null;
+  var trouve = q.zone !== undefined && q.zone !== null && q.zone !== '', total = 0, z = null, c = null, comptes = null;
   if (trouve) {
     z = lacZone_(q.zone); total = Math.round(Number(q.q) * 1000) / 1000;
     if (z.loc !== LAC_LOC) throw new Error('Choisis une zone du magasin');
     if (!(total > 0) || total > 9999999) throw new Error('Tape la quantité trouvée');
-    var c = lacDerniers_(lire_('LacComptages'), mode)[z.k], comptes = lacJson_(c.comptes, {});
+    c = lacDerniers_(lire_('LacComptages'), mode)[z.k]; comptes = lacJson_(c.comptes, {});
     comptes[a.pid] = { q: total, t: Date.now() };
-    majLigne_('LacComptages', 'id', c.id, { comptes: lacTexte_(comptes) });
   }
   var odoo = 'essai', erreur = '';
   if (mode === 'reel') {
@@ -4792,6 +4793,7 @@ function lacIntrouvable_(m, q) {
     try { var an = lacEcrire_(LAC_LOC, [{ pid: a.pid, total: total, ids: a.ids }], m, arts); odoo = an.length ? 'anomalie' : 'envoye'; erreur = an.join(' ; '); }
     catch (e) { throw new Error('Odoo ne répond pas : rien n\'est confirmé, réessaie (' + (e.message || e) + ')'); }
   }
+  if (trouve) majLigne_('LacComptages', 'id', c.id, { comptes: lacTexte_(comptes) });
   ajouter_('LacIntrouvables', { id: Utilities.getUuid(), date: new Date().toISOString(), par: m.nom, tour: a.tour, mode: mode, pid: a.pid, ref: a.ref, nom: a.nom.slice(0, 100),
     type: trouve ? 'trouve' : 'zero', zone: z ? z.nom : '', q: total, odoo_q: a.q, valeur: Math.round((total - a.q) * a.cout * 1000) / 1000, odoo: odoo, erreur: erreur });
   var reste = liste.filter(function (x) { return x.pid !== a.pid; });

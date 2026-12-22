@@ -60,6 +60,7 @@
 </header>
 <nav>
   <button data-o="inv" class="on">Inventaires</button>
+  <button data-o="lac">Magasin Lac</button>
   <button data-o="bl">Pointage BL</button>
   <button data-o="rec">Réceptions</button>
   <button data-o="kpi">Indicateurs (KPI)</button>
@@ -95,6 +96,10 @@
     <table><thead><tr><th>Date</th><th>Emplacement</th><th>Magasinier</th><th>Statut</th><th>Mode</th><th>Comptés</th><th>Durée</th><th>Écarts</th><th>Non comptés</th><th>Ailleurs</th><th>Odoo</th><th></th></tr></thead>
       <tbody id="t-inv"></tbody></table>
     <div id="detail"></div>
+  </section>
+
+  <section id="o-lac" hidden>
+    <div id="lac-page"><p class="aide">Chargement…</p></div>
   </section>
 
   <section id="o-bl" hidden>
@@ -167,7 +172,7 @@
       <button class="btn" onclick="editer()">Ajouter un magasinier</button>
       <button class="btn sec" onclick="importer()">Importer depuis Odoo (Logistique & Magasinage)</button>
     </div>
-    <table><thead><tr><th>Nom</th><th>E-mail de connexion</th><th>Code PIN</th><th>Profil</th><th>Alertes qualité</th><th>Actif</th><th></th></tr></thead><tbody id="t-mag"></tbody></table>
+    <table><thead><tr><th>Nom</th><th>Équipe</th><th>E-mail de connexion</th><th>Code PIN</th><th>Profil</th><th>Alertes qualité</th><th>Actif</th><th></th></tr></thead><tbody id="t-mag"></tbody></table>
     <div id="edit"></div>
   </section>
 
@@ -240,7 +245,8 @@ var FN = { adminDonnees: 'donnees', adminDetail: 'detail', adminPdf: 'pdf', admi
   adminHaccpPassage: 'haccpPassage', adminHaccpContrat: 'haccpContrat', adminHaccpSupprimer: 'haccpSupprimer', adminHaccpContratPdf: 'haccpContratPdf',
   adminHaccpPassagePdf: 'haccpPassagePdf', adminHaccpRegistrePdf: 'haccpRegistrePdf', adminEquipe: 'equipe', adminPoids: 'poids',
   adminMessages: 'messages', adminMessage: 'message', adminVersion: 'version', adminFournisseurs: 'fournisseurs',
-  adminFournisseurDetail: 'fournisseurDetail', adminFournisseurPdf: 'fournisseurPdf' };
+  adminFournisseurDetail: 'fournisseurDetail', adminFournisseurPdf: 'fournisseurPdf',
+  adminLac: 'lac', adminLacReglages: 'lacReglages', adminLacAction: 'lacAction', adminLacDetail: 'lacDetail', adminLacPdf: 'lacPdf' };
 function appel(fn, args, suite) {
   if (!CLE) return msg('Lien d\'administration invalide : utiliser le bouton « Inventaire » dans Odoo.', false);
   fetch(window.RELAY_URL, { method: 'POST', body: JSON.stringify({ action: 'admin', fn: FN[fn], k: CLE, j: JET, args: args || [] }) })
@@ -287,7 +293,8 @@ function date(iso) { if (!iso) return ''; var d = new Date(iso); return d.toLoca
 document.querySelectorAll('nav button').forEach(function (b) {
   b.onclick = function () {
     document.querySelectorAll('nav button').forEach(function (x) { x.classList.toggle('on', x === b); });
-    ['inv', 'bl', 'rec', 'kpi', 'nc', 'scores', 'haccp', 'aq', 'mag', 'msg', 'reg'].forEach(function (o) { $('o-' + o).hidden = o !== b.dataset.o; });
+    ['inv', 'lac', 'bl', 'rec', 'kpi', 'nc', 'scores', 'haccp', 'aq', 'mag', 'msg', 'reg'].forEach(function (o) { $('o-' + o).hidden = o !== b.dataset.o; });
+    if (b.dataset.o === 'lac') lac();
     if (b.dataset.o === 'bl' && !J) journalBL();
     if (b.dataset.o === 'kpi' && !K) kpi();
     if (b.dataset.o === 'kpi' && !EF) evalFournisseurs(false);
@@ -353,9 +360,9 @@ function afficher() {
       (i.statut === 'en_cours' ? '<button class="btn" onclick="event.stopPropagation();liberer(\'' + esc(i.id) + '\')">Libérer</button> <button class="btn dang" onclick="event.stopPropagation();annuler(\'' + esc(i.id) + '\')">Annuler</button>' : '') + '</td></tr>';
   }).join('') : '<tr><td colspan="12" class="aide">Aucun inventaire.</td></tr>';
   $('t-mag').innerHTML = D.magasiniers.map(function (m) {
-    return '<tr><td>' + esc(m.nom) + '</td><td>' + esc(m.email) + '</td><td>' + esc(m.pin) + '</td><td>' + (m.role === 'qualite' ? '<b>Contrôle qualité</b>' : 'Magasinier') + '</td><td>' + (m.alertes ? '🔔 Oui' : '–') + '</td><td>' + (m.actif ? 'Oui' : '<span class="rouge">Non</span>') +
+    return '<tr><td>' + esc(m.nom) + '</td><td>' + (m.site === 'lac' ? 'Magasin Lac' : 'Dépôt') + '</td><td>' + (esc(m.email) || '–') + '</td><td>' + esc(m.pin) + '</td><td>' + (m.site === 'lac' ? 'Inventaire du Lac' : m.role === 'qualite' ? '<b>Contrôle qualité</b>' : 'Magasinier') + '</td><td>' + (m.alertes ? '🔔 Oui' : '–') + '</td><td>' + (m.actif ? 'Oui' : '<span class="rouge">Non</span>') +
       '</td><td><button class="btn sec" onclick="editer(\'' + esc(m.id) + '\')">Modifier</button></td></tr>';
-  }).join('') || '<tr><td colspan="7" class="aide">Aucun magasinier. Cliquer sur « Importer depuis Odoo ».</td></tr>';
+  }).join('') || '<tr><td colspan="8" class="aide">Aucun magasinier. Cliquer sur « Importer depuis Odoo ».</td></tr>';
 }
 
 var MODES = { pas_pointe: '<span class="pill p-erreur">Pas pointé</span>', scanne: '<span class="vert">Scanné</span>', main: '<span class="pill p-en_cours">À la main</span>', mixte: '<span class="pill p-essai">Mixte</span>', vide: 'Rien pointé' };
@@ -624,9 +631,9 @@ function detail(id) {
   });
 }
 
-function pdf(id) {
+function pdf(id, fn) {
   msg('Préparation du PDF…', true);
-  appel('adminPdf', [id], function (p) {
+  appel(fn || 'adminPdf', [id], function (p) {
     var b = atob(p.base64), a = new Uint8Array(b.length);
     for (var k = 0; k < b.length; k++) a[k] = b.charCodeAt(k);
     var l = document.createElement('a'); l.href = URL.createObjectURL(new Blob([a], { type: 'application/pdf' })); l.download = p.nom; l.click();
@@ -665,7 +672,8 @@ function editer(id) {
   var m = id ? D.magasiniers.filter(function (x) { return x.id === id; })[0] : { nom: '', email: 'depot.ejem@gmail.com', actif: true };
   $('edit').innerHTML = '<div class="panneau"><h3>' + (id ? 'Modifier ' + esc(m.nom) : 'Nouveau magasinier') + '</h3>' +
     '<div class="champ"><label>Nom</label><input id="e-nom" value="' + esc(m.nom) + '"></div>' +
-    '<div class="champ"><label>E-mail de connexion</label><input id="e-mail" value="' + esc(m.email) + '"></div>' +
+    '<div class="champ"><label>Équipe</label><select id="e-site"><option value="depot">Dépôt</option><option value="lac"' + (m.site === 'lac' ? ' selected' : '') + '>Magasin Lac (voit seulement l\'inventaire du Lac)</option></select></div>' +
+    '<div class="champ"><label>E-mail de connexion (dépôt seulement)</label><input id="e-mail" value="' + esc(m.email) + '"></div>' +
     '<div class="champ"><label>' + (id ? 'Nouveau code PIN (laisser vide pour ne pas changer)' : 'Code PIN') + '</label><input id="e-pin" inputmode="numeric" autocomplete="off"><span class="aide">Chiffres uniquement, 4 au minimum. Changer le PIN déconnecte ses téléphones.</span></div>' +
     '<div class="champ"><label>Profil</label><select id="e-role"><option value="">Magasinier</option><option value="qualite"' + (m.role === 'qualite' ? ' selected' : '') + '>Contrôle qualité (samedi : choses à faire, malus, photos modèles)</option></select><span class="aide">Le contrôle qualité n\'a pas de part dans le score de l\'équipe.</span></div>' +
     '<div class="champ"><label><input type="checkbox" id="e-aq"' + (m.alertes ? ' checked' : '') + '> Reçoit les alertes qualité (notification sur son téléphone à chaque alerte)</label><span class="aide">Pour la direction (Fares, Jamel) : créer leur profil ici, puis activer les notifications dans l\'appli.</span></div>' +
@@ -675,7 +683,7 @@ function editer(id) {
 }
 
 function sauverMag(id) {
-  var x = { id: id || '', nom: $('e-nom').value, email: $('e-mail').value, pin: $('e-pin').value, role: $('e-role').value, alertes: $('e-aq').checked };
+  var x = { id: id || '', nom: $('e-nom').value, email: $('e-mail').value, pin: $('e-pin').value, role: $('e-role').value, site: $('e-site').value, alertes: $('e-aq').checked };
   if (id) x.actif = $('e-actif').checked;
   appel('adminMagasinier', [x], function (d) { D = d; afficher(); $('edit').innerHTML = ''; msg('Enregistré.', true); });
 }
@@ -697,6 +705,73 @@ function enregistrerReglages() {
   var zones = {}; document.querySelectorAll('[data-zc]').forEach(function (x) { zones[x.dataset.zc] = x.value; });
   var docs = {}; document.querySelectorAll('[data-doc]').forEach(function (x) { (docs[x.dataset.doc] = docs[x.dataset.doc] || {})[x.dataset.k] = x.value; });
   appel('adminReglages', [{ mode: m, destinataires: $('r-dest').value, aqEmails: $('r-aq').value, manuel: $('r-manuel').checked, zones: zones, docs: docs }], function (d) { D = d; afficher(); msg('Réglages enregistrés.', true); });
+}
+
+/* ===================== Magasin Lac ===================== */
+var LA = null, LONG = 'suivi';
+function lac(d) {
+  if (d) { LA = d; return afficherLac(); }
+  if (LA) afficherLac();
+  appel('adminLac', [], function (v) { LA = v; afficherLac(); });
+}
+function lacAct(quoi, id, question) { if (!question || confirm(question)) appel('adminLacAction', [quoi, id || ''], function (v) { lac(v); msg('Fait.', true); if (quoi === 'importer') charger(); }); }
+function tnd(v) { return v === null || v === undefined ? '–' : (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v).toLocaleString('fr-FR', { minimumFractionDigits: 3, maximumFractionDigits: 3 }) + ' TND'; }
+function qte(v) { return Number(v).toLocaleString('fr-FR', { maximumFractionDigits: 3 }); }
+function afficherLac() {
+  var L = LA, essai = L.mode !== 'reel', h = '<div class="barre"><button class="btn ' + (LONG === 'suivi' ? '' : 'sec') + '" onclick="LONG=\'suivi\';afficherLac()">Suivi</button><button class="btn ' + (LONG === 'acces' ? '' : 'sec') + '" onclick="LONG=\'acces\';afficherLac()">Zones et accès</button>' +
+    '<button class="btn sec" onclick="lac()">Actualiser</button><span class="pill ' + (essai ? 'p-essai">Lac en ESSAI : rien n\'est envoyé dans Odoo' : 'p-reel">Lac en RÉEL') + '</span></div>';
+  $('lac-page').innerHTML = h + (LONG === 'suivi' ? lacSuivi(L, essai) : lacAcces(L));
+}
+function lacSuivi(L, essai) {
+  var h = '', a = L.attente;
+  if (L.regarder.length) h += '<div class="panneau" style="border-left:4px solid var(--orange)"><h3>À regarder (' + L.regarder.length + ')</h3><table><tbody>' + L.regarder.map(function (x) {
+    return '<tr><td><b>' + esc(x.ref) + '</b></td><td>' + esc(x.texte) + '</td><td>' + esc(x.zone) + ', ' + esc(x.par) + '</td><td>' + date(x.date) + '</td><td><button class="btn sec mini" onclick="lacAct(\'' + x.type + '\', \'' + esc(x.id) + '\')">Vu</button></td></tr>'; }).join('') +
+    '</tbody></table><p class="aide">Code inconnu : à ajouter sur la fiche de l\'article dans Odoo. « Vu » sur une note enlève toutes les notes de cette zone.</p></div>';
+  h += '<div class="panneau"><h3>À appliquer dans Odoo</h3><p>' + (!a ? 'Odoo n\'a pas répondu.' : a.magasin + a.insspa ? '<b>' + a.magasin + '</b> ligne(s) comptée(s) au magasin et <b>' + a.insspa + '</b> à INSSPA attendent ton clic sur « Appliquer ».' : 'Rien en attente.') +
+    '</p><p class="aide">Odoo : Inventaire > Opérations > Ajustements > Inventaire physique, filtrer sur l\'emplacement LAC/SHOWROOM LAC.</p></div>';
+  h += '<div class="panneau"><h3>Exactitude et valeur des écarts' + (essai ? ' (essai)' : '') + '</h3>' + (L.mois.length ? L.mois.map(function (m) {
+    var t = { n: 0, ok: 0, plus: 0, moins: 0 }, l = Object.keys(m.zones).map(function (z) { var x = m.zones[z]; t.n += x.n; t.ok += x.ok; t.plus += x.plus; t.moins += x.moins; return [z, x]; });
+    l.push(['Total', t]);
+    return '<h4>' + esc(m.libelle) + '</h4><table><thead><tr><th>Zone</th><th>Articles comptés</th><th>Sans écart</th><th>En trop</th><th>En moins</th><th>Valeur nette</th></tr></thead><tbody>' + l.map(function (x) {
+      var b = x[0] === 'Total' ? ['<b>', '</b>'] : ['', '']; return '<tr><td>' + b[0] + esc(x[0]) + b[1] + '</td><td>' + x[1].n + '</td><td>' + b[0] + (x[1].n ? (x[1].ok / x[1].n * 100).toLocaleString('fr-FR', { maximumFractionDigits: 1 }) + ' %' : '–') + b[1] + '</td><td>' + tnd(x[1].plus) + '</td><td>' + tnd(x[1].moins) + '</td><td>' + b[0] + tnd(x[1].plus + x[1].moins) + b[1] + '</td></tr>'; }).join('') + '</tbody></table>';
+  }).join('') + '<p class="aide">Valeur = écart × coût de l\'article dans Odoo. Au premier tour, un article rangé dans deux zones apparaît en écart tant que la deuxième zone n\'est pas comptée.</p>' : '<p class="aide">Aucune zone terminée.</p>') + '</div>';
+  h += '<div class="panneau"><h3>Derniers comptages</h3><table><thead><tr><th>Date</th><th>Zone</th><th>Compté par</th><th>Statut</th><th>Articles</th><th>Écarts</th><th>Valeur</th><th>Odoo</th><th></th></tr></thead><tbody>' + (L.inventaires.map(function (i) {
+    var fini = i.statut === 'termine', od = !fini ? '' : i.mode !== 'reel' ? '<span class="pill p-essai">Essai</span>' : i.odoo === 'envoye' ? '<span class="vert">Envoyé</span>' : i.odoo === 'anomalie' ? '<span class="pill p-erreur">À vérifier</span>' : '<span class="pill p-erreur">Échec</span>';
+    return '<tr><td>' + date(i.fin || i.debut) + '</td><td>' + esc(i.zone) + '</td><td>' + esc(i.par) + '</td><td>' + (fini ? '<span class="pill p-termine">Terminé</span>' : '<span class="pill p-en_cours">' + (i.statut === 'a_recompter' ? 'À recompter' : 'En cours') + '</span>') + '</td><td>' + i.n + '</td><td>' + (i.ecarts === null ? '' : i.ecarts) + '</td><td>' + (fini ? tnd(i.valeur) : '') +
+      '</td><td>' + od + (i.erreur ? '<div class="aide rouge">' + esc(i.erreur) + '</div>' : '') + '</td><td style="white-space:nowrap">' + (fini ? '<button class="btn sec mini" onclick="lacDetail(\'' + esc(i.id) + '\')">Écarts</button> ' + (i.pdf ? '<button class="btn sec mini" onclick="pdf(\'' + esc(i.id) + '\', \'adminLacPdf\')">PDF</button> ' : '') + (i.odoo === 'erreur' && i.mode === 'reel' ? '<button class="btn mini" onclick="lacAct(\'renvoyer\', \'' + esc(i.id) + '\')">Renvoyer</button>' : '')
+        : '<button class="btn sec mini" onclick="lacAct(\'liberer\', \'' + esc(i.id) + '\')">Libérer</button> <button class="btn sec mini" onclick="lacAct(\'annuler\', \'' + esc(i.id) + '\', \'Annuler ce comptage ? Il faudra recommencer la zone.\')">Annuler</button>') + '</td></tr>'; }).join('') || '<tr><td colspan="9" class="aide">Aucun comptage.</td></tr>') + '</tbody></table><div id="lac-detail"></div></div>';
+  if (L.introuvables.length) h += '<div class="panneau"><h3>Articles introuvables</h3><table><thead><tr><th>Date</th><th>Article</th><th>Réponse</th><th>Par</th><th>Stock Odoo</th><th>Valeur</th></tr></thead><tbody>' + L.introuvables.map(function (x) {
+    return '<tr><td>' + date(x.date) + '</td><td><b>' + esc(x.ref) + '</b><br>' + esc(x.nom) + '</td><td>' + (x.type === 'zero' ? '0 confirmé' : qte(x.q) + ' trouvés, ' + esc(x.zone)) + (x.mode !== 'reel' ? ' <span class="pill p-essai">Essai</span>' : '') + (x.erreur ? '<div class="aide rouge">' + esc(x.erreur) + '</div>' : '') + '</td><td>' + esc(x.par) + '</td><td>' + qte(x.odoo) + '</td><td>' + tnd(x.valeur) + '</td></tr>'; }).join('') + '</tbody></table></div>';
+  return h;
+}
+function lacDetail(id) {
+  appel('adminLacDetail', [id], function (v) {
+    var e = (v.recap && v.recap.ecarts || []).slice().sort(function (a, b) { return Math.abs(b[5]) - Math.abs(a[5]); });
+    $('lac-detail').innerHTML = '<h4>Écarts de ' + esc(v.zone) + ' <button class="btn sec mini" onclick="$(\'lac-detail\').innerHTML=\'\'">Fermer</button></h4>' + (e.length ? '<table><thead><tr><th>Réf.</th><th>Article</th><th>Compté</th><th>Stock Odoo</th><th>Écart</th><th>Valeur</th></tr></thead><tbody>' + e.map(function (x) {
+      return '<tr><td><b>' + esc(x[1]) + '</b></td><td>' + esc(x[2]) + '</td><td>' + qte(x[3]) + '</td><td>' + qte(x[4]) + '</td><td>' + (x[3] > x[4] ? '+' : '') + qte(x[3] - x[4]) + '</td><td>' + tnd(x[5]) + '</td></tr>'; }).join('') + '</tbody></table>' : '<p class="vert">Aucun écart.</p>');
+    $('lac-detail').scrollIntoView({ behavior: 'smooth' });
+  });
+}
+function lacAcces(L) {
+  var gens = D.magasiniers.filter(function (m) { return m.site === 'lac'; });
+  var lz = function (z) { return '<div class="champ" style="flex-direction:row;align-items:center"><input data-lz="' + esc(z.k) + '" value="' + esc(z.nom) + '" maxlength="40" aria-label="Nom de la zone" style="flex:1"><span class="aide" style="width:210px">' + (z.enCours ? 'En cours : ' + esc(z.enCours.par) : z.dernier ? 'Comptée le ' + date(z.dernier) : z.k ? 'Jamais comptée' : 'Nouvelle zone') + '</span></div>'; };
+  return '<div class="panneau"><h3>Zones du magasin</h3><div id="lac-zones">' + L.zones.filter(function (z) { return !z.fixe; }).map(lz).join('') + '</div><p class="aide">Vider un nom supprime la zone. INSSPA est toujours compté à part.</p>' +
+    '<button class="btn sec" onclick="$(\'lac-zones\').insertAdjacentHTML(\'beforeend\', \'<div class=champ><input data-lz placeholder=Nom&nbsp;de&nbsp;la&nbsp;zone maxlength=40></div>\')">Ajouter une zone</button>' +
+    '<h3 style="margin-top:20px">Mode du Lac</h3><div class="champ"><select id="lac-mode"><option value="essai">ESSAI : rien n\'est envoyé dans Odoo</option><option value="reel"' + (L.mode === 'reel' ? ' selected' : '') + '>RÉEL : la quantité comptée est remplie dans Odoo, à appliquer par toi</option></select><span class="aide">Séparé du mode du dépôt. Les comptages d\'essai ne comptent pas en réel.</span></div>' +
+    '<h3>PDF de chaque zone envoyé à</h3><div class="champ"><input id="lac-dest" value="' + esc(L.destinataires) + '"></div><button class="btn" onclick="lacEnregistrer()">Enregistrer</button></div>' +
+    '<div class="panneau"><h3>Équipe du Lac</h3><table><thead><tr><th>Nom</th><th>Code</th><th>Actif</th><th></th></tr></thead><tbody>' + (gens.map(function (m) {
+      return '<tr><td>' + esc(m.nom) + '</td><td>' + (m.pin === 'aucun' ? '<span class="rouge">Aucun : à remplir dans Odoo puis réimporter, ou à saisir ici</span>' : esc(m.pin)) + '</td><td>' + (m.actif ? 'Oui' : '<span class="rouge">Non</span>') + '</td><td><button class="btn sec mini" onclick="document.querySelector(\'[data-o=mag]\').click();editer(\'' + esc(m.id) + '\')">Modifier</button></td></tr>'; }).join('') || '<tr><td colspan="4" class="aide">Personne pour le moment.</td></tr>') + '</tbody></table>' +
+    '<div class="barre" style="margin-top:12px"><button class="btn" onclick="lacAct(\'importer\')">Importer l\'équipe depuis Odoo</button></div></div>' +
+    '<div class="panneau"><h3>Activer un téléphone</h3><p>Envoie ce lien à l\'équipe (WhatsApp). Ouvert une fois, il fait apparaître les visages sur le téléphone. Sur iPhone : installer l\'appli sur l\'écran d\'accueil, puis y coller le lien.</p>' +
+    [['Magasin Lac', '&s=lac'], ['Dépôt', '&s=depot']].map(function (x) { return '<div class="barre"><b style="width:110px">' + x[0] + '</b><input readonly value="' + esc(L.lien + x[1]) + '" style="flex:1;max-width:620px" onclick="this.select()"><button class="btn sec" onclick="lacCopier(this)">Copier</button></div>'; }).join('') +
+    '<p class="aide">Le lien montre les prénoms et les photos, pas les codes. S\'il a circulé par erreur : <button class="btn sec mini" onclick="lacAct(\'lien\', \'\', \'Changer le lien ? Les téléphones devront se connecter une fois ou recevoir le nouveau lien.\')">Changer le lien</button></p></div>';
+}
+function lacCopier(b) { var i = b.previousElementSibling; i.select(); (navigator.clipboard ? navigator.clipboard.writeText(i.value) : Promise.reject()).catch(function () { document.execCommand('copy'); }); msg('Lien copié.', true); }
+function lacEnregistrer() {
+  var m = $('lac-mode').value;
+  if (m === 'reel' && LA.mode !== 'reel' && !confirm('Passer le Lac en RÉEL ? Les prochaines zones rempliront la quantité comptée dans Odoo.')) return;
+  var z = [].map.call(document.querySelectorAll('[data-lz]'), function (x) { return { k: x.dataset.lz, nom: x.value }; });
+  appel('adminLacReglages', [{ mode: m, destinataires: $('lac-dest').value, zones: z }], function (v) { lac(v); msg('Réglages du Lac enregistrés.', true); });
 }
 
 /* ===================== HACCP dépôt ===================== */
