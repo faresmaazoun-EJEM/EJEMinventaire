@@ -26,7 +26,7 @@ h1{margin:0;font-size:22px}.sous{font-size:13px;color:#5d5864}
 .carte{background:#fff;border:1px solid #e4dfe6;border-radius:12px;padding:16px;display:flex;flex-direction:column;gap:10px}
 .haut{display:flex;justify-content:space-between;gap:10px;font-size:14px;font-weight:600}
 .pastille{font-size:11px;font-weight:700;border-radius:6px;padding:3px 8px;white-space:nowrap;align-self:flex-start}
-.atteint{color:#1d6b3a;background:#e3f2e8}.sous-cible{color:#a14a00;background:#fdeedd}.vide{color:#5d5864;background:#ece8ee}.attente{color:#714B67;background:#f1e8ef}
+.atteint{color:#1d6b3a;background:#e3f2e8}.sous-cible{color:#a14a00;background:#fdeedd}.vide{color:#5d5864;background:#ece8ee}.attente{color:#714B67;background:#f1e8ef}.retard{color:#b3261e;background:#fbe6e4}
 .val{font-size:32px;font-weight:700}.jauge{position:relative;height:10px;background:#ece8ee;border-radius:5px}
 .jauge i{position:absolute;left:0;top:0;bottom:0;border-radius:5px}.jauge u{position:absolute;top:-4px;bottom:-4px;width:2px;background:#1f1d24}
 .petit{font-size:11px;color:#5d5864}.liste{background:#fff;border:1px solid #e4dfe6;border-radius:12px;overflow:hidden}
@@ -55,7 +55,7 @@ input[type=checkbox]{width:22px;height:22px;accent-color:#714B67}
 <?!= HtmlService.createHtmlOutputFromFile('PdfLib').getContent() ?>
 <script>
 var E = null, V = { p: 'ach', o: 'kpi', sel: {}, doc: null };
-var COUL = { appro: '#714B67', kpi: '#a14a00', nc: '#b3261e' };
+var COUL = { appro: '#714B67', kpi: '#a14a00', nc: '#b3261e', ech: '#714B67' };
 function h(s) { return String(s === null || s === undefined ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
 function pc(v) { return v === null || v === undefined || v === '' ? 'à mesurer' : String(v).replace('.', ',') + ' %'; }
 function appel(fn, args, ok) {
@@ -64,6 +64,9 @@ function appel(fn, args, ok) {
   r[fn].apply(r, args || []);
 }
 function proc() { return V.p === 'appro' ? { id: 'appro', nom: 'Approbations', code: '', pilote: E.approbateur, kpi: [] } : E.processus.filter(function (p) { return p.id === V.p; })[0]; }
+/** Échéances d'un processus : à faire d'abord, la plus proche en tête. */
+function echeances(id) { return E.echeances.filter(function (e) { return e.p === id; }).sort(function (a, b) { return !!a.fait - !!b.fait || a.j - b.j; }); }
+function compteur(j) { return j < 0 ? 'Retard de ' + -j + ' j' : j === 0 ? 'Aujourd\'hui' : 'J-' + j; }
 function courants() {
   var par = {};
   E.docs.forEach(function (d) { var a = par[d.code]; if (!a || Number(d.version) > Number(a.version)) par[d.code] = d; });
@@ -75,16 +78,16 @@ function dessiner() {
   var att = E.docs.filter(function (d) { return d.statut === 'attente'; }).length;
   var bouton = function (id, nom, sous) { return '<button data-p="' + id + '" class="' + (V.p === id ? 'on' : '') + '"><strong>' + h(nom) + '</strong>' + (sous ? '<small>' + h(sous) + '</small>' : '') + '</button>'; };
   document.getElementById('nav').innerHTML = '<h2>PROCESSUS</h2>' + E.processus.filter(function (p) { return !p.transverse; }).map(function (p) { return bouton(p.id, p.nom, p.code + ' · ' + (p.kpi.length ? p.kpi.length + ' KPI' : 'à remplir')); }).join('') +
-    '<h2>TRANSVERSE</h2>' + E.processus.filter(function (p) { return p.transverse; }).map(function (p) { return bouton(p.id, p.nom, ''); }).join('') + bouton('appro', 'Approbations', att ? att + ' en attente' : 'à jour');
+    '<h2>TRANSVERSE</h2>' + E.processus.filter(function (p) { return p.transverse; }).map(function (p) { var r = echeances(p.id).filter(function (e) { return !e.fait; }); return bouton(p.id, p.nom, r.length ? compteur(r[0].j) + ' · ' + r.length + ' à faire' : ''); }).join('') + bouton('appro', 'Approbations', att ? att + ' en attente' : 'à jour');
   var P = proc(), m = '';
   if (V.doc) { ecranDoc(); return; }
   m += '<div><h1>' + h(P.nom) + '</h1><span class="sous">Pilote : ' + h(P.pilote) + (P.code ? ' · ' + h(P.code) : '') + '</span></div>';
   if (V.p === 'appro') m += ecranAppro();
   else {
-    var og = (P.transverse ? [] : [['kpi', 'Indicateurs']]).concat([['docs', 'Documents'], ['enr', 'Enregistrements']]);
+    var og = (P.transverse ? [] : [['kpi', 'Indicateurs']]).concat(echeances(P.id).length ? [['ech', 'Échéances']] : []).concat([['docs', 'Documents'], ['enr', 'Enregistrements']]);
     if (!og.some(function (o) { return o[0] === V.o; })) V.o = og[0][0];
     m += '<div class="onglets">' + og.map(function (o) { return '<button data-o="' + o[0] + '" class="' + (V.o === o[0] ? 'on' : '') + '">' + o[1] + '</button>'; }).join('') + '</div>';
-    m += V.o === 'kpi' ? ecranKpi(P) : V.o === 'docs' ? ecranDocs(P) : ecranEnr(P);
+    m += V.o === 'kpi' ? ecranKpi(P) : V.o === 'ech' ? ecranEch(P) : V.o === 'docs' ? ecranDocs(P) : ecranEnr(P);
   }
   document.getElementById('main').innerHTML = m;
 }
@@ -107,6 +110,13 @@ function ecranDocs(P) {
   var par = courants();
   return '<div class="liste">' + P.docs.map(function (c) { var d = par[c];
     return '<div class="ligne"><span class="c">' + h(c) + (d ? ' · v' + h(d.version) : '') + '</span><span class="n">' + h(d ? d.titre : '') + '</span>' + etiquette(d) + (d ? '<button class="btn" data-doc="' + d.id + '">Voir</button><button class="btn" data-dl="' + d.id + '">Télécharger</button>' : '') + '</div>'; }).join('') + '</div>';
+}
+function ecranEch(P) {
+  return '<div class="liste">' + echeances(P.id).map(function (e) {
+    return '<div class="ligne"><span class="n"><b>' + h(e.txt) + '</b><br><span class="petit">' + h(e.qui) + ' · au plus tard le ' + h(e.date) + '</span></span>' +
+      (e.fait ? '<span class="pastille atteint">fait le ' + h(e.fait) + '</span>' : '<span class="pastille ' + (e.j <= 15 ? 'retard' : e.j <= 30 ? 'sous-cible' : 'attente') + '" style="font-size:15px;align-self:center">' + compteur(e.j) + '</span>') +
+      '<button class="btn" data-ech="' + h(e.k) + '" data-fait="' + (e.fait ? '' : '1') + '">' + (e.fait ? 'Annuler' : 'Fait') + '</button></div>'; }).join('') +
+    '</div><p class="petit">Un e-mail de rappel part à contact@ejem.tn à J-60, J-30 et J-15 pour les actions pas encore faites.</p>';
 }
 function ecranEnr(P) {
   if (!P.enr.length) return '<div class="vide-bloc">Rien encore ici : rubrique prête, à remplir au fur et à mesure.</div>';
@@ -180,11 +190,12 @@ async function approuver(ids, bouton) {
   dessiner();
 }
 document.addEventListener('click', function (e) {
-  var t = e.target.closest('[data-p],[data-o],[data-doc],[data-dl],[data-a],#cloche'); if (!t) { document.getElementById('panneau').hidden = true; return; }
+  var t = e.target.closest('[data-p],[data-o],[data-ech],[data-doc],[data-dl],[data-a],#cloche'); if (!t) { document.getElementById('panneau').hidden = true; return; }
   if (t.id === 'cloche') { var p = document.getElementById('panneau'); p.hidden = !p.hidden; return; }
   if (t.dataset.p) { V.p = t.dataset.p; V.doc = null; V.o = 'kpi'; }
   else if (t.dataset.o) V.o = t.dataset.o;
   else if (t.dataset.doc) V.doc = t.dataset.doc;
+  else if (t.dataset.ech) { t.disabled = true; appel('marquerEcheance', [t.dataset.ech, !!t.dataset.fait]); return; }
   else if (t.dataset.a === 'retour') V.doc = null;
   else if (t.dataset.a === 'recalculer') { t.disabled = true; appel('etat', [true]); return; }
   else if (t.dataset.a === 'tout') { t.disabled = true; approuver(Object.keys(V.sel).filter(function (k) { return V.sel[k]; }), t); return; }

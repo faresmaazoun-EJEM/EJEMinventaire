@@ -2,22 +2,23 @@
 const test = require('node:test'), assert = require('node:assert'), fs = require('fs'), vm = require('vm');
 const lire = (f) => fs.readFileSync(__dirname + '/../apps-script/' + f, 'utf8');
 
-function appli(maintenant, reponse) {
+function appli(depart, reponse) {
+  let maintenant = depart;
   const demandes = [], mails = [], cache = {}, histo = [['mois', 'kpi', 'valeur', 'n', 't', 'releve_le']];
   const props = { STOCK_URL: 'https://stock.test', QUALITE_KEY: 'x', SHEET_ID: 's' };
   const D = class extends Date { constructor(...a) { super(...(a.length ? a : [maintenant])); } };
   const feuille = (l) => ({ getDataRange: () => ({ getValues: () => l.map((x) => x.slice()) }), appendRow: (x) => l.push(x) });
   const c = {
     Date: D,
-    PropertiesService: { getScriptProperties: () => ({ getProperty: (k) => props[k] || null }) },
+    PropertiesService: { getScriptProperties: () => ({ getProperty: (k) => props[k] || null, setProperty: (k, v) => { props[k] = v; } }) },
     SpreadsheetApp: { openById: () => ({ getSheetByName: (n) => feuille(n === 'Historique' ? histo : [['id', 'code', 'version', 'statut']]) }) },
     CacheService: { getScriptCache: () => ({ get: (k) => cache[k] || null, put: (k, v) => { cache[k] = v; } }) },
-    Utilities: { formatDate: (d, tz, f) => { const s = new Date(d.getTime() + 3600000).toISOString(); return f === 'yyyy-MM' ? s.slice(0, 7) : s; } },
+    Utilities: { formatDate: (d, tz, f) => { const s = new Date(d.getTime() + 3600000).toISOString(); return f === 'yyyy-MM' ? s.slice(0, 7) : f === 'yyyy-MM-dd' ? s.slice(0, 10) : s; } },
     MailApp: { sendEmail: (m) => mails.push(m) },
     UrlFetchApp: { fetch: (u, o) => { const q = JSON.parse(o.payload); demandes.push(q); return { getContentText: () => JSON.stringify(reponse(q)) }; } }
   };
   vm.createContext(c); vm.runInContext(lire('Logique.gs') + '\n' + lire('Code.gs'), c);
-  return { c, demandes, mails, histo, cache };
+  return { c, demandes, mails, histo, cache, le: (d) => { maintenant = d + 'T07:30:00Z'; } };
 }
 // EJEM Stock : 2026 rempli, 2027 vide.
 const stock = (q) => ({ ok: true, achats: { conformite: (q.annee || 2027) === 2026 ? { v: 84.6, n: 11, t: 13 } : { v: null, n: 0, t: 0 } } });
@@ -46,4 +47,24 @@ test('EJEM Stock injoignable : rien d\'enregistré, un nouveau lancement relève
   let panne = true; const a = appli('2027-01-01T07:00:00Z', (q) => panne ? { ok: false, erreur: 'panne' } : stock(q));
   a.c.bilanMensuel(); assert.equal(a.histo.length, 1); assert.match(a.mails[0].htmlBody, /Attention : EJEM Stock : panne/);
   panne = false; a.c.bilanMensuel(); assert.deepEqual(conformite(a), [['2026-12', 84.6]]);
+});
+
+test('rappels d\'échéances : un e-mail à J-60, J-30 et J-15, un seul par palier, rien pour une action faite', () => {
+  const a = appli('2026-12-22T07:30:00Z', stock);
+  for (let d = Date.parse('2026-12-22'); d <= Date.parse('2027-04-05'); d += 86400000) {
+    a.le(new Date(d).toISOString().slice(0, 10));
+    if (new Date(d).toISOString().slice(0, 10) === '2027-02-15') a.c.marquerEcheance('contrats', true);
+    a.c.rappelsEcheances(); a.c.rappelsEcheances();
+  }
+  assert.deepEqual(a.mails.map((m) => m.subject), ['J-60 : 5', 'J-30 : 4', 'J-15 : 4'].map((x) => 'EJEM Qualité – rappel ' + x + ' actions à faire'));
+  assert.ok(a.mails.every((m) => m.to === 'contact@ejem.tn'));
+  assert.match(a.mails[0].htmlBody, /prestataires nuisibles/); assert.doesNotMatch(a.mails[1].htmlBody, /prestataires nuisibles/);
+  assert.throws(() => a.c.marquerEcheance('inconnue', true), /introuvable/);
+});
+
+test('rappels : un jour manqué est rattrapé, un envoi en échec est retenté', () => {
+  const a = appli('2027-02-02T07:30:00Z', stock), envoyer = a.c.MailApp.sendEmail;
+  a.c.MailApp.sendEmail = () => { throw new Error('quota'); }; assert.throws(() => a.c.rappelsEcheances(), /quota/);
+  a.c.MailApp.sendEmail = envoyer; a.c.rappelsEcheances();
+  assert.match(a.mails[0].subject, /J-57/); assert.equal(a.mails.length, 1);
 });

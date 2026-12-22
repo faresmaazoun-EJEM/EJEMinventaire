@@ -42,3 +42,14 @@ test('structure : 5 processus, 2 rubriques transverses, 4 KPI Achats avec les ci
   const a = L.PROCESSUS.find((p) => p.id === 'ach');
   assert.deepEqual(a.kpi.map((k) => [k.k, k.cible]), [['classesA', 51], ['conformite', 75], ['ponctualite', 75], ['attestations', 95]]);
 });
+
+test('échéances : compteur, paliers J-60, J-30, J-15, cloche', () => {
+  const j = (jour) => L.echeances_({}, jour)[0].j;
+  assert.equal(j('2026-12-22'), 99); assert.equal(j('2027-01-30'), 60); assert.equal(j('2027-03-01'), 30); assert.equal(j('2027-03-16'), 15); assert.equal(j('2027-04-02'), -2);
+  assert.deepEqual([99, 61, 60, 31, 30, 16, 15, 0, -1].map(L.palier_), [0, 0, 60, 60, 30, 30, 15, 15, 0]);
+  assert.deepEqual([99, 0, -2].map(L.compteur_), ['J-99', 'Aujourd\'hui', 'Retard de 2 j']);
+  const n = (faits, jour) => L.notifications_([], [], 0, L.echeances_(faits, jour)).length;
+  assert.equal(n({}, '2026-12-22'), 0); assert.equal(n({}, '2027-02-10'), 5); assert.equal(n({ contrats: 'x' }, '2027-02-10'), 4);
+  assert.equal(new Set(L.ECHEANCES.map((e) => e.k)).size, L.ECHEANCES.length);
+  L.ECHEANCES.forEach((e) => assert.ok(L.PROCESSUS.some((p) => p.id === e.p)));
+});

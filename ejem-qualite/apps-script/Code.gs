@@ -32,6 +32,7 @@ function installer() {
   ScriptApp.getProjectTriggers().forEach(function (t) { ScriptApp.deleteTrigger(t); });
   ScriptApp.newTrigger('bilanMensuel').timeBased().onMonthDay(1).atHour(8).create();
   ScriptApp.newTrigger('ramasserDepot').timeBased().everyHours(1).create();
+  ScriptApp.newTrigger('rappelsEcheances').timeBased().everyDays(1).atHour(8).create();
   Logger.log('Installé. Dossier de dépôt : https://drive.google.com/drive/folders/' + p.getProperty('DEPOT_ID'));
 }
 
@@ -204,10 +205,40 @@ function kpis_(forcer, annee) {
     mesure_le: ach.calcule_le ? Utilities.formatDate(new Date(ach.calcule_le), TZ, 'dd/MM/yyyy HH:mm') : '' };
 }
 
+/* ---------- Échéances ---------- */
+function lireJson_(cle) { return JSON.parse(props_().getProperty(cle) || '{}'); }
+function echeancesDuJour_() { return echeances_(lireJson_('ECHEANCES_FAITES'), Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd')); }
+
+/** Bouton « Fait » (fait = true) ou « Annuler » (false) d'une échéance : une action faite n'a plus de rappel. */
+function marquerEcheance(k, fait) {
+  if (!ECHEANCES.some(function (e) { return e.k === k; })) throw new Error('Échéance introuvable');
+  var f = lireJson_('ECHEANCES_FAITES');
+  if (fait) f[k] = maintenant_(); else delete f[k];
+  props_().setProperty('ECHEANCES_FAITES', JSON.stringify(f));
+  return etat();
+}
+
+/** Chaque jour à 8 h : un seul e-mail pour les actions qui atteignent J-60, J-30 ou J-15 et ne sont pas faites. */
+function rappelsEcheances() {
+  var envoyes = lireJson_('RAPPELS_ENVOYES'), cle = function (e) { return e.k + '|' + e.date + '|' + palier_(e.j); };
+  var l = echeancesDuJour_().filter(function (e) { return !e.fait && palier_(e.j) && !envoyes[cle(e)]; });
+  if (!l.length) return 0;
+  var proche = Math.min.apply(null, l.map(function (e) { return e.j; }));
+  MailApp.sendEmail({ to: emails_(), subject: 'EJEM Qualité – rappel ' + compteur_(proche) + ' : ' + l.length + ' action' + (l.length > 1 ? 's' : '') + ' à faire',
+    htmlBody: '<p>Bonjour,</p><p>Ces actions ne sont pas encore faites :</p>' +
+      '<table border="1" cellpadding="6" style="border-collapse:collapse;font-family:Arial;font-size:13px"><tr><th>Compteur</th><th>Action</th><th>Responsable</th><th>Date limite</th></tr>' +
+      l.map(function (e) { return '<tr><td><b>' + compteur_(e.j) + '</b></td><td>' + e.txt + '</td><td>' + e.qui + '</td><td>' + e.date + '</td></tr>'; }).join('') + '</table>' +
+      '<p>Quand une action est terminée, touche « Fait » dans EJEM Qualité, menu HACCP, onglet Échéances : les rappels s\'arrêtent.</p>' +
+      '<p><a href="' + (props_().getProperty('APP_URL') || '') + '">Ouvrir EJEM Qualité</a></p>' });
+  l.forEach(function (e) { envoyes[cle(e)] = maintenant_(); });
+  props_().setProperty('RAPPELS_ENVOYES', JSON.stringify(envoyes));
+  return l.length;
+}
+
 /** Tout ce que l'écran affiche. */
 function etat(forcer) {
-  var docs = lireDocs_().filter(function (d) { return d.statut !== 'remplace'; }), K = kpis_(forcer);
-  return { processus: PROCESSUS, docs: docs, kpis: K, notifs: notifications_(docs, K.liste, K.alertesAnciennes), approbateur: APPROBATEUR };
+  var docs = lireDocs_().filter(function (d) { return d.statut !== 'remplace'; }), K = kpis_(forcer), ech = echeancesDuJour_();
+  return { processus: PROCESSUS, docs: docs, kpis: K, echeances: ech, notifs: notifications_(docs, K.liste, K.alertesAnciennes, ech), approbateur: APPROBATEUR };
 }
 
 /** Le 1er du mois à 8 h : relève les valeurs du mois écoulé, puis envoie le bilan avec la variation. */

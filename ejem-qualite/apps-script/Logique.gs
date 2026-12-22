@@ -27,6 +27,27 @@ var PROCESSUS = [
     docs: ['FOR-MAN-01'], enr: [['Alertes qualité', 'Odoo Qualité', 'en service']] }
 ];
 
+/** Actions à date limite (MAN-HACCP-01, chapitre 9). Changer une date ici relance ses rappels. */
+var ECHEANCES = [
+  { k: 'diagramme', p: 'haccp', txt: 'Vérifier le diagramme sur place et valider les notes de l\'analyse des dangers', qui: 'Équipe HACCP', date: '2027-03-31' },
+  { k: 'contrats', p: 'haccp', txt: 'Enregistrer dans EJEM Stock les contrats des prestataires nuisibles et extincteurs', qui: 'Riadh Sassi', date: '2027-03-31' },
+  { k: 'pieges', p: 'haccp', txt: 'Obtenir du prestataire le plan numéroté des pièges et les fiches de sécurité', qui: 'Riadh Sassi', date: '2027-03-31' },
+  { k: 'rappel', p: 'haccp', txt: 'Faire le premier exercice de rappel de produit', qui: 'Fares Maazoun', date: '2027-03-31' },
+  { k: 'formation', p: 'haccp', txt: 'Faire la formation annuelle hygiène et HACCP et garder la feuille de présence', qui: 'Houda Tezi', date: '2027-03-31' }
+];
+var PALIERS = [15, 30, 60];   // e-mails de rappel à J-60, J-30 et J-15 (Fares, 22/12/2026)
+
+/** Échéances avec leur compteur. faits = { k: date du « Fait » } ; jour = « aaaa-MM-jj » à Tunis. */
+function echeances_(faits, jour) {
+  return ECHEANCES.map(function (e) {
+    var j = Math.round((Date.parse(e.date) - Date.parse(jour)) / 86400000);
+    return { k: e.k, p: e.p, txt: e.txt, qui: e.qui, date: e.date.split('-').reverse().join('/'), j: j, fait: faits[e.k] || '' };
+  });
+}
+function compteur_(j) { return j < 0 ? 'Retard de ' + -j + ' j' : j === 0 ? 'Aujourd\'hui' : 'J-' + j; }
+/** Palier de rappel atteint (60, 30 ou 15), 0 si trop tôt ou si la date est passée. Un jour manqué est rattrapé le lendemain. */
+function palier_(j) { return j < 0 ? 0 : PALIERS.filter(function (p) { return j <= p; })[0] || 0; }
+
 /** « PRO-ACH-01_v01_Selection des fournisseurs.pdf » → { code, version, titre } ; null si le nom ne suit pas la règle. */
 function lireNomFichier_(nom) {
   var m = /^([A-Z]{2,4}(?:-[A-Z]{2,5})?-\d{2})_v(\d{2})(?:_(.*?))?\.pdf$/i.exec(String(nom || '').trim());
@@ -45,14 +66,15 @@ function variation_(v, avant) {
 function signe_(d) { return d === null ? 'première mesure' : d === 0 ? 'stable' : (d > 0 ? '+' : '−') + String(Math.abs(d)).replace('.', ',') + ' pt'; }
 function pc_(v) { return v === null || v === undefined || v === '' ? 'à mesurer' : String(v).replace('.', ',') + ' %'; }
 
-/** Notifications de la cloche : documents en attente, KPI sous la cible, alertes qualité anciennes. */
-function notifications_(docs, kpis, alertesAnciennes) {
+/** Notifications de la cloche : documents en attente, KPI sous la cible, alertes qualité anciennes, échéances à 60 jours ou moins. */
+function notifications_(docs, kpis, alertesAnciennes, echeances) {
   var n = [], att = docs.filter(function (d) { return d.statut === 'attente'; });
   if (att.length) n.push({ t: 'appro', txt: att.length + ' document' + (att.length > 1 ? 's attendent' : ' attend') + ' l\'approbation de Jamel : ' + att.map(function (d) { return d.code + ' v' + d.version; }).join(', ') + '.' });
   kpis.forEach(function (k) {
     if (etatKpi_(k.v, k.cible) === 'sous') n.push({ t: 'kpi', txt: k.processus + ' : ' + k.nom + ' à ' + pc_(k.v) + ', sous la cible de ' + k.cible + ' %.' });
   });
   if (alertesAnciennes > 0) n.push({ t: 'nc', txt: 'Non-conformités : ' + alertesAnciennes + ' alerte' + (alertesAnciennes > 1 ? 's' : '') + ' qualité ouverte' + (alertesAnciennes > 1 ? 's' : '') + ' depuis plus de 30 jours.' });
+  (echeances || []).forEach(function (e) { if (!e.fait && e.j <= 60) n.push({ t: 'ech', txt: compteur_(e.j) + ' : ' + e.txt + ' (' + e.qui + ', ' + e.date + ').' }); });
   return n;
 }
 

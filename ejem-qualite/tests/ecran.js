@@ -9,15 +9,17 @@ var DOCS = [
  {id:'a1',code:'EN-QUA-05',version:'04',titre:'Tableau de bord des indicateurs',statut:'attente',depose_le:'21/12/2026 à 22h40',fichier_id:'F1',empreinte:'a41f9c0722be5d13'},
  {id:'a2',code:'PCS-ACH-01',version:'04',titre:'Fiche processus Achats',statut:'attente',depose_le:'21/12/2026 à 22h40',fichier_id:'F2',empreinte:'7be20d4ac915e360'},
  {id:'a3',code:'PRO-ACH-01',version:'01',titre:'Sélection et évaluation des fournisseurs',statut:'attente',depose_le:'21/12/2026 à 23h30',fichier_id:'F3',empreinte:'3c88f1a26e07b94d'}];
-function etatFaux(){ var k=[{p:'ach',processus:'Achats',k:'classesA',nom:'Réceptions de fournisseurs classés A',cible:51,src:'EJEM Stock',v:62.5,n:250,t:400,etat:'atteint',avant:null,moisAvant:'',variation:null},
+var FAITS={};
+function etatFaux(){ var ech=echeances_(FAITS,'2026-12-22'); var k=[{p:'ach',processus:'Achats',k:'classesA',nom:'Réceptions de fournisseurs classés A',cible:51,src:'EJEM Stock',v:62.5,n:250,t:400,etat:'atteint',avant:null,moisAvant:'',variation:null},
  {p:'ach',processus:'Achats',k:'conformite',nom:'Conformité des achats à la réception',cible:75,src:'EJEM Stock',v:null,etat:'vide',avant:null,moisAvant:'',variation:null},
  {p:'ach',processus:'Achats',k:'ponctualite',nom:"Livraisons fournisseurs à l'heure",cible:75,src:'Odoo',v:57,n:570,t:1000,etat:'sous',avant:60,moisAvant:'2026-11',variation:-3},
  {p:'ach',processus:'Achats',k:'attestations',nom:'Articles alimentaires en stock avec attestation sanitaire',cible:95,src:'Odoo',v:80,n:532,t:662,etat:'sous',avant:79.2,moisAvant:'2026-11',variation:0.8}];
  var d=DOCS.filter(function(x){return x.statut!=='remplace'});
- return {processus:PROCESSUS,docs:d,kpis:{liste:k,erreur:'',erreurs:[],alertesAnciennes:3,mesure_le:'22/12/2026 18:40'},notifs:notifications_(d,k,3),approbateur:'Jamel Maazoun'}; }
+ return {processus:PROCESSUS,docs:d,kpis:{liste:k,erreur:'',erreurs:[],alertesAnciennes:3,mesure_le:'22/12/2026 18:40'},echeances:ech,notifs:notifications_(d,k,3,ech),approbateur:'Jamel Maazoun'}; }
 var google={script:{run:(function(){ function R(){ this.ok=null; }
  R.prototype.withSuccessHandler=function(f){ var r=new R(); r.ok=f; return r; }; R.prototype.withFailureHandler=function(){ return this; };
  R.prototype.etat=function(){ var s=this; setTimeout(function(){ s.ok(etatFaux()); },0); };
+ R.prototype.marquerEcheance=function(k,f){ if(f) FAITS[k]='22/12/2026 à 22h50'; else delete FAITS[k]; this.etat(); };
  R.prototype.heure=function(){ var s=this; setTimeout(function(){ s.ok('22/12/2026 à 18h45'); },0); };
  R.prototype.pdf=function(){ var s=this; setTimeout(function(){ s.ok(PDF_ESSAI); },0); };
  R.prototype.approuverUn=function(id,quand,b64){ var s=this; window.RECUS=window.RECUS||{}; window.RECUS[id]=b64; DOCS.forEach(function(d){ if(d.id===id){ d.statut='approuve'; d.approuve_le=quand; d.approuve_par='Jamel Maazoun'; } }); setTimeout(function(){ s.ok(true); },0); };
@@ -39,6 +41,10 @@ var google={script:{run:(function(){ function R(){ this.ok=null; }
     await p.click('#cloche'); if (!(await p.isVisible('#panneau'))) erreurs.push(nom + ' : panneau'); await shot('2-cloche'); await p.click('#cloche');
     await p.click('[data-o="docs"]'); if ((await p.locator('.ligne').count()) !== 2) erreurs.push(nom + ' : 2 documents Achats'); await shot('3-achats-documents');
     await p.click('[data-o="enr"]'); await p.click('[data-p="rh"]'); if (!(await p.isVisible('.vide-bloc'))) erreurs.push(nom + ' : RH à remplir');
+    if (!/J-99 · 5 à faire/.test(await p.textContent('[data-p="haccp"]'))) erreurs.push(nom + ' : compteur du menu HACCP');
+    await p.click('[data-p="haccp"]'); if ((await p.locator('[data-ech]').count()) !== 5) erreurs.push(nom + ' : 5 échéances'); await shot('8-echeances');
+    await p.click('[data-ech="contrats"]'); await p.waitForFunction(() => /J-99 · 4 à faire/.test(document.querySelector('[data-p="haccp"]').textContent)); await shot('9-echeance-faite');
+    await p.click('[data-ech="contrats"]'); await p.waitForFunction(() => /5 à faire/.test(document.querySelector('[data-p="haccp"]').textContent));
     await p.click('[data-p="appro"]'); if (!(await p.isDisabled('[data-a="tout"]'))) erreurs.push(nom + ' : Tout approuver actif sans coche');
     const dl = async (sel, attendu) => { const [d] = await Promise.all([p.waitForEvent('download'), p.click(sel)]); if (d.suggestedFilename() !== attendu) erreurs.push(nom + ' : fichier ' + d.suggestedFilename()); const f = await d.path(); if (!fs.statSync(f).size) erreurs.push(nom + ' : fichier vide ' + attendu); await p.waitForFunction((x) => !document.querySelector(x).disabled, sel); };
     await dl('[data-a="zip"]', 'dossier.zip'); await dl('[data-dl="a1"]', 'a1.pdf');
