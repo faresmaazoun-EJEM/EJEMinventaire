@@ -28,7 +28,7 @@ test('HACCP : profil qualité, 24 points, 23 pour l’ISO, aucune prime sur le t
   const a = ok(g.appel({ action: 'haccp_accueil', jeton: riadh }));
   assert.equal(a.campagne.total, 24);
   assert.equal(a.campagne.points.filter((p) => p.iso).length, 23);
-  assert.equal(a.campagne.joursRestants, 21);
+  assert.equal(a.campagne.joursRestants, 15);
   assert.equal(a.qualite, false);
   assert.equal(a.aValider, undefined, 'plus de validation');
   assert.ok(!/score|prime|"part"/.test(JSON.stringify(a)), 'aucun score ni prime pendant le mois');
@@ -126,11 +126,11 @@ test('HACCP : mails quotidiens (rappel J-7, passage en retard) et journal de bor
   const { g, riadh } = pret();
   ok(g.appel({ action: 'haccp_photo', jeton: riadh, point: 'rec1', data: PHOTO }));
   ok(g.appel({ action: 'haccp_signaler', jeton: riadh, zone: 'SS1', note: 'fuite', data: PHOTO }));
-  let f = g.haccpQuotidien('2026-12-24T06:00:00Z');   // 31 − 24 = 7 jours
+  let f = g.haccpQuotidien('2026-12-18T06:00:00Z');   // 25 − 18 = 7 jours
   assert.deepEqual([...f].sort(), ['rappel', 'retard-extincteurs', 'retard-nuisibles']);
   assert.ok(g.mails.some((m) => /rappel : 1\/24 photos, reste 7 jours/.test(m.subject)));
-  assert.deepEqual([...g.haccpQuotidien('2026-12-25T06:00:00Z')], [], 'retards une seule fois, pas de mail anomalie 7 jours');
-  assert.deepEqual([...g.haccpQuotidien('2026-12-29T06:00:00Z')], [], 'plus de rappel J-2');
+  assert.deepEqual([...g.haccpQuotidien('2026-12-19T06:00:00Z')], [], 'retards une seule fois, pas de mail anomalie 7 jours');
+  assert.deepEqual([...g.haccpQuotidien('2026-12-24T06:00:00Z')], [], 'plus de rappel J-2');
   f = g.haccpQuotidien('2027-01-01T06:00:00Z');
   assert.ok(f.includes('journal'));
   const rap = g.trouver_('HaccpRapports', 'mois', '2026-12');

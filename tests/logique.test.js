@@ -48,3 +48,14 @@ test('bouger : la marque « corrigé à la main » reste, même à 0 palette', (
   L.bouger(c, 7, 50, -1); assert.deepEqual(c[7], { u: 0, n: 0, m: 1 });
   const d = { 8: { u: 50, n: 1 } }; L.bouger(d, 8, 50, -1); assert.equal(d[8], undefined);
 });
+
+test('compteur d\'échéance : inventaire le 27, HACCP idéal le 15 puis limite le 25', () => {
+  const k = (j, fini, limite, ideal) => { const x = L.compteurMois(new Date(2026, 11, j, 23, 30), fini, limite, ideal); return x.c + ' ' + x.t; };
+  assert.deepEqual([19, 20, 25, 27, 28].map((j) => k(j, false, 27)), ['ok J-8', 'warn J-7', 'bad J-2', 'bad Dernier jour', 'bad Retard de 1 j']);
+  assert.deepEqual([1, 15, 16, 22, 23, 25, 31].map((j) => k(j, false, 25, 15)), ['ok J-14', 'ok Aujourd’hui', 'warn J-9', 'warn J-3', 'bad J-2', 'bad Dernier jour', 'bad Retard de 6 j']);
+  const n = (r, f) => { const x = L.compteurJours(r, f, '2027-03-31'); return x.c + ' ' + x.t; };
+  assert.deepEqual([n(89), n(14), n(2), n(0), n(-3), n(5, true)], ['ok J-89', 'warn J-14', 'bad J-2', 'bad Dernier jour', 'bad Retard de 3 j', 'ok ✓ Terminé']);
+  const t = (r) => { const x = L.compteurJours(r, false, '2027-12-31', '2027-12-30'); return x.c + ' ' + x.t + ' ' + x.s; };
+  assert.deepEqual([t(30), t(2), t(1), t(0)], ['ok J-29 Les 30 et 31 décembre', 'bad J-1 Les 30 et 31 décembre', 'bad Aujourd’hui Les 30 et 31 décembre', 'bad Dernier jour Les 30 et 31 décembre']);
+  assert.equal(L.compteurMois(new Date(2026, 11, 31), true, 27).s, 'Prochaine limite : 27 janvier');
+});

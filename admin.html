@@ -775,6 +775,7 @@ function lacSuivi(L, essai) {
     '</tbody></table><p class="aide">Code inconnu : à ajouter sur la fiche de l\'article dans Odoo. « Vu » sur une note enlève toutes les notes de cette zone.</p></div>';
   h += '<div class="panneau"><h3>À appliquer dans Odoo</h3><p>' + (!a ? 'Odoo n\'a pas répondu.' : a.magasin + a.insspa ? '<b>' + a.magasin + '</b> ligne(s) comptée(s) au magasin et <b>' + a.insspa + '</b> à INSSPA attendent ton clic sur « Appliquer ».' : 'Rien en attente.') +
     '</p><p class="aide">Odoo : Inventaire > Opérations > Ajustements > Inventaire physique, filtrer sur l\'emplacement LAC/SHOWROOM LAC.</p></div>';
+  if (L.tournant && L.tournant.periode) h += lacTour(L.tournant, essai);
   h += '<div class="panneau"><h3>Exactitude et valeur des écarts' + (essai ? ' (essai)' : '') + '</h3>' + (L.mois.length ? L.mois.map(function (m) {
     var t = { n: 0, ok: 0, plus: 0, moins: 0 }, l = Object.keys(m.zones).map(function (z) { var x = m.zones[z]; t.n += x.n; t.ok += x.ok; t.plus += x.plus; t.moins += x.moins; return [z, x]; });
     l.push(['Total', t]);
@@ -789,6 +790,13 @@ function lacSuivi(L, essai) {
   if (L.introuvables.length) h += '<div class="panneau"><h3>Articles introuvables</h3><table><thead><tr><th>Date</th><th>Article</th><th>Réponse</th><th>Par</th><th>Stock Odoo</th><th>Valeur</th></tr></thead><tbody>' + L.introuvables.map(function (x) {
     return '<tr><td>' + date(x.date) + '</td><td><b>' + esc(x.ref) + '</b><br>' + esc(x.nom) + '</td><td>' + (x.type === 'zero' ? '0 confirmé' : qte(x.q) + ' trouvés, ' + esc(x.zone)) + (x.mode !== 'reel' ? ' <span class="pill p-essai">Essai</span>' : '') + (x.erreur ? '<div class="aide rouge">' + esc(x.erreur) + '</div>' : '') + '</td><td>' + esc(x.par) + '</td><td>' + qte(x.odoo) + '</td><td>' + tnd(x.valeur) + '</td></tr>'; }).join('') + '</tbody></table></div>';
   return h;
+}
+function lacTour(t, essai) {
+  var p = t.periode, j = function (d) { return d.split('-').reverse().join('/'); };
+  return '<div class="panneau"><h3>Produits à compter' + (essai ? ' (essai)' : '') + '</h3><p>' + (t.erreur ? '<span class="rouge">Liste pas encore créée : ' + esc(t.erreur) + '</span>' : '<b>' + p.faites + ' sur ' + p.total + '</b> comptés, liste du ' + j(p.debut) + ' au ' + j(p.limite) + (p.pause ? ' (pause en août)' : '') + '. Sans écart : ' + t.sansEcart + '.') + '</p>' +
+    (t.ecarts.length ? '<table><thead><tr><th>Article</th><th>Compté</th><th>Stock Odoo</th><th>Écart</th><th>Valeur</th><th>Par</th><th>Date</th></tr></thead><tbody>' + t.ecarts.map(function (x) {
+      return '<tr><td><b>' + esc(x.ref) + '</b><br>' + esc(x.nom) + (x.erreur ? '<div class="aide rouge">' + esc(x.erreur) + '</div>' : '') + '</td><td>' + qte(x.q) + '</td><td>' + qte(x.odoo) + '</td><td>' + (x.q > x.odoo ? '+' : '') + qte(x.q - x.odoo) + '</td><td>' + tnd(x.valeur) + '</td><td>' + esc(x.par) + '</td><td>' + date(x.date) + '</td></tr>'; }).join('') + '</tbody></table>' : '') +
+    '<p class="aide">Liste choisie au début de la période selon les ventes du Lac des 3 derniers mois. Dans Odoo, ces quantités attendent « Appliquer » comme celles des zones.</p></div>';
 }
 function lacDetail(id) {
   appel('adminLacDetail', [id], function (v) {
