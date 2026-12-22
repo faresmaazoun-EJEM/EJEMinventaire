@@ -331,7 +331,7 @@
     if (ec && ec.toutesFinies) {
       A.innerHTML = entete(z.code + ' : toutes les zones sont finies', '', '<button id="ret">Retour</button>') +
         `<div class="scr"><div class="c"><div class="mut zl">${ec.zones.map(libZone).join(' · ')}</div><div class="big">${nf(ec.n)} <span class="mut">${motU(z.unite)}${ec.attendu ? ' / ' + nf(ec.attendu) : ''}</span></div></div>
-        <button class="btn grand" id="clot">${z.unite === 'unite' ? 'Second comptage et fin' : 'Voir le récap et terminer ' + esc(z.code)}</button></div>`;
+        <button class="btn grand" id="clot">${z.unite === 'unite' ? 'Second comptage et fin' : 'Vérifier et terminer ' + esc(z.code)}</button></div>`;
       document.getElementById('ret').onclick = () => ecranInventaire();
       document.getElementById('clot').onclick = () => cloturer(ec.id);
       return;
@@ -484,11 +484,18 @@
 
   function message(type, titre, texte) { if (!S) return; S.message = { type, titre, texte }; rafraichir(); }
 
-  function confirmer(titre, texte, oui, non, suite) {
+  function confirmer(titre, texte, oui, non, suite, rouge) {
     const f = document.createElement('div'); f.className = 'modal';
-    f.innerHTML = `<div class="boite"><b>${esc(titre)}</b><p>${esc(texte)}</p><div class="g2"><button class="btn sec" data-r="0">${esc(non)}</button><button class="btn" data-r="1">${esc(oui)}</button></div></div>`;
+    f.innerHTML = `<div class="boite"><b>${esc(titre)}</b><p>${esc(texte)}</p><div class="${rouge ? 'pile' : 'g2'}"><button class="btn sec" data-r="0">${esc(non)}</button><button class="btn ${rouge ? 'rougebtn' : ''}" data-r="1">${esc(oui)}</button></div></div>`;
     document.body.append(f);
     f.querySelectorAll('[data-r]').forEach((b) => b.onclick = () => { f.remove(); suite(b.dataset.r === '1'); });
+  }
+
+  /** Dernière étape avant Odoo : bouton rouge et message clair. suite n'est appelée que si la personne approuve. */
+  function approuverEnvoi(code, essai, suite) {
+    if (essai) return confirmer('Terminer ' + code + ' ?', 'Mode essai : le rapport part par mail, rien ne va dans Odoo.', 'Terminer', 'Annuler', (oui) => { if (oui) suite(); });
+    confirmer('Envoyer ' + code + ' à Odoo ?', 'Si tu approuves, les quantités comptées seront envoyées à Odoo et tu ne pourras plus les modifier ici. Les articles non comptés gardent leur quantité. Le stock change seulement quand le responsable clique « Appliquer ».',
+      'Approuver et envoyer à Odoo', 'Revenir au comptage', (oui) => { if (oui) suite(); }, true);
   }
 
   function annulerDernier() {
@@ -530,26 +537,24 @@
     A.innerHTML = entete('Zone ' + s.inv.zone + ' terminée', s.inv.emplacement.code) +
       `<div class="scr"><div class="c centre"><div class="ok-rond">✓</div><b>${nf(L.totalPalettes(s.comptes))} ${U(2)} dans la zone ${esc(s.inv.zone)}</b></div>
       <div class="c"><h3>${esc(s.inv.emplacement.code)} : où en sont les zones</h3><div class="mut zl">${r.zones.map(libZone).join(' · ')}</div></div>
-      ${r.toutesFinies ? `<button class="btn grand" id="clot">Toutes les zones sont finies : voir le récap</button>` : `<p class="mut centre">Le récap s'ouvrira quand ${reste.map((x) => 'la zone ' + esc(x.zone)).join(', ')} ${reste.length > 1 ? 'seront finies' : 'sera finie'}.</p>`}
+      ${r.toutesFinies ? `<button class="btn grand" id="clot">${r.aFaire ? 'Commencer le second comptage' : 'Toutes les zones sont finies : voir le récap'}</button>` : `<p class="mut centre">Le récap s'ouvrira quand ${reste.map((x) => 'la zone ' + esc(x.zone)).join(', ')} ${reste.length > 1 ? 'seront finies' : 'sera finie'}.</p>`}
       <button class="btn ${r.toutesFinies ? 'sec' : ''} grand" id="autre">Prendre une autre zone</button></div>`;
     if (r.toutesFinies) document.getElementById('clot').onclick = () => cloturer(r.inventaire_id);
     document.getElementById('autre').onclick = () => ecranInventaire(true);
     if (r.toutesFinies) setTimeout(() => demanderEnvoi(s.inv.emplacement.code, r), 2700);
   }
 
-  /** Dernière zone finie : envoyer maintenant, voir les écarts, ou plus tard. */
+  /** Dernière zone finie : second comptage s'il y a quelque chose à recompter, sinon envoi. */
   function demanderEnvoi(code, r) {
     const f = document.createElement('div'); f.className = 'modal';
-    const ec = r.ecarts == null ? '' : r.ecarts ? `<b class="rouge">${r.ecarts} écart(s)</b> à vérifier.` : 'Aucun écart.';
-    f.innerHTML = `<div class="boite"><b>${esc(code)} fini</b><p>Toutes les zones sont comptées. ${ec}</p>
-      <p>${r.essai ? 'Terminer l\'inventaire (mode essai : rien ne part dans Odoo) ?' : 'Envoyer les quantités comptées à Odoo maintenant ?'}</p>
-      <button class="btn grand" data-r="oui">Oui, ${r.essai ? 'terminer' : 'envoyer à Odoo'}</button>
-      ${r.ecarts ? '<button class="btn sec grand" data-r="voir">Voir les écarts (2e comptage)</button>' : ''}
-      <button class="btn sec" data-r="tard">Plus tard</button></div>`;
+    const n = r.aFaire, sur = n === 0;   // null (Odoo n'a pas répondu) : le récap refera le calcul
+    f.innerHTML = `<div class="boite"><b>${esc(code)} fini</b><p>Toutes les zones sont comptées. ${sur ? 'Aucun écart.' : n ? `<b class="rouge">${n} article${n > 1 ? 's' : ''} à recompter</b> avant ${r.essai ? 'de terminer' : 'l\'envoi à Odoo'}.` : ''}</p>
+      ${sur ? `<button class="btn grand ${r.essai ? '' : 'rougebtn'}" data-r="oui">${r.essai ? 'Terminer (essai)' : 'Envoyer à Odoo'}</button>` : `<button class="btn grand" data-r="voir">${n ? 'Commencer le second comptage' : 'Continuer'}</button>`}
+      ${sur ? '<button class="btn sec" data-r="tard">Plus tard</button>' : ''}</div>`;
     document.body.append(f);
     f.querySelectorAll('[data-r]').forEach((b) => b.onclick = () => {
       f.remove();
-      if (b.dataset.r === 'oui') terminerDirect(r.inventaire_id, r.unite);
+      if (b.dataset.r === 'oui') approuverEnvoi(code, r.essai, () => terminerDirect(r.inventaire_id, r.unite));
       else if (b.dataset.r === 'voir') cloturer(r.inventaire_id);
       else ecranInventaire(true);
     });
@@ -650,12 +655,20 @@
     let r;
     try { r = (await attendre('Calcul du récap avec Odoo…', () => api('recap', { inventaire_id: S.inv.id, comptes2: S.comptes2 }))).recap; S.sale = false; S.sauveA = Date.now(); }
     catch (e) { alert('Récap impossible (' + e.message + '). Ton comptage est gardé sur le téléphone.'); return S.phase === 2 ? ecran2() : ecranInventaire(true); }
+    const aRecompter = r.aRecompter || [], aFaire = r.aFaire || [];
+    // Un écart ouvre directement le second comptage : le récap (et le stock Odoo) ne s'affiche qu'une fois tout recompté.
+    const recompter = (liste, zero) => {
+      if (zero || S.phase !== 2) { S.phase = 2; S.liste2 = []; S.comptes2 = {}; S.dernier = null; S.message = null; S.sale = true; }
+      S.liste2 = [...new Set([...(S.liste2 || []), ...liste])];
+      S.produitsRecap = S.produitsRecap || {}; r.ecarts.concat(r.manquants).forEach((x) => { S.produitsRecap[x.pid] = { ref: x.ref, nom: x.nom }; });
+      garderLocal(); ecran2();
+    };
+    if (aFaire.length) return recompter(aFaire);
     const fait2 = S.phase === 2;
-    const aRecompter = r.aRecompter || [];
     const bloc = (titre, l, cls, aide) => l.length ? `<div class="c"><h3 class="${cls}">${titre} (${l.length})</h3>${aide ? `<p class="mut">${aide}</p>` : ''}
       ${l.map((x) => `<div class="ligne"><div><b>${esc(x.ref)}</b><div class="mut">${esc(x.nom)}</div></div><div class="droite">${x.corrections ? 'gardé : ' + nf(x.comptePal) + ' pal.' : x.rangeA !== undefined ? (x.rangeA ? 'rangé à ' + esc(x.rangeA) : 'pas dans Odoo') : `Odoo ${nf(x.odooPal, 2)} · compté ${nf(x.comptePal, 2)}`}</div></div>`).join('')}</div>` : '';
     const zt = S.inv.type === 'zone' ? ' · zone' + (S.zones.length > 1 ? 's ' : ' ') + S.zones.map((x) => x.zone).join(', ') : '';
-    A.innerHTML = entete('Récap ' + S.inv.emplacement.code + zt, fait2 ? 'Après 2e comptage' : '1er comptage', '<button id="ret">Retour</button>') +
+    A.innerHTML = entete('Récap ' + S.inv.emplacement.code + zt, fait2 ? 'Après 2e comptage' : 'Aucun écart', '<button id="ret">Retour</button>') +
       `<div class="scr">
         <div class="c"><div class="row"><span class="big">${nf(r.palettes)}</span><span class="mut">/ ${nf(r.attendu)} ${U(2)} attendus</span></div>
           ${(r.parZone || []).length > 1 ? `<div class="mut zl">${r.parZone.map((x) => 'Zone ' + esc(x.zone) + ' : ' + x.n + (x.nom ? ' (' + esc(x.nom) + ')' : '')).join(' · ')}</div>` : ''}
@@ -666,35 +679,30 @@
         ${bloc('Mouvements Odoo pendant le comptage', r.mouvements, 'sarcelle', 'Entrée ou sortie validée pendant ton comptage : à vérifier par le responsable.')}
         ${bloc('Corrigés à la main', r.corriges || [], 'warn', 'Tu as modifié ces articles avec − / + ou 🗑 : ce sera noté dans le PDF.')}
         ${!r.points ? '<div class="alert ok">Tout est conforme.</div>' : ''}
-        ${aRecompter.length && !fait2 ? `<button class="btn grand" id="deux">2e comptage : ${r.ecarts.length} écart(s)${r.manquants.length ? ' + ' + r.manquants.length + ' non compté(s)' : ''}</button>
-          <p class="mut centre">Le 2e comptage est obligatoire avant de terminer.</p>` : ''}
         ${r.nonComptes90 ? `<p class="mut centre">${r.nonComptes90} article(s) de ${esc(S.inv.emplacement.code)} pas comptés depuis plus de 90 jours (liste chez le responsable).</p>` : ''}
         ${aRecompter.length && fait2 ? `<button class="btn sec" id="deux">Refaire le 2e comptage</button>` : ''}
-        ${!aRecompter.length || fait2 ? `<button class="btn grand" id="terminer">Terminer ${S.inv.mode === 'essai' ? '(essai)' : 'et envoyer dans Odoo'}</button>` : ''}
+        <button class="btn grand ${S.inv.mode === 'essai' ? '' : 'rougebtn'}" id="terminer">${S.inv.mode === 'essai' ? 'Terminer (essai)' : 'Envoyer à Odoo'}</button>
       </div>`;
-    document.getElementById('ret').onclick = () => fait2 ? ecran2() : (garderLocal(), ecranInventaire(true));
+    document.getElementById('ret').onclick = () => fait2 && (S.liste2 || []).length ? ecran2() : (garderLocal(), ecranInventaire(true));
     const deux = document.getElementById('deux');
-    if (deux) deux.onclick = () => {
-      S.phase = 2; S.liste2 = aRecompter; S.comptes2 = {}; S.dernier = null; S.message = null; S.sale = true;
-      S.produitsRecap = {}; r.ecarts.concat(r.manquants).forEach((x) => { S.produitsRecap[x.pid] = x; });
-      garderLocal(); ecran2();
-    };
+    if (deux) deux.onclick = () => recompter(aRecompter, true);
     const t = document.getElementById('terminer');
-    if (t) t.onclick = () => confirmer('Terminer l\'inventaire ?', S.inv.mode === 'essai' ? 'Mode essai : le PDF sera envoyé par mail, rien dans Odoo.' : 'Les quantités des articles scannés vont dans Odoo (colonne « Compté »). Les articles non comptés ne sont pas touchés. Le stock ne change qu\'au clic « Appliquer » du responsable.', 'Terminer', 'Annuler', (oui) => { if (oui) terminer(); });
+    t.onclick = () => approuverEnvoi(S.inv.emplacement.code, S.inv.mode === 'essai', terminer);
   }
 
   /* ---------- 2e comptage des écarts ---------- */
   function ecran2() {
-    A.innerHTML = entete('2e comptage ' + S.inv.emplacement.code, 'Recompte tout l\'emplacement pour ces articles', '<button id="ret">Récap</button>') +
+    A.innerHTML = entete('2e comptage ' + S.inv.emplacement.code, 'Obligatoire avant la fin', '<button id="ret">Retour</button>') +
       `<div class="scr comptage">
         <div class="cam"><video id="video" playsinline muted></video><div class="viseur"></div><button id="torche" class="torche" hidden>🔦</button></div>
+        <div class="alert info">Recompte seulement les articles de la liste, dans tout ${esc(S.inv.emplacement.code)}. Pas trouvé ? Touche « Pas trouvé ».</div>
         <div id="msg"></div><div id="der"></div>
         <div class="c"><h3>À recompter <span id="fait"></span></h3><div id="l2"></div></div>
         <div class="row mut"><span></span><span id="voyant" class="voyant"></span></div>
         <div class="g2"><button class="btn sec" id="annuler">↶ Annuler le dernier scan</button><button class="btn sec" id="liste">Mon comptage</button></div>
-        <button class="btn grand" id="fin">Fin du 2e comptage : voir le récap</button>
+        <button class="btn grand" id="fin"></button>
       </div>`;
-    document.getElementById('ret').onclick = recap;
+    document.getElementById('ret').onclick = () => { garderLocal(); api('recap', { inventaire_id: S.inv.id, comptes2: S.comptes2 }).catch(() => {}); ecranInventaire(true); };   // gardé aussi sur le relais
     document.getElementById('fin').onclick = recap;
     document.getElementById('annuler').onclick = annulerDernier;
     document.getElementById('liste').onclick = ecranListe;
@@ -703,12 +711,15 @@
   }
   function rafraichir2() {
     const l2 = document.getElementById('l2'); if (!l2) return;
-    const faits = S.liste2.filter((pid) => (S.comptes2[pid] || {}).n > 0).length;
+    const c2 = (pid) => S.comptes2[pid] || {}, faits = S.liste2.filter((pid) => c2(pid).n > 0 || c2(pid).x).length, reste = S.liste2.length - faits, fin = document.getElementById('fin');
+    fin.disabled = reste > 0; fin.textContent = reste ? 'Encore ' + reste + ' article' + (reste > 1 ? 's' : '') + ' à recompter' : 'Fin du 2e comptage : voir le récap';
     document.getElementById('fait').textContent = '(' + faits + ' / ' + S.liste2.length + ')';
     l2.innerHTML = S.liste2.map((pid) => {
-      const p = S.produits[pid] || (S.produitsRecap || {})[pid] || { ref: '#' + pid }, n = (S.comptes2[pid] || {}).n || 0;
-      return `<div class="ligne"><div><b>${esc(p.ref)}</b><div class="mut">${esc(p.nom)}</div></div><span class="pill ${n ? 'ok' : 'warn'}">${n ? n + ' ' + UC(n) : 'à faire'}</span></div>`;
+      const p = S.produits[pid] || (S.produitsRecap || {})[pid] || { ref: '#' + pid }, n = c2(pid).n || 0;
+      return `<div class="ligne"><div><b>${esc(p.ref)}</b><div class="mut">${esc(p.nom)}</div></div>${n ? `<span class="pill ok">${n} ${UC(n)}</span>` : c2(pid).x ? '<span class="pill ok">Pas trouvé</span>' : `<button class="btn sec petit" data-x="${pid}">Pas trouvé</button>`}</div>`;
     }).join('');
+    l2.querySelectorAll('[data-x]').forEach((b) => b.onclick = () => { const pid = Number(b.dataset.x), p = S.produits[pid] || (S.produitsRecap || {})[pid] || {};
+      confirmer('Article pas trouvé ?', (p.ref || '') + ' : tu l\'as cherché dans tout ' + S.inv.emplacement.code + '. Rien ne sera envoyé à Odoo pour cet article.', 'Pas trouvé', 'Continuer', (oui) => { if (oui) { S.comptes2[pid] = { u: 0, n: 0, x: 1 }; S.sale = true; garderLocal(); rafraichir(); } }); });
     afficherMessage(); afficherDernier(); voyant();
   }
 
@@ -2190,7 +2201,7 @@
     if (b) b.click(); else if (rangNav()) history.go(-rangNav());      // accueil ou connexion : le retour suivant quitte l'appli
   });
 
-  const outils = { A, L, api, attendre, esc, nf, stock, vignette, confirmer, activerSon, activite, bipOk, bipAlerte, fete, demarrerCamera, arreterCamera, memoriser };
+  const outils = { A, L, api, attendre, esc, nf, stock, vignette, confirmer, approuverEnvoi, activerSon, activite, bipOk, bipAlerte, fete, demarrerCamera, arreterCamera, memoriser };
   const SS3 = window.Lac({ ...outils, ss3: true, retour: () => ecranInventaire(true), fini: finiSs3 });
   const LAC = window.Lac({ ...outils,
     accueil: (recharger) => accueil(recharger), verificateur: () => ecranVerif(), quitter: () => { LAC.oublier(); jeton = null; stock.set('jeton', null); accueilData = null; pin = ''; err = ''; login(); } });

@@ -294,7 +294,7 @@ function finirZone_(m, q) {
   var finies = ez.every(function (x) { return x.statut === 'terminee'; }), r = { zones: ez, toutesFinies: finies, inventaire_id: inv.id, essai: inv.mode !== 'reel' };
   var rec = null;
   if (finies) {
-    try { rec = calculRecap_(inv); r.ecarts = rec.ecarts.length; r.points = rec.points; r.palettes = rec.palettes; r.attendu = rec.attendu; r.unite = rec.unite; }
+    try { rec = calculRecap_(inv); r.ecarts = rec.ecarts.length; r.aFaire = rec.aFaire.length; r.points = rec.points; r.palettes = rec.palettes; r.attendu = rec.attendu; r.unite = rec.unite; }
     catch (e) { r.ecarts = null; }
   }
   var cp = sommeComptes_([JSON.parse((trouver_('Parts', 'id', p.id) || {}).comptes || '{}')]), n = 0;
@@ -352,14 +352,14 @@ function recapInventaire_(m, q) {
  */
 function calculRecap_(inv) {
   var z = emplacement_(inv.emplacement_id), ref = referentielOdoo_(z.id, z.unite);
-  var comptes = fusion2e_(comptesInventaire_(inv), JSON.parse(inv.comptes2 || '{}'));
+  var comptes2 = JSON.parse(inv.comptes2 || '{}'), comptes = fusion2e_(comptesInventaire_(inv), comptes2);
   var attendus = ref.attendusDetail;
   if ((inv.type || 'total') === 'zone') {
     var memo = memoireZones_(z.id), zs = JSON.parse(inv.zones || '[]');
     attendus = attendus.filter(function (a) { return zs.indexOf(memo[a.pid]) >= 0 || comptes[a.pid]; });
   }
   var r = recap_(attendus, comptes, ref.produits, ref.ailleurs, mouvementsOdoo_(z.id, inv.debut));
-  r.attendu = Number(inv.attendu || 0); r.unite = z.unite;
+  r.attendu = Number(inv.attendu || 0); r.unite = z.unite; r.aFaire = aFaire_(r.aRecompter, comptes2);
   r.produits = {}; Object.keys(ref.produits || {}).forEach(function (k) { r.produits[k] = ref.produits[k]; });
   attendus.forEach(function (a) { if (!r.produits[a.pid]) r.produits[a.pid] = { ref: a.ref, nom: a.nom }; });
   r.parZone = etatZones_(inv).map(function (x) { return { zone: x.zone, nom: x.nom || '', n: x.n || 0 }; });
@@ -376,6 +376,8 @@ function terminer_(m, q) {
   verifierZonesFinies_(inv);
   inv = sauverComptes2_(inv, q);
   var r = calculRecap_(inv), fin = new Date().toISOString(), odoo = 'essai', erreur = '';
+  // Second comptage obligatoire (22/12/2026). Au SS3, ss3Envoyer_ l'a déjà vérifié.
+  if (!q.ss3 && r.aFaire.length) throw new Error('Second comptage obligatoire, ' + r.aFaire.length + ' article(s) à recompter. Si tu ne vois pas la liste, ferme l\'application puis rouvre-la');
   inv.fin = fin; inv.nom = nomsInventaire_(inv);
   if (inv.mode === 'reel') {
     try { ecrireComptes_(Number(inv.emplacement_id), r.envoi); odoo = 'envoye'; }

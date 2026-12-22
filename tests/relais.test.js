@@ -50,6 +50,12 @@ function compterZone(g, jeton, emp, zone, comptes, extra = {}) {
   return { id: d.inventaire.id, d, f };
 }
 /** SS1 en entier par Riadh (zones A, B, C), le comptage dans la zone A. */
+/** Second comptage qui confirme le premier : mêmes quantités pour les écarts, « Pas trouvé » pour les articles non comptés. */
+function second(g, jeton, id) {
+  const r = g.appel({ action: 'recap', jeton, inventaire_id: id }).recap, c = {};
+  r.ecarts.forEach((x) => { c[x.pid] = { u: x.compteU, n: x.comptePal }; }); r.manquants.forEach((x) => { c[x.pid] = { u: 0, n: 0, x: 1 }; });
+  return c;
+}
 function ss1(g, jeton, comptes) {
   const a = compterZone(g, jeton, 'SS1', 'A', comptes);
   compterZone(g, jeton, 'SS1', 'B', {}); compterZone(g, jeton, 'SS1', 'C', {});
@@ -125,6 +131,22 @@ test('2e comptage : remplace le 1er seulement pour les articles recomptés', () 
   assert.deepEqual(g.appel({ action: 'cloturer', jeton: riadh, inventaire_id: id }).inventaire.comptes2, { 100: A(2) });
 });
 
+test('second comptage obligatoire : sans lui, rien ne part ; « Pas trouvé » laisse Odoo tel quel', () => {
+  const { g, riadh } = pret();
+  g.adminReglages(g.props.ADMIN_KEY, { mode: 'reel' });
+  const id = ss1(g, riadh, { 100: A(1) }), fin = (comptes2) => g.appel({ action: 'terminer', jeton: riadh, inventaire_id: id, comptes2 });
+  const recap = (comptes2) => g.appel({ action: 'recap', jeton: riadh, inventaire_id: id, comptes2 }).recap.aFaire;
+  assert.match(fin().erreur, /Second comptage obligatoire, 2 article/);
+  assert.match(fin({ 100: A(1) }).erreur, /1 article/);
+  assert.match(fin({ 100: A(1), 101: { u: 0, n: 0, m: 1 } }).erreur, /1 article/, 'remis à 0 par erreur : encore à recompter');
+  assert.equal(g.odoo.ecritures.length, 0); assert.equal(finaux(g).length, 0);
+  assert.deepEqual(recap({ 101: { u: 0, n: 0, x: 1 } }), [100]);
+  assert.deepEqual(recap({ 100: { u: 0, n: 0, x: 1 }, 101: { u: 0, n: 0, x: 1 } }), []);
+  const f = fin({ 100: { u: 0, n: 0, x: 1 }, 101: { u: 2000, n: 2 } });
+  assert.equal(f.inventaire.odoo, 'envoye', f.erreur);
+  assert.deepEqual(g.odoo.ecritures.filter((e) => e.method === 'write').map((e) => e.args[1].inventory_quantity), [2000], 'REF-A pas trouvé : ni 1 palette, ni 0');
+});
+
 test('fin en mode ESSAI : PDF + mail [ESSAI], aucune écriture Odoo, emplacement libéré', () => {
   const { g, riadh, louay } = pret();
   const id = ss1(g, riadh, { 100: A(2), 101: { u: 2000, n: 2 } });
@@ -152,7 +174,7 @@ test('fin en mode RÉEL : seuls les articles scannés partent dans la colonne «
   const a = compterZone(g, riadh, 'SS1', 'A', { 100: A(1) });
   assert.equal(a.d.inventaire.mode, 'reel');
   compterZone(g, louay, 'SS1', 'B', { 102: { u: 1000, n: 1 } }); compterZone(g, louay, 'SS1', 'C', {});
-  const f = g.appel({ action: 'terminer', jeton: louay, inventaire_id: a.id });
+  const f = g.appel({ action: 'terminer', jeton: louay, inventaire_id: a.id, comptes2: second(g, louay, a.id) });
   assert.equal(f.inventaire.odoo, 'envoye', f.inventaire.erreur);
   assert.ok(g.odoo.ecritures.every((e) => e.model === 'stock.quant' && e.kw.context.inventory_mode === true));
   const w = g.odoo.ecritures.filter((e) => e.method === 'write').map((e) => [e.args[0], e.args[1].inventory_quantity]);
@@ -169,7 +191,7 @@ test('échec Odoo en mode réel : le PDF et le mail partent quand même, erreur 
   g.adminReglages(g.props.ADMIN_KEY, { mode: 'reel' });
   const id = ss1(g, riadh, { 100: A(2) });
   const ex = g.odoo.execute; g.odoo.execute = (m, meth, a, k) => { if (meth === 'write') throw new Error('Accès refusé'); return ex(m, meth, a, k); };
-  const f = g.appel({ action: 'terminer', jeton: riadh, inventaire_id: id });
+  const f = g.appel({ action: 'terminer', jeton: riadh, inventaire_id: id, comptes2: second(g, riadh, id) });
   assert.equal(f.inventaire.odoo, 'erreur');
   assert.match(f.inventaire.erreur, /Accès refusé/);
   assert.equal(finaux(g).length, 1);
@@ -219,7 +241,7 @@ test('clé API : testée puis enregistrée, jamais renvoyée, compteur de jours,
   g.props.ODOO_KEY_DATE = new Date(Date.now() - 85 * 86400000).toISOString();
   assert.equal(g.adminDonnees(cle).odoo.jours, 5);
   const id = ss1(g, riadh, {});
-  g.appel({ action: 'terminer', jeton: riadh, inventaire_id: id });
+  g.appel({ action: 'terminer', jeton: riadh, inventaire_id: id, comptes2: second(g, riadh, id) });
   assert.match(finaux(g)[0].htmlBody, /expire dans 5 jour/);
   g.odoo.execute = ex;
 });
@@ -324,7 +346,7 @@ test('corrections à la main : gardées, listées dans le récap et le PDF', () 
   const r = g.appel({ action: 'recap', jeton: riadh, inventaire_id: id }).recap;
   assert.deepEqual(r.corriges.map((x) => [x.ref, x.comptePal, x.corrections]), [['REF-A', 2, 1], ['REF-B', 0, 1]]);
   assert.deepEqual(r.manquants.map((x) => x.ref), ['REF-B']);
-  const t = g.appel({ action: 'terminer', jeton: riadh, inventaire_id: id });
+  const t = g.appel({ action: 'terminer', jeton: riadh, inventaire_id: id, comptes2: second(g, riadh, id) });
   assert.ok(t.ok, t.erreur);
 });
 
@@ -590,7 +612,7 @@ test('contrôle après envoi : Odoo relu ; conforme = rien ; différence = statu
     const id = ss1(g, riadh, { 100: A(1) });
     g.odoo.ignorerEcritures = casse;
     g.mails.length = 0;
-    const t = g.appel({ action: 'terminer', jeton: riadh, inventaire_id: id });
+    const t = g.appel({ action: 'terminer', jeton: riadh, inventaire_id: id, comptes2: second(g, riadh, id) });
     const l = g.lire_('Inventaires').find((x) => x.id === id);
     if (!casse) { assert.equal(l.odoo, 'envoye', JSON.stringify(t)); assert.ok(!g.mails.some((m) => /^ANOMALIE/.test(m.subject))); }
     else {
@@ -708,7 +730,7 @@ test('mail à chaque zone finie ; à la dernière : toutes les zones finies, éc
   assert.equal(zones(g).length, 3);
   assert.match(zones(g)[2].subject, /TOUTES LES ZONES FINIES, \d+ écart\(s\), en attente d'envoi/);
   assert.equal(finaux(g).length, 0, 'pas de mail final avant Terminer');
-  const t = g.appel({ action: 'terminer', jeton: riadh, inventaire_id: rz.inventaire_id });
+  const t = g.appel({ action: 'terminer', jeton: riadh, inventaire_id: rz.inventaire_id, comptes2: second(g, riadh, rz.inventaire_id) });
   assert.ok(t.ok, t.erreur);
   assert.equal(finaux(g).length, 1);
 });

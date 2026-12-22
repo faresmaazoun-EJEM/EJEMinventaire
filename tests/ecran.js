@@ -45,13 +45,31 @@ const google = require('./google-simule');
   // dernière zone : fenêtre « SS1 fini : N écarts. Envoyer à Odoo ? » → Voir les écarts (2e comptage)
   await p.waitForSelector('.modal [data-r="voir"]', { timeout: 8000 }); await shot('05b-envoyer-odoo');
   console.log('fenêtre fin :', (await p.textContent('.modal .boite')).replace(/\s+/g, ' ').trim());
-  await p.click('.modal [data-r="voir"]'); await p.waitForSelector('#deux'); await shot('06-recap');
-  console.log('récap 1 :', (await p.textContent('.g3')).replace(/\s+/g, ' ').trim());
-  await p.click('#deux'); await p.waitForSelector('#l2');
+  await p.click('.modal [data-r="voir"]'); await p.waitForSelector('#l2');
   await scan('Palette de 48 CARTONS'); await scan('Palette de 48 CARTONS');
+  for (let k = 0; k < 9 && await p.isDisabled('#fin'); k++) { await shot('06b-pas-trouve'); await p.click('[data-x]'); await oui(); }
   await p.click('#fin'); await p.waitForSelector('#terminer'); await shot('07-recap2');
   await p.click('#terminer'); await oui();
   await p.waitForSelector('.ok-rond'); await shot('08-termine');
+  // --- SS2 en RÉEL : second comptage obligatoire, puis bouton rouge et approbation avant Odoo
+  const vrai = (x, m) => { if (!x) throw new Error(m); };
+  g.setReglage_('mode', 'reel'); await p.waitForTimeout(2700);
+  for (const z of ['A', 'B', 'C']) {
+    await p.click('#autre'); await p.click('[data-z="15"]'); await p.click(`[data-n="${z}"]`); await p.waitForSelector('#nb');
+    if (z === 'A') await scan('Palette de 48 CARTONS');
+    await p.click('#fin'); await oui(); await p.waitForSelector('#autre');
+  }
+  await p.waitForSelector('.modal [data-r="voir"]', { timeout: 8000 }); vrai(!await p.$('.modal [data-r="oui"]'), 'envoi proposé sans second comptage'); await shot('08b-reel-second');
+  vrai(!await p.$('.modal [data-r="tard"]'), 'second comptage évitable');
+  await p.click('.modal [data-r="voir"]'); await p.waitForSelector('[data-x]'); vrai(!await p.$('#terminer') && await p.isDisabled('#fin'), 'fin possible avant la liste');
+  // Quitter puis revenir : on retombe sur la liste, jamais sur le récap.
+  await p.click('#ret'); await p.click('[data-z="15"]'); await p.click('#clot'); await p.waitForSelector('[data-x]'); vrai(!await p.$('#terminer'), 'second comptage contourné');
+  await shot('08e-reel-liste');
+  while (await p.isDisabled('#fin')) { await p.click('[data-x]'); await oui(); }
+  await p.click('#fin'); await p.waitForSelector('#terminer.rougebtn'); await shot('08c-reel-rouge');
+  await p.click('#terminer'); await p.waitForSelector('.modal .rougebtn'); await shot('08d-reel-approuver');
+  await p.click('.modal [data-r="0"]'); vrai(!g.odoo.ecritures.length, 'envoyé sans approbation');
+  await p.click('#terminer'); await oui(); await p.waitForSelector('.ok-rond'); console.log('envoi réel simulé :', g.odoo.ecritures.length, 'écriture(s)'); g.setReglage_('mode', 'essai');
   // --- SS3, choix total / zone seule
   await p.click('#autre'); await p.waitForSelector('[data-z="19"]'); await p.click('[data-z="19"]');
   await p.waitForSelector('[data-t="zone"]'); await shot('09-ss3-type');
