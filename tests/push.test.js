@@ -116,7 +116,7 @@ test('rappels automatiques : HACCP au seul contrôle qualité, zones d\'inventai
   const h = g.envois.filter((e) => e.corps.headings.fr === 'Rappel HACCP');
   assert.equal(h.length, 1);
   assert.deepEqual(h[0].corps.include_subscription_ids, [ABO[2]]);
-  assert.match(h[0].corps.contents.fr, /^Dans 7 jours : fin de la campagne photo de décembre 2026 \(0 photos sur 24\)/);
+  assert.match(h[0].corps.contents.fr, /^Dans 7 jours : limite de la campagne photo de décembre 2026 \(0 photos sur 24\)/);
   // Les rappels sont dans la page de la personne concernée seulement, pas dans la liste de l'admin.
   assert.deepEqual(ok(g.appel({ action: 'notifs', jeton: fares })).notifs.map((x) => x.type).sort(), ['haccp', 'inventaire', 'inventaire']);
   assert.deepEqual(ok(g.appel({ action: 'notifs', jeton: riadh })).notifs.map((x) => x.type), ['inventaire', 'inventaire']);

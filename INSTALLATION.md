@@ -48,7 +48,7 @@ Ajouter une rubrique qui ouvre le lien admin de l'étape 2.7, visible seulement 
 ## 6. HACCP, prestataires, scores d'équipe et journal de bord (v4)
 
 1. Coller `relais/projet-google/Code.gs` dans l'éditeur Apps Script (il contient `Haccp.gs` et `Equipe.gs`), puis **Déployer › Gérer les déploiements › Nouvelle version** (même lien /exec).
-2. Exécuter une fois **`activerHaccp`** dans l'éditeur (Autoriser) : tous les jours vers 7 h, rappel de la campagne photo 7 jours avant la fin du mois, alerte si un passage prestataire est en retard, et le 1er du mois le **journal de bord du dépôt** (FOR-LOG-03, PDF) envoyé aux deux adresses du dépôt.
+2. Exécuter une fois **`activerHaccp`** dans l'éditeur (Autoriser) : tous les jours vers 7 h, rappel de la campagne photo 7 jours avant sa limite (le 18, limite le 25), alerte si un passage prestataire est en retard, et le 1er du mois le **journal de bord du dépôt** (FOR-LOG-03, PDF) envoyé aux deux adresses du dépôt.
 3. Admin › Magasiniers › Ajouter (ou Modifier) : profil **Contrôle qualité** pour la personne qui passe le samedi (choses à faire, malus, photos modèles). Rien à valider.
 4. Les ajouts (HACCP, prestataires) démarrent en mode ESSAI (admin › HACCP dépôt › Réglages). Pointage BL, réception et inventaire restent dans leur mode actuel. Aucune écriture Odoo ici : photos dans Drive (dossier « HACCP »), données dans la feuille (onglets Haccp…).
 5. Admin › **Scores et primes** : scores d'équipe du mois, primes (stock et HACCP, admin seulement) et poids réglables.
@@ -61,7 +61,7 @@ Ajouter une rubrique qui ouvre le lien admin de l'étape 2.7, visible seulement 
 4. Chaque personne ouvre l'appli, touche la cloche 🔔 en haut de l'accueil et appuie sur **Activer** dans le bandeau de la page Notifications. Même sans activer, tout est dans la cloche 🔔 en haut de l'accueil (3 mois, pastille rouge de non lus).
 5. Admin › **Messages** : message à toute l'équipe, nouvelle version à annoncer, ✓/✗ par personne, « reçu par X sur Y ».
 6. À chaque mise en ligne, mettre à jour `VERSION_APPLI` et `VERSION_NOTES` en haut de `Push.gs` (2-3 lignes, 300 caractères au plus). Rien ne part tout seul.
-7. Rappels automatiques (par `haccpQuotidien`, 7 h) : HACCP au profil Contrôle qualité (campagne photo 7 jours avant la fin du mois, passage prestataire 7 jours avant l'échéance et le jour du retard) ; zones d'inventaire pas encore comptées le 18 et le 24 à tous (date limite le 27). Le score de rapidité garde le 20.
+7. Rappels automatiques (par `haccpQuotidien`, 7 h) : HACCP au profil Contrôle qualité (campagne photo 7 jours avant sa limite (le 18, limite le 25), passage prestataire 7 jours avant l'échéance et le jour du retard) ; zones d'inventaire pas encore comptées le 18 et le 24 à tous (date limite le 27). Le score de rapidité garde le 20.
 
 ## 8. Bouton rouge « Alerte qualité » (v5.2)
 
@@ -79,6 +79,7 @@ Ajouter une rubrique qui ouvre le lien admin de l'étape 2.7, visible seulement 
 3. Même page, **Activer un téléphone** : envoyer le lien à l'équipe (le même pour le dépôt et le Lac). Sur iPhone : installer l'appli, puis « J'ai reçu un lien pour ce téléphone » et coller le lien. Les téléphones du dépôt s'activent tout seuls à la prochaine ouverture.
 4. Arrivées et départs : admin › **Magasiniers** › **Comparer avec Odoo**. Fiche employé archivée dans Odoo : l'accès est coupé tout seul (au plus tard le lendemain matin, par `haccpQuotidien`). Nouvel employé : choisir l'équipe et cliquer Ajouter ; son code est le numéro d'identification de sa fiche. Numéro corrigé dans Odoo : repris tout seul, sauf code personnalisé. La clé Odoo doit pouvoir lire les fiches employé.
 5. Le Lac démarre en **ESSAI**. Compter une zone, vérifier le PDF, puis passer le Lac en RÉEL (le mode du dépôt ne change pas). Avant le réel : traiter dans Odoo les comptages du Lac pas encore appliqués.
+6. **Produits à compter** (inventaire tournant, à partir du 1er janvier 2027) : la liste est créée toute seule au début de chaque période (limites 31 mars, 31 mai, 30 septembre, 30 novembre ; pause en août), selon les ventes du Lac des 3 derniers mois. Elle suit le mode ESSAI ou RÉEL du Lac. L'avancement et les écarts sont dans admin › Magasin Lac › Suivi. En décembre, le bouton « Inventaire » annonce l'inventaire total de toutes les zones, les 30 et 31. Dates : `LAC_TOUR_PERIODES` et `LAC_TOTAL` dans `Lac.gs`. La clé Odoo doit pouvoir lire les commandes de vente.
 
 ## 10. SS3 compté en cartons et en unités (v6.1)
 

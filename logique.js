@@ -119,7 +119,28 @@
     return { points: pts, max: max, pct: max ? Math.round(pts / max * 1000) / 10 : null };
   }
 
-  const api = { norm, indexCodes, filtreLecture, bouger, totalPalettes, cadence, colisage, texteColisage,
+  /** Compteur d'échéance d'un travail mensuel : { c: couleur, t: texte court, s: précision }. ideal = date conseillée (facultatif). */
+  function compteurMois(d, fini, limite, ideal) {
+    const j = d.getDate(), r = limite - j, nom = (x) => x.toLocaleDateString('fr-FR', { month: 'long' }), mois = nom(d);
+    if (fini) return { c: 'ok', t: '✓ Terminé', s: 'Prochaine limite : ' + limite + ' ' + nom(new Date(d.getFullYear(), d.getMonth() + 1, 1)) };
+    if (r < 0) return { c: 'bad', t: 'Retard de ' + -r + ' j', s: 'Limite dépassée (' + limite + ' ' + mois + ')' };
+    if (ideal && j <= ideal) return { c: 'ok', t: j === ideal ? 'Aujourd’hui' : 'J-' + (ideal - j), s: 'Idéal le ' + ideal + ' · limite le ' + limite };
+    return { c: r <= 2 ? 'bad' : ideal || r <= 7 ? 'warn' : 'ok', t: r ? 'J-' + r : 'Dernier jour', s: ideal ? 'Idéal du ' + ideal + ' passé · limite le ' + limite : 'Limite le ' + limite + ' ' + mois };
+  }
+
+  /** Compteur vers une date précise. reste = jours calendaires donnés par le relais, limite = AAAA-MM-JJ. debut (facultatif) : travail prévu sur quelques jours du même mois, compté jusqu'au premier jour. */
+  function compteurJours(reste, fini, limite, debut) {
+    const [a, m, j] = limite.split('-').map(Number), nom = j + ' ' + new Date(a, m - 1, j).toLocaleDateString('fr-FR', { month: 'long' });
+    if (fini) return { c: 'ok', t: '✓ Terminé', s: 'Limite : ' + nom };
+    if (reste < 0) return { c: 'bad', t: 'Retard de ' + -reste + ' j', s: 'Limite dépassée (' + nom + ')' };
+    if (debut) {
+      const d = Number(debut.slice(8)), r = reste - (j - d);
+      return { c: r <= 2 ? 'bad' : r <= 14 ? 'warn' : 'ok', t: r > 0 ? 'J-' + r : reste ? 'Aujourd’hui' : 'Dernier jour', s: (j - d === 1 ? 'Les ' + d + ' et ' : 'Du ' + d + ' au ') + nom };
+    }
+    return { c: reste <= 2 ? 'bad' : reste <= 14 ? 'warn' : 'ok', t: reste ? 'J-' + reste : 'Dernier jour', s: 'Limite le ' + nom };
+  }
+
+  const api = { compteurMois, compteurJours, norm, indexCodes, filtreLecture, bouger, totalPalettes, cadence, colisage, texteColisage,
     reponseLigne: reponseLigne_, actionsNC: actionsNC_, corrigeSurPlace: corrigeSurPlace_, perteLigne: perteLigne_, scoreFiche: scoreFicheV8_ };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else racine.Logique = api;
 })(this);
