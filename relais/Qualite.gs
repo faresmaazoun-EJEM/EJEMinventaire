@@ -53,3 +53,10 @@ function kpiQualite_(q) {
   try { cache.put(k, JSON.stringify(r), 1800); } catch (e) { /* sans cache */ }
   return r;
 }
+
+/** À lancer une fois dans l'éditeur : crée la clé QUALITE_KEY et l'affiche dans le journal, pour la recopier dans les propriétés du projet EJEM Qualité. */
+function creerCleQualite() {
+  var p = PropertiesService.getScriptProperties(), k = p.getProperty('QUALITE_KEY');
+  if (!k) { k = Utilities.getUuid() + Utilities.getUuid(); p.setProperty('QUALITE_KEY', k); }
+  Logger.log('QUALITE_KEY = ' + k);
+}
