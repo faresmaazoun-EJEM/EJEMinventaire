@@ -4,7 +4,7 @@
  */
 var PROCESSUS = [
   { id: 'dir', nom: 'Direction', code: 'PCS-DIR-01', pilote: 'Jamel Maazoun', kpi: [],
-    docs: ['MAN-01', 'PRO-MAN-01', 'PRO-MAN-02', 'EN-QUA-05'],
+    docs: ['MAN-01', 'PCS-DIR-01', 'PRO-MAN-01', 'PRO-MAN-02', 'PRO-MAN-03', 'PRO-MAN-04', 'PRO-MAN-05', 'FOR-MAN-02', 'EN-QUA-05'],
     enr: [['Revue de direction', 'Compte rendu annuel', 'à faire'], ['Audit interne', 'Rapport', 'à faire']] },
   { id: 'ach', nom: 'Achats', code: 'PCS-ACH-01', pilote: 'Mariem et Houda',
     kpi: [
@@ -22,14 +22,14 @@ var PROCESSUS = [
     docs: ['PCS-COM-01'], enr: [['Réclamations clients', 'Odoo Assistance', 'en service']] },
   { id: 'rh', nom: 'Ressources humaines', code: 'PCS-GRH-01', pilote: 'Houda et Fares', kpi: [], docs: ['PCS-GRH-01'], enr: [] },
   { id: 'haccp', nom: 'HACCP', code: 'PRO-LOG-02', pilote: 'Riadh Sassi', transverse: true, kpi: [],
-    docs: ['FOR-LOG-13', 'FOR-LOG-14'], enr: [['Contrôles HACCP du dépôt', 'EJEM Stock', 'en service'], ['Passages des prestataires', 'EJEM Stock', 'en service']] },
+    docs: ['MAN-HACCP-01', 'FOR-LOG-13', 'FOR-LOG-14'], enr: [['Contrôles HACCP du dépôt', 'EJEM Stock', 'en service'], ['Passages des prestataires', 'EJEM Stock', 'en service']] },
   { id: 'nc', nom: 'Non-conformités', code: 'FOR-MAN-01', pilote: 'Fares Maazoun', transverse: true, kpi: [],
     docs: ['FOR-MAN-01'], enr: [['Alertes qualité', 'Odoo Qualité', 'en service']] }
 ];
 
 /** « PRO-ACH-01_v01_Selection des fournisseurs.pdf » → { code, version, titre } ; null si le nom ne suit pas la règle. */
 function lireNomFichier_(nom) {
-  var m = /^([A-Z]{2,4}(?:-[A-Z]{2,4})?-\d{2})_v(\d{2})(?:_(.*?))?\.pdf$/i.exec(String(nom || '').trim());
+  var m = /^([A-Z]{2,4}(?:-[A-Z]{2,5})?-\d{2})_v(\d{2})(?:_(.*?))?\.pdf$/i.exec(String(nom || '').trim());
   if (!m) return null;
   return { code: m[1].toUpperCase(), version: m[2], titre: (m[3] || '').replace(/[_-]+/g, ' ').replace(/\bprojet\b/i, '').trim() };
 }

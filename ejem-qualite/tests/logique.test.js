@@ -5,9 +5,17 @@ test('nom de fichier : CODE_vNN_Titre.pdf', () => {
   assert.deepEqual({ ...L.lireNomFichier_('PRO-ACH-01_v01_Selection et evaluation des fournisseurs.pdf') }, { code: 'PRO-ACH-01', version: '01', titre: 'Selection et evaluation des fournisseurs' });
   assert.deepEqual({ ...L.lireNomFichier_('EN-QUA-05_v04_projet.pdf') }, { code: 'EN-QUA-05', version: '04', titre: '' });
   assert.equal(L.lireNomFichier_('MAN-01_v04.pdf').code, 'MAN-01');
+  assert.deepEqual({ ...L.lireNomFichier_('MAN-HACCP-01_v02_Manuel et etude HACCP.pdf') }, { code: 'MAN-HACCP-01', version: '02', titre: 'Manuel et etude HACCP' });
   assert.equal(L.lireNomFichier_('facture.pdf'), null);
   assert.equal(L.lireNomFichier_('PRO-ACH-01_v1.pdf'), null, 'version sur 2 chiffres');
   assert.equal(L.lireNomFichier_('PRO-ACH-01_v01.docx'), null);
+});
+
+test('chaque document rangé dans un menu a un code que le dépôt accepte, sans doublon', () => {
+  const codes = L.PROCESSUS.flatMap((p) => [...p.docs]);
+  codes.forEach((c) => assert.equal(L.lireNomFichier_(c + '_v01_Titre.pdf')?.code, c));
+  assert.equal(new Set(codes).size, codes.length);
+  ['PRO-LOG-01', 'PRO-LOG-03', 'PRO-LOG-04', 'PRO-MAN-01', 'PRO-MAN-03', 'PRO-MAN-04', 'MAN-HACCP-01'].forEach((c) => assert.ok(codes.includes(c), c));
 });
 
 test('état, variation et libellés des indicateurs', () => {
