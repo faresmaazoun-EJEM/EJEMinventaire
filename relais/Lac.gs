@@ -202,7 +202,7 @@ function accueilLac_(m) {
 }
 
 /** Tous les articles de type Biens et leurs codes : gardés sur le téléphone, la recherche marche sans réseau. */
-function lacRef_() {
+function lacRef_(locs, conds) {
   var p = {}, codes = {}, champs = ['default_code', 'name', 'barcode', 'uom_id'];
   var poser = function (a) {
     var u = Array.isArray(a.uom_id) && a.uom_id[0] !== 1 ? a.uom_id[1] : '';
@@ -210,14 +210,14 @@ function lacRef_() {
     if (a.barcode) codes[a.barcode] = [a.id, 1];
   };
   odoo_('product.product', 'search_read', [[['type', '=', 'consu']]], { fields: champs }).forEach(poser);
-  // Articles archivés mais encore en stock au Lac : ils doivent rester comptables.
+  // Articles archivés mais encore en stock sur place : ils doivent rester comptables.
   var arch = {};
-  odoo_('stock.quant', 'search_read', [[['location_id', 'in', [LAC_LOC, LAC_INSSPA]], ['quantity', '!=', 0]]], { fields: ['product_id'] })
+  odoo_('stock.quant', 'search_read', [[['location_id', 'in', locs || [LAC_LOC, LAC_INSSPA]], ['quantity', '!=', 0]]], { fields: ['product_id'] })
     .forEach(function (x) { if (!p[m2o_(x.product_id)]) arch[m2o_(x.product_id)] = true; });
   arch = Object.keys(arch).map(Number);
   if (arch.length) odoo_('product.product', 'read', [arch], { fields: champs.concat(['type']), context: { active_test: false } })
     .forEach(function (a) { if (a.type === 'consu') poser(a); });
-  var c = conditionnements_();
+  var c = conds || conditionnements_();
   Object.keys(c).forEach(function (k) { if (p[c[k].p] && c[k].u > 0) codes[k] = [c[k].p, c[k].u]; });
   return { produits: p, codes: codes };
 }

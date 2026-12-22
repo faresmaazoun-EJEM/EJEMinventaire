@@ -171,3 +171,6 @@ button.jauge{background:none;border:0;padding:4px;font:inherit;color:inherit}
 .lpied{position:sticky;bottom:0;display:flex;gap:8px;padding:10px 12px max(12px,env(safe-area-inset-bottom));background:var(--bg);border-top:1px solid var(--line);z-index:2}.lpied.v{flex-direction:column}
 .lli{display:flex;gap:8px;align-items:center;padding:9px}.lli .btn{width:auto;flex:none;padding:7px 10px;min-height:46px}.lli .btn strong{display:block;font-size:18px}.lpile{display:flex;flex-direction:column;gap:8px}
 .lres{display:block;width:100%;background:none;border:0;border-bottom:1px solid var(--line);padding:10px 0;cursor:pointer}.c.lres{background:#fff;border:1px solid var(--line);padding:10px}
+/* SS3 : même écran que le Lac, en cartons */
+.lcart{text-align:center;font-weight:700;font-size:16px;color:var(--sec)}.lsur{font-weight:600;font-size:15px}.lpm.trois{grid-template-columns:repeat(3,minmax(0,1fr))}
+.ltail{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-weight:600;font-size:15px}

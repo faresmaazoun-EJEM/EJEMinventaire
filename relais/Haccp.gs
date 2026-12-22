@@ -492,7 +492,7 @@ function compteurInventaire_(mois) {
   var faites = {};
   lire_('Parts').forEach(function (p) {
     var i = invs[p.inventaire_id];
-    if (p.statut !== 'terminee' || !p.fin || !i || i.statut === 'annule' || moisDe_(p.fin) !== mois) return;
+    if (p.statut !== 'terminee' || !p.fin || !i || i.statut === 'annule' || essaiSs3_(i) || moisDe_(p.fin) !== mois) return;
     var k = i.emplacement + '|' + p.zone; if (!faites[k] || faites[k].date < p.fin) faites[k] = { nom: p.nom, date: p.fin };
   });
   var zones = [];

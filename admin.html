@@ -61,6 +61,7 @@
 <nav>
   <button data-o="inv" class="on">Inventaires</button>
   <button data-o="lac">Magasin Lac</button>
+  <button data-o="ss3">SS3</button>
   <button data-o="bl">Pointage BL</button>
   <button data-o="rec">Réceptions</button>
   <button data-o="kpi">Indicateurs (KPI)</button>
@@ -146,6 +147,10 @@
       <button class="btn" onclick="evalFournisseurs(true)">Recalculer (lecture Odoo)</button> <button class="btn sec" onclick="excelFournisseurs()">Exporter la liste (Excel)</button></div>
     <div id="t-evalf"></div>
     <div id="t-evalfd"></div>
+  </section>
+
+  <section id="o-ss3" hidden>
+    <div id="ss3-page"><p class="aide">Chargement…</p></div>
   </section>
 
   <section id="o-nc" hidden>
@@ -248,7 +253,7 @@ var FN = { adminDonnees: 'donnees', adminDetail: 'detail', adminPdf: 'pdf', admi
   adminHaccpPassagePdf: 'haccpPassagePdf', adminHaccpRegistrePdf: 'haccpRegistrePdf', adminEquipe: 'equipe', adminPoids: 'poids',
   adminMessages: 'messages', adminMessage: 'message', adminVersion: 'version', adminFournisseurs: 'fournisseurs',
   adminFournisseurDetail: 'fournisseurDetail', adminFournisseurPdf: 'fournisseurPdf',
-  adminLac: 'lac', adminLacReglages: 'lacReglages', adminLacAction: 'lacAction', adminLacDetail: 'lacDetail', adminLacPdf: 'lacPdf', adminPersonnel: 'personnel' };
+  adminLac: 'lac', adminLacReglages: 'lacReglages', adminLacAction: 'lacAction', adminLacDetail: 'lacDetail', adminLacPdf: 'lacPdf', adminSs3: 'ss3', adminSs3Action: 'ss3Action', adminPersonnel: 'personnel' };
 function appel(fn, args, suite) {
   if (!CLE) return msg('Lien d\'administration invalide : utiliser le bouton « Inventaire » dans Odoo.', false);
   fetch(window.RELAY_URL, { method: 'POST', body: JSON.stringify({ action: 'admin', fn: FN[fn], k: CLE, j: JET, args: args || [] }) })
@@ -295,8 +300,9 @@ function date(iso) { if (!iso) return ''; var d = new Date(iso); return d.toLoca
 document.querySelectorAll('nav button').forEach(function (b) {
   b.onclick = function () {
     document.querySelectorAll('nav button').forEach(function (x) { x.classList.toggle('on', x === b); });
-    ['inv', 'lac', 'bl', 'rec', 'kpi', 'nc', 'scores', 'haccp', 'aq', 'mag', 'msg', 'reg'].forEach(function (o) { $('o-' + o).hidden = o !== b.dataset.o; });
+    ['inv', 'lac', 'ss3', 'bl', 'rec', 'kpi', 'nc', 'scores', 'haccp', 'aq', 'mag', 'msg', 'reg'].forEach(function (o) { $('o-' + o).hidden = o !== b.dataset.o; });
     if (b.dataset.o === 'lac') lac();
+    if (b.dataset.o === 'ss3') ss3();
     if (b.dataset.o === 'bl' && !J) journalBL();
     if (b.dataset.o === 'kpi' && !K) kpi();
     if (b.dataset.o === 'kpi' && !EF) evalFournisseurs(false);
@@ -615,9 +621,9 @@ function cible(k) {
 
 function liste(titre, l, hors) {
   if (!l || !l.length) return '';
-  var U = (D && D.uniteDetail === 'carton') ? 'Cartons' : 'Palettes';
+  var U = (D && D.uniteDetail !== 'palette') ? 'Cartons' : 'Palettes';
   return '<h4>' + titre + ' (' + l.length + ')</h4><table><tr><th>Réf.</th><th>Article</th><th>' + U + ' Odoo</th><th>' + U + ' comptés</th><th>Unités Odoo</th><th>Unités comptées</th>' + (hors ? '<th>Rangé dans Odoo à</th>' : '') + '</tr>' +
-    l.map(function (x) { return '<tr><td>' + esc(x.ref) + '</td><td>' + esc(x.nom) + '</td><td>' + (x.odooPal == null ? '–' : x.odooPal) + '</td><td>' + x.comptePal + '</td><td>' + x.odooU + '</td><td>' + x.compteU + '</td>' + (hors ? '<td>' + esc(x.rangeA || 'nulle part') + '</td>' : '') + '</tr>'; }).join('') + '</table>';
+    l.map(function (x) { return '<tr><td>' + esc(x.ref) + '</td><td>' + esc(x.nom) + '</td><td>' + (x.odooPal == null ? '–' : x.odooPal) + '</td><td>' + (x.comptePal == null ? '–' : x.comptePal) + '</td><td>' + x.odooU + '</td><td>' + x.compteU + '</td>' + (hors ? '<td>' + esc(x.rangeA || 'nulle part') + '</td>' : '') + '</tr>'; }).join('') + '</table>';
 }
 
 function detail(id) {
@@ -628,8 +634,8 @@ function detail(id) {
       return '<tr><td>' + esc(x.zone) + '</td><td>' + ({ libre: 'Libre', en_cours: 'En cours', pause: 'En pause', terminee: 'Terminée' }[x.statut]) + '</td><td>' + esc(x.nom || '') + '</td><td>' + (x.n || 0) + '</td><td>' +
         (x.statut === 'terminee' ? '<button class="btn sec" onclick="rouvrir(\'' + esc(i.id) + '\',\'' + esc(x.zone) + '\')">Rouvrir</button>' : '') + '</td></tr>';
     }).join('') + '</table>' : '';
-    $('detail').innerHTML = '<div class="panneau"><h3>' + esc(i.id) + ' · ' + esc(i.nom) + '</h3><div class="aide">Début ' + date(i.debut) + (i.fin ? ' · fin ' + date(i.fin) : '') + ' · ' + esc(i.duree) + ' · ' + i.palettes + (i.unite === 'carton' ? ' cartons' : ' palettes') + ' sur ' + (i.attendu || '–') + ' attendus' + (i.erreur ? ' · <span class="rouge">' + esc(i.erreur) + '</span>' : '') + '</div>' + zones +
-      (r ? (r.conformes != null ? '<p>' + r.conformes + ' article(s) conforme(s).</p>' : '') + (r.parZone ? '<p class="aide">' + r.parZone.map(function (x) { return 'Zone ' + esc(x.zone) + ' : ' + x.n + (x.nom ? ' (' + esc(x.nom) + ')' : ''); }).join(' · ') + '</p>' : '') +
+    $('detail').innerHTML = '<div class="panneau"><h3>' + esc(i.id) + ' · ' + esc(i.nom) + '</h3><div class="aide">Début ' + date(i.debut) + (i.fin ? ' · fin ' + date(i.fin) : '') + ' · ' + esc(i.duree) + ' · ' + i.palettes + (i.unite === 'unite' ? ' articles' : i.unite === 'carton' ? ' cartons' : ' palettes') + ' sur ' + (i.attendu || '–') + ' attendus' + (i.erreur ? ' · <span class="rouge">' + esc(i.erreur) + '</span>' : '') + '</div>' + zones +
+      (r && r.coupe ? '<p class="aide">Liste raccourcie : le PDF contient tous les articles.</p>' : '') + (r ? (r.conformes != null ? '<p>' + r.conformes + ' article(s) conforme(s).</p>' : '') + (r.parZone ? '<p class="aide">' + r.parZone.map(function (x) { return 'Zone ' + esc(x.zone) + ' : ' + x.n + (x.nom ? ' (' + esc(x.nom) + ')' : ''); }).join(' · ') + '</p>' : '') +
         liste('Écarts', r.ecarts) + liste('Non comptés (rien envoyé dans Odoo)', r.manquants) + liste('Scannés ici mais rangés ailleurs', r.hors, true) + liste('Mouvements Odoo pendant le comptage', r.mouvements)
         : '<p class="aide">Récap disponible quand l\'inventaire est terminé.</p>') + '</div>';
     $('detail').scrollIntoView({ behavior: 'smooth' });
@@ -723,6 +729,28 @@ function enregistrerReglages() {
   var zones = {}; document.querySelectorAll('[data-zc]').forEach(function (x) { zones[x.dataset.zc] = x.value; });
   var docs = {}; document.querySelectorAll('[data-doc]').forEach(function (x) { (docs[x.dataset.doc] = docs[x.dataset.doc] || {})[x.dataset.k] = x.value; });
   appel('adminReglages', [{ mode: m, destinataires: $('r-dest').value, aqEmails: $('r-aq').value, manuel: $('r-manuel').checked, zones: zones, docs: docs }], function (d) { D = d; afficher(); msg('Réglages enregistrés.', true); });
+}
+
+/* ===================== SS3 ===================== */
+var SS = null;
+function ss3(d) {
+  if (d) { SS = d; return afficherSs3(); }
+  if (SS) afficherSs3();
+  appel('adminSs3', [], function (v) { SS = v; afficherSs3(); });
+}
+function ss3Act(quoi, x, question) { if (!question || confirm(question)) appel('adminSs3Action', [quoi, x], function (v) { ss3(v); msg('Fait.', true); }); }
+function afficherSs3() {
+  var S = SS, essai = S.mode !== 'reel' || S.depot !== 'reel', f = S.fiches, n = S.signaux.length + (f ? f.liste.length : 0);
+  $('ss3-page').innerHTML = '<div class="barre"><button class="btn sec" onclick="ss3()">Actualiser</button><span class="pill ' + (essai ? 'p-essai">SS3 en ESSAI : rien n\'est envoyé dans Odoo' : 'p-reel">SS3 en RÉEL') + '</span></div>' +
+    '<div class="panneau"' + (n ? ' style="border-left:4px solid var(--orange)"' : '') + '><h3>À regarder (' + n + ')</h3>' + (f ? '' : '<p class="rouge">Odoo n\'a pas répondu : les fiches ne sont pas vérifiées.</p>') +
+    (n ? '<table><tbody>' + S.signaux.map(function (x) { return '<tr><td><b>' + esc(x.ref) + '</b></td><td>' + esc(x.texte) + '</td><td>Zone ' + esc(x.zone) + ', ' + esc(x.par) + ', ' + date(x.date) + '</td><td><button class="btn sec mini" onclick="ss3Act(\'vu\', \'' + esc(x.id) + '\')">Vu</button></td></tr>'; }).join('') +
+      (f ? f.liste : []).map(function (x) { return '<tr><td><b>' + esc(x.ref) + '</b><div class="aide">' + esc(x.nom) + '</div></td><td colspan="3">' + esc(x.texte) + '</td></tr>'; }).join('') + '</tbody></table>' : '<p>Rien à regarder.</p>') +
+    '<p class="aide">Les écarts entre fiche et conditionnement disparaissent de la liste quand Odoo est corrigé. Ils ne bloquent pas le comptage.</p></div>' +
+    '<div class="panneau"><h3>État</h3><p>' + (f ? '<b>' + f.sansCarton + '</b> article(s) sur ' + f.total + ' en stock au SS3 n\'ont pas de conditionnement carton avec code-barres : ils se comptent en unités.' : '–') + '</p>' +
+    '<p>' + (S.attente === null ? '–' : '<b>' + S.attente + '</b> ligne(s) comptée(s) au SS3 attendent ton clic sur « Appliquer » dans Odoo.') + '</p></div>' +
+    '<div class="panneau"><h3>Mode du SS3</h3><p>' + (S.mode === 'reel' ? 'RÉEL : à la fin du second comptage, les quantités vont dans la colonne « Compté » d\'Odoo.' + (S.depot === 'reel' ? '' : ' Tout le dépôt est en essai : le SS3 aussi.') : 'ESSAI : le PDF est marqué ESSAI, rien ne va dans Odoo, et les scores ne changent pas.') + '</p>' +
+    (S.mode === 'reel' ? '<button class="btn sec" onclick="ss3Act(\'mode\', \'essai\')">Repasser le SS3 en ESSAI</button>' : '<button class="btn" onclick="ss3Act(\'mode\', \'reel\', \'Passer le SS3 en RÉEL ? Les prochains inventaires du SS3 rempliront la colonne « Compté » dans Odoo.\')">Passer le SS3 en RÉEL</button>') +
+    '<p class="aide">S\'applique aux inventaires commencés après le changement. SS1, SS2 et SS2 BIS gardent le mode de l\'onglet Réglages.</p></div>';
 }
 
 /* ===================== Magasin Lac ===================== */

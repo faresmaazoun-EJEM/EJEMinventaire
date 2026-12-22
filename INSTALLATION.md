@@ -80,6 +80,14 @@ Ajouter une rubrique qui ouvre le lien admin de l'étape 2.7, visible seulement 
 4. Arrivées et départs : admin › **Magasiniers** › **Comparer avec Odoo**. Fiche employé archivée dans Odoo : l'accès est coupé tout seul (au plus tard le lendemain matin, par `haccpQuotidien`). Nouvel employé : choisir l'équipe et cliquer Ajouter ; son code est le numéro d'identification de sa fiche. Numéro corrigé dans Odoo : repris tout seul, sauf code personnalisé. La clé Odoo doit pouvoir lire les fiches employé.
 5. Le Lac démarre en **ESSAI**. Compter une zone, vérifier le PDF, puis passer le Lac en RÉEL (le mode du dépôt ne change pas). Avant le réel : traiter dans Odoo les comptages du Lac pas encore appliqués.
 
+## 10. SS3 compté en cartons et en unités (v6.1)
+
+1. Coller le nouveau `relais/projet-google/Code.gs` et déployer une nouvelle version du relais AVANT de publier la page. À faire quand aucun inventaire n'est ouvert : une ancienne page ouverte devra être fermée puis rouverte pour compter le SS3.
+2. Le SS3 démarre en ESSAI, même si le dépôt est en réel : rien ne part dans Odoo. Le passage en réel se fait dans la page admin, onglet « SS3 ». SS1, SS2 et SS2 BIS gardent leur mode.
+3. La quantité par carton vient du conditionnement Odoo qui porte le code-barres, jamais du PCB. Sans conditionnement carton, le comptage se fait en unités.
+4. Page admin → « SS3 » → « À regarder » : articles dont le PCB diffère du carton. Corriger la fiche dans Odoo ; la ligne disparaît ensuite.
+5. Le stock Odoo n'est jamais envoyé au téléphone pour le SS3. Il reste dans la page admin, le PDF et l'e-mail.
+
 ## Sécurité
 - Les prénoms et les photos ne sont donnés qu'à un téléphone activé. Le lien peut être changé dans l'admin.
 - Le relais n'écrit dans Odoo que la quantité comptée des lignes de stock, les pièces jointes des fiches et la création d'une alerte qualité (photos dans ses champs Photo 1/2/3), avec une liste blanche vérifiée dans `Odoo.gs`. Toute autre écriture (modification, suppression, ticket…) est refusée.

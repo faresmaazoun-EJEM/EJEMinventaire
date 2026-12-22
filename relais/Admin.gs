@@ -13,7 +13,7 @@ function adminDonnees(cle) {
   var invs = lire_('Inventaires').map(function (i) {
     var r = resume_(i); r.magasinier_id = i.magasinier_id;
     var d = i.recap ? JSON.parse(i.recap) : null;
-    r.nb = d ? { ecarts: d.ecarts.length, manquants: d.manquants.length, hors: d.hors.length, mouvements: d.mouvements.length, conformes: d.conformes } : null;
+    r.nb = d ? { ecarts: (d.nb || {}).ecarts || d.ecarts.length, manquants: (d.nb || {}).manquants || d.manquants.length, hors: (d.nb || {}).hors || d.hors.length, mouvements: (d.nb || {}).mouvements || d.mouvements.length, conformes: d.conformes } : null;
     if (i.statut === 'en_cours') r.zonesEtat = etatZones_(i);
     return r;
   }).reverse();
@@ -175,6 +175,7 @@ function adminRouvrirZone(cle, id, zone) {
   if (!i || i.statut !== 'en_cours') throw new Error('Seul un inventaire en cours peut être modifié');
   var p = partsDe_(id).filter(function (x) { return x.zone === zone; })[0];
   if (!p) throw new Error('Zone pas commencée');
+  if (i.a_recompter) majLigne_('Inventaires', 'id', id, { a_recompter: '', comptes2: '{}' });   // SS3 : la liste à recompter sera refaite
   majLigne_('Parts', 'id', p.id, { statut: 'en_cours', fin: '', maj: new Date(Date.now() - (PAUSE_MIN + 1) * 60000).toISOString() });
   return adminDonnees(cle);
 }

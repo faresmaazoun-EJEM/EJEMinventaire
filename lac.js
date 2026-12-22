@@ -1,11 +1,13 @@
-/* EJEM Stock – écrans du magasin Lac : zones, comptage en unités (scan ou recherche), recomptage, articles introuvables.
+/* EJEM Stock – écran de comptage du magasin Lac (zones, unités, scan ou recherche, recomptage, articles introuvables),
+ * repris pour le SS3 du dépôt (o.ss3) : là, app.js choisit la zone, les boutons comptent en cartons et la quantité reste en unités.
  * Reçoit les outils de app.js (caméra, appels, sons) ; ne montre jamais le stock Odoo ni un écart à l'équipe. */
 window.Lac = (o) => {
   const { A, L, api, attendre, esc, nf, stock, vignette, confirmer, activerSon, activite, bipOk, bipAlerte, fete, demarrerCamera, arreterCamera } = o;
   const $ = (id) => document.getElementById(id);
-  const PAS = [1, 10, 25, 50, 100];
+  const PAS = [1, 10, 25, 50, 100], PAS_CARTON = [1, 5, 10];
+  const ss3 = !!o.ss3, P = ss3 ? 'ss3_' : 'lac_';          // préfixe des actions du relais et des clés du téléphone
   let D = null;            // accueil
-  let R = null;            // articles : { p: {pid: [ref, nom, unité]}, code(fn), mots: [[pid, texte]] }
+  let R = null;            // articles : { p: {pid: [ref, nom, unité]}, code(fn), mots: [[pid, texte]], c: {pid: [tailles de carton]} (SS3) }
   let C = null;            // comptage ouvert
   let ecran = '', filtre = null, envoi = null;
 
@@ -21,14 +23,14 @@ window.Lac = (o) => {
   /* ---------- Articles : sur le téléphone, la recherche et le scan marchent sans réseau ---------- */
   const mots = (t) => String(t).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ø/g, '').split(/[^a-z0-9]+/).filter(Boolean);
   function poserRef(r) {
-    const codes = {}; Object.keys(r.codes).forEach((k) => { codes[k] = { p: r.codes[k][0], u: r.codes[k][1] }; });
-    R = { p: r.produits, code: L.indexCodes(codes), mots: Object.keys(r.produits).map((k) => [Number(k), mots(r.produits[k][0] + ' ' + r.produits[k][1]).join(' ')]) };
+    const codes = {}; Object.keys(r.codes).forEach((k) => { codes[k] = { p: r.codes[k][0], u: r.codes[k][1], g: r.codes[k][2] || '' }; });
+    R = { p: r.produits, c: r.cartons || {}, code: L.indexCodes(codes), mots: Object.keys(r.produits).map((k) => [Number(k), mots(r.produits[k][0] + ' ' + r.produits[k][1]).join(' ')]) };
   }
   async function chargerRef(force) {
-    const garde = JSON.parse(stock.get('lac_ref') || 'null');
+    const garde = JSON.parse(stock.get(P + 'ref') || 'null');
     if (!R && garde) poserRef(garde);
-    if (R && !force && Date.now() - Number(stock.get('lac_ref_le') || 0) < 30 * 60000) return;
-    const lu = api('lac_ref').then((r) => { const x = { produits: r.produits, codes: r.codes }; poserRef(x); stock.set('lac_ref', JSON.stringify(x)); stock.set('lac_ref_le', String(Date.now())); });
+    if (R && !force && Date.now() - Number(stock.get(P + 'ref_le') || 0) < 30 * 60000) return;
+    const lu = api(P + 'ref').then((r) => { const x = { produits: r.produits, codes: r.codes, cartons: r.cartons }; poserRef(x); stock.set(P + 'ref', JSON.stringify(x)); stock.set(P + 'ref_le', String(Date.now())); });
     if (R) lu.catch(() => { }); else await lu;       // déjà une liste : mise à jour en arrière-plan
   }
   function chercher(t, max) {
@@ -41,28 +43,37 @@ window.Lac = (o) => {
   /* ---------- Enregistrement : sur le téléphone tout de suite, sur le serveur toutes les 15 s ---------- */
   function garder() {
     if (!C) return;
-    stock.set('lac_c', JSON.stringify({ id: C.id, zone: C.zone, nom: C.nom, mode: C.mode, statut: C.statut, comptes: C.comptes, rec: C.rec, recomptes: C.recomptes, derniers: C.derniers, signaux: C.signaux, cur: C.cur, sale: C.sale }));
+    stock.set(cleC(C.id), JSON.stringify({ id: C.id, zone: C.zone, nom: C.nom, mode: C.mode, statut: C.statut, comptes: C.comptes, rec: C.rec, recomptes: C.recomptes, derniers: C.derniers, signaux: C.signaux, cur: C.cur, sale: C.sale, manquants: C.manquants, ou: C.ou }));
+    if (ss3) stock.set('ss3_der', C.id);
   }
+  // Au SS3, chaque zone a sa place dans le téléphone : prendre une autre zone sans réseau n'efface pas la première.
+  const cleC = (id) => ss3 ? 'ss3_c_' + id : 'lac_c';
+  const local = (id) => JSON.parse(stock.get(cleC(id)) || 'null');
+  function effacer(id) { stock.set(cleC(id), null); if (ss3 && stock.get('ss3_der') === id) stock.set('ss3_der', null); }
+  const sortir = () => { if (ss3) { C = null; ecran = ''; fermerFeuille(); o.retour(); } else zones(true); };
   function change() { C.sale = true; C.v++; garder(); voyant(); }
   function sync(force) {
     if (!C || (!C.sale && !force)) return Promise.resolve();
     if (envoi) return envoi;
     const c = C, v = c.v, sig = c.signaux.slice();
     const q = { id: c.id, signaux: sig }; if (c.statut === 'a_recompter') q.recomptes = c.recomptes; else q.comptes = c.comptes;
-    envoi = api('lac_sauver', q).then(() => {
+    envoi = api(P + 'sauver', q).then((r) => {
+      if (ss3 && r.recomptes) fusionner(c, r.recomptes);
       c.hl = false; c.signaux = c.signaux.filter((s) => !sig.includes(s)); if (c.v === v) c.sale = false;
       if (C === c) garder();
     }).catch((e) => { if (!perdu(e)) c.hl = true; }).finally(() => { envoi = null; voyant(); });
     return envoi;
   }
+  /** Second comptage partagé : ce que les collègues ont recompté arrive avec chaque enregistrement. */
+  function fusionner(c, l) { Object.keys(l).forEach((p) => { if (!c.recomptes[p] || (l[p].t || 0) > (c.recomptes[p].t || 0)) c.recomptes[p] = l[p]; }); }
   setInterval(() => sync(), 15000);
   window.addEventListener('online', () => sync());
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') { garder(); sync(); } });
   /** Zone reprise par quelqu'un d'autre : ce téléphone arrête ce comptage. */
   function perdu(e) {
     const m = /^REPRISE:(.*)/.exec(e.message || ''); if (!m) return false;
-    C = null; stock.set('lac_c', null); fermerFeuille();
-    if (ecran !== 'accueil') info('Zone reprise', m[1] + ' Ce qui était enregistré est gardé.', () => zones(true));
+    effacer(C ? C.id : ''); C = null; fermerFeuille();
+    if (ecran !== 'accueil') info('Zone reprise', m[1] + ' Ce qui était enregistré est gardé.', sortir);
     return true;
   }
   function voyant() {
@@ -76,7 +87,8 @@ window.Lac = (o) => {
     arreterCamera(); filtre = null; ecran = nom; A.innerHTML = html; window.scrollTo(0, 0);
     $('ret').onclick = () => { activite(); retour(); };
   }
-  const art = (pid, plus) => `<div class="lart"><span class="lv" data-ph="${pid}">${vignette(pid, () => photos(pid))}</span><div><b>${esc(ref(pid))}</b><small>${esc(nomA(pid))}</small>${plus || ''}</div></div>`;
+  // Longue liste (second comptage du SS3) : sans photos, sinon une demande au serveur par article.
+  const art = (pid, plus, leger) => `<div class="lart">${leger ? '' : `<span class="lv" data-ph="${pid}">${vignette(pid, () => photos(pid))}</span>`}<div><b>${esc(ref(pid))}</b><small>${esc(nomA(pid))}</small>${plus || ''}</div></div>`;
   function photos(pid) { document.querySelectorAll(`[data-ph="${pid}"]`).forEach((x) => { x.innerHTML = vignette(pid); }); }
   function feuille(html) {
     fermerFeuille(); const f = document.createElement('div'); f.className = 'modal lf';
@@ -138,10 +150,11 @@ window.Lac = (o) => {
     poser(r.comptage, r.derniers);
   }
   function poser(c, derniers) {
-    const l = JSON.parse(stock.get('lac_c') || 'null'), mien = l && l.id === c.id && l.sale && l.statut === c.statut;
+    const l = local(c.id), mien = l && l.id === c.id && l.sale && l.statut === c.statut;
     C = { id: c.id, zone: c.zone, nom: c.nom, mode: c.mode, statut: c.statut, comptes: {}, rec: c.aRecompter || c.rec || [], recomptes: mien ? l.recomptes : c.recomptes || {}, derniers: derniers || [],
-      signaux: mien ? l.signaux : c.signaux || [], cur: null, der: '', hist: [], sale: !!mien, v: 0, hl: false, r: null };
-    const src = mien ? l.comptes : c.comptes; Object.keys(src).forEach((p) => { C.comptes[p] = src[p].n ? { q: src[p].q, n: src[p].n } : { q: src[p].q }; });
+      signaux: mien ? l.signaux : c.signaux || [], cur: null, der: '', hist: [], sale: !!mien, v: 0, hl: false, r: null, manquants: c.manquants || [], ou: c.ou || {} };
+    if (ss3 && c.recomptes) fusionner(C, c.recomptes);
+    const src = mien ? l.comptes : c.comptes; Object.keys(src).forEach((p) => { C.comptes[p] = { q: src[p].q }; if (src[p].n) C.comptes[p].n = src[p].n; if (src[p].c) C.comptes[p].c = src[p].c; });
     const ks = Object.keys(C.comptes); C.cur = mien && l.cur && C.comptes[l.cur] ? l.cur : ks.length ? Number(ks[ks.length - 1]) : null;
     garder();
     if (C.statut === 'a_recompter') aRecompter(); else compter();
@@ -151,15 +164,30 @@ window.Lac = (o) => {
   const table = () => C.r ? C.r.t : C.comptes;            // C.r = article en cours de recomptage
   const nCpt = () => Object.keys(C.comptes).filter((p) => C.comptes[p].q > 0).length;
   function memo() { C.hist.push(JSON.stringify([C.cur, table(), C.der])); if (C.hist.length > 40) C.hist.shift(); }
-  function mettre(pid, q, der) {
-    memo(); const t = table(); t[pid] = { ...(t[pid] || {}), q: arr(Math.max(0, Math.min(9999999, q))) };
+  function mettre(pid, q, der, carton) {
+    memo(); const t = table(); t[pid] = { ...(t[pid] || {}), q: arr(Math.max(0, Math.min(9999999, q))) }; if (carton) t[pid].c = carton;
     C.cur = pid; C.der = der; if (!C.r) change(); carte();
+  }
+  /** SS3 : unités par carton de l'article. Plusieurs cartons dans Odoo : celui scanné ou touché, sinon rien. */
+  const taille = (pid) => { const l = (ss3 && R.c[pid]) || [], x = table()[pid]; return x && l.includes(x.c) ? x.c : l.length === 1 ? l[0] : 0; };
+  /** « 10 cartons de 250 = 2 500 unités », « 10 cartons de 250 + 30 = 2 530 unités ». */
+  function enCartons(q, t) {
+    if (!t) return '';
+    const n = Math.floor(q / t + 1e-9), r = arr(q - n * t);
+    return n ? pluriel(n, 'carton', 'cartons') + ' de ' + nf(t, 3) + (r ? ' + ' + nf(r, 3) : '') + ' = ' + nf(q, 3) + ' unités' : 'Moins d\'un carton (carton de ' + nf(t, 3) + ')';
+  }
+  /** Article fini : la carte se vide pour le suivant. Jamais obligatoire, tout est déjà enregistré. */
+  function suivant() {
+    if (!poserSaisie()) return;
+    const pid = C.cur, q = (table()[pid] || {}).q;
+    if (!q) { toast('Mets la quantité, ou touche Enlever'); return $('lqte').focus(); }
+    memo(); C.cur = null; C.der = ''; dire(''); garder(); carte(); toast('✓ ' + ref(pid) + ' : ' + nf(q, 3)); window.scrollTo(0, 0);
   }
   function compter() {
     const rec = C.r;
-    page('compter', tete(rec ? 'Deuxième comptage' : C.nom, rec ? esc(C.nom) : '<span id="lvoy"></span>') + `<div class="scr comptage">
+    page('compter', tete(rec ? 'Deuxième comptage' : C.nom, (ss3 && C.mode === 'essai' ? 'MODE ESSAI · ' : '') + (rec ? esc(C.nom) : '<span id="lvoy"></span>')) + `<div class="scr comptage">
       <div class="cam bas"><video id="video" playsinline muted></video><div class="viseur"></div><button id="torche" class="torche" hidden aria-label="Lampe">🔦</button></div>
-      <div id="msg"></div>${rec ? '' : '<button class="in lrech" id="lcher">🔍 Ou cherche un article</button>'}<div id="der"></div></div>
+      <div id="msg"></div>${rec ? ouDe(rec.pid) : '<button class="in lrech" id="lcher">🔍 Ou cherche un article</button>'}<div id="der"></div></div>
       <div class="lpied">${rec ? '<button class="btn" id="lval">Valider ce comptage</button>' : '<button class="btn sec" id="llis"></button><button class="btn sec" id="lfin">Terminer la zone</button>'}</div>`,
     () => {
       if (rec) return confirmer('Quitter ce comptage ?', 'Cet article restera à recompter.', 'Quitter', 'Rester', (oui) => { if (oui) { C.r = null; aRecompter(); } });
@@ -171,11 +199,13 @@ window.Lac = (o) => {
     demarrerCamera($('video'), scan);
     carte(); voyant();
   }
+  const ouDe = (pid) => ss3 ? `<div class="alert info">Compte-le dans tout le SS3.${C.ou[pid] ? ' ' + ouTexte(pid) : ''}</div>` : '';
+  const ouTexte = (pid) => (C.manquants.includes(pid) ? 'D\'habitude en zone ' : 'Compté en zone ') + C.ou[pid].map(esc).join(', ') + '.';
   async function quitterZone() {
     const c = C; garder();
-    if (!Object.keys(c.comptes).length) { try { await attendre('Un instant…', () => api('lac_sauver', { id: c.id, abandon: true })); } catch { } stock.set('lac_c', null); }
+    if (!Object.keys(c.comptes).length) { try { await attendre('Un instant…', () => api(P + 'sauver', { id: c.id, abandon: true })); } catch { } effacer(c.id); }
     else await attendre('Enregistrement…', () => sync(true));
-    zones(true);
+    sortir();
   }
   /** Un code lu : son contenu s'ajoute. Le même code compte à nouveau quand il a quitté l'image. */
   function scan(code, douchette) {
@@ -186,8 +216,12 @@ window.Lac = (o) => {
     if (C.r) {
       if (!x || x.p !== C.r.pid) { bipAlerte(); return dire('bad', 'Ce n\'est pas cet article', x ? ref(x.p) : code); }
     } else if (!x) { bipAlerte(); return inconnu(code); }
+    if (x.g === 'palette' || x.g === 'autre') {
+      bipAlerte(); if (!table()[x.p]) mettre(x.p, 0, 'Mets la quantité'); else { C.cur = x.p; C.der = ''; carte(); }
+      return x.g === 'palette' ? dire('warn', 'Étiquette de palette', 'Rien n\'est ajouté. Scanne les cartons, ou tape la quantité.') : dire('warn', 'Ce code n\'est ni un carton ni un sac', 'Rien n\'est ajouté. Tape la quantité, le bureau verra la fiche à corriger.');
+    }
     bipOk(); dire('');
-    mettre(x.p, ((table()[x.p] || {}).q || 0) + x.u, 'Scanné : +' + nf(x.u, 3));
+    mettre(x.p, ((table()[x.p] || {}).q || 0) + x.u, 'Scanné : ' + (x.g ? '1 ' + x.g + ', ' : '') + '+' + nf(x.u, 3), x.g === 'carton' ? x.u : 0);
   }
   function dire(type, titre, texte) { const m = $('msg'); if (m) m.innerHTML = type ? `<div class="alert ${type}"><b>${esc(titre)}</b><br>${esc(texte)}</div>` : ''; }
   function inconnu(code) {
@@ -207,24 +241,36 @@ window.Lac = (o) => {
   }
   function carte() {
     const z = $('der'); if (!z || !C) return;
-    if ($('llis')) { const n = Object.keys(C.comptes).length; $('llis').textContent = 'Voir la liste (' + n + ')'; $('lfin').disabled = !nCpt(); $('llis').disabled = !n; }
+    if ($('llis')) { const n = Object.keys(C.comptes).length; $('llis').textContent = 'Voir la liste (' + n + ')'; $('lfin').disabled = !ss3 && !nCpt(); $('llis').disabled = !n; }
     const pid = C.cur, x = pid && table()[pid];
-    if (!x) { z.innerHTML = `<div class="c mut centre">Scanne un code ou cherche un article pour commencer.</div>${C.hist.length ? '<button class="btn sec" id="lann">↶ Annuler</button>' : ''}`; if ($('lann')) $('lann').onclick = annuler; return; }
-    const u = un(pid);
+    if (!x) { z.innerHTML = `<div class="c mut centre">Scanne un code ou cherche ${Object.keys(C.comptes).length ? 'l\'article suivant' : 'un article pour commencer'}.</div>${C.hist.length ? '<button class="btn sec" id="lann">↶ Annuler</button>' : ''}`; if ($('lann')) $('lann').onclick = annuler; return; }
+    const u = un(pid), t = taille(pid), pas = t ? PAS_CARTON : PAS, tailles = (ss3 && R.c[pid]) || [];
     z.innerHTML = `<div class="c lcarte">${art(pid)}
       <label for="lqte">${u ? 'Quantité comptée (' + esc(u) + ')' : 'Unités comptées'}</label>
       <input class="lqte" id="lqte" data-pid="${pid}" inputmode="decimal" autocomplete="off" value="${nf(x.q, 3)}">
+      ${t ? `<div class="lcart" id="lcart">${enCartons(x.q, t)}</div>` : ''}
       <div class="row"><span class="mut">${esc(C.der)}</span>${C.hist.length ? '<button class="btn sec petit" id="lann">↶ Annuler</button>' : ''}</div>
-      <div class="lpm">${PAS.map((n) => `<button class="p" data-pm="${n}">+${n}</button>`).join('')}${PAS.map((n) => `<button data-pm="-${n}">−${n}</button>`).join('')}</div>
+      ${tailles.length > 1 ? `<div class="ltail"><span>Quel carton ?</span>${tailles.map((n) => `<button class="btn ${n === t ? '' : 'sec'} petit" data-tc="${n}" aria-pressed="${n === t}">${nf(n, 3)}</button>`).join('')}</div>` : ''}
+      ${ss3 ? `<div class="lsur">${t ? 'Cartons de ' + nf(t, 3) : 'Unités'}</div>` : ''}
+      <div class="lpm ${t ? 'trois' : ''}">${pas.map((n) => `<button class="p" data-pm="${n}">+${n}</button>`).join('')}${pas.map((n) => `<button data-pm="-${n}">−${n}</button>`).join('')}</div>
+      ${C.r ? '' : '<button class="btn" id="lsuiv">Suivant ›</button>'}
       ${C.r ? '' : `<div class="g2"><button class="btn sec" id="lnote">${x.n ? 'Changer la note' : 'Ajouter une note'}</button><button class="btn sec rougebord" id="lote">Enlever</button></div>${x.n ? `<div class="mut">Note : ${esc(x.n)}</div>` : ''}`}</div>`;
     const i = $('lqte');
     i.onfocus = () => i.select(); i.oninput = () => { i.dataset.touche = '1'; };
     i.onkeydown = (e) => { if (e.key === 'Enter') i.blur(); };
     i.onblur = (e) => { if (!(e.relatedTarget && e.relatedTarget.tagName === 'BUTTON')) poserSaisie(); };
-    A.querySelectorAll('[data-pm]').forEach((b) => b.onclick = () => { activite(); if (!poserSaisie()) return; const n = Number(b.dataset.pm), q = table()[pid].q; if (n < 0 && !q) return; mettre(pid, q + n, n > 0 ? 'Ajouté : +' + n : 'Enlevé : −' + Math.min(-n, q)); });
+    A.querySelectorAll('[data-pm]').forEach((b) => b.onclick = () => { activite(); if (!poserSaisie()) return; const n = Number(b.dataset.pm), q = table()[pid].q; if (n < 0 && !q) return; if (t) return cartons(pid, n, t); mettre(pid, q + n, n > 0 ? 'Ajouté : +' + n : 'Enlevé : −' + Math.min(-n, q)); });
+    A.querySelectorAll('[data-tc]').forEach((b) => b.onclick = () => { if (!poserSaisie()) return; memo(); table()[pid].c = Number(b.dataset.tc); if (!C.r) change(); carte(); });
+    if ($('lsuiv')) $('lsuiv').onclick = suivant;
     if ($('lann')) $('lann').onclick = annuler;
     if ($('lnote')) $('lnote').onclick = () => { if (poserSaisie()) note(pid); };
     if ($('lote')) $('lote').onclick = () => oter(pid);
+  }
+  /** Boutons du SS3 : des cartons entiers. On n'enlève jamais plus de cartons qu'il n'y en a : les unités à part restent. */
+  function cartons(pid, n, t) {
+    const q = table()[pid].q, k = n > 0 ? n : -Math.min(-n, Math.floor(q / t + 1e-9));
+    if (!k) return toast('Moins d\'un carton : tape les unités');
+    mettre(pid, q + k * t, (k > 0 ? 'Ajouté : +' : 'Enlevé : −') + pluriel(Math.abs(k), 'carton', 'cartons'), t);
   }
   function annuler() {
     const h = C.hist.pop(); if (!h) return;
@@ -262,7 +308,7 @@ window.Lac = (o) => {
     $('lcont').onclick = compter;
     const voir = () => {
       const m = mots($('lfil').value), l = Object.keys(C.comptes).filter((p) => { const x = mots(ref(p) + ' ' + nomA(p)).join(' '); return m.every((w) => x.includes(w)); }).sort((a, b) => ref(a).localeCompare(ref(b)));
-      $('lli').innerHTML = l.map((p) => `<div class="c lli">${art(p, C.comptes[p].n ? `<small>Note : ${esc(C.comptes[p].n)}</small>` : '')}<button class="btn sec" data-c="${p}"><strong>${nf(C.comptes[p].q, 3)}</strong>Changer</button><button class="btn sec rougebord" data-o="${p}" aria-label="Enlever ${esc(ref(p))}">🗑</button></div>`).join('') || '<p class="mut centre">Aucun article.</p>';
+      $('lli').innerHTML = l.map((p) => `<div class="c lli">${art(p, (taille(p) && C.comptes[p].q ? `<small>${enCartons(C.comptes[p].q, taille(p))}</small>` : '') + (C.comptes[p].n ? `<small>Note : ${esc(C.comptes[p].n)}</small>` : ''), ss3 && l.length > 30)}<button class="btn sec" data-c="${p}"><strong>${nf(C.comptes[p].q, 3)}</strong>Changer</button><button class="btn sec rougebord" data-o="${p}" aria-label="Enlever ${esc(ref(p))}">🗑</button></div>`).join('') || '<p class="mut centre">Aucun article.</p>';
       $('lli').querySelectorAll('[data-c]').forEach((b) => b.onclick = () => { C.cur = Number(b.dataset.c); C.der = ''; compter(); });
       $('lli').querySelectorAll('[data-o]').forEach((b) => b.onclick = () => confirmer('Enlever cet article ?', ref(b.dataset.o) + ' : ' + nf(C.comptes[b.dataset.o].q, 3) + ' comptées.', 'Enlever', 'Garder', (oui) => { if (oui) { oter(b.dataset.o); if (Object.keys(C.comptes).length) voir(); else compter(); } }));
     };
@@ -273,22 +319,25 @@ window.Lac = (o) => {
   function verifier() {
     if (!poserSaisie()) return;
     const n = nCpt(), vides = Object.keys(C.comptes).filter((p) => !(C.comptes[p].q > 0)), oublis = C.derniers.filter((p) => !C.comptes[p]);
-    const bloc = (l) => l.map((p) => `<button class="c lres" data-p="${p}">${art(p)}</button>`).join('');
+    const bloc = (l) => l.map((p) => `<button class="c lres" data-p="${p}">${art(p, '', ss3 && l.length > 30)}</button>`).join('');
     page('verifier', tete('Terminer la zone ?', esc(C.nom)) + `<div class="scr"><div class="c centre"><div class="big">${n}</div>${n > 1 ? 'articles comptés' : 'article compté'}</div>
       ${vides.length ? `<div class="alert warn"><b>${vides.length > 1 ? 'Ces articles n\'ont' : 'Cet article n\'a'} pas de quantité.</b> Touche pour la mettre, sinon il ne compte pas.</div>${bloc(vides)}` : ''}
       ${oublis.length ? `<div class="alert warn"><b>${pluriel(oublis.length, 'article oublié', 'articles oubliés')} ?</b> ${oublis.length > 1 ? 'Ils étaient' : 'Il était'} dans cette zone la dernière fois. Touche pour compter.</div>${bloc(oublis)}` : ''}</div>
       <div class="lpied v"><button class="btn ${oublis.length || vides.length ? '' : 'sec'}" id="lcont">Continuer à compter</button><button class="btn ${oublis.length || vides.length ? 'sec' : ''}" id="lok">J'ai tout compté</button></div>`, compter);
-    $('lcont').onclick = compter; $('lok').onclick = finir;
+    $('lcont').onclick = compter; $('lok').onclick = () => n ? finir() : confirmer('Zone vide ?', 'Tu n\'as compté aucun article dans cette zone.', 'Oui, zone vide', 'Continuer', (oui) => { if (oui) finir(); });
     A.querySelectorAll('[data-p]').forEach((b) => b.onclick = () => { const p = Number(b.dataset.p); if (C.comptes[p]) { C.cur = p; C.der = 'Mets la quantité'; } else mettre(p, 0, 'Mets la quantité'); compter(); });
   }
   async function finir() {
     activite(); if (envoi) await envoi; if (!C) return;
-    let r; try { r = await attendre('Vérification…', () => api('lac_finir', { id: C.id, comptes: C.comptes, signaux: C.signaux })); }
+    let r; try { r = await attendre('Vérification…', () => api(P + 'finir', { id: C.id, comptes: C.comptes, signaux: C.signaux })); }
     catch (e) { if (!perdu(e)) info('Pas encore terminé', texteErreur(e)); return; }
-    if (r.fini) return termine(r);
+    if (r.fini) return ss3 ? fermeture(r) : termine(r);
     stock.set('lac_c', null); poser(r.comptage, C.derniers);
   }
+  /** SS3 : zone finie ou inventaire terminé, la suite est dans app.js. */
+  function fermeture(r) { const x = { nom: C.nom, zone: C.zone, n: nCpt() }; effacer(C.id); C = null; ecran = ''; o.fini(r, x); }
   function aRecompter() {
+    if (ss3) return second();
     const n = C.rec.filter((p) => !C.recomptes[p]).length, l = C.rec.length;
     page('recompter', tete(C.nom, 'À recompter') + `<div class="scr"><div class="alert info">Recompte ${l > 1 ? 'ces ' + l + ' articles' : 'cet article'} une deuxième fois. Ensuite, la zone est terminée.</div>
       ${C.rec.map((p) => { const f = C.recomptes[p]; return `<div class="c lli">${art(p, f ? `<span class="pill ok">✓ Recompté : ${nf(f.q, 3)}</span>` : '')}<button class="btn ${f ? 'sec' : ''}" data-p="${p}">${f ? 'Refaire' : 'Recompter'}</button></div>`; }).join('')}</div>
@@ -297,18 +346,34 @@ window.Lac = (o) => {
     A.querySelectorAll('[data-p]').forEach((b) => b.onclick = () => { const p = Number(b.dataset.p); activerSon(); C.r = { pid: p, t: { [p]: { q: 0 } } }; C.cur = p; C.hist = []; C.der = 'Repars de zéro'; compter(); });
     $('lenv').onclick = envoyer;
   }
+  /** Second comptage du SS3 : les écarts, puis les articles attendus que personne n'a comptés. Plusieurs personnes peuvent se partager la liste. */
+  function second() {
+    const reste = C.rec.filter((p) => !C.recomptes[p]).length, ec = C.rec.filter((p) => !C.manquants.includes(p)), leger = C.rec.length > 30;
+    const lig = (p, bouton) => { const f = C.recomptes[p]; return `<div class="c lli">${art(p, (C.ou[p] ? `<small>${ouTexte(p)}</small>` : '') + (f ? `<span class="pill ok">✓ ${f.q ? nf(f.q, 3) + ' unités' : 'Pas trouvé'}</span>` : ''), leger)}<button class="btn ${f ? 'sec' : ''}" data-p="${p}">${f ? 'Refaire' : bouton}</button></div>`; };
+    const bloc = (t, a, l, b) => l.length ? `<div class="alert info"><b>${t} (${l.length})</b><br>${a}</div>${l.sort((x, y) => !!C.recomptes[x] - !!C.recomptes[y] || ref(x).localeCompare(ref(y))).map((p) => lig(p, b)).join('')}` : '';
+    page('recompter', tete('Second comptage', esc(C.nom)) + `<div class="scr">${essai()}
+      ${C.rec.length ? '' : '<div class="alert ok"><b>Rien à recompter.</b> Tu peux terminer.</div>'}
+      ${bloc('À recompter', 'Recompte ces articles une deuxième fois, dans tout le SS3.', ec, 'Recompter')}
+      ${bloc('Pas encore comptés', 'Cherche ces articles. Si tu ne trouves pas un article, valide 0 : rien n\'est mis à 0 dans Odoo.', C.manquants.slice(), 'Compter')}
+      ${C.rec.length ? '<button class="lien" id="maj">Actualiser (comptages des collègues)</button>' : ''}</div>
+      <div class="lpied"><button class="btn" id="lenv" ${reste ? 'disabled' : ''}>${reste ? 'Encore ' + nArt(reste) + ' à recompter' : 'Terminer l\'inventaire du SS3'}</button></div>`,
+    async () => { garder(); await attendre('Enregistrement…', () => sync()); sortir(); });
+    A.querySelectorAll('[data-p]').forEach((b) => b.onclick = () => { const p = Number(b.dataset.p); activerSon(); C.r = { pid: p, t: { [p]: { q: 0 } } }; C.cur = p; C.hist = []; C.der = 'Repars de zéro'; compter(); });
+    if ($('maj')) $('maj').onclick = async () => { await attendre('Actualisation…', () => sync(true)); if (C && ecran === 'recompter') second(); };
+    $('lenv').onclick = envoyer;
+  }
   function validerRec() {
     if (!poserSaisie()) return;
     const { pid, t } = C.r, q = t[pid].q;
-    const ok = () => { C.recomptes[pid] = { q }; C.r = null; C.hist = []; change(); sync(); aRecompter(); };
+    const ok = () => { C.recomptes[pid] = ss3 ? { q, t: Date.now() } : { q }; C.r = null; C.hist = []; change(); sync(); aRecompter(); };
     if (q > 0) return ok();
-    confirmer('Aucun dans cette zone ?', ref(pid) + ' : tu confirmes qu\'il n\'y en a pas ici.', 'Oui, 0', 'Continuer', (oui) => { if (oui) ok(); });
+    confirmer(ss3 ? 'Article pas trouvé ?' : 'Aucun dans cette zone ?', ref(pid) + (ss3 ? ' : tu l\'as cherché dans tout le SS3.' : ' : tu confirmes qu\'il n\'y en a pas ici.'), ss3 ? 'Pas trouvé' : 'Oui, 0', 'Continuer', (oui) => { if (oui) ok(); });
   }
   async function envoyer() {
     activite(); if (envoi) await envoi; if (!C) return;
-    let r; try { r = await attendre('Envoi de la zone…', () => api('lac_envoyer', { id: C.id, recomptes: C.recomptes })); }
+    let r; try { r = await attendre(ss3 ? 'Envoi du récap…' : 'Envoi de la zone…', () => api(P + 'envoyer', { id: C.id, recomptes: C.recomptes })); }
     catch (e) { if (!perdu(e)) info('Pas encore envoyé', texteErreur(e)); return; }
-    termine(r);
+    ss3 ? fermeture(r) : termine(r);
   }
   function termine(r) {
     const nom = C.nom, mode = C.mode; C = null; stock.set('lac_c', null);
@@ -343,9 +408,11 @@ window.Lac = (o) => {
   }
 
   return {
+    /** SS3 : zone ou second comptage ouvert par app.js. */
+    async commencer(d) { try { await attendre('Liste des articles…', () => chargerRef()); } catch (e) { return info('Liste des articles non chargée', texteErreur(e), o.retour); } poser(d.comptage, d.derniers); },
     accueil, scan, scanActif: () => ecran === 'compter' && !!C,
     /** Comptage gardé sur le téléphone quand l'accueil ne se charge pas (pas de réseau). */
-    horsLigne() { const l = JSON.parse(stock.get('lac_c') || 'null'); return l && stock.get('lac_ref') ? { nom: l.nom, reprendre() { if (!R) poserRef(JSON.parse(stock.get('lac_ref'))); poser({ ...l, aRecompter: l.rec }, l.derniers); C.sale = true; } } : null; },
+    horsLigne() { const l = local(stock.get('ss3_der')); return l && stock.get(P + 'ref') ? { nom: l.nom, reprendre() { if (!R) poserRef(JSON.parse(stock.get(P + 'ref'))); poser({ ...l, aRecompter: l.rec }, l.derniers); C.sale = true; } } : null; },
     async fermer() { if (C && !C.r) poserSaisie(); garder(); try { await sync(); } catch { } C = null; ecran = ''; fermerFeuille(); },
     oublier() { ecran = ''; }
   };
