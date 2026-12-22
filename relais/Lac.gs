@@ -414,7 +414,7 @@ function lacEnvoyer_(m, q) {
 }
 
 function lacTerminer_(m, c, comptes, recomptes, rec) {
-  var v = LockService.getScriptLock(); v.waitLock(20000);
+  var v = verrou_();
   try {
     // Double appui ou deuxième envoi pendant que le premier travaille : on ne fait rien deux fois.
     var act = trouver_('LacComptages', 'id', c.id);

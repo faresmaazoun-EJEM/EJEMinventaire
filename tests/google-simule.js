@@ -234,7 +234,7 @@ function google() {
   };
   vm.createContext(ctx);
   ['Metier.gs', 'Code.gs', 'Odoo.gs', 'Pdf.gs', 'Admin.gs', 'Controle.gs', 'Reception.gs', 'Kpi.gs', 'Rappel.gs', 'Verif.gs', 'Haccp.gs', 'Equipe.gs', 'Push.gs', 'Fournisseurs.gs', 'AlerteQualite.gs', 'Lac.gs', 'Ss3.gs', 'Personnel.gs', 'Qualite.gs'].forEach((f) => vm.runInContext(fs.readFileSync(__dirname + '/../relais/' + f, 'utf8'), ctx));
-  ctx.appel = (q) => JSON.parse(ctx.doPost({ postData: { contents: JSON.stringify(q) } }).t);
+  ctx.appel = (q) => (ctx.MEMO_ && Object.assign(ctx.MEMO_, { ss: null, f: {}, d: {} }), JSON.parse(ctx.doPost({ postData: { contents: JSON.stringify(q) } }).t));
   Object.assign(ctx, { mails, feuilles, props, odoo, fichiers, dossiers, cache });
   return ctx;
 }
