@@ -52,6 +52,8 @@ const google = require('./google-simule');
   await p.click('#lann'); assert.equal(await val(), '350');
   await p.fill('#lqte', '90'); await p.click('[data-pm="10"]'); assert.equal(await val(), '100');
   await p.click('#lnote'); await p.fill('#lnt', '2 abîmés'); await p.click('#lnok'); await dit('Note : 2 abîmés'); await p.waitForTimeout(600); await shot('l04-comptage');
+  // Suivant (facultatif) : la carte se vide, la quantité reste, Annuler y revient.
+  await p.click('#lsuiv'); await dit('l\'article suivant'); assert.equal(await p.locator('#lqte').count(), 0); await p.click('#lann'); assert.equal(await val(), '100');
   // Recherche sans réseau, code inconnu.
   coupe = true; await p.click('#lcher'); await p.fill('#lq', 'bol kraft'); await p.waitForSelector('#lres [data-p="104"]'); await shot('l05-recherche'); await p.click('#lres [data-p="104"]'); await p.click('[data-pm="100"]'); assert.equal(await val(), '100');
   await scan('INCONNU-1'); await dit('Code inconnu'); await p.fill('#lq2', 'article c'); await shot('l06-inconnu'); await p.click('#lres2 [data-p="102"]'); await p.fill('#lqte', '5'); await p.press('#lqte', 'Enter');

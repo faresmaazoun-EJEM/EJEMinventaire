@@ -69,8 +69,8 @@ function scoresEquipe_(mois) {
     n: { av: k ? k.k4.n + '/' + k.k4.t : '', ex: k ? k.k7.n + ' fiche(s)' : '', rap: jourMeme + '/' + fiches.length } };
   // Inventaire : zones comptées / 12 ; articles sans écart ; zones comptées avant le 20.
   var ci = compteurInventaire_(mois), conf = 0, ecarts = 0;
-  lire_('Inventaires').filter(function (i) { return i.statut === 'termine' && i.fin && moisDe_(i.fin) === mois; }).forEach(function (i) {
-    try { var r = JSON.parse(i.recap || '{}'); conf += Number(r.conformes || 0); ecarts += (r.ecarts || []).length; } catch (e) { /* récap illisible */ }
+  lire_('Inventaires').filter(function (i) { return i.statut === 'termine' && i.fin && !essaiSs3_(i) && moisDe_(i.fin) === mois; }).forEach(function (i) {
+    try { var r = JSON.parse(i.recap || '{}'); conf += Number(r.conformes || 0); ecarts += (r.nb ? r.nb.ecarts : (r.ecarts || []).length); } catch (e) { /* récap illisible */ }
   });
   var avant = ci.zones.filter(function (z) { return z.fait && jourDuMois_(z.date) <= INVENTAIRE_AVANT_LE; }).length;
   var inventaire = { av: pc_(ci.faites, ci.total), ex: pc_(conf, conf + ecarts), rap: pc_(avant, ci.total),
@@ -155,7 +155,7 @@ function historiqueStock_(m, q) {
     .map(function (r) { return { id: r.id, titre: r.fournisseur, nom: r.nom, date: r.fin, score: r.score === '' || r.score === undefined ? null : Number(r.score), signale: !!r.signalement, pdf: !!r.pdf_id }; }) };
   if (q.type === 'inventaire') return { lignes: lire_('Inventaires').filter(function (i) { return i.statut === 'termine' && i.fin && i.fin >= lim; }).sort(function (a, b) { return a.fin < b.fin ? 1 : -1; })
     .map(function (i) { var r = {}; try { r = JSON.parse(i.recap || '{}'); } catch (e) { r = {}; }
-      return { id: i.id, titre: libelleInv_(i), nom: i.nom, date: i.fin, ecarts: (r.ecarts || []).length, conformes: Number(r.conformes || 0), essai: i.mode !== 'reel', pdf: !!i.pdf_id }; }) };
+      return { id: i.id, titre: libelleInv_(i), nom: i.nom, date: i.fin, ecarts: i.emplacement === 'SS3' ? null : (r.ecarts || []).length, conformes: Number(r.conformes || 0), essai: i.mode !== 'reel', bureau: i.emplacement === 'SS3', pdf: !!i.pdf_id && i.emplacement !== 'SS3' }; }) };
   throw new Error('Historique inconnu');
 }
 /** PDF d'une fiche de réception ou d'un rapport d'inventaire : seulement un PDF connu de l'appli. */
@@ -164,6 +164,7 @@ function docPdf_(m, q) {
   if (!onglet) throw new Error('Document inconnu');
   var r = trouver_(onglet, 'id', String(q.id || ''));
   if (!r || !r.pdf_id) throw new Error('Pas de PDF pour ce document');
+  if (q.type === 'inventaire') rapportOuvert_(r);
   return pdfB64_(DriveApp.getFileById(r.pdf_id).getBlob());
 }
 
@@ -188,7 +189,7 @@ function pdfJournal_(mois, s, sc, par) {
   ctl.forEach(function (c) { var x = parMag[c.nom] = parMag[c.nom] || [0, 0]; x[0]++; if (c.statut !== 'conforme') x[1]++; });
   var recs = lire_('Receptions').filter(function (r) { return r.fin && moisDe_(r.fin) === mois; }).sort(function (a, b) { return a.fin < b.fin ? -1 : 1; });
   var ci = compteurInventaire_(mois);
-  var invs = lire_('Inventaires').filter(function (i) { return i.statut === 'termine' && i.fin && moisDe_(i.fin) === mois; });
+  var invs = lire_('Inventaires').filter(function (i) { return i.statut === 'termine' && i.fin && !essaiSs3_(i) && moisDe_(i.fin) === mois; });
   var k = s.kpi, kp = m_('pointage');
   var errLiv = kp && kp.criteres[1] && kp.criteres[1].v !== null ? Math.round((100 - kp.criteres[1].v) * 10) / 10 : null;
   var kpis = [['Réalisation des contrôles BPH', k.bph, ' %'], ['Conformité hygiène des locaux', k.hyg, ' %'], ['Constats de nuisibles', k.nuis, ''], ['Anomalies corrigées à temps', k.anos, ' %'], ['Passages prestataires à l’heure', k.presta, ' %']];

@@ -92,9 +92,11 @@ function libelleInv_(inv) {
   return 'Inventaire ' + inv.emplacement + ((inv.type || 'total') === 'zone' ? ' – zone' + (zs.length > 1 ? 's ' : ' ') + zs.join(', ') : '');
 }
 
+function motUnite_(u) { return u === 'unite' ? 'articles' : u === 'carton' ? 'cartons' : 'palettes'; }
+
 /** Construit le PDF du récap (blob). */
 function creerPdf_(inv, r) {
-  var essai = inv.mode !== 'reel', U = r.unite === 'carton' ? 'Cartons' : 'Palettes';
+  var essai = inv.mode !== 'reel', ss3 = r.unite === 'unite', U = ss3 || r.unite === 'carton' ? 'Cartons' : 'Palettes', T = ss3 ? 'Articles' : U;
   var colsEcart = [['Réf.', function (l) { return l.ref; }], ['Article', function (l) { return l.nom; }],
     [U + ' Odoo', function (l) { return nb_(l.odooPal); }], [U + ' comptés', function (l) { return nb_(l.comptePal); }],
     ['Unités Odoo', function (l) { return nb_(l.odooU); }], ['Unités comptées', function (l) { return nb_(l.compteU); }]];
@@ -107,11 +109,11 @@ function creerPdf_(inv, r) {
     '<h1>' + esc_(libelleInv_(inv)) + '</h1><p>Inventaire n° ' + esc_(inv.id) + '</p>' +
     '<p><span class="k"><b>Magasinier(s) :</b> ' + esc_(inv.nom) + '</span><span class="k"><b>Début :</b> ' + dateFr_(inv.debut) +
     '</span><span class="k"><b>Fin :</b> ' + dateFr_(inv.fin) + '</span><span class="k"><b>Durée :</b> ' + duree_(inv.debut, inv.fin) + '</span></p>' +
-    '<p><span class="k"><b>' + U + ' comptés :</b> ' + r.palettes + ' / ' + (r.attendu || '–') + ' attendus</span>' +
+    '<p><span class="k"><b>' + T + ' comptés :</b> ' + r.palettes + ' / ' + (r.attendu || '–') + ' attendus</span>' +
     '<span class="k"><b>Articles conformes :</b> ' + r.conformes + '</span><span class="k"><b>Points à voir :</b> ' + r.points + '</span></p>' +
-    '<p>' + esc_(odoo) + (inv.odoo === 'envoye' ? ' Contrôle après envoi : Odoo relu, quantités et dates conformes.' : '') + '</p>' +
+    '<p>' + esc_(odoo) + (inv.odoo === 'envoye' ? ' Contrôle après envoi : Odoo relu, quantités et dates conformes.' : '') + (ss3 ? ' Comptage en unités. La colonne « Cartons » utilise le conditionnement carton d\'Odoo.' : '') + '</p>' +
     (r.controle && r.controle.length ? '<h2 style="color:#c0392b">Anomalies du contrôle Odoo après envoi (' + r.controle.length + ')</h2><ul>' + r.controle.map(function (a) { return '<li>' + esc_(a) + '</li>'; }).join('') + '</ul>' : '') +
-    tableau_('Par zone', r.parZone || [], [['Zone', function (l) { return l.zone; }], ['Magasinier', function (l) { return l.nom; }], [U, function (l) { return nb_(l.n); }]], '#714B67') +
+    tableau_('Par zone', r.parZone || [], [['Zone', function (l) { return l.zone; }], ['Magasinier', function (l) { return l.nom; }], [T, function (l) { return nb_(l.n); }]], '#714B67') +
     tableau_('Écarts', r.ecarts, colsEcart, '#c0392b') +
     tableau_('Non comptés (rien envoyé dans Odoo, à vérifier)', r.manquants, colsEcart, '#c0392b') +
     tableau_('Scannés ici mais rangés ailleurs dans Odoo', r.hors, colsHors, '#d35400') +
@@ -119,6 +121,7 @@ function creerPdf_(inv, r) {
     tableau_('Corrigés à la main par le magasinier (−/+ ou retrait)', r.corriges || [], colsEcart.slice(0, 2).concat([
       [U + ' finaux', function (l) { return nb_(l.comptePal); }], ['Unités finales', function (l) { return nb_(l.compteU); }],
       ['Corrections', function (l) { return nb_(l.corrections); }]]), '#7f6000') +
+    tableau_('Notes des magasiniers', r.notes || [], [['Réf.', function (l) { return l.ref; }], ['Article', function (l) { return l.nom; }], ['Zone', function (l) { return l.zone; }], ['Note', function (l) { return l.note; }]], '#714B67') +
     (r.points ? '' : '<h2 style="color:#017E84">Aucun écart : tout est conforme.</h2>') +
     (r.nonComptes90 ? '<p><b>Rappel :</b> ' + r.nonComptes90 + ' article(s) en stock dans ' + esc_(inv.emplacement) + ' n\'ont pas été comptés depuis plus de ' + NON_COMPTE_JOURS + ' jours (liste dans la page admin).</p>' : '') +
     '</body></html>';
@@ -137,9 +140,9 @@ function envoyerMail_(inv, r, pdf) {
   MailApp.sendEmail({
     to: dest,
     subject: (essai ? '[ESSAI] ' : '') + libelleInv_(inv) + ' – ' + inv.nom + ' – ' + dateFr_(inv.fin) +
-      ' – ' + r.palettes + '/' + (r.attendu || '?') + (r.unite === 'carton' ? ' cartons, ' : ' palettes, ') + r.points + ' point(s) à voir',
+      ' – ' + r.palettes + '/' + (r.attendu || '?') + ' ' + motUnite_(r.unite) + ', ' + r.points + ' point(s) à voir',
     htmlBody: '<p>' + esc_(libelleInv_(inv)) + ' terminé par <b>' + esc_(inv.nom) + '</b> le ' + dateFr_(inv.fin) + '.</p>' +
-      '<p>' + (r.unite === 'carton' ? 'Cartons' : 'Palettes') + ' comptés : ' + r.palettes + ' / ' + (r.attendu || '–') + '. Écarts : ' + r.ecarts.length +
+      '<p>' + titre_(motUnite_(r.unite)) + ' comptés : ' + r.palettes + ' / ' + (r.attendu || '–') + '. Écarts : ' + r.ecarts.length +
       '. Non comptés (rien envoyé) : ' + r.manquants.length + '. Rangés ailleurs : ' + r.hors.length + '.</p>' +
       '<p>' + (essai ? 'Mode ESSAI : rien n\'a été envoyé dans Odoo.' :
         inv.odoo === 'envoye' ? 'Les quantités comptées sont dans Odoo : Inventaire > Opérations > Ajustements > Inventaire physique, à vérifier puis « Appliquer ». Contrôle après envoi : Odoo relu, tout est conforme.' :
@@ -153,14 +156,14 @@ function envoyerMail_(inv, r, pdf) {
 function mailZone_(inv, zone, nom, n, zones, rec) {
   var dest = reglage_('destinataires', DESTINATAIRES_DEFAUT);
   if (!dest) return;
-  var essai = inv.mode !== 'reel', un = (inv.unite === 'carton' || (rec && rec.unite === 'carton')) ? 'cartons' : 'palettes';
+  var essai = inv.mode !== 'reel', ss3 = enUnites_(emplacement_(inv.emplacement_id)), un = ss3 ? 'articles' : motUnite_(inv.unite);
   var sujet = (essai ? '[ESSAI] ' : '') + inv.emplacement + ' – zone ' + zone + ' terminée par ' + nom + ' – ' + n + ' ' + un +
     (rec ? ' – TOUTES LES ZONES FINIES, ' + rec.ecarts.length + ' écart(s), en attente d\'envoi' : '');
-  var html = '<p>Zone <b>' + esc_(zone) + '</b> de <b>' + esc_(inv.emplacement) + '</b> terminée par <b>' + esc_(nom) + '</b> le ' + dateFr_(new Date().toISOString()) + ' : ' + n + ' ' + un + ' scannés.</p>' +
+  var html = '<p>Zone <b>' + esc_(zone) + '</b> de <b>' + esc_(inv.emplacement) + '</b> terminée par <b>' + esc_(nom) + '</b> le ' + dateFr_(new Date().toISOString()) + ' : ' + n + ' ' + un + (ss3 ? ' comptés.</p>' : ' scannés.</p>') +
     '<p>Zones : ' + zones.map(function (x) { return esc_(x.zone) + ' ' + (x.statut === 'terminee' ? '✓' : x.statut === 'libre' ? '(pas commencée)' : '(en cours' + (x.nom ? ', ' + esc_(x.nom) : '') + ')'); }).join(' · ') + '</p>' +
     (rec ? '<p><b>Toutes les zones sont finies.</b> ' + rec.palettes + ' / ' + (rec.attendu || '–') + ' ' + un + ' ; ' + rec.ecarts.length + ' écart(s), ' +
       rec.manquants.length + ' non compté(s), ' + rec.hors.length + ' rangé(s) ailleurs. Le magasinier doit maintenant ' +
-      (essai ? 'terminer l\'inventaire (mode essai : rien ne part dans Odoo).' : 'valider l\'envoi dans Odoo (ou plus tard) : un mail suivra à l\'envoi.') + '</p>' : '');
+      (ss3 ? 'faire le second comptage des écarts : un mail suivra à la fin' + (essai ? ' (mode essai : rien ne part dans Odoo).' : '.') : essai ? 'terminer l\'inventaire (mode essai : rien ne part dans Odoo).' : 'valider l\'envoi dans Odoo (ou plus tard) : un mail suivra à l\'envoi.') + '</p>' : '');
   MailApp.sendEmail({ to: dest, subject: sujet, htmlBody: html + alerteCle_(), name: 'EJEM Inventaire' });
 }
 

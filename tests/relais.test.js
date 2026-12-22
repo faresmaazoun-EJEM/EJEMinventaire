@@ -175,39 +175,6 @@ test('échec Odoo en mode réel : le PDF et le mail partent quand même, erreur 
   assert.equal(finaux(g).length, 1);
 });
 
-test('SS3 : cartons, palette refusée, attendu en cartons, mémoire des zones puis comptage d\'une zone seule', () => {
-  const { g, riadh, louay } = pret();
-  const d = g.appel({ action: 'demarrer', jeton: riadh, emplacement: 'SS3CENTRAL', zone: 'B' });
-  assert.ok(d.ok, d.erreur);
-  assert.equal(d.inventaire.unite, 'carton');
-  assert.deepEqual(d.codes['6191111111111'], { p: 104, u: 1000 });
-  assert.equal(d.codes['Palette de 20 cartons E'], undefined);
-  assert.equal(d.autres['Palette de 20 cartons E'].k, 'palette');
-  assert.equal(d.inventaire.attendu, 15, '5 cartons E + 10 cartons F');
-  assert.equal(d.produits[105].upp, 200);
-  g.appel({ action: 'finir_zone', jeton: riadh, part_id: d.inventaire.part_id, comptes: { 104: { u: 5000, n: 5 } } });
-  compterZone(g, louay, 'SS3', 'Carton', { 105: { u: 1800, n: 9 } });
-  ['A', 'C', 'Blanche'].forEach((z) => compterZone(g, louay, 'SS3', z, {}));
-  const r = g.appel({ action: 'recap', jeton: riadh, inventaire_id: d.inventaire.id }).recap;
-  assert.equal(r.unite, 'carton');
-  assert.deepEqual(r.ecarts.map((x) => [x.ref, x.odooPal, x.comptePal]), [['REF-F', 10, 9]]);
-  g.appel({ action: 'terminer', jeton: riadh, inventaire_id: d.inventaire.id });
-  assert.deepEqual(g.memoireZones_(19), { 104: 'B', 105: 'Carton' });
-  assert.match(finaux(g)[0].subject, /cartons/);
-  // Comptage de la seule zone B : seuls ses articles sont attendus ; l'appli connaît la zone de chaque article
-  const z = g.appel({ action: 'demarrer', jeton: louay, emplacement: 'SS3', zone: 'B', type: 'zone' });
-  assert.equal(z.inventaire.type, 'zone');
-  assert.equal(z.inventaire.attendu, 5);
-  assert.equal(z.inventaire.attenduZone, 5);
-  assert.equal(z.zonesArticles[105], 'Carton');
-  assert.deepEqual(z.inventaire.zones.map((x) => x.zone), ['B'], 'les autres zones ne bloquent pas la clôture');
-  assert.match(g.appel({ action: 'demarrer', jeton: riadh, emplacement: 'SS3', zone: 'A', type: 'total' }).erreur, /comptage par zone \(B\) est en cours/);
-  g.appel({ action: 'finir_zone', jeton: louay, part_id: z.inventaire.part_id, comptes: {} });
-  const r2 = g.appel({ action: 'recap', jeton: louay, inventaire_id: z.inventaire.id }).recap;
-  assert.deepEqual(r2.manquants.map((x) => x.ref), ['REF-E'], 'seul l\'article de la zone B est listé non compté');
-  assert.equal(r2.envoi.length, 0);
-});
-
 test('liste blanche : impossible d\'appliquer l\'inventaire ou d\'écrire ailleurs', () => {
   const g = google();
   assert.throws(() => g.odoo_('stock.quant', 'action_apply_inventory', [[900]]), /interdite/);

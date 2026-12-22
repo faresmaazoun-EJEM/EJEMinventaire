@@ -15,7 +15,7 @@ var EMPLACEMENTS = [
   { id: 5, code: 'SS1', nom: 'Palette RDC', unite: 'palette' },
   { id: 15, code: 'SS2', nom: 'Palette 1er étage', unite: 'palette' },
   { id: 16, code: 'SS2BIS', nom: 'SS2 BIS · 1er faible hauteur', unite: 'palette' },
-  { id: 19, code: 'SS3', nom: 'Central · picking (cartons)', unite: 'carton', rangeParZone: true }
+  { id: 19, code: 'SS3', nom: 'Central · picking', unite: 'unite', rangeParZone: true }
 ];
 // Zones par défaut (modifiables dans la page admin). Dans SS1/SS2 elles servent seulement à partager le travail ;
 // dans SS3 les articles sont rangés par zone (mémoire des zones, attendu par zone, alerte « hors zone »).
@@ -32,7 +32,7 @@ var ONGLETS = {
   Magasiniers: ['id', 'employe_id', 'nom', 'email', 'sel', 'pin_hash', 'pin_source', 'actif', 'role', 'push_id', 'push_le', 'notifs_vu', 'alertes_qa', 'site', 'odoo_user', 'parti'],
   Sessions: ['jeton', 'magasinier_id', 'expire'],
   Inventaires: ['id', 'emplacement_id', 'emplacement', 'magasinier_id', 'nom', 'mode', 'statut', 'debut', 'fin',
-    'maj', 'attendu', 'palettes', 'points', 'comptes', 'comptes2', 'recap', 'pdf_id', 'odoo', 'erreur', 'type', 'zones', 'unite'],
+    'maj', 'attendu', 'palettes', 'points', 'comptes', 'comptes2', 'recap', 'pdf_id', 'odoo', 'erreur', 'type', 'zones', 'unite', 'a_recompter', 'envoi'],
   Parts: ['id', 'inventaire_id', 'zone', 'magasinier_id', 'nom', 'statut', 'debut', 'maj', 'fin', 'comptes'],
   ZonesArticles: ['cle', 'emplacement_id', 'pid', 'zone', 'date'],
   DernierComptage: ['cle', 'emplacement_id', 'pid', 'date'],
@@ -45,6 +45,7 @@ var ONGLETS = {
     'recap', 'pdf_id', 'odoo', 'erreur', 'envoi', 'notes_vu'],
   LacSignaux: ['id', 'date', 'code', 'pid', 'ref', 'zone', 'par', 'vu'],
   LacIntrouvables: ['id', 'date', 'par', 'tour', 'mode', 'pid', 'ref', 'nom', 'type', 'zone', 'q', 'odoo_q', 'valeur', 'odoo', 'erreur'],
+  Ss3Signaux: ['id', 'date', 'type', 'code', 'pid', 'ref', 'texte', 'zone', 'par', 'vu'],
   Reglages: ['cle', 'valeur'],
   Messages: ['id', 'envoye_le', 'par', 'type', 'texte', 'destinataires', 'nb', 'envoyes', 'recus', 'onesignal_id', 'erreur', 'version']
 };
@@ -70,7 +71,11 @@ function doPost(e) {
       else if (a === 'cloturer') r = cloturer_(m, q);
       else if (a === 'recap') r = recapInventaire_(m, q);
       else if (a === 'terminer') r = terminer_(m, q);
-      else if (a === 'pdf') r = pdfBase64_(inventaireDe_(q.inventaire_id));
+      else if (a === 'ss3_ref') r = ss3Ref_();
+      else if (a === 'ss3_sauver') r = ss3Sauver_(m, q);
+      else if (a === 'ss3_finir') r = ss3Finir_(m, q);
+      else if (a === 'ss3_envoyer') r = ss3Envoyer_(m, q);
+      else if (a === 'pdf') r = pdfBase64_(rapportOuvert_(inventaireDe_(q.inventaire_id)));
       else if (a === 'photo') r = photo_(q.pid);
       else if (a === 'bl_chercher') r = blChercher_(m, q);
       else if (a === 'bl_ouvrir') r = blOuvrir_(m, q);
@@ -182,12 +187,12 @@ function accueil_(m) {
     compteurInventaire: (function () { try { return compteurInventaire_(); } catch (e) { return null; } })(),
     emplacements: EMPLACEMENTS.map(function (z) {
       var enCours = invs.filter(function (i) { return Number(i.emplacement_id) === z.id && i.statut === 'en_cours' && i.zones; })[0];   // les comptages d'avant les zones (sans « zones ») sont ignorés
-      var dernier = invs.filter(function (i) { return Number(i.emplacement_id) === z.id && i.statut === 'termine'; }).pop();
-      var r = { id: z.id, code: z.code, nom: z.nom, unite: z.unite, zonesRangement: !!z.rangeParZone, zones: zonesDe_(z),
+      var dernier = invs.filter(function (i) { return Number(i.emplacement_id) === z.id && i.statut === 'termine' && !essaiSs3_(i); }).pop();
+      var r = { id: z.id, code: z.code, nom: z.nom, unite: z.unite, zonesRangement: !!z.rangeParZone, zones: zonesDe_(z), essai: !essai_() && modeInv_(z) === 'essai',
         attendu: z.unite === 'palette' ? (occ[z.id] || null) : null, dernier: dernier ? String(dernier.fin).slice(0, 10) : null, enCours: null };
       if (enCours) {
         var ez = etatZones_(enCours, m), n = 0; ez.forEach(function (x) { n += x.n || 0; });
-        r.enCours = { id: enCours.id, type: enCours.type || 'total', zones: ez, n: n, attendu: Number(enCours.attendu || 0),
+        r.enCours = { id: enCours.id, type: enCours.type || 'total', zones: ez, n: n, attendu: enUnites_(z) ? 0 : Number(enCours.attendu || 0), mode: enCours.mode,
           toutesFinies: ez.every(function (x) { return x.statut === 'terminee'; }) };
       }
       return r;
@@ -201,6 +206,7 @@ function accueil_(m) {
  */
 function demarrer_(m, q) {
   var z = emplacement_(q.emplacement), toutes = zonesDe_(z);
+  if (enUnites_(z)) versionSs3_(q);
   var zone = toutes.length === 1 ? toutes[0] : String(q.zone || '');
   if (toutes.indexOf(zone) < 0) throw new Error('Choisis une zone de ' + z.code);
   var verrou = LockService.getScriptLock(); verrou.waitLock(20000);
@@ -217,7 +223,7 @@ function demarrer_(m, q) {
       }
     } else {
       inv = { id: 'INV-' + Utilities.formatDate(new Date(), TZ, 'yyyyMMdd-HHmmss') + '-' + z.code, emplacement_id: z.id, emplacement: z.code,
-        magasinier_id: m.id, nom: m.nom, mode: essai_() ? 'essai' : 'reel', statut: 'en_cours', debut: new Date().toISOString(),
+        magasinier_id: m.id, nom: m.nom, mode: modeInv_(z), statut: 'en_cours', debut: new Date().toISOString(),
         maj: new Date().toISOString(), attendu: 0, palettes: 0, points: '', comptes: '{}', comptes2: '{}',
         type: type, zones: JSON.stringify(type === 'total' ? toutes : [zone]), unite: z.unite };
       ajouter_('Inventaires', inv);
@@ -237,6 +243,7 @@ function demarrer_(m, q) {
       ajouter_('Parts', part);
     }
   } finally { verrou.releaseLock(); }
+  if (enUnites_(z)) return ss3Vue_(inv, part);
   var ref = referentielOdoo_(z.id, z.unite), memo = z.rangeParZone ? memoireZones_(z.id) : {};
   var att = attendus_(inv, z, ref, memo);
   if (!Number(inv.attendu)) majLigne_('Inventaires', 'id', inv.id, { attendu: att.total });
@@ -300,6 +307,7 @@ function cloturer_(m, q) {
   if (inv.statut !== 'en_cours') throw new Error('Cet inventaire est déjà terminé');
   verifierZonesFinies_(inv);
   majLigne_('Inventaires', 'id', inv.id, { magasinier_id: m.id, maj: new Date().toISOString() });
+  if (enUnites_(emplacement_(inv.emplacement_id))) { versionSs3_(q); return ss3Cloturer_(inv); }
   var z = emplacement_(inv.emplacement_id), ref = referentielOdoo_(z.id, z.unite);
   return { inventaire: { id: inv.id, emplacement: z, zone: null, part_id: null, debut: inv.debut, mode: inv.mode, type: inv.type || 'total',
       unite: z.unite, attendu: Number(inv.attendu || 0), zones: etatZones_(inv, m), comptes: comptesInventaire_(inv),
@@ -314,8 +322,14 @@ function verifierZonesFinies_(inv) {
 }
 
 function comptesInventaire_(inv) {
-  return sommeComptes_(partsDe_(inv.id).map(function (p) { return JSON.parse(p.comptes || '{}'); }));
+  var r = sommeComptes_(partsDe_(inv.id).map(function (p) { return JSON.parse(p.comptes || '{}'); }));
+  if (enUnites_(emplacement_(inv.emplacement_id))) Object.keys(r).forEach(function (k) { r[k] = { u: r[k].u, n: r[k].u > 0 ? 1 : 0 }; });
+  return r;
 }
+/** SS3 : une appli pas encore mise à jour (ancien écran) ne doit ni compter ni terminer. */
+function versionSs3_(q) { if (!(Number(q.v) >= 2)) throw new Error('Le comptage du SS3 a changé : ferme l\'application puis rouvre-la'); }
+/** Le rapport du SS3 montre le stock Odoo : il reste au bureau (mail et admin). */
+function rapportOuvert_(inv) { if (inv.emplacement === 'SS3') throw new Error('Le rapport du SS3 est envoyé au bureau'); return inv; }
 
 function sauverComptes2_(inv, q) {
   if (q.comptes2) majLigne_('Inventaires', 'id', inv.id, { comptes2: JSON.stringify(comptesPropres_(q.comptes2)), maj: new Date().toISOString() });
@@ -324,6 +338,7 @@ function sauverComptes2_(inv, q) {
 
 function recapInventaire_(m, q) {
   var inv = inventaireDe_(q.inventaire_id);
+  if (enUnites_(emplacement_(inv.emplacement_id))) versionSs3_({});   // le récap montre le stock : jamais au SS3
   verifierZonesFinies_(inv);
   inv = sauverComptes2_(inv, q);
   return { recap: calculRecap_(inv) };
@@ -347,12 +362,14 @@ function calculRecap_(inv) {
   attendus.forEach(function (a) { if (!r.produits[a.pid]) r.produits[a.pid] = { ref: a.ref, nom: a.nom }; });
   r.parZone = etatZones_(inv).map(function (x) { return { zone: x.zone, nom: x.nom || '', n: x.n || 0 }; });
   try { r.nonComptes90 = nonComptes_(z, ref).length; } catch (e) { r.nonComptes90 = null; }
+  if (enUnites_(z)) { ss3Recap_(r, attendus, comptes); r.notes = ss3Notes_(inv, r); }
   return r;
 }
 
 /** Fin : PDF, mail, et en mode réel la quantité comptée des seuls articles scannés dans Odoo. */
 function terminer_(m, q) {
   var inv = inventaireDe_(q.inventaire_id);
+  if (enUnites_(emplacement_(inv.emplacement_id)) && !q.ss3) versionSs3_({});
   if (inv.statut === 'termine') return { deja: true, inventaire: resume_(inv) };
   verifierZonesFinies_(inv);
   inv = sauverComptes2_(inv, q);
@@ -372,9 +389,9 @@ function terminer_(m, q) {
   var pdf = creerPdf_(inv, r), pdfId = '';
   try { pdfId = enregistrerPdf_(pdf); } catch (e) { erreur = (erreur ? erreur + ' ; ' : '') + 'PDF non enregistré'; }
   try { envoyerMail_(inv, r, pdf); } catch (e) { erreur = (erreur ? erreur + ' ; ' : '') + 'mail non envoyé : ' + e.message; }
-  majLigne_('Inventaires', 'id', inv.id, { statut: 'termine', fin: fin, nom: inv.nom, points: r.points, palettes: r.palettes,
+  majLigne_('Inventaires', 'id', inv.id, { statut: 'termine', fin: fin, nom: inv.nom, points: r.points, palettes: r.palettes, attendu: r.attendu || inv.attendu, envoi: '',
     comptes: JSON.stringify(comptesInventaire_(inv)),
-    recap: JSON.stringify({ ecarts: r.ecarts, manquants: r.manquants, hors: r.hors, mouvements: r.mouvements, conformes: r.conformes, parZone: r.parZone, unite: r.unite }),
+    recap: recapTexte_(r),
     pdf_id: pdfId, odoo: odoo, erreur: erreur });
   return { inventaire: resume_(trouver_('Inventaires', 'id', inv.id)), lignes: r.envoi.length };
 }
@@ -391,21 +408,13 @@ function memoriserComptage_(inv) {
     return { zone: p.zone, comptes: JSON.parse(p.comptes || '{}') };
   });
   var tous = fusion2e_(comptesInventaire_(inv), JSON.parse(inv.comptes2 || '{}'));
-  var dejaD = {}; lire_('DernierComptage').forEach(function (l) { dejaD[l.cle] = true; });
-  Object.keys(tous).forEach(function (pid) {
-    if (!(Number(tous[pid].u) > 0)) return;
-    var cle = z.id + ':' + pid;
-    if (dejaD[cle]) majLigne_('DernierComptage', 'cle', cle, { date: now });
-    else ajouter_('DernierComptage', { cle: cle, emplacement_id: z.id, pid: pid, date: now });
-  });
+  // Un essai du SS3 ne fait pas passer les articles pour « comptés depuis moins de 90 jours ».
+  if (!essaiSs3_(inv)) majLot_('DernierComptage', 'cle', Object.keys(tous).filter(function (pid) { return Number(tous[pid].u) > 0; })
+    .map(function (pid) { return { cle: z.id + ':' + pid, emplacement_id: z.id, pid: pid, date: now }; }));
   if (!z.rangeParZone) return;
-  var dom = zonesDominantes_(parts), dejaZ = {};
-  lire_('ZonesArticles').forEach(function (l) { dejaZ[l.cle] = true; });
-  Object.keys(dom).forEach(function (pid) {
-    var cle = z.id + ':' + pid;
-    if (dejaZ[cle]) majLigne_('ZonesArticles', 'cle', cle, { zone: dom[pid], date: now });
-    else ajouter_('ZonesArticles', { cle: cle, emplacement_id: z.id, pid: pid, zone: dom[pid], date: now });
-  });
+  if (enUnites_(z)) parts.forEach(function (p) { Object.keys(p.comptes).forEach(function (k) { p.comptes[k] = { n: p.comptes[k].u }; }); });
+  var dom = zonesDominantes_(parts);
+  majLot_('ZonesArticles', 'cle', Object.keys(dom).map(function (pid) { return { cle: z.id + ':' + pid, emplacement_id: z.id, pid: pid, zone: dom[pid], date: now }; }));
 }
 
 function memoireZones_(locId) {
@@ -514,7 +523,7 @@ function adminAppel_(q) {
     haccpPassagePdf: adminHaccpPassagePdf, equipe: adminEquipe, poids: adminPoids,
     messages: adminMessages, message: adminMessage, version: adminVersion, fournisseurs: adminFournisseurs,
     fournisseurDetail: adminFournisseurDetail, fournisseurPdf: adminFournisseurPdf,
-    lac: adminLac, lacReglages: adminLacReglages, lacAction: adminLacAction, lacDetail: adminLacDetail, lacPdf: adminLacPdf, personnel: adminPersonnel }[q.fn];
+    lac: adminLac, lacReglages: adminLacReglages, lacAction: adminLacAction, lacDetail: adminLacDetail, lacPdf: adminLacPdf, ss3: adminSs3, ss3Action: adminSs3Action, personnel: adminPersonnel }[q.fn];
   if (!f && ['pinEtat', 'pinEntrer', 'pinChanger'].indexOf(q.fn) < 0) throw new Error('Fonction admin inconnue');
   var cle = String(q.k || '');
   admin_(cle);
@@ -604,6 +613,22 @@ function majLigne_(nom, col, val, champs) {
     return true;
   }
   return false;
+}
+
+/** Ajoute ou met à jour beaucoup de lignes en une seule écriture (630 articles au SS3 : une écriture par article dépasserait le temps permis). */
+function majLot_(nom, col, objets) {
+  if (!objets.length) return;
+  var f = feuille_(nom), v = LockService.getScriptLock(); v.waitLock(20000);
+  try {
+    var d = f.getDataRange().getValues(), t = d[0].map(String), ic = t.indexOf(col), rang = {};
+    for (var i = 1; i < d.length; i++) rang[String(d[i][ic])] = i;
+    objets.forEach(function (o) {
+      var r = rang[String(o[col])];
+      if (r === undefined) { r = rang[String(o[col])] = d.length; d.push(t.map(function () { return ''; })); }
+      t.forEach(function (k, j) { if (o[k] !== undefined) d[r][j] = String(o[k]); });
+    });
+    f.getRange(2, 1, d.length - 1, t.length).setNumberFormat('@').setValues(d.slice(1).map(function (l) { return t.map(function (k, j) { return l[j] === undefined ? '' : String(l[j]); }); }));
+  } finally { v.releaseLock(); }
 }
 
 /** Supprime la ligne dont la colonne col vaut val (première trouvée). */

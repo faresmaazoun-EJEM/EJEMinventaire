@@ -1,5 +1,5 @@
 // Parcours complet de l'appli téléphone dans Chromium, relais simulé (google-simule), scans tapés comme une douchette.
-// Inventaire SS1 par zones, SS3 en cartons, pointage d'un BL non conforme.
+// Inventaire SS1 par zones, SS3 (ouverture), pointage d'un BL non conforme.
 const { chromium } = require('playwright');
 const path = require('path');
 const google = require('./google-simule');
@@ -55,14 +55,9 @@ const google = require('./google-simule');
   // --- SS3, choix total / zone seule
   await p.click('#autre'); await p.waitForSelector('[data-z="19"]'); await p.click('[data-z="19"]');
   await p.waitForSelector('[data-t="zone"]'); await shot('09-ss3-type');
-  await p.click('[data-n="Carton"]'); await p.waitForSelector('#nb');
-  await scan('Carton de 200 F'); await scan('Palette de 20 cartons E');
-  console.log('SS3 palette :', (await p.textContent('#msg')).trim());
-  await scan('6191111111111');
-  console.log('SS3 hors zone (pas de mémoire au 1er inventaire) :', (await p.textContent('#msg')).trim() || '(rien)');
-  console.log('SS3 compteur :', await p.textContent('#nb'), await p.textContent('#att'));
-  await shot('10-ss3');
-  await p.click('#pause'); await p.waitForSelector('[data-z="19"]');
+  await p.click('[data-n="Carton"]'); await p.waitForSelector('#lcher');   // même écran que le Lac : détail dans ss3-ecran.js
+  await scan('Carton de 200 F'); console.log('SS3 :', await p.inputValue('#lqte'), '|', await p.textContent('#lcart')); await shot('10-ss3');
+  await p.click('#ret'); await p.waitForSelector('[data-z="19"]');
   // --- Pointage BL
   await p.click('#ret'); await p.waitForSelector('#bl'); await p.click('#bl'); await p.waitForSelector('#ch'); await shot('11-bl');
   await p.fill('#ch', '4305'); await p.click('#go'); await p.waitForSelector('[data-bl="500"]'); await p.click('[data-bl="500"]');

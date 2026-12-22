@@ -81,17 +81,18 @@ function conditionnements_(pids) {
   var r = {};
   lignes.forEach(function (x) {
     var u = uoms[m2o_(x.uom_id)] || {}, nom = String(u.name || (Array.isArray(x.uom_id) ? x.uom_id[1] : '') || '');
-    r[x.barcode] = { p: m2o_(x.product_id), u: Number(u.factor || 0), k: /^\s*palette/i.test(nom) ? 'palette' : 'carton' };
+    r[x.barcode] = { p: m2o_(x.product_id), u: Number(u.factor || 0), k: /^\s*palette/i.test(nom) ? 'palette' : 'carton',
+      g: genreCond_(nom, Number(u.factor || 0)), n: nom };   // g et n : SS3 (carton, sac, palette ou autre)
   });
   return r;
 }
 
 /**
  * Tout ce qu'il faut pour compter un emplacement :
- *  codes      : codes de l'unité comptée ici (palettes en SS1/SS2/SS2BIS, cartons en SS3) {code: {p, u}}
+ *  codes      : codes de l'unité comptée ici (palettes en SS1/SS2/SS2BIS ; vide en SS3, voir ss3Ref_) {code: {p, u}}
  *  autres     : codes de l'autre unité (pour dire « c'est une palette / un carton »)
  *  cartons    : {code-barres de la fiche article: id article}
- *  produits   : {id: {ref, nom, upp}} (upp = unités par palette, ou par carton en SS3)
+ *  produits   : {id: {ref, nom, upp}} (upp = unités par palette ; en SS3, unités du conditionnement carton s'il y en a un seul, jamais le PCB)
  *  attendusIci: [id article] rangés ici selon Odoo (sans quantités : comptage à l'aveugle)
  *  ailleurs   : {id: 'SS2'} où Odoo range les articles qui ne sont pas ici
  *  attendusDetail : pour le récap, avec quantités et lignes de stock
@@ -105,6 +106,8 @@ function referentielOdoo_(locId, unite) {
     else autres[k] = { p: x.p, u: x.u, k: x.k };
   });
 
+  if (unite === 'unite') { var ca = cartonsDe_(tous); Object.keys(ca).forEach(function (p) { if (ca[p].length === 1) taille[p] = ca[p][0]; }); }
+
   var quants = odoo_('stock.quant', 'search_read',
     [[['location_id', 'in', Object.keys(ZONES_ODOO).map(Number)], ['quantity', '!=', 0]]],
     { fields: ['product_id', 'location_id', 'quantity'], order: 'quantity desc' });
@@ -114,7 +117,7 @@ function referentielOdoo_(locId, unite) {
   odoo_('product.product', 'read', [Object.keys(ids).map(Number)],
     { fields: ['default_code', 'name', 'barcode', 'x_studio_unites_par_palette', 'x_studio_pcb'], context: { active_test: false } })
     .forEach(function (p) {
-      var upp = unite === 'carton' ? (Number(p.x_studio_pcb || 0) || taille[p.id] || 0) : Number(p.x_studio_unites_par_palette || 0);
+      var upp = unite === 'unite' ? (taille[p.id] || 0) : unite === 'carton' ? (Number(p.x_studio_pcb || 0) || taille[p.id] || 0) : Number(p.x_studio_unites_par_palette || 0);
       produits[p.id] = { ref: p.default_code || '', nom: p.name || '', upp: upp };
       if (p.barcode) cartons[p.barcode] = p.id;
     });

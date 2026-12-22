@@ -1,4 +1,4 @@
-/* EJEM Inventaire – appli magasinier : connexion, inventaire par zone (palettes SS1/SS2/SS2 BIS, cartons SS3), récap, 2e comptage, pointage des BL, réception, HACCP dépôt. */
+/* EJEM Inventaire – appli magasinier : connexion, inventaire par zone (palettes SS1/SS2/SS2 BIS, unités et cartons au SS3 avec l'écran de lac.js), récap, 2e comptage, pointage des BL, réception, HACCP dépôt. */
 (() => {
   const L = window.Logique;
   const A = document.getElementById('app');
@@ -16,6 +16,7 @@
   // Comptage en cours
   let S = null;        // { inv, cle, codes(fn), autres(fn), cartons, produits, attendus:Set, ailleurs, zonesArticles, comptes, comptes2, phase, liste2, histo, temps, sauveA, sale, zones }
   let B = null;        // pointage BL en cours : { bl, lignes, codes(fn), pointes, histo, debut, manuel, dernier, message }
+  const motU = (u) => u === 'unite' ? 'articles' : u === 'carton' ? 'cartons' : 'palettes';
   const U = (n) => S && S.inv.unite === 'carton' ? (n > 1 ? 'cartons' : 'carton') : (n > 1 ? 'palettes' : 'palette');
   const UC = (n) => S && S.inv.unite === 'carton' ? (n > 1 ? 'cartons' : 'carton') : (n > 1 ? 'pal.' : 'pal.');
   let V = null;        // vérificateur ouvert : { dernier, quand, occupe }
@@ -28,7 +29,7 @@
     const r = await fetch(window.RELAY_URL, { method: 'POST', body: JSON.stringify({ action, jeton, ...q }) });
     const j = await r.json();
     if (!j.ok) {
-      if (j.erreur === 'SESSION') { jeton = null; stock.set('jeton', null); arreterCamera(); S = null; B = null; V = null; LAC.oublier(); document.querySelector('.wait')?.remove(); login(); throw new Error('Session expirée : reconnecte-toi'); }
+      if (j.erreur === 'SESSION') { jeton = null; stock.set('jeton', null); arreterCamera(); S = null; B = null; V = null; LAC.oublier(); SS3.oublier(); document.querySelector('.wait')?.remove(); login(); throw new Error('Session expirée : reconnecte-toi'); }
       throw new Error(j.erreur);
     }
     return j;
@@ -80,7 +81,7 @@
   ['pointerdown', 'keydown'].forEach((t) => document.addEventListener(t, activite, true));
   async function deconnexionAuto() {
     garderLocal(); garderBL(); try { await sauverServeur(true); } catch { }
-    if (accueilData && accueilData.site === 'lac') await LAC.fermer();
+    if (accueilData && accueilData.site === 'lac') await LAC.fermer(); else await SS3.fermer();
     arreterCamera(); S = null; B = null; V = null; jeton = null; stock.set('jeton', null); accueilData = null; pin = ''; qui = null;
     err = 'Déconnecté après 8 heures sans activité. Ton comptage est sauvegardé : reconnecte-toi pour le reprendre.';
     document.querySelectorAll('.modal').forEach((m) => m.remove());
@@ -209,7 +210,7 @@
   function erreurEcran(e, refaire) {
     A.innerHTML = entete('EJEM Stock', '') + `<div class="scr"><div class="alert bad">${esc(e.message)}</div><button class="btn" id="re">Réessayer</button><div id="hl"></div></div>`;
     document.getElementById('re').onclick = refaire;
-    const h = stock.get('tel_site') === 'lac' && LAC.horsLigne();
+    const h = (stock.get('tel_site') === 'lac' ? LAC : SS3).horsLigne();
     if (h) { document.getElementById('hl').innerHTML = `<button class="btn sec" id="rehl">Continuer ${esc(h.nom)} sans réseau</button>`; document.getElementById('rehl').onclick = h.reprendre; }
   }
 
@@ -298,9 +299,9 @@
       `<div class="scr"><button class="btn grand" id="scanEmp">📷 Scanner le code de l'emplacement</button>
       <p class="mut centre">ou touche l'emplacement :</p>
       ${d.emplacements.map((z) => {
-        const ec = z.enCours, un = z.unite === 'carton' ? 'cartons' : 'palettes';
+        const ec = z.enCours, un = motU(z.unite);
         return `<button class="c emp" data-z="${z.id}">
-          <div class="row"><b class="code">${esc(z.code)}</b><span class="mut">${z.attendu != null ? nf(z.attendu) + ' palettes' : z.unite === 'carton' ? 'comptage par carton' : ''}</span></div>
+          <div class="row"><b class="code">${esc(z.code)}</b><span class="mut">${z.attendu != null ? nf(z.attendu) + ' palettes' : z.unite === 'unite' ? (z.essai ? 'mode essai' : 'cartons et unités') : ''}</span></div>
           <div class="mut">${esc(z.nom)}${z.zones.length > 1 ? ' · zones ' + z.zones.map(esc).join(', ') : ''}</div>
           ${ec ? `<div class="pill warn">${ec.type === 'zone' ? 'Zone(s) en cours' : 'Inventaire en cours'} : ${nf(ec.n)} ${un}${ec.attendu ? ' / ' + nf(ec.attendu) : ''}</div>
             <div class="mut zl">${ec.zones.map(libZone).join(' · ')}</div>`
@@ -322,8 +323,8 @@
     const ec = z.enCours;
     if (ec && ec.toutesFinies) {
       A.innerHTML = entete(z.code + ' : toutes les zones sont finies', '', '<button id="ret">Retour</button>') +
-        `<div class="scr"><div class="c"><div class="mut zl">${ec.zones.map(libZone).join(' · ')}</div><div class="big">${nf(ec.n)} <span class="mut">${z.unite === 'carton' ? 'cartons' : 'palettes'}${ec.attendu ? ' / ' + nf(ec.attendu) : ''}</span></div></div>
-        <button class="btn grand" id="clot">Voir le récap et terminer ${esc(z.code)}</button></div>`;
+        `<div class="scr"><div class="c"><div class="mut zl">${ec.zones.map(libZone).join(' · ')}</div><div class="big">${nf(ec.n)} <span class="mut">${motU(z.unite)}${ec.attendu ? ' / ' + nf(ec.attendu) : ''}</span></div></div>
+        <button class="btn grand" id="clot">${z.unite === 'unite' ? 'Second comptage et fin' : 'Voir le récap et terminer ' + esc(z.code)}</button></div>`;
       document.getElementById('ret').onclick = () => ecranInventaire();
       document.getElementById('clot').onclick = () => cloturer(ec.id);
       return;
@@ -339,7 +340,7 @@
       ${ec && ec.type === 'zone' ? '<p class="mut">Comptage par zone en cours. Tu peux prendre une autre zone : elle s\'ajoute à ce comptage.</p>' : ''}
       ${zones.map((n) => {
         const x = etat[n] || { statut: 'libre' }, pris = x.statut === 'en_cours' && !x.moi, fini = x.statut === 'terminee';
-        const txt = fini ? 'Terminée' + (x.nom ? ' par ' + esc(x.nom) : '') : x.statut === 'libre' ? 'Libre' : x.moi ? 'Ta zone en cours : ' + x.n + ' ' + (z.unite === 'carton' ? 'cartons' : 'pal.') + ' → reprendre'
+        const txt = fini ? 'Terminée' + (x.nom ? ' par ' + esc(x.nom) : '') : x.statut === 'libre' ? 'Libre' : x.moi ? 'Ta zone en cours : ' + x.n + ' ' + (z.unite === 'unite' ? 'articles' : 'pal.') + ' → reprendre'
           : x.statut === 'pause' ? 'En pause : ' + esc(x.nom) + ', ' + x.n + ' → continuer' : 'En cours par ' + esc(x.nom) + ' (' + x.n + ')';
         return `<button class="c emp zone ${pris || fini ? 'pris' : ''}" data-n="${esc(n)}" ${pris || fini ? 'disabled' : ''}><div class="row"><b class="code">Zone ${esc(n)}</b>${fini ? '<span class="vert">✓</span>' : ''}</div>
           <div class="pill ${fini ? 'ok' : pris ? 'bad' : x.statut === 'libre' ? 'info' : 'warn'}">${txt}</div></button>`;
@@ -369,13 +370,14 @@
   async function demarrer(empId, zone, type, reprendre) {
     activerSon(); activite();
     let d;
-    try { d = await attendre('Préparation du comptage…', () => api('demarrer', { emplacement: empId, zone, type, reprendre: !!reprendre })); }
+    try { d = await attendre('Préparation du comptage…', () => api('demarrer', { v: 2, emplacement: empId, zone, type, reprendre: !!reprendre })); }
     catch (e) {
       if (e.message === 'REPRISE') return confirmer('Zone en pause', 'Quelqu\'un a commencé cette zone. Continuer son comptage ?', 'Continuer', 'Annuler', (oui) => { if (oui) demarrer(empId, zone, type, true); else ecranInventaire(true); });
       alert(e.message); return ecranInventaire(true);
     }
-    preparer(d, 'part_' + d.inventaire.part_id);
     accueilData = null;
+    if (d.ss3) return SS3.commencer(d);
+    preparer(d, 'part_' + d.inventaire.part_id);
     garderLocal(); ecranComptage();
   }
 
@@ -383,10 +385,11 @@
   async function cloturer(invId) {
     activerSon(); activite();
     let d;
-    try { d = await attendre('Récap de l\'emplacement…', () => api('cloturer', { inventaire_id: invId })); }
+    try { d = await attendre('Récap de l\'emplacement…', () => api('cloturer', { v: 2, inventaire_id: invId })); }
     catch (e) { alert(e.message); return ecranInventaire(true); }
-    preparer(d, 'clo_' + d.inventaire.id);
     accueilData = null;
+    if (d.ss3) return SS3.commencer(d);
+    preparer(d, 'clo_' + d.inventaire.id);
     if (S.phase === 2 && S.liste2) return ecran2();
     recap();
   }
@@ -712,21 +715,35 @@
     ecranTermine(i, invId, unite);
   }
 
+  /** SS3 : zone finie, ou inventaire terminé après le second comptage. Ni stock Odoo, ni nombre d'écarts. */
+  function finiSs3(r, x) {
+    accueilData = null;
+    if (r.inventaire) return ecranTermine(r.inventaire, '', 'unite');
+    const reste = r.zones.filter((z) => z.statut !== 'terminee');
+    fete('Zone ' + x.zone + ' terminée, bravo !', nf(x.n) + ' article' + (x.n > 1 ? 's' : '') + ' compté' + (x.n > 1 ? 's' : ''));
+    A.innerHTML = entete('Zone ' + x.zone + ' terminée', 'SS3') + `<div class="scr"><div class="c centre"><div class="ok-rond">✓</div><b>${nf(x.n)} article${x.n > 1 ? 's' : ''} dans la zone ${esc(x.zone)}</b></div>
+      <div class="c"><h3>SS3 : où en sont les zones</h3><div class="mut zl">${r.zones.map(libZone).join(' · ')}</div></div>
+      ${r.toutesFinies ? '<button class="btn grand" id="clot">Faire le second comptage</button>' : `<p class="mut centre">Le second comptage s'ouvrira quand ${reste.map((z) => 'la zone ' + esc(z.zone)).join(', ')} ${reste.length > 1 ? 'seront finies' : 'sera finie'}.</p>`}
+      <button class="btn ${r.toutesFinies ? 'sec' : ''} grand" id="autre">${r.toutesFinies ? 'Plus tard' : 'Prendre une autre zone'}</button></div>`;
+    if (r.toutesFinies) document.getElementById('clot').onclick = () => cloturer(r.inventaire_id);
+    document.getElementById('autre').onclick = () => ecranInventaire(true);
+  }
+
   function ecranTermine(i, invId, unite) {
-    const un = unite === 'carton' ? 'cartons' : 'palettes';
+    const un = motU(unite), ss3 = unite === 'unite';
     fete('Inventaire ' + i.emplacement + ' terminé, champion !', nf(i.palettes) + ' ' + un + ' comptés');
     const odoo = { envoye: '<div class="alert ok">Quantités comptées envoyées dans Odoo. Le responsable doit les vérifier puis cliquer « Appliquer ».</div>',
       anomalie: '<div class="alert warn">Quantités envoyées dans Odoo, mais le contrôle a trouvé une différence : le responsable est prévenu par mail.</div>',
-      erreur: `<div class="alert bad">L'envoi dans Odoo a échoué : ${esc(i.erreur)}. Préviens le responsable (le récap PDF est bien parti).</div>`,
+      erreur: `<div class="alert bad">L'envoi dans Odoo a échoué${i.erreur ? ' : ' + esc(i.erreur) : ''}. Préviens le responsable (le récap PDF est bien parti).</div>`,
       essai: '<div class="alert warn">Mode essai : rien n\'a été envoyé dans Odoo.</div>' }[i.odoo] || '';
     A.innerHTML = entete('Inventaire terminé', i.emplacement) +
       `<div class="scr"><div class="c centre"><div class="ok-rond">✓</div><b>${esc(i.emplacement)} terminé</b><div class="mut">${esc(i.nom)} · ${esc(i.duree)}</div>
-        <div class="big">${nf(i.palettes)} <span class="mut">/ ${nf(i.attendu)} ${un}</span></div><div class="mut">${i.points ?? 0} point(s) à voir</div></div>
+        <div class="big">${nf(i.palettes)} <span class="mut">${ss3 ? '' : '/ ' + nf(i.attendu) + ' '}${un}</span></div>${ss3 ? '' : `<div class="mut">${i.points ?? 0} point(s) à voir</div>`}</div>
         ${odoo}<p class="mut centre">Le récap PDF a été envoyé par mail au dépôt et aux emballages.</p>
-        <button class="btn sec grand" id="pdf">Télécharger le PDF</button>
+        ${ss3 ? '' : '<button class="btn sec grand" id="pdf">Télécharger le PDF</button>'}
         <button class="btn grand" id="autre">Compter un autre emplacement</button></div>`;
     document.getElementById('autre').onclick = () => ecranInventaire(true);
-    document.getElementById('pdf').onclick = async () => {
+    if (!ss3) document.getElementById('pdf').onclick = async () => {
       try {
         const p = await attendre('PDF…', () => api('pdf', { inventaire_id: invId }));
         const b = atob(p.base64), a = new Uint8Array(b.length);
@@ -1991,8 +2008,8 @@
     const inv = type === 'inventaire';
     A.innerHTML = entete(inv ? 'Inventaire' : 'Réception', 'Historique (90 jours)', '<button id="ret">Retour</button>') + `<div class="scr">
       ${conseil(inv ? 'Les inventaires terminés. Touche une ligne pour télécharger le rapport (PDF).' : 'Les fiches de réception terminées. Touche une ligne pour télécharger la fiche (PDF).')}
-      ${h.lignes.length ? h.lignes.map((l) => `<button class="c emp" data-id="${esc(l.id)}" ${l.pdf ? '' : 'disabled'}><div class="row"><b>${esc(l.titre)}</b><span class="pill ${inv ? (l.ecarts ? 'warn' : 'ok') : l.score === null ? 'info' : l.score >= 90 ? 'ok' : l.score >= 70 ? 'warn' : 'bad'}">${inv ? l.ecarts + ' écart' + (l.ecarts > 1 ? 's' : '') : l.score === null ? 'sans score' : String(l.score).replace('.', ',') + ' %'}</span></div>
-        <small class="mut">${jourMois(l.date)} · ${esc(l.nom)}${l.signale ? ' · signalée à l’achat' : ''}${l.essai ? ' · essai' : ''}${l.pdf ? '' : ' · pas de PDF'}</small></button>`).join('') : '<p class="mut centre">Rien sur les 90 derniers jours.</p>'}</div>`;
+      ${h.lignes.length ? h.lignes.map((l) => `<button class="c emp" data-id="${esc(l.id)}" ${l.pdf ? '' : 'disabled'}><div class="row"><b>${esc(l.titre)}</b><span class="pill ${inv ? (l.bureau ? 'info' : l.ecarts ? 'warn' : 'ok') : l.score === null ? 'info' : l.score >= 90 ? 'ok' : l.score >= 70 ? 'warn' : 'bad'}">${inv ? l.bureau ? 'terminé' : l.ecarts + ' écart' + (l.ecarts > 1 ? 's' : '') : l.score === null ? 'sans score' : String(l.score).replace('.', ',') + ' %'}</span></div>
+        <small class="mut">${jourMois(l.date)} · ${esc(l.nom)}${l.signale ? ' · signalée à l’achat' : ''}${l.essai ? ' · essai' : ''}${l.bureau ? ' · rapport au bureau' : l.pdf ? '' : ' · pas de PDF'}</small></button>`).join('') : '<p class="mut centre">Rien sur les 90 derniers jours.</p>'}</div>`;
     document.getElementById('ret').onclick = retour;
     A.querySelectorAll('[data-id]').forEach((b) => b.onclick = () => pdfVers('doc_pdf', { type, id: b.dataset.id }));
   }
@@ -2000,9 +2017,9 @@
   /* ---------- Douchette Bluetooth (clavier) : prête pour plus tard ---------- */
   let tampon = '', tamponA = 0;
   document.addEventListener('keydown', (e) => {
-    if ((!S && !B && !V && !LAC.scanActif()) || ['INPUT', 'TEXTAREA'].includes(e.target.tagName)) return;
+    if ((!S && !B && !V && !LAC.scanActif() && !SS3.scanActif()) || ['INPUT', 'TEXTAREA'].includes(e.target.tagName)) return;
     const t = e.timeStamp; if (t - tamponA > 100) tampon = ''; tamponA = t;   // heure de frappe : un écran lent à se dessiner ne coupe pas un scan
-    if (e.key === 'Enter') { if (tampon.length > 2) { filtre.oublier(); LAC.scanActif() ? LAC.scan(tampon, true) : V ? verifierCode(tampon, true) : B ? luBL(tampon) : lu(tampon); } tampon = ''; }
+    if (e.key === 'Enter') { if (tampon.length > 2) { filtre.oublier(); LAC.scanActif() ? LAC.scan(tampon, true) : SS3.scanActif() ? SS3.scan(tampon, true) : V ? verifierCode(tampon, true) : B ? luBL(tampon) : lu(tampon); } tampon = ''; }
     else if (e.key.length === 1) tampon += e.key;
   });
 
@@ -2124,7 +2141,9 @@
     if (b) b.click(); else if (rangNav()) history.go(-rangNav());      // accueil ou connexion : le retour suivant quitte l'appli
   });
 
-  const LAC = window.Lac({ A, L, api, attendre, esc, nf, stock, vignette, confirmer, activerSon, activite, bipOk, bipAlerte, fete, demarrerCamera, arreterCamera, memoriser,
+  const outils = { A, L, api, attendre, esc, nf, stock, vignette, confirmer, activerSon, activite, bipOk, bipAlerte, fete, demarrerCamera, arreterCamera, memoriser };
+  const SS3 = window.Lac({ ...outils, ss3: true, retour: () => ecranInventaire(true), fini: finiSs3 });
+  const LAC = window.Lac({ ...outils,
     accueil: (recharger) => accueil(recharger), verificateur: () => ecranVerif(), quitter: () => { LAC.oublier(); jeton = null; stock.set('jeton', null); accueilData = null; pin = ''; err = ''; login(); } });
   const activer = () => { if (lireActivation(location.hash)) { history.replaceState(null, '', location.pathname); if (!jeton) login(); } };
   window.addEventListener('hashchange', activer); if (lireActivation(location.hash)) history.replaceState(null, '', location.pathname);
