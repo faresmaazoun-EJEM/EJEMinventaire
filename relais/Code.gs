@@ -211,7 +211,7 @@ function demarrer_(m, q) {
   if (enUnites_(z)) versionSs3_(q);
   var zone = toutes.length === 1 ? toutes[0] : String(q.zone || '');
   if (toutes.indexOf(zone) < 0) throw new Error('Choisis une zone de ' + z.code);
-  var verrou = LockService.getScriptLock(); verrou.waitLock(20000);
+  var verrou = verrou_();
   var inv, part;
   try {
     inv = lire_('Inventaires').filter(function (i) { return Number(i.emplacement_id) === z.id && i.statut === 'en_cours' && i.zones; })[0];   // les comptages d'avant les zones (sans « zones ») sont ignorés
@@ -581,33 +581,43 @@ function pinAdminChanger_(ancien, nouveau) {
 
 /* ===================== Stockage (Google Sheet) ===================== */
 
+/*
+ * Mémoire d'un seul appel : le classeur est ouvert une fois et chaque onglet lu une fois (l'accueil relisait « Reglages » 75 fois).
+ * Toute écriture oublie l'onglet écrit ; prendre le verrou oublie tout, pour décider sur des données fraîches.
+ */
+var MEMO_ = { ss: null, f: {}, d: {} };
+function oublier_(nom) { if (nom) delete MEMO_.d[nom]; else MEMO_.d = {}; }
+function verrou_() { var v = LockService.getScriptLock(); v.waitLock(20000); oublier_(); return v; }
+function valeurs_(nom) { return MEMO_.d[nom] || (MEMO_.d[nom] = feuille_(nom).getDataRange().getValues()); }
 function feuille_(nom) {
-  var ss = SpreadsheetApp.openById(PropertiesService.getScriptProperties().getProperty('SHEET_ID')), f = ss.getSheetByName(nom);
+  if (MEMO_.f[nom]) return MEMO_.f[nom];
+  var ss = MEMO_.ss || (MEMO_.ss = SpreadsheetApp.openById(PropertiesService.getScriptProperties().getProperty('SHEET_ID'))), f = ss.getSheetByName(nom);
   if (!f) f = ss.insertSheet(nom);
   if (!f.getLastRow()) {
     f.getRange(1, 1, f.getMaxRows(), ONGLETS[nom].length).setNumberFormat('@');
     f.getRange(1, 1, 1, ONGLETS[nom].length).setValues([ONGLETS[nom]]).setFontWeight('bold');
     f.setFrozenRows(1);
   }
-  return f;
+  return (MEMO_.f[nom] = f);
 }
 function lire_(nom) {
-  var d = feuille_(nom).getDataRange().getValues(), t = (d[0] || []).map(String);
+  var d = valeurs_(nom), t = (d[0] || []).map(String);
   return d.slice(1).filter(function (l) { return l.some(function (v) { return v !== ''; }); }).map(function (l) {
     var o = {}; t.forEach(function (k, i) { o[k] = l[i] === undefined ? '' : String(l[i]); }); return o;
   });
 }
 function trouver_(nom, col, val) { return lire_(nom).filter(function (o) { return String(o[col]) === String(val); })[0]; }
 function ajouter_(nom, o) {
-  var f = feuille_(nom), v = LockService.getScriptLock(); v.waitLock(20000);
+  var f = feuille_(nom), v = verrou_();
   try {
     var t = (f.getDataRange().getValues()[0] || []).map(String);
     ONGLETS[nom].forEach(function (k) { if (t.indexOf(k) < 0) { t.push(k); f.getRange(1, t.length).setNumberFormat('@').setValue(k); } });
     var r = f.getLastRow() + 1;
     f.getRange(r, 1, 1, t.length).setNumberFormat('@').setValues([t.map(function (k) { return o[k] === undefined ? '' : String(o[k]); })]);
-  } finally { v.releaseLock(); }
+  } finally { oublier_(nom); v.releaseLock(); }
 }
 function majLigne_(nom, col, val, champs) {
+  oublier_(nom);   // relu juste avant d'écrire, puis oublié : le prochain lecteur voit l'écriture
   var f = feuille_(nom), d = f.getDataRange().getValues(), t = d[0].map(String), ic = t.indexOf(col);
   for (var i = 1; i < d.length; i++) if (String(d[i][ic]) === String(val)) {
     Object.keys(champs).forEach(function (k) {
@@ -622,7 +632,7 @@ function majLigne_(nom, col, val, champs) {
 /** Ajoute ou met à jour beaucoup de lignes en une seule écriture (630 articles au SS3 : une écriture par article dépasserait le temps permis). */
 function majLot_(nom, col, objets) {
   if (!objets.length) return;
-  var f = feuille_(nom), v = LockService.getScriptLock(); v.waitLock(20000);
+  var f = feuille_(nom), v = verrou_();
   try {
     var d = f.getDataRange().getValues(), t = d[0].map(String), ic = t.indexOf(col), rang = {};
     for (var i = 1; i < d.length; i++) rang[String(d[i][ic])] = i;
@@ -632,17 +642,17 @@ function majLot_(nom, col, objets) {
       t.forEach(function (k, j) { if (o[k] !== undefined) d[r][j] = String(o[k]); });
     });
     f.getRange(2, 1, d.length - 1, t.length).setNumberFormat('@').setValues(d.slice(1).map(function (l) { return t.map(function (k, j) { return l[j] === undefined ? '' : String(l[j]); }); }));
-  } finally { v.releaseLock(); }
+  } finally { oublier_(nom); v.releaseLock(); }
 }
 
 /** Supprime la ligne dont la colonne col vaut val (première trouvée). */
 function supprimerLigne_(nom, col, val) {
-  var f = feuille_(nom), v = LockService.getScriptLock(); v.waitLock(20000);
+  var f = feuille_(nom), v = verrou_();
   try {
     var d = f.getDataRange().getValues(), ic = d[0].map(String).indexOf(col);
     for (var i = 1; i < d.length; i++) if (String(d[i][ic]) === String(val)) { f.deleteRow(i + 1); return true; }
     return false;
-  } finally { v.releaseLock(); }
+  } finally { oublier_(nom); v.releaseLock(); }
 }
 
 function norm_(e) { return String(e || '').trim().toLowerCase(); }

@@ -111,7 +111,7 @@ function ss3Sauver_(m, q) {
 
 /** Second comptage : plusieurs téléphones peuvent se partager la liste, le comptage le plus récent de chaque article est gardé. */
 function ss3Fusion_(q) {
-  var v = LockService.getScriptLock(); v.waitLock(20000);
+  var v = verrou_();
   try {
     var inv = trouver_('Inventaires', 'id', String(q.id || ''));
     if (!inv || inv.statut === 'annule' || (inv.statut === 'en_cours' && !inv.a_recompter)) throw new Error('REPRISE:Ce second comptage n\'est plus ouvert.');
@@ -160,7 +160,7 @@ function ss3Envoyer_(m, q) {
   if (inv.statut !== 'termine') {
     var reste = ss3Liste_(inv).tous.filter(function (p) { return !tous[p]; }).length;
     if (reste) throw new Error('Encore ' + reste + ' article' + (reste > 1 ? 's' : '') + ' à recompter');
-    var v = LockService.getScriptLock(); v.waitLock(20000);
+    var v = verrou_();
     try {
       inv = inventaireDe_(q.id);
       if (inv.statut === 'en_cours') {
