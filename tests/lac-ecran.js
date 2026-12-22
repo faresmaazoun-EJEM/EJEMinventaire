@@ -61,16 +61,16 @@ const google = require('./google-simule');
   await p.click('#llis'); await dit('Articles comptés'); await shot('l07-liste'); await p.goBack(); await p.waitForSelector('#lcher');
   await p.click('#llis'); await p.click('[data-o="102"]'); await p.goBack(); assert.equal(await p.locator('.modal').count(), 0); await p.click('[data-o="102"]'); await clic('Garder'); await p.click('#lcont');
   // Page rechargée sans réseau : rien n'est perdu.
-  await p.click('#lfin'); await p.click('#lok'); await dit('Pas de réseau'); await clic('OK');
+  await p.click('#lfin'); await p.click('#lok'); await p.click('.modal .rougebtn'); await dit('Pas de réseau'); await clic('OK');
   await p.reload(); await p.click('#rehl'); await p.waitForSelector('#llis'); assert.match(await p.innerText('#llis'), /\(3\)/); coupe = false;
-  await p.click('#lfin'); await shot('l08-verifier'); await p.click('#lok'); await dit('À recompter');
+  await p.click('#lfin'); await shot('l08-verifier'); await p.click('#lok'); await shot('l08b-approuver'); await p.click('.modal .rougebtn'); await dit('À recompter');
   assert.ok(!(await p.innerText('#app')).includes('1200') && !(await p.innerText('#app')).includes('1 200'), 'stock jamais montré');
   await shot('l09-recompter'); assert.ok(await p.isDisabled('#lenv'));
   // Recomptage : mauvais article refusé, départ de zéro.
   await p.click('[data-p="104"]'); await dit('Deuxième comptage'); assert.equal(await val(), '0'); await scan('Carton de 200 F'); await dit('Ce n\'est pas cet article');
   await scan('6191111111111'); assert.equal((await val()).replace(/\D/g, ''), '1000'); await p.waitForTimeout(600); await shot('l10-recomptage'); await p.click('#lval');
   while (await p.isDisabled('#lenv')) { await p.locator('[data-p]:has-text("Recompter")').first().click(); await p.fill('#lqte', '5'); await p.click('#lval'); await p.waitForSelector('#lenv'); }
-  await p.click('#lenv'); await dit('La zone est partie dans Odoo'); await shot('l11-termine');
+  await p.click('#lenv'); await dit('Si tu approuves'); await shot('l10b-approuver'); await p.click('.modal .rougebtn'); await dit('La zone est partie dans Odoo'); await shot('l11-termine');
   assert.equal(g.odoo.comptes[950].inventory_quantity, 1000); assert.equal(g.odoo.comptes[951].inventory_quantity, 100); assert.equal(g.lire_('LacSignaux').length, 1);
   // Zone ouverte par erreur : libre à nouveau.
   await p.click('#lsuite'); await clic('Zone A gauche'); await p.waitForSelector('#lcher'); await p.click('#ret'); await dit('Choisis ta zone'); assert.equal(await p.locator('.lz .pill').count(), 0);

@@ -386,7 +386,7 @@ window.Lac = (o) => {
       ${vides.length ? `<div class="alert warn"><b>${vides.length > 1 ? 'Ces articles n\'ont' : 'Cet article n\'a'} pas de quantité.</b> Touche pour la mettre, sinon il ne compte pas.</div>${bloc(vides)}` : ''}
       ${oublis.length ? `<div class="alert warn"><b>${pluriel(oublis.length, 'article oublié', 'articles oubliés')} ?</b> ${oublis.length > 1 ? 'Ils étaient' : 'Il était'} dans cette zone la dernière fois. Touche pour compter.</div>${bloc(oublis)}` : ''}</div>
       <div class="lpied v"><button class="btn ${oublis.length || vides.length ? '' : 'sec'}" id="lcont">Continuer à compter</button><button class="btn ${oublis.length || vides.length ? 'sec' : ''}" id="lok">J'ai tout compté</button></div>`, compter);
-    $('lcont').onclick = compter; $('lok').onclick = () => n ? finir() : confirmer('Zone vide ?', 'Tu n\'as compté aucun article dans cette zone.', 'Oui, zone vide', 'Continuer', (oui) => { if (oui) finir(); });
+    $('lcont').onclick = compter; $('lok').onclick = () => n ? (ss3 || !reel() ? finir() : confirmer('Terminer ' + C.nom + ' ?', 'S\'il n\'y a rien à recompter, les quantités comptées seront envoyées à Odoo tout de suite et tu ne pourras plus les modifier. Sinon, tu recomptes d\'abord les articles demandés.', 'Approuver et terminer', 'Revenir au comptage', (oui) => { if (oui) finir(); }, true)) : confirmer('Zone vide ?', 'Tu n\'as compté aucun article dans cette zone.', 'Oui, zone vide', 'Continuer', (oui) => { if (oui) finir(); });
     A.querySelectorAll('[data-p]').forEach((b) => b.onclick = () => { const p = Number(b.dataset.p); if (C.comptes[p]) { C.cur = p; C.der = 'Mets la quantité'; } else mettre(p, 0, 'Mets la quantité'); compter(); });
   }
   async function finir() {
@@ -403,10 +403,10 @@ window.Lac = (o) => {
     const n = C.rec.filter((p) => !C.recomptes[p]).length, l = C.rec.length;
     page('recompter', tete(C.nom, 'À recompter') + `<div class="scr"><div class="alert info">Recompte ${l > 1 ? 'ces ' + l + ' articles' : 'cet article'} une deuxième fois. Ensuite, la zone est terminée.</div>
       ${C.rec.map((p) => { const f = C.recomptes[p]; return `<div class="c lli">${art(p, f ? `<span class="pill ok">✓ Recompté : ${nf(f.q, 3)}</span>` : '')}<button class="btn ${f ? 'sec' : ''}" data-p="${p}">${f ? 'Refaire' : 'Recompter'}</button></div>`; }).join('')}</div>
-      <div class="lpied"><button class="btn" id="lenv" ${n ? 'disabled' : ''}>${n ? 'Encore ' + nArt(n) + ' à recompter' : 'Terminer la zone'}</button></div>`,
+      <div class="lpied"><button class="btn ${reel() ? 'rougebtn' : ''}" id="lenv" ${n ? 'disabled' : ''}>${n ? 'Encore ' + nArt(n) + ' à recompter' : reel() ? 'Envoyer à Odoo' : 'Terminer la zone'}</button></div>`,
     async () => { garder(); await attendre('Enregistrement…', () => sync()); zones(true); });
     A.querySelectorAll('[data-p]').forEach((b) => b.onclick = () => { const p = Number(b.dataset.p); activerSon(); C.r = { pid: p, t: { [p]: { q: 0 } } }; C.cur = p; C.hist = []; C.der = 'Repars de zéro'; compter(); });
-    $('lenv').onclick = envoyer;
+    $('lenv').onclick = approuver;
   }
   /** Second comptage du SS3 : les écarts, puis les articles attendus que personne n'a comptés. Plusieurs personnes peuvent se partager la liste. */
   function second() {
@@ -418,11 +418,11 @@ window.Lac = (o) => {
       ${bloc('À recompter', 'Recompte ces articles une deuxième fois, dans tout le SS3.', ec, 'Recompter')}
       ${bloc('Pas encore comptés', 'Cherche ces articles. Si tu ne trouves pas un article, valide 0 : rien n\'est mis à 0 dans Odoo.', C.manquants.slice(), 'Compter')}
       ${C.rec.length ? '<button class="lien" id="maj">Actualiser (comptages des collègues)</button>' : ''}</div>
-      <div class="lpied"><button class="btn" id="lenv" ${reste ? 'disabled' : ''}>${reste ? 'Encore ' + nArt(reste) + ' à recompter' : 'Terminer l\'inventaire du SS3'}</button></div>`,
+      <div class="lpied"><button class="btn ${reel() ? 'rougebtn' : ''}" id="lenv" ${reste ? 'disabled' : ''}>${reste ? 'Encore ' + nArt(reste) + ' à recompter' : reel() ? 'Envoyer à Odoo' : 'Terminer l\'inventaire du SS3'}</button></div>`,
     async () => { garder(); await attendre('Enregistrement…', () => sync()); sortir(); });
     A.querySelectorAll('[data-p]').forEach((b) => b.onclick = () => { const p = Number(b.dataset.p); activerSon(); C.r = { pid: p, t: { [p]: { q: 0 } } }; C.cur = p; C.hist = []; C.der = 'Repars de zéro'; compter(); });
     if ($('maj')) $('maj').onclick = async () => { await attendre('Actualisation…', () => sync(true)); if (C && ecran === 'recompter') second(); };
-    $('lenv').onclick = envoyer;
+    $('lenv').onclick = approuver;
   }
   function validerRec() {
     if (!poserSaisie()) return;
@@ -432,6 +432,9 @@ window.Lac = (o) => {
     if (q > 0) return ok();
     confirmer(ss3 ? 'Article pas trouvé ?' : 'Aucun dans cette zone ?', ref(pid) + (ss3 ? ' : tu l\'as cherché dans tout le SS3.' : ' : tu confirmes qu\'il n\'y en a pas ici.'), ss3 ? 'Pas trouvé' : 'Oui, 0', 'Continuer', (oui) => { if (oui) ok(); });
   }
+  const reel = () => C && C.mode !== 'essai';
+  /** En réel, rien ne part dans Odoo sans l'accord affiché en rouge. En essai, pas d'étape en plus. */
+  function approuver() { reel() ? o.approuverEnvoi(C.nom, false, () => { if (C) envoyer(); }) : envoyer(); }
   async function envoyer() {
     activite(); if (envoi) await envoi; if (!C) return;
     let r; try { r = await attendre(ss3 ? 'Envoi du récap…' : 'Envoi de la zone…', () => api(P + 'envoyer', { id: C.id, recomptes: C.recomptes })); }

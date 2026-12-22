@@ -137,8 +137,15 @@ function statsBilan_(controles, jourIso) {
 function fusion2e_(comptes, comptes2) {
   var r = {};
   Object.keys(comptes || {}).forEach(function (k) { r[k] = comptes[k]; });
-  Object.keys(comptes2 || {}).forEach(function (k) { if (comptes2[k] && comptes2[k].n > 0) r[k] = comptes2[k]; });
+  Object.keys(comptes2 || {}).forEach(function (k) { if (!comptes2[k]) return;
+    if (comptes2[k].n > 0) r[k] = comptes2[k];
+    else if (comptes2[k].x) r[k] = { u: 0, n: 0 };   // « Pas trouvé » : non compté, Odoo garde sa quantité
+  });
   return r;
+}
+/** Articles encore à recompter : ni scannés, ni marqués « Pas trouvé » au second comptage. */
+function aFaire_(aRecompter, comptes2) {
+  return aRecompter.filter(function (p) { var c = (comptes2 || {})[p]; return !(c && (c.n > 0 || c.x)); });
 }
 
 /** Nettoie un comptage reçu du téléphone : entiers positifs seulement. */
@@ -148,7 +155,7 @@ function comptesPropres_(c) {
     var pid = parseInt(k, 10), v = c[k] || {};
     var u = Number(v.u), n = parseInt(v.n, 10);
     var m = parseInt(v.m, 10) || 0;
-    if (pid > 0 && isFinite(u) && u >= 0 && n >= 0) { r[pid] = { u: u, n: n }; if (m > 0) r[pid].m = m; }
+    if (pid > 0 && isFinite(u) && u >= 0 && n >= 0) { r[pid] = { u: u, n: n }; if (m > 0) r[pid].m = m; if (v.x && !n) r[pid].x = 1; }
   });
   return r;
 }
