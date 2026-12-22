@@ -45,6 +45,7 @@ var ONGLETS = {
     'recap', 'pdf_id', 'odoo', 'erreur', 'envoi', 'notes_vu'],
   LacSignaux: ['id', 'date', 'code', 'pid', 'ref', 'zone', 'par', 'vu'],
   LacIntrouvables: ['id', 'date', 'par', 'tour', 'mode', 'pid', 'ref', 'nom', 'type', 'zone', 'q', 'odoo_q', 'valeur', 'odoo', 'erreur'],
+  LacTournant: ['cle', 'periode', 'mode', 'pid', 'classe', 'q1', 'q', 'odoo_q', 'valeur', 'par', 'date', 'odoo', 'erreur'],
   Ss3Signaux: ['id', 'date', 'type', 'code', 'pid', 'ref', 'texte', 'zone', 'par', 'vu'],
   Reglages: ['cle', 'valeur'],
   Messages: ['id', 'envoye_le', 'par', 'type', 'texte', 'destinataires', 'nb', 'envoyes', 'recus', 'onesignal_id', 'erreur', 'version']

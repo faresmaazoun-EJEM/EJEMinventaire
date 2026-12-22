@@ -243,6 +243,77 @@ test('admin : indicateurs, à regarder, zones modifiables, lien des téléphones
   assert.throws(() => g.adminLac('faux'), /invalide/);
 });
 
+/** Produits de 200 à 219 en stock au Lac, 10 unités chacun ; 200 fait 80 % des ventes, 201 et 202 les 15 % suivants. */
+function monterTour(mode, date) {
+  const g = monter(mode); g.HACCP_HORLOGE = date;
+  for (let i = 0; i < 20; i++) { g.odoo.produits[200 + i] = { default_code: 'T' + i, name: 'Produit ' + i, standard_price: 2 }; g.odoo.quants.push({ id: 1200 + i, product_id: [200 + i, 'T'], location_id: [21, 'LAC'], quantity: 10 }); }
+  g.odoo.ventesLac = { 200: 850, 201: 60, 202: 50, 203: 40 };
+  return g;
+}
+const T1 = '2027-01-04T09:00:00.000Z';
+
+test('tournant : 4 listes par an, pause en août, rien avant janvier 2027 ni en décembre', () => {
+  const g = google(), p = (d) => { const x = g.lacPeriode_(new Date(d + 'T11:00:00Z')); return x && [x.cle, x.limite, x.reste, x.pause]; };
+  assert.equal(p('2026-12-31'), null);
+  assert.deepEqual(p('2027-01-01'), ['2027-1', '2027-03-31', 89, false]); assert.deepEqual(p('2027-03-31'), ['2027-1', '2027-03-31', 0, false]);
+  assert.deepEqual(p('2027-04-01'), ['2027-2', '2027-05-31', 60, false]); assert.deepEqual(p('2027-06-01'), ['2027-3', '2027-09-30', 121, false]);
+  assert.equal(p('2027-08-01')[3], true); assert.equal(p('2027-08-31')[3], true); assert.equal(p('2027-09-01')[3], false);
+  assert.deepEqual(p('2027-10-01'), ['2027-4', '2027-11-30', 60, false]); assert.equal(p('2027-12-01'), null); assert.equal(p('2028-01-01')[0], '2028-1');
+});
+
+test('tournant : fortes ventes à chaque liste, moyennes 2 fois par an, faibles une fois par an', () => {
+  const g = google(), pids = [], ventes = { 1: 800, 2: 75, 3: 75, 4: 50 }, n = {};
+  for (let i = 1; i <= 24; i++) pids.push(i);
+  for (let i = 0; i < 4; i++) g.lacTourChoix_(pids, ventes, i).forEach((x) => { (n[x.pid] = n[x.pid] || []).push(x.classe); });
+  assert.deepEqual([n[1].length, n[2].length, n[3].length], [4, 2, 2]); assert.equal(n[1][0], 'fort'); assert.equal(n[2][0], 'moyen');
+  for (let i = 4; i <= 24; i++) assert.deepEqual(n[i], ['faible'], 'produit ' + i);
+});
+
+test('tournant : liste figée, comptage à l\'aveugle, écart recompté une fois, essai sans Odoo', () => {
+  const g = monterTour('', T1), lac = g.entrer('M2', '33333333'), a = lac('accueil').tournant;
+  assert.equal(a.limite, '2027-03-31'); assert.equal(a.faites, 0); assert.ok(a.total > 3 && a.total < 20);
+  g.odoo.ventesLac = { 215: 9999 };
+  const l = lac('lac_tour'); assert.equal(l.total, a.total, 'liste figée'); assert.ok(l.produits.some((x) => x.pid === 200));
+  assert.ok(!/odoo|stock|ecart/i.test(JSON.stringify(l)), 'stock jamais envoyé au téléphone');
+  assert.equal(lac('lac_tour_compter', { pid: 200, q: 10 }).faites, 1, 'juste du premier coup');
+  const p = l.produits.find((x) => x.pid !== 200 && x.pid >= 200).pid;
+  assert.deepEqual(lac('lac_tour_compter', { pid: p, q: 7, second: true }), { ok: true, recompter: true }, 'pas de 2e comptage sans le 1er');
+  assert.equal(lac('lac_tour').faites, 1);
+  assert.match(lac('lac_tour_compter', { pid: p, q: 0, second: true }).erreur, /Confirme 0/);
+  assert.equal(lac('lac_tour_compter', { pid: p, q: 8, second: true }).produits.find((x) => x.pid === p).q, 8);
+  assert.match(lac('lac_tour_compter', { pid: 9999, q: 1 }).erreur, /plus dans la liste/);
+  assert.equal(g.odoo.ecritures.length, 0, 'essai : rien dans Odoo');
+  const adm = g.adminLac(g.props.ADMIN_KEY).tournant;
+  assert.equal(adm.sansEcart, 1); assert.deepEqual(plain(adm.ecarts.map((x) => [x.q, x.odoo, x.valeur])), [[8, 10, -4]]);
+  // Liste séparée : une zone comptée n'enlève rien à la liste. Passage en réel : on repart de zéro.
+  compter(lac, 'AG', { 200: 10 }); assert.equal(lac('accueil').tournant.faites, 2);
+  g.setReglage_('lac_mode', 'reel'); assert.equal(lac('accueil').tournant.faites, 0);
+});
+
+test('tournant : en réel, « Compté » est rempli dans Odoo ; panne = rien de coché ; période suivante = nouvelle liste', () => {
+  const g = monterTour('reel', T1), lac = g.entrer('M2', '33333333'), ex = g.odoo.execute;
+  lac('accueil');
+  g.odoo.execute = (m, me, a, k) => { if (me === 'write') throw new Error('panne'); return ex(m, me, a, k); };
+  assert.match(lac('lac_tour_compter', { pid: 200, q: 10 }).erreur, /rien n'est enregistré/); assert.equal(lac('lac_tour').faites, 0);
+  g.odoo.execute = ex;
+  assert.equal(lac('lac_tour_compter', { pid: 200, q: 10 }).faites, 1); assert.equal(g.odoo.comptes[1200].inventory_quantity, 10); assert.equal(g.odoo.comptes[1200].user_id, 6);
+  g.HACCP_HORLOGE = '2027-04-01T09:00:00.000Z';
+  const l = lac('lac_tour'); assert.equal(l.faites, 0); assert.equal(l.produits.find((x) => x.pid === 200).der, '2027-01-04');
+});
+
+test('tournant : pause d\'août, ventes illisibles, décembre = 7 zones avant le 25', () => {
+  const g = monterTour('', '2027-08-10T09:00:00.000Z'), lac = g.entrer('M2', '33333333');
+  assert.deepEqual(lac('accueil').tournant, { pause: true }); assert.match(lac('lac_tour').erreur, /Pause en août/);
+  g.HACCP_HORLOGE = '2027-09-02T09:00:00.000Z'; g.odoo.pasVentes = true;
+  const a = lac('accueil'); assert.ok(a.ok && a.tournant === null && a.zones.length === 7, 'l\'accueil marche sans la liste');
+  assert.match(g.adminLac(g.props.ADMIN_KEY).tournant.erreur, /Accès refusé/);
+  g.HACCP_HORLOGE = '2027-12-20T09:00:00.000Z';
+  const d = lac('accueil'); assert.equal(d.tournant, null); assert.deepEqual(d.totalAnnee, { faites: 0, total: 7, limite: '2027-12-25', reste: 5 });
+  compter(lac, 'AG', { 200: 10 }); const f = g.lire_('LacComptages').pop(); g.majLigne_('LacComptages', 'id', f.id, { fin: '2027-12-20T10:00:00.000Z' });
+  assert.equal(lac('accueil').totalAnnee.faites, 1);
+  g.HACCP_HORLOGE = '2026-12-22T09:00:00.000Z'; const h = lac('accueil'); assert.equal(h.tournant, null); assert.equal(h.totalAnnee, null);
+});
+
 test('le fichier à coller dans Apps Script est à jour', () => {
   assert.equal(fs.readFileSync(__dirname + '/../relais/projet-google/Code.gs', 'utf8'), require('../relais/assembler')());
 });

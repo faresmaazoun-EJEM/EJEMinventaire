@@ -730,6 +730,8 @@ function haccpQuotidien(maintenant) {
   try { rappelsHaccp_(now); rappelInventaire_(now); } catch (e) { /* les e-mails sont déjà partis */ }
   // Réception (v5.4) : fiches sans réception Odoo rattachées s'il n'y a qu'une réception possible.
   try { if (rattacherNuit_().length) fait.push('rattachement'); } catch (e) { /* on réessaie demain */ }
+  // Lac : la liste des produits à compter est prête avant l'ouverture du magasin.
+  try { lacTourAccueil_(); } catch (e) { /* refait à la première ouverture */ }
   return fait;
 }
 

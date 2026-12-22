@@ -81,6 +81,23 @@ const google = require('./google-simule');
   await clic('Je l\'ai trouvé'); await clic('Zone C droite'); await p.fill('#lqt', '48'); await shot('l13-trouve'); await p.click('#lqok'); await dit('C\'est fini'); assert.equal(g.odoo.comptes[952].inventory_quantity, 48);
   // Vérificateur, quitter, puis le dépôt sur le même téléphone.
   await p.click('#ret'); await p.click('#ret'); await p.click('#lver'); await p.fill('#cv', 'Carton de 200 F'); await p.click('#go'); await dit('1 scan = 200 u'); await p.click('#ret'); await dit('Bonjour Houda');
+  // Produits à compter : bouton avec compteur, liste, scan, comptage, écart recompté, 0 confirmé, pause d'août, décembre.
+  assert.equal(await p.locator('#ltour').count(), 0, 'rien avant janvier');
+  for (let i = 0; i < 40; i++) { g.odoo.produits[200 + i] = { default_code: 'REF_' + (100 + i), name: 'Produit de test numéro ' + i, barcode: '61900000' + (100 + i) }; g.odoo.quants.push({ id: 1200 + i, product_id: [200 + i, 'T'], location_id: [21, 'LAC'], quantity: 37 }); }
+  g.odoo.ventesLac = {}; for (let i = 0; i < 36; i++) g.odoo.ventesLac[200 + i] = 100;
+  g.HACCP_HORLOGE = '2027-01-04T09:00:00.000Z'; await p.evaluate(() => localStorage.removeItem('lac_ref_le')); await p.reload(); await p.waitForSelector('#ltour'); await dit('J-86'); await dit('Limite le 31 mars'); await shot('l30-tournant-accueil');
+  await p.click('#ltour'); await p.waitForSelector('#lscan'); await shot('l31-tournant-liste'); const avant = await p.locator('#lli [data-p]').count(); assert.ok(avant > 25);
+  await p.fill('#lfil', 'ref 100'); assert.equal(await p.locator('#lli [data-p]').count(), 1); await p.click('#lli [data-p]'); await dit('Compter ce produit'); assert.equal(await val(), '0');
+  await p.click('[data-pm="25"]'); await p.click('[data-pm="10"]'); await p.waitForTimeout(500); await shot('l32-tournant-fiche'); await p.click('#lval'); await dit('Compte une deuxième fois'); assert.ok(!(await p.innerText('body')).includes('37')); await shot('l33-tournant-deuxieme'); await clic('OK');
+  await dit('Deuxième comptage'); assert.equal(await val(), '0'); await p.fill('#lqte', '35'); await p.click('#lval'); await p.waitForSelector('#lscan'); assert.equal(g.odoo.comptes[1200].inventory_quantity, 35); assert.equal(await p.locator('#lli [data-p]').count(), avant - 1);
+  await p.click('#lscan'); await dit('Scanner un produit'); await scan('ZZZ-9'); await dit('Code inconnu : ZZZ-9'); await scan('61900000101'); await dit('Compter ce produit'); await p.click('#ret'); await clic('Rester'); await p.fill('#lqte', '37'); await p.click('#lval'); await p.waitForSelector('#lscan');
+  await p.click('#lli [data-p="202"]'); await p.click('#lval'); await dit('Confirmer 0 ?'); await clic('Continuer'); await p.fill('#lqte', '12'); coupe = true; await p.click('#lval'); await dit('Pas de réseau'); await clic('OK'); assert.equal(await val(), '12'); coupe = false; await p.click('#ret'); await p.click('.modal button:has-text("Quitter")');
+  await p.click('[data-o="1"]'); await dit('Compté : 35, par Houda'); await shot('l34-tournant-comptes'); assert.equal(await p.locator('#lli [data-p]').count(), 2);
+  assert.equal(await p.evaluate(() => localStorage.getItem('lac_c')), null, 'la fiche ne remplace jamais une zone gardée');
+  await p.goBack(); await p.waitForSelector('#ltour'); await dit('2 produits comptés');
+  g.HACCP_HORLOGE = '2027-08-10T09:00:00.000Z'; await p.reload(); await dit('Pause en août'); assert.ok(await p.isDisabled('#ltour')); await shot('l35-tournant-pause');
+  g.HACCP_HORLOGE = '2027-12-12T09:00:00.000Z'; await p.reload(); await dit('Limite le 25 décembre'); await dit('J-13'); assert.equal(await p.locator('#ltour').count(), 0); await shot('l36-decembre');
+  g.HACCP_HORLOGE = '2027-01-04T09:00:00.000Z'; await p.reload(); await dit('Bonjour Houda');
   await p.click('#ret'); await clic('Me déconnecter'); await p.click('.vis.deux [data-v]'); await code('7654321'); await p.click('[data-k="OK"]'); await dit('Magasin Lac'); await p.click('#ret'); await clic('Me déconnecter');
   await p.click('.vis.deux [data-v]'); await code('87654321'); await p.waitForSelector('#haccp'); await p.click('#sortir'); await clic('Me déconnecter');
   await p.click('[data-v="M3"]'); await shot('l14-depot'); await code('11111111');

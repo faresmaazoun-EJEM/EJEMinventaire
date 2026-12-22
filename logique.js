@@ -128,7 +128,15 @@
     return { c: r <= 2 ? 'bad' : ideal || r <= 7 ? 'warn' : 'ok', t: r ? 'J-' + r : 'Dernier jour', s: ideal ? 'Idéal du ' + ideal + ' passé · limite le ' + limite : 'Limite le ' + limite + ' ' + mois };
   }
 
-  const api = { compteurMois, norm, indexCodes, filtreLecture, bouger, totalPalettes, cadence, colisage, texteColisage,
+  /** Compteur vers une date précise. reste = jours calendaires donnés par le relais, limite = AAAA-MM-JJ. */
+  function compteurJours(reste, fini, limite) {
+    const [a, m, j] = limite.split('-').map(Number), nom = j + ' ' + new Date(a, m - 1, j).toLocaleDateString('fr-FR', { month: 'long' });
+    if (fini) return { c: 'ok', t: '✓ Terminé', s: 'Limite : ' + nom };
+    if (reste < 0) return { c: 'bad', t: 'Retard de ' + -reste + ' j', s: 'Limite dépassée (' + nom + ')' };
+    return { c: reste <= 2 ? 'bad' : reste <= 14 ? 'warn' : 'ok', t: reste ? 'J-' + reste : 'Dernier jour', s: 'Limite le ' + nom };
+  }
+
+  const api = { compteurMois, compteurJours, norm, indexCodes, filtreLecture, bouger, totalPalettes, cadence, colisage, texteColisage,
     reponseLigne: reponseLigne_, actionsNC: actionsNC_, corrigeSurPlace: corrigeSurPlace_, perteLigne: perteLigne_, scoreFiche: scoreFicheV8_ };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else racine.Logique = api;
 })(this);

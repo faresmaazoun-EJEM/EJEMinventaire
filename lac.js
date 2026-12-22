@@ -42,7 +42,7 @@ window.Lac = (o) => {
 
   /* ---------- Enregistrement : sur le téléphone tout de suite, sur le serveur toutes les 15 s ---------- */
   function garder() {
-    if (!C) return;
+    if (!C || C.tour) return;
     stock.set(cleC(C.id), JSON.stringify({ id: C.id, zone: C.zone, nom: C.nom, mode: C.mode, statut: C.statut, comptes: C.comptes, rec: C.rec, recomptes: C.recomptes, derniers: C.derniers, signaux: C.signaux, cur: C.cur, sale: C.sale, manquants: C.manquants, ou: C.ou }));
     if (ss3) stock.set('ss3_der', C.id);
   }
@@ -108,13 +108,15 @@ window.Lac = (o) => {
   /* ---------- Accueil et zones ---------- */
   function accueil(d) {
     D = d; C = null; fermerFeuille();
-    const miennes = d.zones.filter((z) => z.moi);
+    const miennes = d.zones.filter((z) => z.moi), ta = d.totalAnnee;
     page('accueil', tete('Bonjour ' + d.magasinier.nom.split(' ')[0], 'Magasin Lac', 'Quitter') + `<div class="scr">${essai()}
       ${miennes.map((z) => `<div class="c"><b>${esc(z.nom)}</b><div class="mut">${z.etat === 'a_recompter' ? 'Articles à recompter' : nArt(z.n) + (z.n > 1 ? ' comptés' : ' compté')}</div><button class="btn" data-z="${esc(z.k)}" style="margin-top:10px">Reprendre cette zone</button></div>`).join('')}
-      <button class="btn grand choix sec" id="linv"><span>📋</span>Inventaire<small>${miennes.length ? 'Compter une autre zone' : 'Compter une zone'}</small></button>
+      ${boutonTournant(d.tournant)}
+      <button class="btn grand choix sec" id="linv"><span>📋</span>Inventaire<small>${ta ? 'Tous les produits : ' + pluriel(ta.faites, 'zone comptée', 'zones comptées') + ' sur ' + ta.total : miennes.length ? 'Compter une autre zone' : 'Compter une zone'}</small>${ta ? echeance(ta) : ''}</button>
       <button class="btn grand choix sec" id="lver"><span>🔍</span>Vérificateur de code-barres<small>Voir quel article correspond à un code</small></button></div>`,
     () => confirmer('Se déconnecter ?', 'Tu devras retoucher ton visage et retaper ton numéro.', 'Me déconnecter', 'Annuler', (oui) => { if (oui) o.quitter(); }));
     A.querySelectorAll('[data-z]').forEach((b) => b.onclick = () => ouvrir(b.dataset.z));
+    if ($('ltour')) $('ltour').onclick = tournant;
     $('linv').onclick = () => zones();
     $('lver').onclick = () => o.verificateur();
     chargerRef().catch(() => { });
@@ -185,12 +187,12 @@ window.Lac = (o) => {
   }
   function compter() {
     const rec = C.r;
-    page('compter', tete(rec ? 'Deuxième comptage' : C.nom, (ss3 && C.mode === 'essai' ? 'MODE ESSAI · ' : '') + (rec ? esc(C.nom) : '<span id="lvoy"></span>')) + `<div class="scr comptage">
+    page('compter', tete(C.tour && !C.second ? 'Compter ce produit' : rec ? 'Deuxième comptage' : C.nom, (ss3 && C.mode === 'essai' ? 'MODE ESSAI · ' : '') + (rec ? esc(C.nom) : '<span id="lvoy"></span>')) + `<div class="scr comptage">
       <div class="cam bas"><video id="video" playsinline muted></video><div class="viseur"></div><button id="torche" class="torche" hidden aria-label="Lampe">🔦</button></div>
-      <div id="msg"></div>${rec ? ouDe(rec.pid) : '<button class="in lrech" id="lcher">🔍 Ou cherche un article</button>'}<div id="der"></div></div>
-      <div class="lpied">${rec ? '<button class="btn" id="lval">Valider ce comptage</button>' : '<button class="btn sec" id="llis"></button><button class="btn sec" id="lfin">Terminer la zone</button>'}</div>`,
+      <div id="msg"></div>${C.tour ? '<div class="alert info">Compte-le dans toutes les zones du magasin, sauf INSSPA.</div>' : rec ? ouDe(rec.pid) : '<button class="in lrech" id="lcher">🔍 Ou cherche un article</button>'}<div id="der"></div></div>
+      <div class="lpied">${rec ? '<button class="btn" id="lval">' + (C.tour ? 'Valider ce produit' : 'Valider ce comptage') + '</button>' : '<button class="btn sec" id="llis"></button><button class="btn sec" id="lfin">Terminer la zone</button>'}</div>`,
     () => {
-      if (rec) return confirmer('Quitter ce comptage ?', 'Cet article restera à recompter.', 'Quitter', 'Rester', (oui) => { if (oui) { C.r = null; aRecompter(); } });
+      if (rec) return confirmer('Quitter ce comptage ?', C.tour ? 'Ce produit restera à compter.' : 'Cet article restera à recompter.', 'Quitter', 'Rester', (oui) => { if (!oui) return; if (C.tour) return listeTournant(); C.r = null; aRecompter(); });
       quitterZone();
     });
     if (rec) $('lval').onclick = validerRec;
@@ -209,6 +211,7 @@ window.Lac = (o) => {
   }
   /** Un code lu : son contenu s'ajoute. Le même code compte à nouveau quand il a quitté l'image. */
   function scan(code, douchette) {
+    if (ecran === 'tour' || ecran === 'tourscan') return codeTournant(code, douchette);
     if (!C || ecran !== 'compter' || document.querySelector('.modal')) return;
     if (!douchette) { if (!filtre || filtre.lire(code, Date.now()) === 'present') return; }
     activite(); poserSaisie();
@@ -315,6 +318,65 @@ window.Lac = (o) => {
     $('lfil').oninput = voir; voir();
   }
 
+  /* ---------- Produits à compter (inventaire tournant) ---------- */
+  let T = null, onglet = 0;       // T = liste de la période
+  function echeance(x) { const k = L.compteurJours(x.reste, x.faites >= x.total, x.limite); return `<div class="ech"><b class="${k.c}">${k.t}</b><i>${k.s}</i></div>`; }
+  function boutonTournant(x) {
+    return !x ? '' : x.pause ? '<button class="btn grand choix" id="ltour" disabled><span>🔄</span>Produits à compter<small>Pause en août, reprise le 1er septembre</small></button>'
+      : `<button class="btn grand choix" id="ltour"><span>🔄</span>Produits à compter<small>${pluriel(x.faites, 'produit compté', 'produits comptés')} sur ${x.total}</small>${echeance(x)}</button>`;
+  }
+  async function tournant() {
+    activerSon();
+    try { T = await attendre('Liste des produits…', async () => { await chargerRef(); return api('lac_tour'); }); }
+    catch (e) { return info('Liste non chargée', texteErreur(e), () => o.accueil(true)); }
+    onglet = 0; listeTournant();
+  }
+  function listeTournant() {
+    C = null;
+    const fait = (x) => x.q !== null, l = T.produits.filter((x) => fait(x) === !!onglet).sort((a, b) => ref(a.pid).localeCompare(ref(b.pid)));
+    page('tour', tete('Produits à compter', 'Magasin Lac') + `<div class="scr">${T.mode === 'essai' ? '<div class="alert warn">MODE ESSAI : rien ne sera envoyé dans Odoo.</div>' : ''}
+      <div class="c centre"><b>${T.faites} sur ${T.total}</b><progress class="lprog" max="${T.total}" value="${T.faites}" aria-label="Produits comptés"></progress>${echeance(T)}</div>
+      <button class="btn" id="lscan">📷 Scanner un produit</button>
+      <div class="g2">${['À compter (' + (T.total - T.faites) + ')', 'Comptés (' + T.faites + ')'].map((t, i) => `<button class="btn ${i === onglet ? '' : 'sec'}" data-o="${i}" aria-pressed="${i === onglet}">${t}</button>`).join('')}</div>
+      <input class="in" id="lfil" aria-label="Chercher dans la liste" placeholder="Chercher dans la liste" autocomplete="off"><div id="lli" class="lpile"></div></div>`, () => o.accueil(true));
+    const voir = () => {
+      const m = mots($('lfil').value), v = l.filter((x) => { const t = mots(ref(x.pid) + ' ' + nomA(x.pid)).join(' '); return m.every((w) => t.includes(w)); });
+      $('lli').innerHTML = v.map((x) => `<button class="c lres" data-p="${x.pid}">${art(x.pid, `<small>${fait(x) ? 'Compté : ' + nf(x.q, 3) + ', par ' + esc(x.par) : x.der ? 'Dernier comptage : ' + jour(x.der) : ''}</small>`, l.length > 30)}</button>`).join('') || `<p class="mut centre">${m.length ? 'Aucun produit trouvé.' : onglet ? 'Aucun produit compté pour le moment.' : 'Tout est compté. Merci !'}</p>`;
+      $('lli').querySelectorAll('[data-p]').forEach((b) => b.onclick = () => ficheTournant(Number(b.dataset.p)));
+    };
+    A.querySelectorAll('[data-o]').forEach((b) => b.onclick = () => { onglet = Number(b.dataset.o); listeTournant(); });
+    $('lscan').onclick = scanTournant; $('lfil').oninput = voir; voir();
+  }
+  function scanTournant() {
+    page('tourscan', tete('Scanner un produit', 'Produits à compter') + '<div class="scr comptage"><div class="cam bas"><video id="video" playsinline muted></video><div class="viseur"></div><button id="torche" class="torche" hidden aria-label="Lampe">🔦</button></div><div id="msg"></div></div>', listeTournant);
+    filtre = L.filtreLecture({ absentMs: 1800, rapideMs: 0 }); demarrerCamera($('video'), scan);
+  }
+  function codeTournant(code, douchette) {
+    if (document.querySelector('.modal') || (!douchette && (!filtre || filtre.lire(code, Date.now()) === 'present'))) return;
+    activite();
+    const x = R.code(code), ici = x && T.produits.some((p) => p.pid === x.p);
+    if (ici) { bipOk(); return ficheTournant(x.p); }
+    bipAlerte(); const t = x ? ref(x.p) + ' n\'est pas dans la liste' : 'Code inconnu : ' + code;
+    if ($('msg')) dire('warn', t, 'Scanne un autre produit.'); else toast(t);
+  }
+  /** Même écran que le recomptage d'une zone : un seul produit, départ de zéro, scan ou boutons. */
+  function ficheTournant(pid, second) {
+    activerSon();
+    C = { tour: true, second: !!second, id: '', nom: 'Produits à compter', mode: T.mode, comptes: {}, rec: [], recomptes: {}, derniers: [], signaux: [], manquants: [], ou: {}, hist: [], sale: false, v: 0, cur: pid, der: second ? 'Repars de zéro' : '', r: { pid, t: { [pid]: { q: 0 } } } };
+    compter();
+  }
+  async function validerTournant() {
+    const { pid, t } = C.r, q = t[pid].q;
+    const ok = async () => {
+      let r; try { r = await attendre('Enregistrement…', () => api('lac_tour_compter', { pid, q, zero: !q, second: C.second })); } catch (e) { return info('Pas encore enregistré', texteErreurTour(e)); }
+      if (r.recompter) return info('Compte une deuxième fois', 'Vérifie bien toutes les zones, puis recompte ce produit depuis zéro.', () => ficheTournant(pid, true));
+      T = r; onglet = 0; listeTournant(); T.faites >= T.total ? fete('Liste terminée', 'Merci !') : toast('✓ ' + ref(pid) + ' : ' + nf(q, 3));
+    };
+    if (q > 0) return ok();
+    confirmer('Confirmer 0 ?', ref(pid) + ' : tu l\'as cherché partout et il n\'y en a plus dans le magasin.', 'Confirmer 0', 'Continuer', (oui) => { if (oui) ok(); });
+  }
+  const texteErreurTour = (e) => /fetch|network|load failed/i.test(e.message || '') ? 'Pas de réseau : reste sur cet écran et réessaie dans un moment.' : e.message;
+
   /* ---------- Fin de zone ---------- */
   function verifier() {
     if (!poserSaisie()) return;
@@ -364,6 +426,7 @@ window.Lac = (o) => {
   }
   function validerRec() {
     if (!poserSaisie()) return;
+    if (C.tour) return validerTournant();
     const { pid, t } = C.r, q = t[pid].q;
     const ok = () => { C.recomptes[pid] = ss3 ? { q, t: Date.now() } : { q }; C.r = null; C.hist = []; change(); sync(); aRecompter(); };
     if (q > 0) return ok();
@@ -410,7 +473,7 @@ window.Lac = (o) => {
   return {
     /** SS3 : zone ou second comptage ouvert par app.js. */
     async commencer(d) { try { await attendre('Liste des articles…', () => chargerRef()); } catch (e) { return info('Liste des articles non chargée', texteErreur(e), o.retour); } poser(d.comptage, d.derniers); },
-    accueil, scan, scanActif: () => ecran === 'compter' && !!C,
+    accueil, scan, scanActif: () => ecran === 'tour' || ecran === 'tourscan' || (ecran === 'compter' && !!C),
     /** Comptage gardé sur le téléphone quand l'accueil ne se charge pas (pas de réseau). */
     horsLigne() { const l = local(stock.get('ss3_der')); return l && stock.get(P + 'ref') ? { nom: l.nom, reprendre() { if (!R) poserRef(JSON.parse(stock.get(P + 'ref'))); poser({ ...l, aRecompter: l.rec }, l.derniers); C.sale = true; } } : null; },
     async fermer() { if (C && !C.r) poserSaisie(); garder(); try { await sync(); } catch { } C = null; ecran = ''; fermerFeuille(); },

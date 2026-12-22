@@ -99,6 +99,7 @@ function odooFictif() {
         .filter((q) => locs.includes(q.location_id[0]) && (!pids || pids.includes(q.product_id[0])) && q.inventory_quantity !== undefined)
         .map((q) => Object.assign({ inventory_quantity_set: true }, q));
     }
+    if (model === 'sale.order.line' && method === 'formatted_read_group') { if (o.pasVentes) throw new Error('Accès refusé'); return Object.keys(o.ventesLac || {}).map((id) => ({ product_id: [Number(id), 'P'], 'price_subtotal:sum': o.ventesLac[id] })); }
     if (model === 'stock.location') return args[0].map((id) => o.locations[id]);
     if (model === 'product.uom') return o.codes.filter((c) => filtre(c, dom));
     if (model === 'uom.uom') return args[0].map((id) => ({ id, factor: o.uoms[id][0], name: o.uoms[id][1] }));

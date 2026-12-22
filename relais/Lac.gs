@@ -115,6 +115,8 @@ function actionLac_(m, a, q) {
   if (a === 'lac_envoyer') return lacEnvoyer_(m, q);
   if (a === 'lac_introuvables') return { liste: lacIntrouvables_().map(function (x) { return { pid: x.pid, ref: x.ref, nom: x.nom }; }) };
   if (a === 'lac_introuvable') return lacIntrouvable_(m, q);
+  if (a === 'lac_tour') return lacTourVue_();
+  if (a === 'lac_tour_compter') return lacTourCompter_(m, q);
   throw new Error('Action réservée au dépôt');
 }
 
@@ -191,7 +193,7 @@ function accueilLac_(m) {
   if (t.complet) { var x = reglage_('lac_introuvables', '').split(':'); if (x[0] === mode && Number(x[1]) === t.n) reste = Number(x[2]); }
   return {
     site: 'lac', magasinier: { id: m.id, nom: m.nom }, essai: mode === 'essai',
-    introuvables: { ouvert: t.complet && reste !== 0, n: reste },
+    introuvables: { ouvert: t.complet && reste !== 0, n: reste }, tournant: lacTourAccueil_(), totalAnnee: lacTotalAnnee_(der),
     zones: lacZones_().map(function (z) {
       var c = l.filter(function (x) { return x.zone === z.k && lacOuverte_(x); })[0], d = der[z.k];
       return { k: z.k, nom: z.nom, apart: z.loc !== LAC_LOC, dernier: d ? String(d.fin).slice(0, 10) : '',
@@ -505,6 +507,121 @@ function lacIntrouvable_(m, q) {
   return { restants: reste.map(function (x) { return x.pid; }) };
 }
 
+/* ===================== Inventaire tournant : « Produits à compter » ===================== */
+
+// Choix de Fares (22/12/2026) : 4 listes par an, selon les ventes du Lac ; pas de liste en août (séance unique) ni en décembre (inventaire total, limite le 25).
+var LAC_TOUR_DEBUT = '2027-01-01', LAC_TOUR_MOIS = 3, LAC_TOTAL_LIMITE = '-12-25';
+var LAC_TOUR_PERIODES = [['01-01', '03-31'], ['04-01', '05-31'], ['06-01', '09-30'], ['10-01', '11-30']];
+
+/** Période en cours : { cle, i, debut, limite, reste, pause } ; null avant le démarrage et en décembre. */
+function lacPeriode_(now) {
+  var j = Utilities.formatDate(now, TZ, 'yyyy-MM-dd'), an = j.slice(0, 4), md = j.slice(5);
+  if (j < LAC_TOUR_DEBUT) return null;
+  for (var i = 0; i < 4; i++) {
+    var p = LAC_TOUR_PERIODES[i];
+    if (md >= p[0] && md <= p[1]) return { cle: an + '-' + (i + 1), i: i, debut: an + '-' + p[0], limite: an + '-' + p[1], reste: joursEntre_(j, an + '-' + p[1]), pause: md.slice(0, 2) === '08' };
+  }
+  return null;
+}
+
+/**
+ * Produits à compter : les meilleures ventes (80 % du montant) à chaque liste, les moyennes (15 % suivants) une liste sur 2,
+ * les faibles (le reste, y compris sans vente) une liste sur 4. Le groupe vient du numéro de l'article : il ne change pas d'une liste à l'autre.
+ */
+function lacTourChoix_(pids, ventes, i) {
+  var v = function (p) { return Math.max(0, ventes[p] || 0); };
+  var l = pids.slice().sort(function (a, b) { return v(b) - v(a) || a - b; }), total = 0, cumul = 0, r = [];
+  l.forEach(function (p) { total += v(p); });
+  l.forEach(function (p) {
+    var c = !v(p) ? 'faible' : cumul < total * 0.8 ? 'fort' : cumul < total * 0.95 ? 'moyen' : 'faible';
+    cumul += v(p);
+    if (c === 'fort' || p % (c === 'moyen' ? 2 : 4) === i % (c === 'moyen' ? 2 : 4)) r.push({ pid: p, classe: c });
+  });
+  return r;
+}
+/** Ventes confirmées du Lac par article, en TND. Lignes de commande : la clé du dépôt n'a pas accès au rapport des ventes. */
+function lacVentes_(now) {
+  var d = new Date(now); d.setMonth(d.getMonth() - LAC_TOUR_MOIS);
+  var r = {};
+  odoo_('sale.order.line', 'formatted_read_group', [[['order_id.warehouse_id', '=', 2], ['order_id.state', '=', 'sale'],
+    ['order_id.date_order', '>=', d.toISOString().replace('T', ' ').slice(0, 19)], ['product_id', '!=', false]]], { groupby: ['product_id'], aggregates: ['price_subtotal:sum'] })
+    .forEach(function (x) { r[m2o_(x.product_id)] = Number(x['price_subtotal:sum'] || 0); });
+  return r;
+}
+function lacTourLignes_(p, mode) { return lire_('LacTournant').filter(function (x) { return x.periode === p.cle && x.mode === mode; }); }
+/** Liste de la période, choisie une seule fois puis figée. */
+function lacTourListe_(p) {
+  var mode = lacMode_(), l = lacTourLignes_(p, mode);
+  if (l.length) return l;
+  var stock = lacStock_(LAC_LOC), pids = Object.keys(stock).filter(function (k) { return stock[k].q !== 0; }).map(Number), arts = lacArticles_(pids);
+  pids = pids.filter(function (k) { return arts[k] && arts[k].type === 'consu'; });
+  var choix = lacTourChoix_(pids, lacVentes_(hNow_()), p.i);
+  // Deux téléphones au même instant : seul le premier écrit la liste.
+  if (!lacTourLignes_(p, mode).length) majLot_('LacTournant', 'cle', choix.map(function (x) { return { cle: p.cle + ':' + mode + ':' + x.pid, periode: p.cle, mode: mode, pid: x.pid, classe: x.classe }; }));
+  return lacTourLignes_(p, mode);
+}
+function lacTourEtat_(p, l) {
+  return { faites: l.filter(function (x) { return x.date; }).length, total: l.length, limite: p.limite, reste: p.reste, pause: p.pause };
+}
+/** Compteur du bouton de l'accueil ; rien si Odoo ne répond pas (nouvel essai à la prochaine ouverture). */
+function lacTourAccueil_() {
+  var p = lacPeriode_(hNow_());
+  if (!p) return null;
+  if (p.pause) return { pause: true };
+  try { var e = lacTourEtat_(p, lacTourListe_(p)); return e.total ? e : null; } catch (e) { return null; }
+}
+/** Décembre : inventaire total, toutes les zones avant le 25. */
+function lacTotalAnnee_(der) {
+  var j = Utilities.formatDate(hNow_(), TZ, 'yyyy-MM-dd'), an = j.slice(0, 4), z = lacZones_();
+  if (j < LAC_TOUR_DEBUT || j.slice(5, 7) !== '12') return null;
+  return { faites: z.filter(function (x) { return der[x.k] && Utilities.formatDate(new Date(der[x.k].fin), TZ, 'yyyy-MM') === an + '-12'; }).length, total: z.length, limite: an + LAC_TOTAL_LIMITE, reste: joursEntre_(j, an + LAC_TOTAL_LIMITE) };
+}
+function lacTourOuverte_() {
+  var p = lacPeriode_(hNow_());
+  if (!p) throw new Error('Pas de liste de produits en ce moment : utilise « Inventaire »');
+  if (p.pause) throw new Error('Pause en août : la liste reprend le 1er septembre');
+  return p;
+}
+function lacTourVue_() {
+  var p = lacTourOuverte_(), l = lacTourListe_(p), mode = lacMode_(), der = {}, r = lacTourEtat_(p, l);
+  lire_('LacTournant').forEach(function (x) { if (x.mode === mode && x.date && x.periode !== p.cle && (der[x.pid] || '') < x.date) der[x.pid] = x.date; });
+  r.mode = mode;
+  r.produits = l.map(function (x) { return { pid: Number(x.pid), q: x.date ? Number(x.q) : null, par: x.date ? prenom_(x.par) : '', der: (der[x.pid] || '').slice(0, 10) }; });
+  return r;
+}
+/** Un produit compté dans tout le magasin. En écart : recompté une fois, sans dire pourquoi avec des chiffres ; le 2e comptage est gardé. */
+function lacTourCompter_(m, q) {
+  var p = lacTourOuverte_(), mode = lacMode_(), pid = parseInt(q.pid, 10), n = Math.round(Number(q.q) * 1000) / 1000;
+  var x = lacTourLignes_(p, mode).filter(function (y) { return Number(y.pid) === pid; })[0];
+  if (!x) throw new Error('Ce produit n\'est plus dans la liste : reviens à la liste');
+  if (q.q === null || q.q === undefined || !isFinite(n) || n < 0 || n > 9999999) throw new Error('Tape la quantité');
+  if (!n && !q.zero) throw new Error('Confirme 0 avant d\'enregistrer');
+  var s = lacStock_(LAC_LOC)[pid] || { q: 0, ids: [] }, ecart = Math.round((n - s.q) * 1000) / 1000;
+  if (ecart && !(q.second && x.q1 !== '')) { majLigne_('LacTournant', 'cle', x.cle, { q1: n }); return { recompter: true }; }
+  var arts = lacArticles_([pid]), odoo = 'essai', erreur = '';
+  if (mode === 'reel') {
+    try { var an = lacEcrire_(LAC_LOC, [{ pid: pid, total: n, ids: s.ids }], m, arts); odoo = an.length ? 'anomalie' : 'envoye'; erreur = an.join(' ; ').slice(0, 2000); }
+    catch (e) { throw new Error('Odoo ne répond pas : rien n\'est enregistré, réessaie (' + (e.message || e) + ')'); }
+  }
+  majLigne_('LacTournant', 'cle', x.cle, { q: n, odoo_q: s.q, valeur: Math.round(ecart * ((arts[pid] || {}).cout || 0) * 1000) / 1000, par: m.nom, date: hNow_().toISOString(), odoo: odoo, erreur: erreur });
+  return lacTourVue_();
+}
+/** Page admin : avancement de la liste et derniers écarts. */
+function adminLacTour_() {
+  var p = lacPeriode_(hNow_()), mode = lacMode_(), r = { periode: null, erreur: '', ecarts: [], sansEcart: 0 };
+  if (!p) return r;
+  var l = lacTourLignes_(p, mode);
+  if (!l.length && !p.pause) { try { l = lacTourListe_(p); } catch (e) { r.erreur = String(e.message || e); } }
+  r.periode = lacTourEtat_(p, l); r.periode.debut = p.debut;
+  var ec = l.filter(function (x) { return x.date && (Number(x.q) !== Number(x.odoo_q) || x.erreur); }), arts = {};
+  r.sansEcart = r.periode.faites - ec.length;
+  try { arts = lacArticles_(ec.map(function (x) { return Number(x.pid); })); } catch (e) { /* références absentes : le numéro suffit */ }
+  r.ecarts = ec.sort(function (a, b) { return Math.abs(b.valeur) - Math.abs(a.valeur); }).map(function (x) {
+    var a = arts[x.pid] || {}; return { ref: a.ref || x.pid, nom: a.nom || '', q: Number(x.q), odoo: Number(x.odoo_q), valeur: Number(x.valeur || 0), par: x.par, date: x.date, erreur: x.erreur };
+  });
+  return r;
+}
+
 /* ===================== PDF et mail ===================== */
 
 function lacPdf_(c, lignes, ec, nbRec, controle) {
@@ -574,6 +691,7 @@ function adminLac(cle) {
       var c = l.filter(function (x) { return x.zone === z.k && lacOuverte_(x); })[0];
       return { k: z.k, nom: z.nom, fixe: z.loc !== LAC_LOC, dernier: der[z.k] ? der[z.k].fin : '', enCours: c ? { id: c.id, par: c.par, statut: c.statut, maj: c.maj } : null };
     }),
+    tournant: adminLacTour_(),
     lien: PAGE_ADMIN.replace(/admin\.html$/, '') + '#tel=' + cleTel_()
   };
 }
