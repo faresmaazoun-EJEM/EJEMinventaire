@@ -92,6 +92,9 @@ function adminMagasinier(cle, x) {
   var autres = lire_('Magasiniers').filter(function (m) { return m.id !== x.id && m.actif !== 'non' && norm_(m.email) === email; });
   if (pin && email && autres.some(function (m) { return m.pin_hash && hash_(m.sel, pin) === m.pin_hash; }))
     throw new Error('Ce code PIN est déjà utilisé par une autre personne avec le même e-mail');
+  var moi = { id: x.id || '', nom: nom, employe_id: x.id ? (trouver_('Magasiniers', 'id', x.id) || {}).employe_id : '' };
+  if (pin && lire_('Magasiniers').some(function (m) { return m.id !== x.id && m.actif !== 'non' && m.pin_hash && memePersonne_(m, moi) && hash_(m.sel, pin) === m.pin_hash; }))
+    throw new Error('Ce code ouvre déjà l\'autre accès de cette personne : choisis un code différent');
   if (!x.id) {
     if (!pin) throw new Error('Code PIN obligatoire pour un nouveau magasinier');
     var sel = Utilities.getUuid();

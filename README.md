@@ -8,7 +8,7 @@ Appli mobile d'inventaire des palettes (SS1, SS2, SS2 BIS) par scan des étiquet
 
 ## Connexion par visage et inventaire du magasin Lac (v6.0, FOR-LOG-10, PRO-LOG-02)
 
-Connexion (dépôt et Lac) : toucher son visage (photo de la fiche employé Odoo), puis taper seulement son numéro. Blocage de 15 minutes après 5 erreurs, par personne. Les visages ne s'affichent que sur un téléphone activé : lien de l'admin, ou une première connexion par e-mail. L'e-mail reste en secours (« Mon visage n'est pas là »).
+Connexion (dépôt et Lac) : toucher son visage (photo de la fiche employé Odoo), puis taper seulement son numéro. Un seul lien et un seul écran avec tous les visages ; le code tapé ouvre le dépôt ou le Lac. Blocage de 15 minutes après 5 erreurs, par personne. Les visages ne s'affichent que sur un téléphone activé : lien de l'admin, ou une première connexion par e-mail. L'e-mail reste en secours (« Mon visage n'est pas là »).
 
 Magasin Lac : l'équipe du Lac ne voit que l'inventaire du Lac (6 zones + INSSPA à part) et le vérificateur de code-barres ; le dépôt ne voit pas le Lac. Comptage à l'aveugle en unités Odoo : chaque scan ajoute le contenu du code, boutons −/+, chiffre tapé, recherche sans réseau, notes, code inconnu signalé. Les articles en écart sont recomptés une fois sans montrer l'écart. Un article dans deux zones : les quantités s'additionnent, en tenant compte des ventes entre deux dates. Quand toutes les zones sont comptées : articles introuvables, « Je l'ai trouvé » ou « Confirmer 0 » un par un. PDF de chaque zone à emballages@ejem.tn. Mode essai / réel séparé du dépôt.
 

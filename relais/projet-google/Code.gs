@@ -1498,6 +1498,9 @@ function adminMagasinier(cle, x) {
   var autres = lire_('Magasiniers').filter(function (m) { return m.id !== x.id && m.actif !== 'non' && norm_(m.email) === email; });
   if (pin && email && autres.some(function (m) { return m.pin_hash && hash_(m.sel, pin) === m.pin_hash; }))
     throw new Error('Ce code PIN est déjà utilisé par une autre personne avec le même e-mail');
+  var moi = { id: x.id || '', nom: nom, employe_id: x.id ? (trouver_('Magasiniers', 'id', x.id) || {}).employe_id : '' };
+  if (pin && lire_('Magasiniers').some(function (m) { return m.id !== x.id && m.actif !== 'non' && m.pin_hash && memePersonne_(m, moi) && hash_(m.sel, pin) === m.pin_hash; }))
+    throw new Error('Ce code ouvre déjà l\'autre accès de cette personne : choisis un code différent');
   if (!x.id) {
     if (!pin) throw new Error('Code PIN obligatoire pour un nouveau magasinier');
     var sel = Utilities.getUuid();
@@ -4361,31 +4364,45 @@ function visages_(q) {
       });
     } catch (e) { /* Odoo injoignable : prénoms sans photo */ }
   }
-  // Les homonymes se comptent par équipe : une personne peut avoir un accès au dépôt et un autre au Lac.
-  var nb = {}, parNom = {};
-  l.forEach(function (m) { var k = siteDe_(m) + prenom_(m.nom); nb[k] = (nb[k] || 0) + 1; if (photos[m.employe_id]) parNom[norm_(m.nom)] = photos[m.employe_id]; });
-  return { gens: l.map(function (m) {
-    var p = prenom_(m.nom), reste = String(m.nom).trim().split(/\s+/)[1] || '';
-    return { id: m.id, nom: nb[siteDe_(m) + p] > 1 && reste ? p + ' ' + reste.charAt(0) + '.' : p, site: siteDe_(m), photo: photos[m.employe_id] || parNom[norm_(m.nom)] || '' };
-  }) };
+  // Une personne = un visage, même avec deux accès (dépôt et Lac) : c'est le code tapé qui choisit.
+  var gens = personnes_(l), nb = {};
+  gens.forEach(function (g) { var p = prenom_(g[0].nom); nb[p] = (nb[p] || 0) + 1; });
+  return { gens: gens.map(function (g) {
+    var m = g[0], p = prenom_(m.nom), reste = String(m.nom).trim().split(/\s+/)[1] || '';
+    return { id: m.id, nom: nb[p] > 1 && reste ? p + ' ' + reste.charAt(0) + '.' : p, photo: g.map(function (x) { return photos[x.employe_id] || ''; }).filter(String)[0] || '' };
+  }).sort(function (x, y) { return x.nom.localeCompare(y.nom); }) };
+}
+/** Regroupe les fiches d'une même personne : même employé Odoo, ou même nom. */
+function memePersonne_(a, b) { return a.id === b.id || (a.employe_id && String(a.employe_id) === String(b.employe_id)) || norm_(a.nom) === norm_(b.nom); }
+function personnes_(l) {
+  var r = [];
+  l.forEach(function (m) {
+    var g = r.filter(function (x) { return x.some(function (y) { return memePersonne_(y, m); }); })[0];
+    if (g) g.push(m); else r.push([m]);
+  });
+  return r;
 }
 
-/** Visage touché + code. Le blocage est par personne : une erreur de l'une ne bloque pas les autres. */
+/** Visage touché + code. Avec deux accès, le code ouvre le dépôt ou le Lac. Le blocage est par personne : une erreur de l'une ne bloque pas les autres. */
 function connexionVisage_(q) {
   verifierTel_(q.tel);
-  var m = trouver_('Magasiniers', 'id', String(q.id || '')), pin = String(q.pin || '').replace(/\D/g, '');
-  if (!m || m.actif === 'non') throw new Error('Personne inconnue : demande à l\'administrateur');
+  var pin = String(q.pin || '').replace(/\D/g, '');
+  var fiches = personnes_(lire_('Magasiniers').filter(function (x) { return x.actif !== 'non'; })).filter(function (g) { return g.some(function (x) { return x.id === String(q.id || ''); }); })[0];
+  var m = fiches && fiches[0];
+  if (!m) throw new Error('Personne inconnue : demande à l\'administrateur');
   var p = PropertiesService.getScriptProperties(), kb = 'BLOQUE_' + m.id, ke = 'ECHECS_' + m.id, bloque = Number(p.getProperty(kb) || 0);
   if (Date.now() < bloque) throw new Error('Trop d\'essais : réessaie dans ' + Math.ceil((bloque - Date.now()) / 60000) + ' min');
-  if (!m.pin_hash) throw new Error('Ton code n\'est pas encore enregistré : demande à l\'administrateur');
-  if (!pin || hash_(m.sel, pin) !== m.pin_hash) {
+  fiches = fiches.filter(function (x) { return x.pin_hash; });
+  if (!fiches.length) throw new Error('Ton code n\'est pas encore enregistré : demande à l\'administrateur');
+  var ok = pin && fiches.filter(function (x) { return hash_(x.sel, pin) === x.pin_hash; })[0];
+  if (!ok) {
     var n = Number(p.getProperty(ke) || 0) + 1;
     if (n >= ESSAIS_MAX) { p.setProperty(kb, String(Date.now() + BLOCAGE_MIN * 60000)); p.setProperty(ke, '0'); throw new Error('Trop d\'essais : accès bloqué ' + BLOCAGE_MIN + ' minutes'); }
     p.setProperty(ke, String(n));
     throw new Error('Numéro incorrect (' + (ESSAIS_MAX - n) + ' essai' + (ESSAIS_MAX - n > 1 ? 's' : '') + ' restant' + (ESSAIS_MAX - n > 1 ? 's' : '') + ')');
   }
   p.setProperty(ke, '0');
-  return ouvrirSession_(m);
+  return ouvrirSession_(ok);
 }
 function ouvrirSession_(m) {
   var jeton = Utilities.getUuid();

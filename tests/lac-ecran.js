@@ -32,9 +32,9 @@ const google = require('./google-simule');
 
   // Téléphone pas encore activé : lien collé ; mauvais code ; bon code.
   await p.goto('https://app.test/'); await p.click('#act');
-  await p.fill('#lienTel', 'https://x/#tel=' + g.cleTel_() + '&s=lac'); await p.click('#lienOk');
-  await p.waitForSelector('[data-v="M2"]'); assert.equal(await p.locator('[data-v]').count(), 2); assert.ok(await p.isDisabled('[data-k="1"]'));
-  await p.click('[data-v="M2"]'); await shot('l01-visages'); await code('00000000'); await dit('4 essais restants');
+  await p.fill('#lienTel', 'https://x/#tel=' + g.cleTel_()); await p.click('#lienOk');
+  await p.waitForSelector('[data-v="M2"]'); assert.equal(await p.locator('[data-v]').count(), 4); await shot('l01-visages');
+  await p.click('[data-v="M2"]'); await p.goBack(); await p.click('[data-v="M2"]'); await shot('l01b-code'); await code('00000000'); await dit('4 essais restants');
   await code('33333333'); await dit('Bonjour Houda'); await shot('l02-accueil');
   assert.ok(!(await p.innerText('#app')).includes('HACCP'));
   // Zones, puis comptage : scan ajoute, +/−, chiffre tapé, annuler.
@@ -71,7 +71,7 @@ const google = require('./google-simule');
   await clic('Je l\'ai trouvé'); await clic('Zone C droite'); await p.fill('#lqt', '48'); await shot('l13-trouve'); await p.click('#lqok'); await dit('C\'est fini'); assert.equal(g.odoo.comptes[952].inventory_quantity, 48);
   // Vérificateur, quitter, puis le dépôt sur le même téléphone.
   await p.click('#ret'); await p.click('#ret'); await p.click('#lver'); await p.fill('#cv', 'Carton de 200 F'); await p.click('#go'); await dit('1 scan = 200 u'); await p.click('#ret'); await dit('Bonjour Houda');
-  await p.click('#ret'); await clic('Me déconnecter'); await p.waitForSelector('#site'); await p.click('#site'); await p.click('[data-v="M3"]'); await shot('l14-depot'); await code('11111111');
+  await p.click('#ret'); await clic('Me déconnecter'); await p.click('[data-v="M3"]'); await shot('l14-depot'); await code('11111111');
   await p.waitForSelector('#haccp'); await p.click('#inv'); await p.waitForSelector('[data-z="5"]'); await p.goBack(); await p.waitForSelector('#haccp');
   // Admin
   const a = await page(); await a.setViewportSize({ width: 1280, height: 900 });

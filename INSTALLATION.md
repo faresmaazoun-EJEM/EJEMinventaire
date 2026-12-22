@@ -75,8 +75,8 @@ Ajouter une rubrique qui ouvre le lien admin de l'étape 2.7, visible seulement 
 ## 9. Magasin Lac et connexion par visage (v6.0)
 
 1. Coller `relais/projet-google/Code.gs` (il contient `Lac.gs`), puis **Nouvelle version** du déploiement (même lien /exec).
-2. Admin › **Magasin Lac** › Zones et accès › **Importer l'équipe depuis Odoo**. Une personne « Aucun » code : remplir le numéro d'identification sur sa fiche employé puis réimporter, ou saisir le code avec Modifier.  Une même personne peut avoir un accès au dépôt et un accès au Lac : deux fiches, chacune avec son code. Sans code, le visage ne s'affiche pas.
-3. Même page, **Activer un téléphone** : envoyer le lien « Magasin Lac » à l'équipe. Sur iPhone : installer l'appli, puis « J'ai reçu un lien pour ce téléphone » et coller le lien. Les téléphones du dépôt s'activent tout seuls à la prochaine ouverture.
+2. Admin › **Magasin Lac** › Zones et accès › **Importer l'équipe depuis Odoo**. Une personne « Aucun » code : remplir le numéro d'identification sur sa fiche employé puis réimporter, ou saisir le code avec Modifier. Une même personne peut avoir un accès au dépôt et un accès au Lac : deux fiches dans l'admin, un seul visage, et le code tapé choisit l'interface. Sans code, le visage ne s'affiche pas.
+3. Même page, **Activer un téléphone** : envoyer le lien à l'équipe (le même pour le dépôt et le Lac). Sur iPhone : installer l'appli, puis « J'ai reçu un lien pour ce téléphone » et coller le lien. Les téléphones du dépôt s'activent tout seuls à la prochaine ouverture.
 4. Le Lac démarre en **ESSAI**. Compter une zone, vérifier le PDF, puis passer le Lac en RÉEL (le mode du dépôt ne change pas). Avant le réel : traiter dans Odoo les comptages du Lac pas encore appliqués.
 
 ## Sécurité

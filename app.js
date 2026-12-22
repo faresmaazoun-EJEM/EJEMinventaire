@@ -103,10 +103,10 @@
 
   /* ---------- Connexion : on touche son visage, puis on tape son numéro. L'e-mail ne sert qu'à activer un téléphone. ---------- */
   let gens = null, qui = null, parMail = false;
-  /** Lien d'activation du téléphone (page admin) : …/#tel=<clé>, avec &s=lac pour ouvrir sur l'équipe du Lac. */
+  /** Lien d'activation du téléphone (page admin) : …/#tel=<clé>. */
   function lireActivation(texte) {
-    const m = /#tel=([0-9a-f]{32})(?:&s=(lac|depot))?/.exec(texte || ''); if (!m) return false;
-    stock.set('tel', m[1]); if (m[2]) stock.set('tel_site', m[2]); stock.set('visages', null); gens = null; parMail = false;
+    const m = /#tel=([0-9a-f]{32})/.exec(texte || ''); if (!m) return false;
+    stock.set('tel', m[1]); stock.set('visages', null); gens = null; parMail = false;
     return true;
   }
   const image64 = (b) => 'data:image/' + (b.startsWith('/9j') ? 'jpeg' : b.startsWith('UklG') ? 'webp' : b.startsWith('PHN2') || b.startsWith('PD94') ? 'svg+xml' : 'png') + ';base64,' + b;
@@ -132,19 +132,22 @@
       else if (!gens && !jeton) { err = 'Pas de réseau : réessaie.'; loginVisages(); }
     }
   }
+  /** Deux temps : tous les visages, puis le code de la personne touchée. Le code décide de l'interface (dépôt ou Lac). */
   function loginVisages() {
-    const site = stock.get('tel_site') === 'lac' ? 'lac' : 'depot', l = (gens || []).filter((g) => g.site === site), autre = (gens || []).some((g) => g.site !== site), g = l.find((x) => x.id === qui);
+    const l = gens || [], g = l.find((x) => x.id === qui), tete = (x) => x.photo ? `<img src="${image64(x.photo)}" alt="">` : `<span class="ini">${esc(x.nom.charAt(0))}</span>`;
     if (!g) { qui = null; pin = ''; }
-    A.innerHTML = `<div class="login visages"><div class="marque"><img src="logo-ejem.jpg" alt="EJEM"><b>EJEM Stock</b></div>
-      <b>Touche ton visage</b>
-      <div class="vis">${l.map((x) => `<button data-v="${esc(x.id)}" aria-pressed="${x.id === qui}">${x.photo ? `<img src="${image64(x.photo)}" alt="">` : `<span class="ini">${esc(x.nom.charAt(0))}</span>`}${esc(x.nom)}</button>`).join('')}</div>
-      ${gens ? (l.length ? '' : '<p class="mut centre">Personne dans cette équipe pour le moment.</p>') : `<p class="mut centre">${err ? '<button class="btn sec" id="re">Réessayer</button>' : 'Chargement des visages…'}</p>`}
-      <b>${g ? esc(g.nom) + ', tape ton numéro de carte d’identité' : 'Puis tape ton numéro de carte d’identité'}</b>${pave(!!g)}
-      ${autre ? `<button class="lien" id="site">${site === 'lac' ? 'Équipe du dépôt' : 'Équipe du magasin Lac'}</button>` : ''}<button class="lien discret" id="parmail">Mon visage n'est pas là</button></div>`;
-    A.querySelectorAll('[data-v]').forEach((b) => b.onclick = () => { activerSon(); qui = b.dataset.v; pin = ''; err = ''; loginVisages(); });
-    if (document.getElementById('site')) document.getElementById('site').onclick = () => { stock.set('tel_site', site === 'lac' ? 'depot' : 'lac'); qui = null; pin = ''; err = ''; loginVisages(); };
-    if (document.getElementById('re')) document.getElementById('re').onclick = () => { err = ''; loginVisages(); majVisages(); };
-    document.getElementById('parmail').onclick = () => { parMail = true; qui = null; pin = ''; err = ''; loginMail(); };
+    const marque = '<div class="marque"><img src="logo-ejem.jpg" alt="EJEM"><b>EJEM Stock</b></div>';
+    A.innerHTML = g
+      ? `<div class="login visages">${marque}<div class="vis un"><div>${tete(g)}</div></div><b class="centre">${esc(g.nom)}, tape ton numéro de carte d’identité</b>${pave(true)}<button class="btn sec" id="ret">‹ Retour aux visages</button></div>`
+      : `<div class="login visages">${marque}<b>Touche ton visage</b>
+      <div class="vis">${l.map((x) => `<button data-v="${esc(x.id)}">${tete(x)}${esc(x.nom)}</button>`).join('')}</div>
+      ${gens ? (l.length ? '' : '<p class="mut centre">Personne pour le moment.</p>') : `<p class="mut centre">${err ? '<button class="btn sec" id="re">Réessayer</button>' : 'Chargement des visages…'}</p>`}
+      <div class="err">${esc(err)}</div><button class="lien discret" id="parmail">Mon visage n'est pas là</button></div>`;
+    A.querySelectorAll('[data-v]').forEach((b) => b.onclick = () => { activerSon(); qui = b.dataset.v; pin = ''; err = ''; loginVisages(); scrollTo(0, 0); });
+    const sur = (id, fn) => { const b = document.getElementById(id); if (b) b.onclick = fn; };
+    sur('ret', () => { qui = null; pin = ''; err = ''; loginVisages(); });
+    sur('re', () => { err = ''; loginVisages(); majVisages(); });
+    sur('parmail', () => { parMail = true; qui = null; pin = ''; err = ''; loginMail(); });
     brancherPave();
   }
   function loginMail() {
@@ -2113,7 +2116,7 @@
     const m = [...document.querySelectorAll('.modal')].pop();
     if (document.querySelector('.wait')) return;
     if (m) { const non = m.querySelector('[data-r="0"]'); if (non) non.click(); else m.remove(); return; }
-    const b = jeton && document.querySelector('.top > button:not(#cloche):not(#sortir)');
+    const b = jeton ? document.querySelector('.top > button:not(#cloche):not(#sortir)') : document.getElementById('ret');
     if (b) b.click(); else if (rangNav()) history.go(-rangNav());      // accueil ou connexion : le retour suivant quitte l'appli
   });
 
