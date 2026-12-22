@@ -815,3 +815,25 @@ test('évaluation des fournisseurs par année : 50/25/25, délais de l\'année, 
   assert.ok(r2.erreurs.length);
   assert.equal(r2.fournisseurs.find((f) => f.id === 40).score, 100, 'sans délais : (100×50 + 100×25) ÷ 75');
 });
+
+test('KPI pour EJEM Qualité : route fermée sans clé, 4 indicateurs Achats de l\'année', () => {
+  const { g, riadh } = pret();
+  const appel = g.appel;
+  assert.equal(appel({ action: 'kpi_qualite', cle: 'x' }).ok, false, 'pas de clé définie : fermé');
+  g.props.QUALITE_KEY = 'cle-qualite';
+  assert.equal(appel({ action: 'kpi_qualite', cle: 'mauvaise' }).erreur, 'Accès refusé');
+  assert.equal(appel({ action: 'kpi_qualite' }).ok, false);
+  Object.assign(g.odoo.moves[3], { purchase_line_id: [70, 'L'], date: '2026-12-12 10:00:00' });
+  g.odoo.lignesAchat = [{ id: 70, partner_id: [40, 'L'], order_id: [9, 'PO123'], product_qty: 1000, date_planned: '2026-12-10 08:00:00', move_ids: [4] }];
+  assert.ok(g.appel(ficheComplete(g, riadh, 'REC-20261219-101500-kpiq')).ok);
+  g.odoo.alertesAnciennes = 3;
+  const a = g.kpiAchats_(2026, '2026-12-20T12:00:00Z');
+  assert.equal(a.annee, 2026);
+  assert.deepEqual([a.conformite.v, a.conformite.n, a.conformite.t], [100, 1, 1], 'fiche à 100 % ≥ 70 %');
+  assert.equal(a.classesA.t, 1);
+  assert.equal(a.ponctualite.v, 0, 'reçu 2 jours après la date prévue');
+  assert.equal(a.alertesAnciennes, 3);
+  assert.ok(a.attestations.t >= a.attestations.n);
+  const r = appel({ action: 'kpi_qualite', cle: 'cle-qualite', annee: 2026, forcer: true });
+  assert.equal(r.ok, true); assert.equal(r.achats.annee, 2026);
+});
