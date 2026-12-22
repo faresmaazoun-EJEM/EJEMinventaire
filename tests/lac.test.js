@@ -35,6 +35,7 @@ test('visages : rien sans la clé du téléphone, prénoms avec', () => {
   assert.equal(g.appel({ action: 'connexion_visage', tel: '', id: 'M2', pin: '33333333' }).erreur, 'TELEPHONE');
   const l = g.appel({ action: 'visages', tel: g.tel }).gens;
   assert.deepEqual(l.map((x) => x.nom), ['Houda', 'Louay', 'Mariem', 'Riadh'], 'Ahmed et Fares, sans code : pas affichés');
+  assert.deepEqual(l.map((x) => x.site), ['lac', 'depot', 'lac', 'depot']);
   assert.ok(l[0].photo);
   assert.ok(!JSON.stringify(l).includes('33333333') && !('pin_hash' in l[0]));
 });
@@ -79,7 +80,7 @@ test('deux accès pour une personne : un seul visage, le code ouvre le dépôt o
   const cle = g.PropertiesService.getScriptProperties().getProperty('ADMIN_KEY');
   g.adminMagasinier(cle, { id: 'L15', nom: f[1].nom, email: '', site: 'lac', pin: '1234567' });
   const tel = g.cleTel_(), co = (id, pin) => g.appel({ action: 'connexion_visage', tel, id, pin });
-  const v = g.appel({ action: 'visages', tel }).gens.filter((x) => x.nom.startsWith('Fares')); assert.equal(v.length, 1);
+  const v = g.appel({ action: 'visages', tel }).gens.filter((x) => x.nom.startsWith('Fares')); assert.deepEqual(v.map((x) => x.site), ['deux']);
   assert.equal(co(v[0].id, '1234567').site, 'lac'); assert.ok(co(v[0].id, '12345678').emplacements);
   assert.throws(() => g.adminMagasinier(cle, { id: 'L15', nom: f[1].nom, email: '', site: 'lac', pin: '12345678' }), /autre accès/);
   for (let i = 0; i < 5; i++) co(i % 2 ? 'M15' : 'L15', '9999');

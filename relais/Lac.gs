@@ -54,7 +54,8 @@ function visages_(q) {
   gens.forEach(function (g) { var p = prenom_(g[0].nom); nb[p] = (nb[p] || 0) + 1; });
   return { gens: gens.map(function (g) {
     var m = g[0], p = prenom_(m.nom), reste = String(m.nom).trim().split(/\s+/)[1] || '';
-    return { id: m.id, nom: nb[p] > 1 && reste ? p + ' ' + reste.charAt(0) + '.' : p, photo: g.map(function (x) { return photos[x.employe_id] || ''; }).filter(String)[0] || '' };
+    var lac = g.some(function (x) { return siteDe_(x) === 'lac'; }), depot = g.some(function (x) { return siteDe_(x) !== 'lac'; });
+    return { id: m.id, site: lac && depot ? 'deux' : lac ? 'lac' : 'depot', nom: nb[p] > 1 && reste ? p + ' ' + reste.charAt(0) + '.' : p, photo: g.map(function (x) { return photos[x.employe_id] || ''; }).filter(String)[0] || '' };
   }).sort(function (x, y) { return x.nom.localeCompare(y.nom); }) };
 }
 /** Regroupe les fiches d'une même personne : même employé Odoo, ou même nom. */

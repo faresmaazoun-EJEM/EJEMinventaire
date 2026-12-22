@@ -5,6 +5,10 @@ const assert = require('assert');
 const google = require('./google-simule');
 (async () => {
   const g = google(); g.installer(); g.importerLac_(); g.setReglage_('lac_mode', 'reel');
+  // Équipe complète (prénoms inventés) : 6 au dépôt, 7 au Lac, une personne avec les deux accès.
+  const fiche = (id, nom, site) => g.ajouter_('Magasiniers', { id, employe_id: '', nom, email: '', sel: 's', pin_hash: g.hash_('s', site ? '7654321' : '87654321'), actif: 'oui', site });
+  ['Abderrahmane', 'Mohieddine', 'Sami', 'Tarek'].forEach((n, i) => fiche('D' + i, n + ' Test', '')); ['Amel', 'Chaima', 'Fatma', 'Leila', 'Nour'].forEach((n, i) => fiche('X' + i, n + ' Test', 'lac'));
+  fiche('Z1', 'Zied Test', ''); fiche('Z2', 'Zied Test', 'lac');
   g.odoo.quants.push({ id: 950, product_id: [104, 'E'], location_id: [21, 'LAC'], quantity: 1200 }, { id: 951, product_id: [105, 'F'], location_id: [21, 'LAC'], quantity: 100 }, { id: 952, product_id: [103, 'D'], location_id: [21, 'LAC'], quantity: 50 });
   g.odoo.produits[104].name = 'Bol en kraft 500 ml alimentaire — 10 sacs × 50 unités · 1000 / carton COS'; g.odoo.produits[104].default_code = '16oz_Kraft_Bowl_Brown'; g.odoo.produits[104].standard_price = 0.23;
   g.odoo.produits[105].name = 'Jarre transparent Ø 89 x 75 mm avec couvercle noir 350 ml'; g.odoo.produits[105].default_code = 'LISSE_Ø89_350ML';
@@ -33,7 +37,7 @@ const google = require('./google-simule');
   // Téléphone pas encore activé : lien collé ; mauvais code ; bon code.
   await p.goto('https://app.test/'); await p.click('#act');
   await p.fill('#lienTel', 'https://x/#tel=' + g.cleTel_()); await p.click('#lienOk');
-  await p.waitForSelector('[data-v="M2"]'); assert.equal(await p.locator('[data-v]').count(), 4); await shot('l01-visages');
+  await p.waitForSelector('[data-v="M2"]'); assert.equal(await p.locator('[data-v]').count(), 14); assert.equal(await p.locator('.vis.deux [data-v]').count(), 1); assert.equal(await p.locator('.lieux section').count(), 2); await shot('l01-visages');
   await p.click('[data-v="M2"]'); await p.goBack(); await p.click('[data-v="M2"]'); await shot('l01b-code'); await code('00000000'); await dit('4 essais restants');
   await code('33333333'); await dit('Bonjour Houda'); await shot('l02-accueil');
   assert.ok(!(await p.innerText('#app')).includes('HACCP'));
@@ -71,7 +75,9 @@ const google = require('./google-simule');
   await clic('Je l\'ai trouvé'); await clic('Zone C droite'); await p.fill('#lqt', '48'); await shot('l13-trouve'); await p.click('#lqok'); await dit('C\'est fini'); assert.equal(g.odoo.comptes[952].inventory_quantity, 48);
   // Vérificateur, quitter, puis le dépôt sur le même téléphone.
   await p.click('#ret'); await p.click('#ret'); await p.click('#lver'); await p.fill('#cv', 'Carton de 200 F'); await p.click('#go'); await dit('1 scan = 200 u'); await p.click('#ret'); await dit('Bonjour Houda');
-  await p.click('#ret'); await clic('Me déconnecter'); await p.click('[data-v="M3"]'); await shot('l14-depot'); await code('11111111');
+  await p.click('#ret'); await clic('Me déconnecter'); await p.click('.vis.deux [data-v]'); await code('7654321'); await p.click('[data-k="OK"]'); await dit('Magasin Lac'); await p.click('#ret'); await clic('Me déconnecter');
+  await p.click('.vis.deux [data-v]'); await code('87654321'); await p.waitForSelector('#haccp'); await p.click('#sortir'); await clic('Me déconnecter');
+  await p.click('[data-v="M3"]'); await shot('l14-depot'); await code('11111111');
   await p.waitForSelector('#haccp'); await p.click('#inv'); await p.waitForSelector('[data-z="5"]'); await p.goBack(); await p.waitForSelector('#haccp');
   // Admin
   const a = await page(); await a.setViewportSize({ width: 1280, height: 900 });

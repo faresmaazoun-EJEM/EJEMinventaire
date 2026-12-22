@@ -151,6 +151,8 @@ button.jauge{background:none;border:0;padding:4px;font:inherit;color:inherit}
 .login.visages{gap:10px;padding-top:max(16px,env(safe-area-inset-top))}.marque{display:flex;align-items:center;justify-content:center;gap:12px;font-size:20px}.login .marque img{width:52px;height:52px;margin:0}
 .vis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
 .vis button{display:flex;flex-direction:column;align-items:center;gap:4px;padding:8px 2px;border:3px solid transparent;border-radius:12px;background:#fff;font-size:14px;font-weight:600;overflow-wrap:anywhere}
+.lieux{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:10px}.lieux section{background:#e9e4e8;border-radius:14px;padding:8px 6px}.lieux h2{margin:0 0 8px;font-size:15px;text-align:center;color:var(--pri)}.lieux .vis{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}.lieux section:only-child .vis{grid-template-columns:repeat(4,minmax(0,1fr))}
+.vis.deux{display:flex;justify-content:center}.vis.deux button{width:104px}.lieux .vis button{font-size:13px;border:0;padding:10px 0}
 .vis.un{display:flex;justify-content:center}.login .vis.un img,.vis.un .ini{width:84px;height:84px}
 .login .vis img,.vis .ini{width:60px;height:60px;border-radius:50%;object-fit:cover;margin:0}.vis .ini{display:flex;align-items:center;justify-content:center;background:#e9dfe7;color:var(--pri);font-size:26px;font-weight:700}
 .visages .pad button{padding:12px 0}.pad button:disabled{opacity:.45}.lien.discret{color:var(--mut);font-weight:400;font-size:14px;padding:6px}

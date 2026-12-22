@@ -132,15 +132,16 @@
       else if (!gens && !jeton) { err = 'Pas de réseau : réessaie.'; loginVisages(); }
     }
   }
-  /** Deux temps : tous les visages, puis le code de la personne touchée. Le code décide de l'interface (dépôt ou Lac). */
+  /** Deux temps : les visages rangés par lieu (ceux qui ont les deux accès en bas, au milieu), puis le code de la personne touchée. Le code décide de l'interface (dépôt ou Lac). */
   function loginVisages() {
     const l = gens || [], g = l.find((x) => x.id === qui), tete = (x) => x.photo ? `<img src="${image64(x.photo)}" alt="">` : `<span class="ini">${esc(x.nom.charAt(0))}</span>`;
     if (!g) { qui = null; pin = ''; }
+    const bouton = (x) => `<button data-v="${esc(x.id)}">${tete(x)}${esc(x.nom)}</button>`, de = (s) => l.filter((x) => x.site === s).map(bouton).join('');
     const marque = '<div class="marque"><img src="logo-ejem.jpg" alt="EJEM"><b>EJEM Stock</b></div>';
     A.innerHTML = g
       ? `<div class="login visages">${marque}<div class="vis un"><div>${tete(g)}</div></div><b class="centre">${esc(g.nom)}, tape ton numéro de carte d’identité</b>${pave(true)}<button class="btn sec" id="ret">‹ Retour aux visages</button></div>`
       : `<div class="login visages">${marque}<b>Touche ton visage</b>
-      <div class="vis">${l.map((x) => `<button data-v="${esc(x.id)}">${tete(x)}${esc(x.nom)}</button>`).join('')}</div>
+      <div class="lieux">${[['depot', 'Dépôt'], ['lac', 'Magasin Lac']].map(([s, t]) => de(s) ? `<section><h2>${t}</h2><div class="vis">${de(s)}</div></section>` : '').join('')}</div>${de('deux') ? `<div class="vis deux">${de('deux')}</div>` : ''}
       ${gens ? (l.length ? '' : '<p class="mut centre">Personne pour le moment.</p>') : `<p class="mut centre">${err ? '<button class="btn sec" id="re">Réessayer</button>' : 'Chargement des visages…'}</p>`}
       <div class="err">${esc(err)}</div><button class="lien discret" id="parmail">Mon visage n'est pas là</button></div>`;
     A.querySelectorAll('[data-v]').forEach((b) => b.onclick = () => { activerSon(); qui = b.dataset.v; pin = ''; err = ''; loginVisages(); scrollTo(0, 0); });
