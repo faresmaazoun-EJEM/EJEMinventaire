@@ -1,0 +1,195 @@
+/**
+ * EJEM Qualité — pilotage ISO 9001 / HACCP de la direction.
+ * Appli web Google Apps Script du compte contact@ejem.tn, accès « Moi uniquement » : la connexion Google sert de porte.
+ * Aucune clé Odoo ici : les indicateurs sont demandés au relais EJEM Stock (propriétés STOCK_URL et QUALITE_KEY).
+ * Mise en place : exécuter installer() une fois dans l'éditeur, puis Déployer › Application Web.
+ */
+var TZ = 'Africa/Tunis';
+var COLONNES = ['id', 'code', 'version', 'titre', 'statut', 'depose_le', 'fichier_id', 'empreinte', 'approuve_le', 'approuve_par', 'publie_le', 'original_id'];
+var APPROBATEUR = 'Jamel Maazoun';
+var EMAIL_DEFAUT = 'contact@ejem.tn';
+
+function props_() { return PropertiesService.getScriptProperties(); }
+function classeur_() { return SpreadsheetApp.openById(props_().getProperty('SHEET_ID')); }
+function maintenant_() { return Utilities.formatDate(new Date(), TZ, "dd/MM/yyyy 'à' HH'h'mm"); }
+function emails_() { return props_().getProperty('EMAILS') || EMAIL_DEFAUT; }
+
+/** À lancer une fois : classeur, dossiers Drive (non partagés) et déclencheurs. */
+function installer() {
+  var p = props_();
+  if (!p.getProperty('SHEET_ID')) {
+    var ss = SpreadsheetApp.create('EJEM Qualité – registre');
+    ss.getSheets()[0].setName('Documents').appendRow(COLONNES);
+    ss.getSheets()[0].getRange('A:L').setNumberFormat('@');   // tout en texte : la version « 01 » garde son zéro
+    var hi = ss.insertSheet('Historique'); hi.appendRow(['mois', 'kpi', 'valeur', 'n', 't', 'releve_le']); hi.getRange('A:A').setNumberFormat('@');
+    p.setProperty('SHEET_ID', ss.getId());
+  }
+  if (!p.getProperty('DOSSIER_ID')) {
+    var d = DriveApp.createFolder('EJEM Qualité – documents');
+    p.setProperty('DOSSIER_ID', d.getId());
+    p.setProperty('DEPOT_ID', d.createFolder('À déposer').getId());
+  }
+  ScriptApp.getProjectTriggers().forEach(function (t) { ScriptApp.deleteTrigger(t); });
+  ScriptApp.newTrigger('bilanMensuel').timeBased().onMonthDay(1).atHour(8).create();
+  ScriptApp.newTrigger('ramasserDepot').timeBased().everyHours(1).create();
+  Logger.log('Installé. Dossier de dépôt : https://drive.google.com/drive/folders/' + p.getProperty('DEPOT_ID'));
+}
+
+function doGet() {
+  return HtmlService.createTemplateFromFile('Index').evaluate().setTitle('EJEM Qualité')
+    .addMetaTag('viewport', 'width=device-width, initial-scale=1');
+}
+
+/* ---------- Documents ---------- */
+function lireDocs_() {
+  var v = classeur_().getSheetByName('Documents').getDataRange().getValues(), t = v.shift();
+  return v.map(function (l, i) { var o = { ligne: i + 2 }; t.forEach(function (c, j) { o[c] = l[j] === null ? '' : String(l[j]); }); return o; });
+}
+function ecrire_(ligne, champs) {
+  var f = classeur_().getSheetByName('Documents');
+  Object.keys(champs).forEach(function (c) { f.getRange(ligne, COLONNES.indexOf(c) + 1).setValue(champs[c]); });
+}
+function empreinte_(blob) {
+  return Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, blob.getBytes())
+    .map(function (b) { return ('0' + (b & 0xff).toString(16)).slice(-2); }).join('');
+}
+
+/** Enregistre un PDF comme nouvelle version « en attente ». Un même PDF déposé deux fois est ignoré. */
+function enregistrer_(blob, info) {
+  var e = empreinte_(blob), docs = lireDocs_();
+  if (docs.some(function (d) { return d.empreinte === e && d.statut !== 'remplace'; })) return null;
+  // Une version en attente du même code est remplacée par le nouveau dépôt (Claude redépose à chaque changement).
+  docs.filter(function (d) { return d.code === info.code && d.statut === 'attente'; }).forEach(retirer_);
+  var nom = info.code + '_v' + info.version + '.pdf';
+  var f = DriveApp.getFolderById(props_().getProperty('DOSSIER_ID')).createFile(blob.setName(nom));
+  var id = Utilities.getUuid().slice(0, 8);
+  classeur_().getSheetByName('Documents').appendRow([id, info.code, info.version, info.titre || info.code, 'attente', maintenant_(), f.getId(), e, '', '', '', '']);
+  // Pas d'e-mail au dépôt : un seul e-mail par mois (bilanMensuel), décision du 22/12/2026. La cloche de l'appli montre l'attente.
+  return id;
+}
+function retirer_(d) {
+  [d.fichier_id, d.original_id].forEach(function (id) { if (id) try { DriveApp.getFileById(id).setTrashed(true); } catch (e) { /* déjà retiré */ } });
+  ecrire_(d.ligne, { statut: 'remplace', fichier_id: '', original_id: '' });
+}
+
+/** Ramasse les PDF du dossier « À déposer » (nom : CODE_vNN_Titre.pdf). Les noms hors règle restent sur place. */
+function ramasserDepot() {
+  var it = DriveApp.getFolderById(props_().getProperty('DEPOT_ID')).getFiles(), n = 0;
+  while (it.hasNext()) {
+    var f = it.next(), info = lireNomFichier_(f.getName());
+    if (!info) continue;
+    enregistrer_(f.getBlob(), info); f.setTrashed(true); n++;
+  }
+  return n;
+}
+
+/** Dépôt depuis l'appli (bouton « Déposer un PDF »). */
+function deposer(nom, base64) {
+  var info = lireNomFichier_(nom);
+  if (!info) throw new Error('Nom attendu : CODE_vNN_Titre.pdf (exemple : PRO-ACH-01_v01_Selection des fournisseurs.pdf)');
+  var id = enregistrer_(Utilities.newBlob(Utilities.base64Decode(base64), 'application/pdf', nom), info);
+  if (!id) throw new Error('Ce PDF est déjà dans l\'appli.');
+  return etat();
+}
+
+/** Heure de l'approbation, donnée par le serveur (la même pour tous les documents d'un « Tout approuver »). */
+function heure() { return maintenant_(); }
+
+/** PDF déposé d'un document en attente : l'appli y écrit la mention d'approbation (pdf-lib, dans le navigateur). */
+function pdf(id) {
+  var d = lireDocs_().filter(function (x) { return x.id === id && x.statut === 'attente' && x.fichier_id; })[0];
+  if (!d) throw new Error('Document introuvable');
+  return Utilities.base64Encode(DriveApp.getFileById(d.fichier_id).getBlob().getBytes());
+}
+
+/**
+ * Approuve un document : reçoit le PDF portant la mention, le range à côté du PDF déposé (gardé : c'est lui que l'empreinte prouve),
+ * retire l'ancienne version approuvée du même code. Toute approbation est signée du nom de l'approbateur (décision du 22/12/2026).
+ */
+function approuverUn(id, quand, base64) {
+  var docs = lireDocs_(), d = docs.filter(function (x) { return x.id === id && x.statut === 'attente'; })[0];
+  if (!d) throw new Error('Document déjà approuvé ou introuvable');
+  var octets = Utilities.base64Decode(base64);
+  if (String.fromCharCode(octets[0] & 0xff, octets[1] & 0xff, octets[2] & 0xff, octets[3] & 0xff) !== '%PDF') throw new Error('PDF approuvé illisible');
+  docs.filter(function (x) { return x.code === d.code && x.statut === 'approuve'; }).forEach(retirer_);
+  var f = DriveApp.getFolderById(props_().getProperty('DOSSIER_ID')).createFile(Utilities.newBlob(octets, 'application/pdf', d.code + '_v' + d.version + '_approuve.pdf'));
+  ecrire_(d.ligne, { statut: 'approuve', approuve_le: quand, approuve_par: APPROBATEUR, original_id: d.fichier_id, fichier_id: f.getId() });
+  return true;
+}
+
+/** Fin d'une approbation : un seul e-mail « Approuvé par Jamel » avec les PDF approuvés en pièces jointes. */
+function cloturer(ids, quand) {
+  var faits = lireDocs_().filter(function (d) { return (ids || []).indexOf(d.id) >= 0 && d.statut === 'approuve' && d.approuve_le === quand; });
+  if (faits.length) {
+    try {
+      MailApp.sendEmail(emails_(), 'Approuvé par Jamel – ' + faits.map(function (d) { return d.code + ' v' + d.version; }).join(', '),
+        'Approuvé par ' + APPROBATEUR + ' le ' + quand + ' :\n\n' + faits.map(function (d) { return '• ' + d.code + ' v' + d.version + ' – ' + d.titre + '\n  Empreinte du document déposé : ' + d.empreinte; }).join('\n') +
+        '\n\nLes PDF approuvés sont joints. Écris « publie » à Claude pour mettre à jour Odoo Connaissances.\n',
+        { attachments: faits.map(function (d) { return DriveApp.getFileById(d.fichier_id).getBlob(); }) });
+    } catch (err) { /* l'approbation reste valable */ }
+  }
+  return etat();
+}
+
+/* ---------- Indicateurs ---------- */
+function kpiStock_(forcer) {
+  var p = props_(), url = p.getProperty('STOCK_URL'), cle = p.getProperty('QUALITE_KEY');
+  if (!url || !cle) return { erreur: 'Lien avec EJEM Stock pas encore réglé (STOCK_URL et QUALITE_KEY).' };
+  var cache = CacheService.getScriptCache(), x = forcer ? null : cache.get('kpi');
+  if (x) return JSON.parse(x);
+  try {
+    var r = JSON.parse(UrlFetchApp.fetch(url, { method: 'post', contentType: 'text/plain', muteHttpExceptions: true,
+      payload: JSON.stringify({ action: 'kpi_qualite', cle: cle, forcer: !!forcer }) }).getContentText());
+    if (!r.ok) return { erreur: 'EJEM Stock : ' + r.erreur };
+    cache.put('kpi', JSON.stringify(r), 1800);
+    return r;
+  } catch (e) { return { erreur: 'EJEM Stock injoignable : ' + e.message }; }
+}
+function historique_() {
+  var v = classeur_().getSheetByName('Historique').getDataRange().getValues(); v.shift();
+  return v.map(function (l) { return { mois: String(l[0]), kpi: String(l[1]), valeur: l[2] === '' ? null : Number(l[2]) }; });
+}
+/** Dernière valeur relevée pour un indicateur avant le mois donné. */
+function avant_(hist, k, mois) {
+  var l = hist.filter(function (h) { return h.kpi === k && h.mois < mois && h.valeur !== null; }).sort(function (a, b) { return a.mois < b.mois ? 1 : -1; });
+  return l.length ? l[0] : null;
+}
+function kpis_(forcer) {
+  var s = kpiStock_(forcer), hist = historique_(), mois = Utilities.formatDate(new Date(), TZ, 'yyyy-MM'), l = [];
+  PROCESSUS.forEach(function (P) {
+    P.kpi.forEach(function (d) {
+      var x = (s[P.id === 'ach' ? 'achats' : P.id] || {})[d.k] || {}, v = x.v === undefined ? null : x.v, a = avant_(hist, d.k, mois);
+      l.push({ p: P.id, processus: P.nom, k: d.k, nom: d.nom, cible: d.cible, src: d.src, v: v, n: x.n, t: x.t,
+        etat: etatKpi_(v, d.cible), avant: a ? a.valeur : null, moisAvant: a ? a.mois : '', variation: variation_(v, a ? a.valeur : null) });
+    });
+  });
+  var ach = s.achats || {};
+  return { liste: l, erreur: s.erreur || '', erreurs: ach.erreurs || [], alertesAnciennes: ach.alertesAnciennes || 0,
+    mesure_le: ach.calcule_le ? Utilities.formatDate(new Date(ach.calcule_le), TZ, 'dd/MM/yyyy HH:mm') : '' };
+}
+
+/** Tout ce que l'écran affiche. */
+function etat(forcer) {
+  var docs = lireDocs_().filter(function (d) { return d.statut !== 'remplace'; }), K = kpis_(forcer);
+  return { processus: PROCESSUS, docs: docs, kpis: K, notifs: notifications_(docs, K.liste, K.alertesAnciennes), approbateur: APPROBATEUR };
+}
+
+/** Le 1er du mois à 8 h : relève les valeurs du mois écoulé, puis envoie le bilan avec la variation. */
+function bilanMensuel() {
+  var K = kpis_(true), d = new Date(); d.setDate(0);
+  var mois = Utilities.formatDate(d, TZ, 'yyyy-MM'), f = classeur_().getSheetByName('Historique'), quand = maintenant_();
+  var deja = historique_().some(function (h) { return h.mois === mois; });
+  if (!deja) K.liste.forEach(function (k) { f.appendRow([mois, k.k, k.v === null ? '' : k.v, k.n === undefined ? '' : k.n, k.t === undefined ? '' : k.t, quand]); });
+  var hist = historique_(), docs = lireDocs_(), att = docs.filter(function (x) { return x.statut === 'attente'; });
+  var lignes = K.liste.map(function (k) {
+    var a = avant_(hist, k.k, mois), delta = variation_(k.v, a ? a.valeur : null);
+    return '<tr><td>' + k.processus + '</td><td>' + k.nom + '</td><td style="text-align:right"><b>' + pc_(k.v) + '</b></td><td style="text-align:right">' +
+      (a ? pc_(a.valeur) : '—') + '</td><td style="text-align:right">' + signe_(delta) + '</td><td style="text-align:right">≥ ' + k.cible + ' %</td></tr>';
+  }).join('');
+  var html = '<p>Bonjour Jamel,</p><p>Bilan qualité du mois (' + mois + ').</p>' +
+    '<table border="1" cellpadding="6" style="border-collapse:collapse;font-family:Arial;font-size:13px"><tr><th>Processus</th><th>Indicateur</th><th>Valeur</th><th>Mois précédent</th><th>Variation</th><th>Cible</th></tr>' + lignes + '</table>' +
+    '<p><b>Documents en attente d\'approbation :</b> ' + (att.length ? att.map(function (x) { return x.code + ' v' + x.version; }).join(', ') : 'aucun') + '.</p>' +
+    '<p><b>Alertes qualité ouvertes depuis plus de 30 jours :</b> ' + K.alertesAnciennes + '.</p>' +
+    (K.erreur ? '<p>Attention : ' + K.erreur + '</p>' : '') + '<p><a href="' + (props_().getProperty('APP_URL') || '') + '">Ouvrir EJEM Qualité</a></p>';
+  MailApp.sendEmail({ to: emails_(), subject: 'EJEM Qualité – bilan du mois ' + mois, htmlBody: html });
+}

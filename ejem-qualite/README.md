@@ -1,0 +1,18 @@
+# EJEM Qualité
+
+Appli de pilotage ISO 9001 / HACCP de la direction d'EJEM : menu par processus (indicateurs, documents, enregistrements), cloche de notifications, approbation des documents, bilan mensuel par e-mail.
+
+- `apps-script/` : projet Google Apps Script (compte contact@ejem.tn). Appli web « Exécuter en tant que : moi », accès « Moi uniquement » : la connexion Google sert de porte.
+- Aucune clé Odoo ici. Les indicateurs sont demandés au relais EJEM Stock (action `kpi_qualite`), avec la clé `QUALITE_KEY`.
+- `tests/` : `node --test tests/logique.test.js` et `node tests/ecran.js`.
+
+## Mise en place (une fois)
+
+1. Créer un projet Apps Script « EJEM Qualité » avec le compte contact@ejem.tn ; y coller `Code.gs`, `Logique.gs`, `Index.html`, `PdfLib.html` (bibliothèque pdf-lib 1.17.1, licence MIT, qui écrit la mention d'approbation dans le PDF), `appsscript.json`.
+2. Exécuter `installer()` : crée le classeur « EJEM Qualité – registre », le dossier Drive « EJEM Qualité – documents » (non partagé) avec son sous-dossier « À déposer », et les déclencheurs (bilan le 1er du mois à 8 h, ramassage des dépôts chaque heure).
+3. Propriétés du script : `STOCK_URL` (adresse /exec du relais EJEM Stock), `QUALITE_KEY` (la même valeur dans les deux projets, jamais dans le code), `APP_URL` (adresse de l'appli, pour les e-mails), `EMAILS` (facultatif, défaut contact@ejem.tn).
+4. Déployer › Nouveau déploiement › Application Web.
+
+## Déposer un document
+
+Un PDF nommé `CODE_vNN_Titre.pdf` (ex. `PRO-ACH-01_v01_Selection des fournisseurs.pdf`), soit dans le dossier Drive « À déposer », soit par le bouton de la rubrique Approbations. Un nouveau dépôt du même code remplace la version en attente. À l'approbation, l'ancienne version approuvée est retirée.
