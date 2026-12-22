@@ -723,6 +723,8 @@ function haccpQuotidien(maintenant) {
     setReglage_(cle, val);
     fait.push('retard-' + t);
   });
+  // Équipe (Personnel.gs) : une fiche employé archivée dans Odoo coupe l'accès à l'appli.
+  try { if (comparerPersonnel_().partis.length) fait.push('departs'); } catch (e) { /* Odoo injoignable : on réessaie demain */ }
   // Notifications (Push.gs) : rappels HACCP au contrôle qualité, zones d'inventaire le 18 et le 24.
   try { rappelsHaccp_(now); rappelInventaire_(now); } catch (e) { /* les e-mails sont déjà partis */ }
   // Réception (v5.4) : fiches sans réception Odoo rattachées s'il n'y a qu'une réception possible.

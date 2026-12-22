@@ -73,7 +73,14 @@ function odooFictif() {
       { id: 3, name: 'RIADH SASSI', identification_id: '11111111' },
       { id: 8, name: 'louay ben hareb', identification_id: '22222222' },
       { id: 18, name: 'Ahmed Soussi', identification_id: false }
-    ]
+    ],
+    // Équipe du magasin Lac (données inventées) et mouvements de l'emplacement 21.
+    employesLac: [
+      { id: 2, name: 'HOUDA TEST', identification_id: '33333333', user_id: [6, 'Houda'], image_128: 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==' },
+      { id: 4, name: 'Mariem Test', identification_id: '44444444', user_id: [7, 'Mariem'] },
+      { id: 15, name: 'Fares Test', identification_id: false, user_id: [5, 'Fares'] }
+    ],
+    mouvementsLac: []
   };
   o.execute = (model, method, args, kw) => {
     o.appels.push({ model, method, args, kw });
@@ -86,17 +93,17 @@ function odooFictif() {
     const dom = args[0];
     // Contrôle après envoi : Odoo relu avec les quantités comptées écrites (sauf si o.ignorerEcritures).
     if (model === 'stock.quant' && dom.some((t) => t[0] === 'inventory_quantity_set')) {
-      const locs = dom.find((t) => t[0] === 'location_id')[2], pids = dom.find((t) => t[0] === 'product_id')[2];
+      const locs = dom.find((t) => t[0] === 'location_id')[2], pids = (dom.find((t) => t[0] === 'product_id') || [])[2];
       if (o.ignorerEcritures) return [];
-      return o.quants.map((q) => Object.assign({}, q, o.comptes[q.id] || {})).concat(o.crees)
-        .filter((q) => locs.includes(q.location_id[0]) && pids.includes(q.product_id[0]) && q.inventory_quantity !== undefined)
+      return o.quants.concat(o.crees).map((q) => Object.assign({}, q, o.comptes[q.id] || {}))
+        .filter((q) => locs.includes(q.location_id[0]) && (!pids || pids.includes(q.product_id[0])) && q.inventory_quantity !== undefined)
         .map((q) => Object.assign({ inventory_quantity_set: true }, q));
     }
     if (model === 'stock.location') return args[0].map((id) => o.locations[id]);
     if (model === 'product.uom') return o.codes.filter((c) => filtre(c, dom));
     if (model === 'uom.uom') return args[0].map((id) => ({ id, factor: o.uoms[id][0], name: o.uoms[id][1] }));
     if (model === 'stock.quant' && dom[0][0] === 'product_id') return o.quants.filter((q) => q.product_id[0] === dom[0][2] && q.quantity > 0);
-    if (model === 'stock.quant') return o.quants.filter((q) => dom[0][2].includes(q.location_id[0]));
+    if (model === 'stock.quant') return o.quants.concat(dom[0][2].some((x) => x === 21 || x === 31) ? o.crees : []).filter((q) => dom[0][2].includes(q.location_id[0]) && dom.every((t) => t[0] !== 'product_id' || t[2].includes(q.product_id[0])));
     if (model === 'product.template' && method === 'search_read') {
       const ids = (dom.find((t) => t[0] === 'id') || [])[2] || [], att = dom.some((t) => t[0] === 'x_studio_attestation_sanitaire');
       return ids.filter((id) => o.produits[id] && (!att || o.produits[id].x_studio_attestation_sanitaire))
@@ -111,18 +118,23 @@ function odooFictif() {
       return (o.lignesAchat || []).filter((l) => (!parts.length || parts.includes(l.partner_id[0]) || parts.includes((o.fournisseurs.find((f) => f.id === l.partner_id[0]) || {}).parent)) && filtre(l, dp));
     }
     if (model === 'product.product' && method === 'search_read') {
+      if (dom.some((x) => x[0] === 'type')) return Object.keys(o.produits).map((id) => ({ id: Number(id), uom_id: [1, 'Unité(s)'], ...o.produits[id] }));
       const bc = dom.find((x) => Array.isArray(x) && x[0] === 'barcode');
       if (bc) return Object.keys(o.produits).filter((id) => o.produits[id].barcode === bc[2]).map((id) => ({ id: Number(id) }));
       const s = String((dom.find((x) => Array.isArray(x) && x[0] === 'default_code') || [])[2] || '').toLowerCase();
       return Object.keys(o.produits).map((id) => ({ id: Number(id), ...o.produits[id] })).filter((p) => !s || (p.default_code + ' ' + p.name).toLowerCase().includes(s));
     }
-    if (model === 'product.product') return args[0].filter((id) => o.produits[id]).map((id) => ({ id, uom_id: [1, 'Unité(s)'], product_tmpl_id: [id, 'T'], ...o.produits[id] }));
+    if (model === 'product.product') return args[0].filter((id) => o.produits[id]).map((id) => ({ id, uom_id: [1, 'Unité(s)'], product_tmpl_id: [id, 'T'], type: 'consu', ...o.produits[id] }));
     if (model === 'stock.picking') {
       const co = dom.find((t) => t[1] === 'child_of' && Array.isArray(t[2]));
       return o.pickings.filter((p) => filtre(p, dom.filter((t) => !String(t[0]).includes('.') && t !== co)) &&
         (!co || co[2].includes(p.partner_id[0]) || co[2].includes((o.fournisseurs.find((f) => f.id === p.partner_id[0]) || {}).parent)));
     }
     if (model === 'stock.move') return o.moves.filter((m) => filtre(m, dom.filter((t) => !String(t[0]).includes('.') && t[0] !== 'picking_code')));
+    if (model === 'stock.move.line' && dom.some((t) => t[0] === 'move_id.is_inventory')) {
+      const d = dom.find((t) => t[0] === 'date')[2], pids = dom.find((t) => t[0] === 'product_id')[2];
+      return o.mouvementsLac.filter((x) => x.date >= d && pids.includes(x.product_id[0]));
+    }
     if (model === 'stock.move.line') return o.mouvements;
     if (model === 'res.partner' && method === 'read') {
       if (o.pasDelais && kw && kw.fields && kw.fields.includes('on_time_rate')) throw new Error('Accès refusé');
@@ -137,6 +149,14 @@ function odooFictif() {
     if (model === 'quality.reason') return (o.causesAlerte || []).filter((x) => dom[0][2].includes(x.name));
     if (model === 'quality.alert' && method === 'search_read') { if (o.pasAlertes) throw new Error('Accès refusé'); return (o.alertesQualite || []).filter((a) => dom[0][2].includes(a.reason_id)); }
     if (model === 'quality.alert') return args[0].map((id) => ({ id, name: 'QA00021' }));
+    if (/^hr\.employee/.test(model) && dom[0] && dom[0][0] === 'active') {
+      if (o.pasRH && model === 'hr.employee') throw new Error('Accès refusé');
+      return o.employes.map((e) => ({ department_id: [5, 'Logistique & Magasinage'], ...e })).concat(o.employesLac.map((e) => ({ department_id: [8, 'VENTE'], ...e }))).map((e) => (model === 'hr.employee' ? e : { ...e, identification_id: undefined }));
+    }
+    if (/^hr\.employee/.test(model) && dom[0] && dom[0][0] === 'id') {
+      if (o.pasRH && model === 'hr.employee') throw new Error('Accès refusé');
+      return o.employes.concat(o.employesLac).filter((e) => dom[0][2].includes(e.id));
+    }
     if (model === 'hr.employee') { if (o.pasRH) throw new Error('Accès refusé'); return o.employes; }
     if (model === 'hr.employee.public') return o.employes.map((e) => ({ id: e.id, name: e.name }));
     throw new Error('modèle non simulé ' + model);
@@ -207,7 +227,7 @@ function google() {
     Logger: { log() {} }
   };
   vm.createContext(ctx);
-  ['Metier.gs', 'Code.gs', 'Odoo.gs', 'Pdf.gs', 'Admin.gs', 'Controle.gs', 'Reception.gs', 'Kpi.gs', 'Rappel.gs', 'Verif.gs', 'Haccp.gs', 'Equipe.gs', 'Push.gs', 'Fournisseurs.gs', 'AlerteQualite.gs'].forEach((f) => vm.runInContext(fs.readFileSync(__dirname + '/../relais/' + f, 'utf8'), ctx));
+  ['Metier.gs', 'Code.gs', 'Odoo.gs', 'Pdf.gs', 'Admin.gs', 'Controle.gs', 'Reception.gs', 'Kpi.gs', 'Rappel.gs', 'Verif.gs', 'Haccp.gs', 'Equipe.gs', 'Push.gs', 'Fournisseurs.gs', 'AlerteQualite.gs', 'Lac.gs', 'Personnel.gs'].forEach((f) => vm.runInContext(fs.readFileSync(__dirname + '/../relais/' + f, 'utf8'), ctx));
   ctx.appel = (q) => JSON.parse(ctx.doPost({ postData: { contents: JSON.stringify(q) } }).t);
   Object.assign(ctx, { mails, feuilles, props, odoo, fichiers, dossiers, cache });
   return ctx;

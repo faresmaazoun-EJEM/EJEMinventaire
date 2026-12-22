@@ -68,6 +68,7 @@ const google = require('./google-simule');
   // contrôle qualité
   await p.close(); await ctx.clearCookies(); p = await page(); await p.goto('https://app.test/');
   await p.evaluate(() => localStorage.clear()); await p.reload();
+  await p.waitForSelector('.login'); if (await p.locator('#parmail').count()) await p.click('#parmail');   // téléphone activé : visages d'abord, e-mail en secours
   await p.fill('#mail', 'qualite@ejem.tn'); for (const k of '9999') await p.click(`[data-k="${k}"]`); await p.click('[data-k="OK"]');
   await p.waitForSelector('#haccp'); await p.click('#haccp'); await p.waitForSelector('#tache');
   await p.screenshot({ path: `${out}/h18-qualite-accueil.png`, fullPage: true });

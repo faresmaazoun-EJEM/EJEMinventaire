@@ -146,3 +146,28 @@ button.jauge{background:none;border:0;padding:4px;font:inherit;color:inherit}
 .choix.rougebtn{color:#fff}.aqm .btn{width:100%}.aqm p{margin:0}
 /* Compteur des prestataires (accueil) : J-X, retard en rouge */
 .btn small.cpt{font-weight:700;font-size:15px;margin-top:2px}.cpt.ok{color:var(--ok)}.cpt.warn{color:var(--warn)}.cpt.bad{color:var(--bad)}
+
+/* Connexion par visage (v6.0) */
+.login.visages{gap:10px;padding-top:max(16px,env(safe-area-inset-top))}.marque{display:flex;align-items:center;justify-content:center;gap:12px;font-size:20px}.login .marque img{width:52px;height:52px;margin:0}
+.vis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.vis button{display:flex;flex-direction:column;align-items:center;gap:4px;padding:8px 2px;border:3px solid transparent;border-radius:12px;background:#fff;font-size:14px;font-weight:600;overflow-wrap:anywhere}
+.lieux{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:10px}.lieux section{background:#e9e4e8;border-radius:14px;padding:8px 4px}.lieux h2{margin:0 0 8px;font-size:15px;text-align:center;color:var(--pri)}.lieux .vis{grid-template-columns:repeat(2,minmax(0,1fr));gap:4px}.lieux section:only-child .vis{grid-template-columns:repeat(4,minmax(0,1fr))}
+.vis.deux{display:flex;justify-content:center}.vis.deux button{width:104px}.lieux .vis button{font-size:12.5px;border:0;padding:10px 0}
+.vis.un{display:flex;justify-content:center}.login .vis.un img,.vis.un .ini{width:84px;height:84px}
+.login .vis img,.vis .ini{width:60px;height:60px;border-radius:50%;object-fit:cover;margin:0}.vis .ini{display:flex;align-items:center;justify-content:center;background:#e9dfe7;color:var(--pri);font-size:26px;font-weight:700}
+.visages .pad button{padding:12px 0}.pad button:disabled{opacity:.45}.lien.discret{color:var(--mut);font-weight:400;font-size:14px;padding:6px}
+/* Magasin Lac (v6.0) */
+.top.lac button{margin:0;min-height:44px;font-weight:600}.top.lac>div{flex:1}.top.lac b{overflow-wrap:anywhere}
+.btn:disabled{background:#dcdfe3;border-color:#dcdfe3;color:#4a505b;cursor:default}
+.lz{display:flex;align-items:center;gap:10px;min-height:66px;cursor:pointer}.lz>span:first-child{flex:1}.lz b{color:var(--pri);font-size:17px}.lz small{display:block;color:var(--mut);font-size:14px}.lz .pill{margin:0;white-space:nowrap;background:#eceef0}.lz .pill.warn{background:var(--warnbg)}.lz .pill.info{background:var(--infobg)}
+.lz:disabled{background:#e3e5e9;cursor:default}.lz:disabled b,.lz:disabled small,.lz:disabled .pill{color:#454b54}.lz.orange{border:2px solid var(--warn);background:var(--warnbg)}.lz.orange b{color:#8a4a08}
+.cam.bas{aspect-ratio:auto;height:150px}
+.lrech{text-align:left;color:var(--mut)}
+.lart{display:flex;gap:10px;align-items:center;flex:1;text-align:left}.lart>div{flex:1}.lart b{display:block;font-size:15px;line-height:1.25;overflow-wrap:anywhere}.lart small{display:block;font-size:14px;line-height:1.3;color:var(--mut);overflow-wrap:anywhere}.lv{flex:0 0 48px;height:48px}.lv:empty{display:none}
+.lcarte{display:flex;flex-direction:column;gap:9px}.lcarte label{font-weight:600;font-size:15px}
+.lqte{width:100%;height:62px;border:1.5px solid var(--pri);border-radius:10px;font-size:34px;font-weight:800;text-align:center;background:#fff}
+.lpm{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:7px}.lpm button{min-height:46px;padding:0;border-radius:10px;border:1.5px solid var(--pri);background:#fff;color:var(--pri);font-size:16px;font-weight:700}.lpm .p{background:var(--pri);color:#fff}
+.btn.petit{width:auto;padding:9px 12px}
+.lpied{position:sticky;bottom:0;display:flex;gap:8px;padding:10px 12px max(12px,env(safe-area-inset-bottom));background:var(--bg);border-top:1px solid var(--line);z-index:2}.lpied.v{flex-direction:column}
+.lli{display:flex;gap:8px;align-items:center;padding:9px}.lli .btn{width:auto;flex:none;padding:7px 10px;min-height:46px}.lli .btn strong{display:block;font-size:18px}.lpile{display:flex;flex-direction:column;gap:8px}
+.lres{display:block;width:100%;background:none;border:0;border-bottom:1px solid var(--line);padding:10px 0;cursor:pointer}.c.lres{background:#fff;border:1px solid var(--line);padding:10px}

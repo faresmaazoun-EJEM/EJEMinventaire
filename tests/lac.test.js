@@ -1,0 +1,248 @@
+const { test } = require('node:test');
+const assert = require('node:assert');
+const fs = require('fs');
+const google = require('./google-simule');
+const plain = (x) => JSON.parse(JSON.stringify(x));
+
+/** Stock du Lac : E = 420 (ligne 950), F = 100 (951), D = 50 (952) ; INSSPA : A = 10 (953). */
+function monter(mode) {
+  const g = google(); g.installer();
+  g.odoo.quants.push(
+    { id: 950, product_id: [104, 'E'], location_id: [21, 'LAC'], quantity: 420 }, { id: 951, product_id: [105, 'F'], location_id: [21, 'LAC'], quantity: 100 },
+    { id: 952, product_id: [103, 'D'], location_id: [21, 'LAC'], quantity: 50 }, { id: 953, product_id: [100, 'A'], location_id: [31, 'INSSPA'], quantity: 10 });
+  g.odoo.produits[104].standard_price = 2; g.odoo.produits[103].standard_price = 3;
+  g.importerLac_();
+  if (mode) g.setReglage_('lac_mode', mode);
+  g.tel = g.cleTel_();
+  g.entrer = (id, pin) => { const r = g.appel({ action: 'connexion_visage', tel: g.tel, id, pin }); assert.ok(r.ok, r.erreur); return (action, q) => g.appel({ action, jeton: r.jeton, ...q }); };
+  return g;
+}
+const ZONES = ['AG', 'AD', 'BG', 'BD', 'CG', 'CD'];
+/** Compte une zone, recompte les écarts avec les mêmes quantités, termine. */
+function compter(lac, zone, qtes, rec) {
+  const o = lac('lac_ouvrir', { zone }); assert.ok(o.ok, o.erreur);
+  const comptes = {}; Object.keys(qtes).forEach((p) => { comptes[p] = { q: qtes[p] }; });
+  const f = lac('lac_finir', { id: o.comptage.id, comptes }); assert.ok(f.ok, f.erreur);
+  if (f.fini) return f;
+  const recomptes = {}; f.comptage.aRecompter.forEach((p) => { recomptes[p] = { q: rec && rec[p] !== undefined ? rec[p] : qtes[p] }; });
+  const e = lac('lac_envoyer', { id: o.comptage.id, recomptes }); assert.ok(e.ok, e.erreur);
+  return { ...e, recomptes: f.comptage.aRecompter };
+}
+
+test('visages : rien sans la clé du téléphone, prénoms avec', () => {
+  const g = monter();
+  assert.equal(g.appel({ action: 'visages', tel: 'x' }).erreur, 'TELEPHONE');
+  assert.equal(g.appel({ action: 'connexion_visage', tel: '', id: 'M2', pin: '33333333' }).erreur, 'TELEPHONE');
+  const l = g.appel({ action: 'visages', tel: g.tel }).gens;
+  assert.deepEqual(l.map((x) => x.nom), ['Houda', 'Louay', 'Mariem', 'Riadh'], 'Ahmed et Fares, sans code : pas affichés');
+  assert.deepEqual(l.map((x) => x.site), ['lac', 'depot', 'lac', 'depot']);
+  assert.ok(l[0].photo);
+  assert.ok(!JSON.stringify(l).includes('33333333') && !('pin_hash' in l[0]));
+});
+
+test('blocage par personne : 5 erreurs de Houda ne bloquent pas Mariem ni le dépôt', () => {
+  const g = monter();
+  for (let i = 0; i < 5; i++) g.appel({ action: 'connexion_visage', tel: g.tel, id: 'M2', pin: '00000000' });
+  assert.match(g.appel({ action: 'connexion_visage', tel: g.tel, id: 'M2', pin: '33333333' }).erreur, /Trop d'essais/);
+  assert.equal(g.appel({ action: 'connexion_visage', tel: g.tel, id: 'M4', pin: '44444444' }).site, 'lac');
+  const d = g.appel({ action: 'connexion_visage', tel: g.tel, id: 'M3', pin: '11111111' });
+  assert.ok(d.ok && d.emplacements.length && d.tel === g.tel);
+  assert.match(g.appel({ action: 'connexion_visage', tel: g.tel, id: 'M15', pin: '11111111' }).erreur, /pas encore enregistré/);
+});
+
+test('séparation : le Lac ne voit pas le dépôt, le dépôt ne voit pas le Lac ; e-mail + code marche toujours', () => {
+  const g = monter(), lac = g.entrer('M2', '33333333');
+  const a = lac('accueil');
+  assert.equal(a.emplacements, undefined); assert.equal(a.zones.length, 7); assert.equal(a.zones[6].nom, 'INSSPA');
+  ['demarrer', 'bl_chercher', 'haccp_accueil', 'rec_debut'].forEach((x) => assert.match(lac(x, {}).erreur, /réservée au dépôt/));
+  const r = g.appel({ action: 'connexion', email: 'depot.ejem@gmail.com', pin: '11111111' });
+  assert.ok(r.ok && r.tel);
+  assert.match(g.appel({ action: 'lac_ouvrir', jeton: r.jeton, zone: 'AG' }).erreur, /inconnue/);
+  assert.equal(g.actifsPush_().length, 3);
+  assert.equal(lac('verifier', { code: 'Carton de 200 F' }).scan.u, 200);
+});
+
+test('importer le Lac deux fois : pas de doublon, le code ajouté plus tard dans Odoo est pris', () => {
+  const g = monter();
+  assert.equal(g.importerLac_(), 0);
+  g.odoo.employesLac[2].identification_id = '55555555';
+  assert.equal(g.importerLac_(), 1);
+  g.entrer('M15', '55555555');
+  assert.equal(g.lire_('Magasiniers').length, 6);
+});
+
+test('deux accès pour une personne : un seul visage, le code ouvre le dépôt ou le Lac', () => {
+  const g = google(); g.installer();
+  g.ajouter_('Magasiniers', { id: 'M15', employe_id: 15, nom: 'Fares Maazoun', email: 'x@y.tn', sel: 's', pin_hash: g.hash_('s', '12345678'), actif: 'oui', role: 'qualite' });
+  g.importerLac_(); g.importerLac_();
+  const f = g.lire_('Magasiniers').filter((m) => Number(m.employe_id) === 15);
+  assert.deepEqual(f.map((m) => [m.id, m.site || 'depot']), [['M15', 'depot'], ['L15', 'lac']]);
+  const cle = g.PropertiesService.getScriptProperties().getProperty('ADMIN_KEY');
+  g.adminMagasinier(cle, { id: 'L15', nom: f[1].nom, email: '', site: 'lac', pin: '1234567' });
+  const tel = g.cleTel_(), co = (id, pin) => g.appel({ action: 'connexion_visage', tel, id, pin });
+  const v = g.appel({ action: 'visages', tel }).gens.filter((x) => x.nom.startsWith('Fares')); assert.deepEqual(v.map((x) => x.site), ['deux']);
+  assert.equal(co(v[0].id, '1234567').site, 'lac'); assert.ok(co(v[0].id, '12345678').emplacements);
+  assert.throws(() => g.adminMagasinier(cle, { id: 'L15', nom: f[1].nom, email: '', site: 'lac', pin: '12345678' }), /autre accès/);
+  for (let i = 0; i < 5; i++) co(i % 2 ? 'M15' : 'L15', '9999');
+  assert.match(co('L15', '1234567').erreur, /Trop d'essais/, 'blocage commun aux deux accès');
+});
+
+test('articles et codes : contenu de chaque code, code de l\'article = 1', () => {
+  const g = monter(), r = g.entrer('M2', '33333333')('lac_ref');
+  assert.deepEqual(plain(r.codes['Carton de 200 F']), [105, 200]);
+  assert.deepEqual(plain(r.codes['6191234567890']), [100, 1]);
+  assert.equal(r.produits[104][0], 'REF-E');
+});
+
+test('zone sans écart : terminée tout de suite, essai = rien dans Odoo, PDF et mail à emballages@ seulement', () => {
+  const g = monter(), lac = g.entrer('M2', '33333333');
+  const r = compter(lac, 'AG', { 104: 420, 105: 100 });
+  assert.equal(r.recomptes, undefined);
+  assert.equal(g.odoo.ecritures.length, 0);
+  assert.equal(g.mails.length, 1); assert.equal(g.mails[0].to, 'emballages@ejem.tn'); assert.match(g.mails[0].subject, /^\[ESSAI\] Magasin Lac – Zone A gauche/);
+  const c = g.lire_('LacComptages')[0], html = String(g.fichiers[c.pdf_id].bytes);
+  assert.match(html, /FOR-LOG-10/); assert.match(html, /Magasin Lac – Zone A gauche/);
+});
+
+test('écart : recompté sans montrer la quantité, puis envoyé en réel avec « Assigné à »', () => {
+  const g = monter('reel'), lac = g.entrer('M2', '33333333');
+  const o = lac('lac_ouvrir', { zone: 'AG' });
+  const f = lac('lac_finir', { id: o.comptage.id, comptes: { 104: { q: 400, n: '2 abîmés' }, 105: { q: 100 }, 101: { q: 0 } } });
+  assert.deepEqual(f.comptage.aRecompter, [104]);
+  assert.ok(!JSON.stringify(f).includes('420'), 'le stock Odoo n\'est jamais envoyé au téléphone');
+  assert.equal(g.odoo.ecritures.length, 0);
+  assert.match(lac('lac_envoyer', { id: o.comptage.id, recomptes: {} }).erreur, /Encore 1 article à recompter/);
+  const e = lac('lac_envoyer', { id: o.comptage.id, recomptes: { 104: { q: 410 } } });
+  assert.equal(e.odoo, 'envoye');
+  assert.equal(g.odoo.comptes[950].inventory_quantity, 410); assert.equal(g.odoo.comptes[951].inventory_quantity, 100);
+  assert.equal(g.odoo.comptes[950].user_id, 6);
+  assert.ok(g.odoo.ecritures.every((x) => x.model === 'stock.quant'));
+  assert.equal(g.odoo.comptes[952], undefined, 'article non compté : pas touché');
+  // Deuxième envoi (réseau coupé) : rien n'est refait.
+  const n = g.odoo.ecritures.length;
+  assert.ok(lac('lac_envoyer', { id: o.comptage.id, recomptes: { 104: { q: 1 } } }).fini);
+  assert.equal(g.odoo.ecritures.length, n); assert.equal(g.mails.length, 1);
+  const recap = JSON.parse(g.lire_('LacComptages')[0].recap);
+  assert.equal(recap.moins, -20); assert.deepEqual(recap.notes, [['REF-E', '2 abîmés']]);
+});
+
+test('article dans deux zones : les quantités s\'additionnent', () => {
+  const g = monter('reel'), lac = g.entrer('M2', '33333333');
+  compter(lac, 'AG', { 104: 300 });
+  assert.equal(g.odoo.comptes[950].inventory_quantity, 300);
+  g.odoo.quants.find((q) => q.id === 950).quantity = 300;     // Fares a cliqué « Appliquer »
+  compter(lac, 'CD', { 104: 120 });
+  assert.equal(g.odoo.comptes[950].inventory_quantity, 420);
+});
+
+test('INSSPA : écrit sur l\'emplacement 31, jamais mélangé avec le magasin', () => {
+  const g = monter('reel'), lac = g.entrer('M2', '33333333');
+  compter(lac, 'AG', { 100: 7 });
+  assert.deepEqual([g.odoo.crees[0].location_id[0], g.odoo.crees[0].inventory_quantity], [21, 7]);
+  compter(lac, 'INSSPA', { 100: 10 });
+  assert.equal(g.odoo.comptes[953].inventory_quantity, 10);
+});
+
+test('total entre deux dates : les ventes et les arrivées sont prises en compte', () => {
+  const g = monter(), t = (parts, mv, o) => g.lacTotal_(parts, mv, o);
+  assert.equal(t([{ q: 100, t: 10 }], [], 90), 100);
+  assert.equal(t([{ q: 100, t: 10 }, { q: 150, t: 1 }], [], 100), 250);
+  const vente = [{ t: 5, q: 40, sens: -1 }];
+  assert.equal(t([{ q: 100, t: 10 }, { q: 150, t: 1 }], vente, 210), 210);
+  assert.equal(t([{ q: 100, t: 10 }, { q: 150, t: 1 }], vente, 60), 210);
+  assert.equal(t([{ q: 100, t: 10 }, { q: 150, t: 1 }], vente, 300), 250);
+  assert.equal(t([{ q: 100, t: 10 }], vente, 100), 100, 'vente avant le comptage : sans effet');
+  assert.equal(t([{ q: 100, t: 1 }], [{ t: 5, q: 30, sens: 1 }], 130), 130);
+  assert.equal(t([{ q: 100, t: 10 }, { q: 100, t: 1, v: true }], [], 100), 100, 'article changé de zone depuis le tour précédent');
+  assert.equal(t([{ q: 90, t: 10 }, { q: 150, t: 1, v: true }], [], 250), 240);
+});
+
+test('zone prise : occupée pour les autres, reprise après 15 minutes, l\'ancien téléphone est prévenu', () => {
+  const g = monter(), h = g.entrer('M2', '33333333'), m = g.entrer('M4', '44444444');
+  const o = h('lac_ouvrir', { zone: 'BG' });
+  h('lac_sauver', { id: o.comptage.id, comptes: { 104: { q: 5 } }, signaux: [{ code: 'XX1', pid: 104, ref: 'REF-E' }] });
+  h('lac_sauver', { id: o.comptage.id, comptes: { 104: { q: 5 } }, signaux: [{ code: 'XX1', pid: 104, ref: 'REF-E' }] });
+  assert.equal(g.lire_('LacSignaux').length, 1);
+  assert.equal(m('accueil').zones[2].etat, 'occupee');
+  assert.match(m('lac_ouvrir', { zone: 'BG' }).erreur, /Houda compte cette zone/);
+  g.majLigne_('LacComptages', 'id', o.comptage.id, { maj: new Date(Date.now() - 16 * 60000).toISOString() });
+  const r = m('lac_ouvrir', { zone: 'BG' });
+  assert.equal(r.comptage.id, o.comptage.id); assert.equal(r.comptage.comptes[104].q, 5);
+  assert.match(h('lac_sauver', { id: o.comptage.id, comptes: {} }).erreur, /^REPRISE:Mariem/);
+});
+
+test('introuvables après les 6 zones : confirmer 0 un par un, ou trouvé ; puis un nouveau tour', () => {
+  const g = monter('reel'), lac = g.entrer('M2', '33333333');
+  ZONES.slice(0, 5).forEach((z) => compter(lac, z, { 102: 1 }));
+  assert.equal(lac('accueil').introuvables.ouvert, false);
+  assert.equal(lac('lac_introuvables').liste.length, 0);
+  const f = compter(lac, 'CD', { 104: 420 });
+  assert.equal(f.introuvables, 2);
+  const l = lac('lac_introuvables').liste;
+  assert.deepEqual(l.map((x) => x.pid), [103, 105]); assert.equal(l[0].q, undefined);
+  assert.deepEqual(lac('lac_introuvable', { pid: 103 }).restants, [105]);
+  assert.equal(g.odoo.comptes[952].inventory_quantity, 0);
+  assert.match(lac('lac_introuvable', { pid: 105, zone: 'BG', q: 0 }).erreur, /quantité/);
+  const ex = g.odoo.execute; g.odoo.execute = (m, me, a, k) => { if (me === 'write') throw new Error('panne'); return ex(m, me, a, k); };
+  assert.match(lac('lac_introuvable', { pid: 105, zone: 'BG', q: 80 }).erreur, /rien n'est confirmé/);
+  g.odoo.execute = ex; assert.deepEqual(lac('lac_introuvables').liste.map((x) => x.pid), [105], 'toujours à traiter après une panne');
+  assert.deepEqual(lac('lac_introuvable', { pid: 105, zone: 'BG', q: 80 }).restants, []);
+  assert.equal(g.odoo.comptes[951].inventory_quantity, 80);
+  assert.equal(lac('accueil').introuvables.ouvert, false);
+  lac('lac_ouvrir', { zone: 'AG' });
+  assert.equal(g.lire_('LacComptages').pop().tour, '2');
+  assert.deepEqual(lac('lac_ouvrir', { zone: 'BG' }).derniers.sort(), [102, 105]);
+});
+
+test('recompté à 0 : aucun 0 envoyé, l\'article passera par les introuvables', () => {
+  const g = monter('reel'), lac = g.entrer('M2', '33333333');
+  compter(lac, 'AG', { 104: 420, 105: 90 }, { 105: 0 });
+  assert.equal(g.odoo.comptes[951], undefined);
+  ZONES.slice(1).forEach((z) => compter(lac, z, { 102: 1 }));
+  assert.deepEqual(lac('lac_introuvables').liste.map((x) => x.pid), [103, 105]);
+});
+
+test('essai puis réel : les comptages d\'essai ne comptent pas en réel', () => {
+  const g = monter(), lac = g.entrer('M2', '33333333');
+  compter(lac, 'AG', { 104: 300 });
+  g.setReglage_('lac_mode', 'reel');
+  compter(lac, 'BG', { 104: 120 });
+  assert.equal(g.odoo.comptes[950].inventory_quantity, 120);
+  assert.equal(lac('accueil').zones[0].dernier, '');
+});
+
+test('panne Odoo à l\'envoi : gardé, puis renvoyé depuis l\'admin', () => {
+  const g = monter('reel'), lac = g.entrer('M2', '33333333'), cle = g.props.ADMIN_KEY, ex = g.odoo.execute;
+  g.odoo.execute = (m, me, a, k) => { if (me === 'write') throw new Error('panne'); return ex(m, me, a, k); };
+  assert.equal(compter(lac, 'AG', { 104: 420 }).odoo, 'erreur');
+  g.odoo.execute = ex;
+  const a = g.adminLac(cle);
+  assert.equal(a.inventaires[0].odoo, 'erreur');
+  const b = g.adminLacAction(cle, 'renvoyer', a.inventaires[0].id);
+  assert.equal(b.inventaires[0].odoo, 'envoye'); assert.equal(g.odoo.comptes[950].inventory_quantity, 420);
+  assert.throws(() => g.adminLacAction(cle, 'renvoyer', a.inventaires[0].id), /Rien à renvoyer/);
+});
+
+test('admin : indicateurs, à regarder, zones modifiables, lien des téléphones, mode séparé du dépôt', () => {
+  const g = monter(), lac = g.entrer('M2', '33333333'), cle = g.props.ADMIN_KEY;
+  compter(lac, 'AG', { 104: 410, 105: 100 });
+  const o = lac('lac_ouvrir', { zone: 'BG' });
+  lac('lac_sauver', { id: o.comptage.id, comptes: { 104: { q: 1 } }, signaux: [{ code: 'ZZ9', pid: 104, ref: 'REF-E' }] });
+  let a = g.adminLac(cle);
+  assert.deepEqual(plain(a.mois[0].zones['Zone A gauche']), { n: 2, ok: 1, plus: 0, moins: -20 });
+  assert.equal(a.regarder[0].texte, 'Code inconnu : ZZ9');
+  a = g.adminLacAction(cle, 'code', a.regarder[0].id); assert.equal(a.regarder.length, 0);
+  const z = a.zones.filter((x) => !x.fixe).map((x) => ({ k: x.k, nom: x.nom }));
+  assert.throws(() => g.adminLacReglages(cle, { zones: z.filter((x) => x.k !== 'BG') }), /comptage en cours/);
+  z[0].nom = 'Entrée'; z.push({ k: '', nom: 'Mezzanine' });
+  a = g.adminLacReglages(cle, { zones: z, mode: 'reel' });
+  assert.equal(a.zones.length, 8); assert.equal(a.zones[0].k, 'AG'); assert.equal(a.zones[7].nom, 'INSSPA');
+  assert.ok(g.essai_(), 'le mode du dépôt ne change pas'); assert.equal(g.lacMode_(), 'reel');
+  g.adminLacAction(cle, 'lien');
+  assert.equal(g.appel({ action: 'visages', tel: g.tel }).erreur, 'TELEPHONE');
+  assert.throws(() => g.adminLac('faux'), /invalide/);
+});
+
+test('le fichier à coller dans Apps Script est à jour', () => {
+  assert.equal(fs.readFileSync(__dirname + '/../relais/projet-google/Code.gs', 'utf8'), require('../relais/assembler')());
+});

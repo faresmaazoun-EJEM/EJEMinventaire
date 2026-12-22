@@ -10,8 +10,8 @@
  *    à tous les magasiniers (date limite le 27). Les e-mails au bureau continuent.
  */
 
-var VERSION_APPLI = '5.5';
-var VERSION_NOTES = 'Accueil : les boutons « Lutte contre les nuisibles » et « Contrôle des extincteurs » affichent le compte à rebours avant le prochain passage (J-12), et « Retard de 3 j » en rouge si le passage est en retard.';
+var VERSION_APPLI = '6.0';
+var VERSION_NOTES = 'Connexion plus simple : touche ton visage, puis tape seulement ton numéro de carte d\'identité. Plus d\'e-mail à taper. Le geste retour du téléphone revient à l\'écran d\'avant au lieu de fermer l\'appli.';
 var PUSH_MAX = 200, VERSION_MAX = 300, NOTIFS_JOURS = 90;
 var PUSH_API = 'https://api.onesignal.com/notifications';
 var PUSH_APPLI = 'https://faresmaazoun-ejem.github.io/EJEMinventaire/';
@@ -22,7 +22,8 @@ function pushCles_() {
   return { app: p.getProperty('ONESIGNAL_APP_ID') || '', cle: p.getProperty('ONESIGNAL_KEY') || '' };
 }
 function pushIdValide_(id) { return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(id || '')); }
-function actifsPush_() { return lire_('Magasiniers').filter(function (m) { return m.actif !== 'non'; }); }
+/** Équipe du dépôt seulement : l'équipe du magasin Lac ne reçoit ni messages ni rappels du dépôt. */
+function actifsPush_() { return lire_('Magasiniers').filter(function (m) { return m.actif !== 'non' && siteDe_(m) === 'depot'; }); }
 
 /** Ce que l'accueil du téléphone reçoit : l'appli OneSignal, l'abonnement connu et le nombre de non lus. */
 function pushAccueil_(m) {
