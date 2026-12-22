@@ -106,7 +106,7 @@ function etiquette(d) { return d ? (d.statut === 'attente' ? '<span class="pasti
 function ecranDocs(P) {
   var par = courants();
   return '<div class="liste">' + P.docs.map(function (c) { var d = par[c];
-    return '<div class="ligne"><span class="c">' + h(c) + (d ? ' · v' + h(d.version) : '') + '</span><span class="n">' + h(d ? d.titre : '') + '</span>' + etiquette(d) + (d ? '<button class="btn" data-doc="' + d.id + '">Voir</button>' : '') + '</div>'; }).join('') + '</div>';
+    return '<div class="ligne"><span class="c">' + h(c) + (d ? ' · v' + h(d.version) : '') + '</span><span class="n">' + h(d ? d.titre : '') + '</span>' + etiquette(d) + (d ? '<button class="btn" data-doc="' + d.id + '">Voir</button><button class="btn" data-dl="' + d.id + '">Télécharger</button>' : '') + '</div>'; }).join('') + '</div>';
 }
 function ecranEnr(P) {
   if (!P.enr.length) return '<div class="vide-bloc">Rien encore ici : rubrique prête, à remplir au fur et à mesure.</div>';
@@ -116,11 +116,11 @@ function ecranAppro() {
   var att = E.docs.filter(function (d) { return d.statut === 'attente'; }), ok = E.docs.filter(function (d) { return d.statut === 'approuve'; });
   var nsel = att.filter(function (d) { return V.sel[d.id]; }).length;
   var ligne = function (d, coche) { return '<div class="ligne">' + (coche ? '<input type="checkbox" data-sel="' + d.id + '" aria-label="Choisir ' + h(d.code) + '"' + (V.sel[d.id] ? ' checked' : '') + '>' : '') +
-    '<span class="c">' + h(d.code) + ' · v' + h(d.version) + '</span><span class="n">' + h(d.titre) + '<br><span class="petit">' + (coche ? 'Déposé le ' + h(d.depose_le) : 'Approuvé par ' + h(d.approuve_par) + ' le ' + h(d.approuve_le)) + '</span></span><button class="btn" data-doc="' + d.id + '">Voir</button></div>'; };
+    '<span class="c">' + h(d.code) + ' · v' + h(d.version) + '</span><span class="n">' + h(d.titre) + '<br><span class="petit">' + (coche ? 'Déposé le ' + h(d.depose_le) : 'Approuvé par ' + h(d.approuve_par) + ' le ' + h(d.approuve_le)) + '</span></span><button class="btn" data-doc="' + d.id + '">Voir</button><button class="btn" data-dl="' + d.id + '">Télécharger</button></div>'; };
   return '<h2 style="margin:0;font-size:17px">À approuver (' + att.length + ')</h2>' +
     (att.length ? '<div class="liste">' + att.map(function (d) { return ligne(d, true); }).join('') + '</div><button class="btn plein" data-a="tout"' + (nsel ? '' : ' disabled') + '>Tout approuver (' + nsel + ' coché' + (nsel > 1 ? 's' : '') + ')</button>' : '<div class="vide-bloc">Rien à approuver.</div>') +
     '<h2 style="margin:8px 0 0;font-size:17px">En vigueur (' + ok.length + ')</h2>' + (ok.length ? '<div class="liste">' + ok.map(function (d) { return ligne(d, false); }).join('') + '</div>' : '<div class="vide-bloc">Aucun document approuvé pour l\'instant.</div>') +
-    '<h2 style="margin:8px 0 0;font-size:17px">Dossier complet pour l\'auditeur</h2>' + (V.zip ? '<a class="btn plein" style="text-decoration:none;text-align:center" target="_blank" rel="noopener" href="https://drive.google.com/uc?export=download&id=' + encodeURIComponent(V.zip.id) + '">Télécharger le ZIP (' + V.zip.n + ' document' + (V.zip.n > 1 ? 's' : '') + ' et le sommaire)</a>' : '<button class="btn" data-a="zip" style="align-self:flex-start"' + (att.length + ok.length ? '' : ' disabled') + '>Tout télécharger</button>') + '<span class="petit">Un seul fichier ZIP : la dernière version de chaque document, approuvée ou en attente, et un sommaire.</span>' +
+    '<h2 style="margin:8px 0 0;font-size:17px">Dossier complet pour l\'auditeur</h2>' + '<button class="btn" data-a="zip" style="align-self:flex-start"' + (att.length + ok.length ? '' : ' disabled') + '>Tout télécharger</button>' + '<span class="petit">Un seul fichier ZIP : la dernière version de chaque document, approuvée ou en attente, et un sommaire.</span>' +
     '<p class="petit">Déposer un PDF (nom : CODE_vNN_Titre.pdf) : <input type="file" id="fichier" accept="application/pdf"></p>';
 }
 function ecranDoc() {
@@ -130,12 +130,23 @@ function ecranDoc() {
     (d.statut === 'approuve' ? '<div class="mention"><b>Approuvé par ' + h(d.approuve_par) + ' le ' + h(d.approuve_le) + '</b><br>Empreinte du document : ' + h(d.empreinte) + '</div>'
       : '<button class="btn plein" data-a="un">Approuver</button><span class="petit">Pas d\'accord ? Dis-le à Fares. Le document reste en attente. Empreinte : ' + h(d.empreinte) + '</span>') +
     '<a class="btn" style="align-self:flex-start;text-decoration:none" target="_blank" rel="noopener" href="https://drive.google.com/file/d/' + encodeURIComponent(d.fichier_id) + '/view">Ouvrir le PDF dans un nouvel onglet</a>' +
-    '<a class="btn" style="align-self:flex-start;text-decoration:none" target="_blank" rel="noopener" href="https://drive.google.com/uc?export=download&id=' + encodeURIComponent(d.fichier_id) + '">Télécharger le PDF</a>' +
+    '<button class="btn" style="align-self:flex-start" data-dl="' + d.id + '">Télécharger le PDF</button>' +
     '<iframe title="Aperçu du PDF" src="https://drive.google.com/file/d/' + encodeURIComponent(d.fichier_id) + '/preview"></iframe>';
 }
 /** Promesse autour de google.script.run. */
 function serveur(fn, args) {
   return new Promise(function (ok, ko) { var r = google.script.run.withSuccessHandler(ok).withFailureHandler(ko); r[fn].apply(r, args || []); });
+}
+/** Enregistre sur l'appareil un fichier reçu du serveur (pas de lien Drive : il échoue si le navigateur a un autre compte Google en premier). */
+function enregistrer(f) {
+  var url = URL.createObjectURL(new Blob([octets(f.base64)], { type: f.type })), a = document.createElement('a');
+  a.href = url; a.download = f.nom; document.body.appendChild(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(url); }, 60000);
+}
+/** Bouton de téléchargement : appelle le serveur, enregistre le fichier, remet le bouton. */
+function telecharger(t, fn, args) {
+  var texte = t.textContent; t.disabled = true; t.textContent = 'Préparation…';
+  serveur(fn, args).then(enregistrer).catch(function (e) { document.getElementById('main').insertAdjacentHTML('afterbegin', '<div class="erreur">Téléchargement impossible : ' + h(e.message || e) + '</div>'); })
+    .then(function () { t.disabled = false; t.textContent = texte; });
 }
 function octets(b64) { var s = atob(b64), u = new Uint8Array(s.length); for (var i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); return u; }
 function base64(u) { var s = ''; for (var i = 0; i < u.length; i += 0x8000) s += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000)); return btoa(s); }
@@ -167,15 +178,16 @@ async function approuver(ids, bouton) {
   dessiner();
 }
 document.addEventListener('click', function (e) {
-  var t = e.target.closest('[data-p],[data-o],[data-doc],[data-a],#cloche'); if (!t) { document.getElementById('panneau').hidden = true; return; }
+  var t = e.target.closest('[data-p],[data-o],[data-doc],[data-dl],[data-a],#cloche'); if (!t) { document.getElementById('panneau').hidden = true; return; }
   if (t.id === 'cloche') { var p = document.getElementById('panneau'); p.hidden = !p.hidden; return; }
-  if (t.dataset.p) { V.p = t.dataset.p; V.doc = null; V.o = 'kpi'; V.zip = null; }
+  if (t.dataset.p) { V.p = t.dataset.p; V.doc = null; V.o = 'kpi'; }
   else if (t.dataset.o) V.o = t.dataset.o;
   else if (t.dataset.doc) V.doc = t.dataset.doc;
   else if (t.dataset.a === 'retour') V.doc = null;
   else if (t.dataset.a === 'recalculer') { t.disabled = true; appel('etat', [true]); return; }
   else if (t.dataset.a === 'tout') { t.disabled = true; approuver(Object.keys(V.sel).filter(function (k) { return V.sel[k]; }), t); return; }
-  else if (t.dataset.a === 'zip') { t.disabled = true; t.textContent = 'Préparation du ZIP…'; serveur('archive').then(function (z) { V.zip = z; dessiner(); }, function (e) { t.disabled = false; t.textContent = 'Tout télécharger'; document.getElementById('main').insertAdjacentHTML('afterbegin', '<div class="erreur">' + h(e.message) + '</div>'); }); return; }
+  else if (t.dataset.dl) { telecharger(t, 'telecharger', [t.dataset.dl]); return; }
+  else if (t.dataset.a === 'zip') { telecharger(t, 'archive'); return; }
   else if (t.dataset.a === 'un') { t.disabled = true; approuver([V.doc], t); return; }
   dessiner();
 });
