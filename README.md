@@ -28,4 +28,6 @@ Journal de bord du dépôt (FOR-LOG-03) le 1er du mois : scores d'équipe, comme
 
 Code : `relais/Haccp.gs`, `relais/Equipe.gs`, écrans dans `app.js`, onglets « Scores et primes » et « HACCP dépôt » de `admin.html`. Tests : `tests/haccp.test.js`, parcours `tests/haccp-ecran.js` et `tests/haccp-admin.js`.
 
+Commande Odoo de la réception (22/12/2026) : la réception trouvée est toujours montrée au magasinier, même s'il n'y en a qu'une ; une panne affiche « Réessayer » au lieu de continuer sans rien dire ; les articles de la commande sont proposés avec la quantité commandée.
+
 Réception fournisseur : fiche **FOR-LOG-02 v08** (20/12/2026) : fournisseur → produits → contrôles → documents → vérification. Bloc transport (camion conforme par défaut), actions sur place à choix multiples (l'acheteur est toujours informé par le mail), NC corrigée sur place = moitié des points, état du carton et PCB au prorata des cartons, cartons du BL saisis par produit, attestation N/A d'office sans article alimentaire (n° attendu lu dans la description de vente Odoo), code-barres sleeve masqué si sleeve N/A. Pas de refus de marchandise : l'acheteuse évalue dans Odoo.

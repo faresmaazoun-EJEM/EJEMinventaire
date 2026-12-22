@@ -957,6 +957,7 @@
   function recAller() {
     if (!R.fournisseur) return recFournisseur();
     R.produits = R.produits || {};
+    if (R.cmdVue === false) return recReceptionOdoo();      // fiche reprise avant d'avoir vu la commande
     if (produitsIncomplets()) return recProduits();
     if (problemeFiche()) return recFiche();
     if (!R.photos.some((p) => p.type === 'doc')) return recDocs();
@@ -979,27 +980,59 @@
   function enteteRec(sous) { return entete('Réception', sous || (R && R.fournisseur ? R.fournisseur.nom : 'Fiche de contrôle'), '<button id="ret">Accueil</button>'); }
   function retourAccueil() { document.getElementById('ret').onclick = () => accueil(); }
 
-  /** Étape 1 bis (v5.4) : la réception Odoo de cette livraison. 0 → on continue sans, 1 → choisie d'office, plusieurs → liste.
-   *  La fiche PDF y sera jointe à la fin. Sans réseau ou sans réception, on continue : le relais rattache la nuit. */
-  async function recReceptionOdoo(force) {
-    let liste = [];
-    try { liste = (await attendre('Recherche des réceptions Odoo…', () => api('rec_odoo', { fournisseur_id: R.fournisseur.id }))).receptions || []; } catch (e) { liste = []; }
-    R.odooListe = liste;
-    if (!liste.length) { R.picking = null; garderRec(); return recProduits(); }
-    if (liste.length === 1 && !force) { R.picking = liste[0]; garderRec(); return recProduits(); }
+  /** Étape 1 bis : la réception Odoo de cette livraison, TOUJOURS montrée au magasinier (22/12/2026), même s'il n'y en a qu'une.
+   *  Une panne (réseau, Odoo) n'est jamais présentée comme « aucune commande » : message et bouton Réessayer.
+   *  La fiche PDF y sera jointe à la fin ; sans réception, le relais rattache la nuit. */
+  async function recReceptionOdoo() {
+    let liste;
+    try { liste = (await attendre('Recherche de la commande dans Odoo…', () => api('rec_odoo', { fournisseur_id: R.fournisseur.id }))).receptions || []; }
+    catch (e) { if (jeton) recSansCommande(true); return; }      // sans jeton : l'écran de connexion est déjà affiché
+    R.odooListe = liste; garderRec();
+    if (!liste.length) return recSansCommande(false);
     recChoixReception();
   }
-  function recChoixReception() {
-    const liste = R.odooListe || [];
-    const fr = (d) => d ? new Date(d).toLocaleDateString('fr-FR') : '';
-    A.innerHTML = enteteRec() + `<div class="scr">${etape(1, 'Choisis la <b>réception Odoo</b> de cette livraison (regarde le n° de commande sur le BL). La fiche y sera jointe.')}
-      ${liste.map((x, i) => `<button class="c emp" data-i="${i}"><b>${esc(x.name)}</b>${x.origine ? ' · ' + esc(x.origine) : ''}
-        <div class="mut">${x.validee ? 'Validée le ' + fr(x.validee) : 'Prévue le ' + fr(x.prevue)} · ${x.articles.length} article(s)</div>
-        <div class="mut">${esc(x.articles.slice(0, 4).map((a) => a.nom).join(', '))}${x.articles.length > 4 ? '…' : ''}</div></button>`).join('')}
-      <button class="btn sec" id="aucune">La livraison n'est pas dans la liste</button></div>`;
+  function recSansCommande(panne) {
+    const garder = panne && R.picking, vide = !R.photos.length && !numsProduits().length;   // jamais effacer une fiche déjà remplie
+    A.innerHTML = enteteRec() + `<div class="scr">${panne
+      ? '<div class="alert bad"><b>Odoo ne répond pas.</b> La commande n’a pas pu être cherchée. Vérifie le réseau puis touche Réessayer.</div>'
+      : `<div class="alert warn"><b>Aucune commande en attente</b> dans Odoo pour ${esc(R.fournisseur.nom)}. Vérifie le fournisseur ou appelle l’achat, puis cherche à nouveau.</div>`}
+      <button class="btn grand" id="reessayer">${panne ? 'Réessayer' : 'Chercher à nouveau'}</button>
+      ${vide ? '<button class="btn sec" id="autreF">Changer de fournisseur</button>' : ''}
+      <button class="btn sec" id="sans">${garder ? 'Garder ' + esc(R.picking.name) : 'Continuer sans commande'}</button>
+      ${garder ? '' : '<p class="mut centre">Sans commande, la fiche sera rattachée la nuit si c’est possible.</p>'}</div>`;
     retourAccueil();
-    A.querySelectorAll('[data-i]').forEach((b) => b.onclick = () => { R.picking = liste[Number(b.dataset.i)]; garderRec(); recAller(); });
-    document.getElementById('aucune').onclick = () => { R.picking = null; garderRec(); recAller(); };
+    document.getElementById('reessayer').onclick = () => recReceptionOdoo();
+    if (vide) document.getElementById('autreF').onclick = () => { R = null; garderRec(); recFournisseur(); };
+    document.getElementById('sans').onclick = () => garder ? recAller() : choisirReception(null);
+  }
+  const nombre = (n) => Number(n).toLocaleString('fr-FR');
+  const articleTexte = (a) => (a.ref ? a.ref + ' ' : '') + a.nom + (a.qte ? ' : ' + nombre(a.qte) + ' unités commandées' : '');
+  function recChoixReception() {
+    const liste = R.odooListe || [], une = liste.length === 1;
+    const fr = (d) => d ? new Date(d).toLocaleDateString('fr-FR') : '';
+    A.innerHTML = enteteRec() + `<div class="scr">${etape(1, une ? '<b>Commande trouvée dans Odoo.</b> Vérifie que c’est bien cette livraison, puis touche-la.'
+        : '<b>' + liste.length + ' commandes trouvées dans Odoo.</b> Touche celle de cette livraison (compare les articles avec le BL).')}
+      ${liste.map((x, i) => `<button class="c emp" data-i="${i}"><b>${x.origine ? 'Commande ' + esc(x.origine) : esc(x.name)}</b>
+        <div class="mut">${x.origine ? 'Réception ' + esc(x.name) + ' · ' : ''}${x.validee ? 'Validée le ' + fr(x.validee) : 'Prévue le ' + fr(x.prevue)}</div>
+        ${x.articles.slice(0, 6).map((a) => `<div>${esc(articleTexte(a))}</div>`).join('')}${x.articles.length > 6 ? `<div class="mut">et ${x.articles.length - 6} autre(s) article(s)</div>` : ''}</button>`).join('')}
+      <button class="btn sec" id="aucune">${une ? 'Ce n’est pas cette livraison' : 'La livraison n’est pas dans la liste'}</button></div>`;
+    retourAccueil();
+    A.querySelectorAll('[data-i]').forEach((b) => b.onclick = () => choisirReception(liste[Number(b.dataset.i)]));
+    document.getElementById('aucune').onclick = () => choisirReception(null);
+  }
+  /** Pose l'article dans la fiche (choisi dans la liste, ou proposé d'office depuis la commande). */
+  const poserArticle = (n, a, auto) => { R.produits[n] = { ...(R.produits[n] || {}), pid: a.id || a.pid, ref: a.ref, nom: a.nom, pcb: a.pcb, upp: a.upp, alim: !!a.alim, att: a.att || '', libre: '', auto: !!auto }; };
+  /** Articles de la commande pas encore dans la fiche (ref absente = ancien relais : on ne propose rien). */
+  function resteCommande() {
+    const pris = new Set(Object.values(R.produits || {}).map((x) => String(x.pid || '')));
+    return ((R.picking || {}).articles || []).filter((a) => a.ref !== undefined && !pris.has(String(a.pid)));
+  }
+  function choisirReception(x) {
+    R.picking = x; R.cmdVue = true; R.produits = R.produits || {};
+    // Un article proposé par la commande précédente et pas touché disparaît avec elle.
+    Object.keys(R.produits).forEach((n) => { const y = R.produits[n]; if (y.auto && !y.qte && !R.photos.some((p) => p.produit === Number(n))) delete R.produits[n]; });
+    if (!numsProduits().length) { R.nbProduits = 1; const r = resteCommande(); if (r.length === 1) poserArticle(1, r[0], true); }
+    garderRec(); recAller();
   }
   /** Produits saisis absents de la réception Odoo choisie (avertissement, ne bloque pas). */
   function horsReception() {
@@ -1023,7 +1056,7 @@
       l.querySelectorAll('[data-f]').forEach((b) => b.onclick = () => {
         const f = recRef.fournisseurs.find((x) => String(x.id) === b.dataset.f);
         const reponses = {}; lignesFiche().forEach((l) => { if ((l[3] || {}).defaut) reponses[l[0]] = { v: l[3].defaut }; });
-        R = { id: nouvelId(), debut: new Date().toISOString(), fournisseur: f, reponses, photos: [], nbProduits: 1, produits: {}, aSignaler: false, remarque: '', picking: null };
+        R = { id: nouvelId(), debut: new Date().toISOString(), fournisseur: f, reponses, photos: [], nbProduits: 1, produits: {}, aSignaler: false, remarque: '', picking: null, cmdVue: false };
         garderRec(); recReceptionOdoo();
       });
     };
@@ -1147,11 +1180,14 @@
     const n = Math.max(R.nbProduits || 1, ...R.photos.filter((p) => p.type !== 'doc').map((p) => p.produit), ...Object.keys(R.produits).map(Number));
     R.nbProduits = n;
     let html = '';
+    const cmd = {}, reste = resteCommande();
+    ((R.picking || {}).articles || []).forEach((a) => { cmd[a.pid] = a.qte; });
     for (let i = 1; i <= n; i++) {
       const x = R.produits[i] || {}, c = colisageProduit(i);
       const art = x.pid ? `<b>${esc(x.ref)}</b> ${esc(x.nom)}` : x.libre ? `<b class="rouge">${esc(x.libre)}</b> <small>(introuvable dans Odoo)</small>` : '';
       html += `<div class="c"><h3>Produit ${i}</h3>
         <button class="btn sec art" data-art="${i}">${art || '🔎 Choisir l\'article Odoo'}</button>
+        ${cmd[x.pid] ? `<div class="mut">Commandé : ${nombre(cmd[x.pid])} unités. Compte ce qui est vraiment arrivé.</div>` : ''}
         <label class="mut" for="qte-${i}">Quantité totale reçue (en unités)</label>
         <input class="in" id="qte-${i}" data-qte="${i}" type="number" inputmode="numeric" min="1" step="1" placeholder="Ex. 45000" value="${esc(x.qte || '')}">
         <div class="colis" id="col-${i}">${colisHtml(c)}</div>
@@ -1161,7 +1197,9 @@
         }).join('')}</div></div>`;
     }
     A.innerHTML = enteteRec() + `<div class="scr">${etape(2, 'Pour <b>chaque produit</b> reçu : 1. choisis l\'<b>article Odoo</b>, 2. tape la <b>quantité totale en unités</b> (l\'appli calcule les cartons et les palettes), 3. prends les photos : étiquette du carton, produit (carton ouvert), et la palette avec son étiquette EJEM s\'il y a au moins une palette.')}
-      ${html}<button class="btn sec grand" id="plus">+ Produit suivant</button>
+      ${R.picking ? `<div class="mut">Commande <b>${esc(R.picking.origine || R.picking.name)}</b></div>` : ''}
+      ${html}${reste.length ? `<div class="c"><h3>Dans la commande, pas encore dans la fiche</h3><div class="mut">Touche un article s’il est arrivé. Laisse les autres.</div>
+        ${reste.map((a, i) => `<button class="c emp" data-cmd="${i}">${esc(articleTexte(a))}</button>`).join('')}</div>` : ''}<button class="btn sec grand" id="plus">+ Produit suivant</button>
       <div id="err"></div><button class="btn grand" id="suiv">Suivant : contrôles</button></div>`;
     retourAccueil();
     const garderY = (f) => { const y = scrollY; f(); scrollTo(0, y); };
@@ -1171,6 +1209,10 @@
     A.querySelectorAll('[data-qte]').forEach((x) => {
       x.oninput = () => { const i = Number(x.dataset.qte); R.produits[i] = { ...(R.produits[i] || {}), qte: x.value.replace(/[^\d]/g, '') }; garderRec(); document.getElementById('col-' + i).innerHTML = colisHtml(colisageProduit(i)); };
       x.onchange = () => garderY(recProduits);   // la photo palette peut devenir obligatoire
+    });
+    A.querySelectorAll('[data-cmd]').forEach((b) => b.onclick = () => {
+      let i = 1; while (((R.produits[i] || {}).pid) || (R.produits[i] || {}).libre) i++;      // première case sans article
+      poserArticle(i, reste[Number(b.dataset.cmd)]); R.nbProduits = Math.max(n, i); garderRec(); garderY(recProduits);
     });
     document.getElementById('plus').onclick = () => {
       const x = R.produits[n] || {}, vide = !R.photos.some((p) => p.produit === n && p.type !== 'doc') && !x.pid && !x.libre;
@@ -1221,7 +1263,7 @@
       <button class="lien" id="ann">Annuler</button></div>`;
     document.body.append(f);
     const qa = f.querySelector('#qa'), la = f.querySelector('#la');
-    const choisir = (a) => { R.produits[n] = { ...(R.produits[n] || {}), pid: a.id, ref: a.ref, nom: a.nom, pcb: a.pcb, upp: a.upp, alim: !!a.alim, att: a.att || '', libre: '' }; garderRec(); f.remove(); const y = scrollY; recProduits(); scrollTo(0, y); };
+    const choisir = (a) => { poserArticle(n, a); garderRec(); f.remove(); const y = scrollY; recProduits(); scrollTo(0, y); };
     const ligne = (a) => `<button class="c emp" data-a="${a.id}"><b>${esc(a.ref || '—')}</b> <span>${esc(a.nom)}</span><small class="mut">${a.pcb ? 'PCB ' + a.pcb : 'PCB manquant'}${a.upp ? ' · ' + a.upp + ' u/palette' : ''}</small></button>`;
     let catalogue = [], cherche = '', enCours = false, minuteur = null;
     const chercher = async () => {
@@ -1273,7 +1315,7 @@
     const nums = numsProduits(), sc = scoreRec();
     A.innerHTML = enteteRec() + `<div class="scr">${etape(5, 'Vérifie tout. <b>Touche une photo</b> pour la refaire ou la supprimer.')}
       <div class="c"><div class="row"><b>${esc(R.fournisseur.nom)}</b><button class="lien" id="fiche">Modifier la fiche</button></div>
-        <div class="row"><span class="mut">Réception Odoo : <b>${R.picking ? esc(R.picking.name) : 'aucune (rattachement automatique la nuit)'}</b></span>${(R.odooListe || []).length ? '<button class="lien" id="chgRec">Changer</button>' : ''}</div>
+        <div class="row"><span class="mut">Réception Odoo : <b>${R.picking ? esc(R.picking.name) : 'aucune (rattachement automatique la nuit)'}</b></span><button class="lien" id="chgRec">${R.picking ? 'Changer' : 'Chercher'}</button></div>
         ${horsReception().length ? `<div class="alert warn">Pas dans la réception ${esc(R.picking.name)} : ${esc(horsReception().join(', '))}. Vérifie l'article ou la réception choisie.</div>` : ''}
         <div class="score" style="color:${COUL[sc.couleur]}">Score ${pctFr(sc.pct)} <small>(${sc.pts}/${sc.max} points)</small></div>
         <div class="mut">${nc.length ? `<span class="rouge">${nc.length} point(s) NC</span> : ${esc(nc.join(', '))}` : 'Tous les points sont C ou N/A.'}</div></div>
@@ -1289,7 +1331,7 @@
     retourAccueil();
     A.querySelectorAll('[data-id]').forEach((b) => b.onclick = () => editerPhoto(b.dataset.id, recRevue));
     document.getElementById('fiche').onclick = recFiche;
-    const chg = document.getElementById('chgRec'); if (chg) chg.onclick = recChoixReception;
+    document.getElementById('chgRec').onclick = () => recReceptionOdoo();
     document.getElementById('aqRec').onclick = () => { garderRec(); alerteQualite(R); };
     document.getElementById('docs').onclick = recDocs;
     document.getElementById('prods').onclick = recProduits;
