@@ -16,6 +16,8 @@ function etatFaux(){ var ech=echeances_(FAITS,'2026-12-22'); var k=[{p:'ach',pro
  {p:'ach',processus:'Achats',k:'attestations',nom:'Articles alimentaires en stock avec attestation sanitaire',cible:95,src:'Odoo',v:80,n:532,t:662,etat:'sous',avant:79.2,moisAvant:'2026-11',variation:0.8}];
  var LOG={logReceptions:[82,41,50],logBph:[91.3,21,23],logHygiene:[90.5,19,21],logNuisibles:[1],logErreurs:[0.3,1,400],logReclamations:[0,0,400]};
  PROCESSUS.filter(function(P){return P.id==='log'})[0].kpi.forEach(function(d){ var x=LOG[d.k]; k.push(Object.assign({p:'log',processus:'Logistique',v:x[0],n:x[1],t:x[2],etat:etatKpi_(x[0],d.cible,d.max),avant:null,moisAvant:'',variation:null},d)); });
+ var COM={comConformes:[90,360,400],comResolues:[80,8,10],comSatisfaction:[null,0,0]};
+ PROCESSUS.filter(function(P){return P.id==='com'})[0].kpi.forEach(function(d){ var x=COM[d.k]; k.push(Object.assign({p:'com',processus:'Commercial',v:x[0],n:x[1],t:x[2],note:d.k==='comSatisfaction'?'Pour information : 8 notes après réclamation sur 10 envois, moyenne 4/5.':'',etat:etatKpi_(x[0],d.cible,d.max),avant:null,moisAvant:'',variation:null},d)); });
  var d=DOCS.filter(function(x){return x.statut!=='remplace'});
  return {processus:PROCESSUS,docs:d,kpis:{liste:k,mois:'2027-03',historique:HIST,erreur:'',erreurs:[],alertesAnciennes:3,mesure_le:'22/12/2026 18:40'},echeances:ech,notifs:notifications_(d,k,3,ech),approbateur:'Jamel Maazoun'}; }
 var google={script:{run:(function(){ function R(){ this.ok=null; }
@@ -38,7 +40,7 @@ var google={script:{run:(function(){ function R(){ this.ok=null; }
     await p.setContent(html.replace("<?!= HtmlService.createHtmlOutputFromFile('PdfLib').getContent() ?>", fs.readFileSync(__dirname + '/../apps-script/PdfLib.html', 'utf8')).replace('<script>\nvar E', '<script>' + fs.readFileSync(__dirname + '/../apps-script/Logique.gs', 'utf8') + faux + '</script><script>\nvar E'));
     const shot = async (n) => { if (out) await p.screenshot({ path: path.join(out, nom + '-' + n + '.png'), fullPage: true }); };
     await p.waitForSelector('.carte'); if ((await p.locator('.carte').count()) !== 4) erreurs.push(nom + ' : 4 KPI attendus');
-    if ((await p.textContent('#nb')) !== '5') erreurs.push(nom + ' : cloche = ' + await p.textContent('#nb'));
+    if ((await p.textContent('#nb')) !== '7') erreurs.push(nom + ' : cloche = ' + await p.textContent('#nb'));
     await shot('1-achats-kpi');
     await p.click('#cloche'); if (!(await p.isVisible('#panneau'))) erreurs.push(nom + ' : panneau'); await shot('2-cloche'); await p.click('#cloche');
     await p.click('[data-o="mois"]');
@@ -56,6 +58,8 @@ var google={script:{run:(function(){ function R(){ this.ok=null; }
     await p.click('[data-o="mois"]'); await p.click('[data-an="2027"]'); if (!/↓ 72 %[\s\S]*↑ 1[\s\S]*↑ 0,6 %/.test((await lignes())[2])) erreurs.push(nom + ' : février Logistique ' + (await lignes())[2]); if (!/≥ 75 %[\s\S]*≤ 0,5 %[\s\S]*≤ 1 %/.test((await lignes())[0])) erreurs.push(nom + ' : cibles Logistique ' + (await lignes())[0]);
     if (await p.evaluate(() => { const d = document.querySelector('.defile'); return d.scrollWidth > d.clientWidth; })) erreurs.push(nom + ' : colonne Logistique coupée');
     await shot('13-logistique-mois');
+    await p.click('[data-p="com"]'); await p.click('[data-o="kpi"]'); if ((await p.locator('.carte').count()) !== 3 || !/8 notes après réclamation/.test(await p.textContent('#main'))) erreurs.push(nom + ' : 3 KPI Commercial'); await shot('14-commercial-kpi');
+    await p.click('[data-o="mois"]'); if (!/≥ 95 %[\s\S]*\t100 %[\s\S]*≥ 75 %/.test((await lignes())[0])) erreurs.push(nom + ' : cibles Commercial'); await shot('15-commercial-mois');
     await p.click('[data-p="dir"]'); if ((await p.locator('[data-o="mois"]').count())) erreurs.push(nom + ' : pas de KPI par mois en Direction');
     await p.click('[data-o="docs"]'); if (!/EN-QUA-03/.test(await p.textContent('.liste'))) erreurs.push(nom + ' : registre des risques en Direction'); await shot('11-direction-documents');
     await p.click('[data-p="ach"]'); await p.click('[data-o="docs"]'); if ((await p.locator('.ligne').count()) !== 2) erreurs.push(nom + ' : 2 documents Achats'); await shot('3-achats-documents');
@@ -77,7 +81,7 @@ var google={script:{run:(function(){ function R(){ this.ok=null; }
     for (const id of Object.keys(recus)) { const o = Buffer.from(recus[id], 'base64'); if (o.slice(0, 4).toString() !== '%PDF' || !o.includes('Approuv')) { /* le texte est compressé : on vérifie surtout l'en-tête */ if (o.slice(0, 4).toString() !== '%PDF') erreurs.push(nom + ' : PDF ' + id + ' illisible'); }
       if (out && nom === 'pc' && id === 'a3') fs.writeFileSync(path.join(out, 'PRO-ACH-01_v01_approuve_exemple.pdf'), o); }
     await p.click('[data-a="retour"]'); if (!/Rien à approuver/.test(await p.textContent('#main'))) erreurs.push(nom + ' : liste vide attendue');
-    if ((await p.textContent('#nb')) !== '4') erreurs.push(nom + ' : cloche après approbation = ' + await p.textContent('#nb'));
+    if ((await p.textContent('#nb')) !== '6') erreurs.push(nom + ' : cloche après approbation = ' + await p.textContent('#nb'));
     await p.close();
   }
   await b.close();

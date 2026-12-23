@@ -190,6 +190,7 @@ function bilanSecours(maintenant) {
   if (Utilities.formatDate(now, TZ, 'u') !== '7' && Utilities.formatDate(now, TZ, 'HHmm') >= ('' + BILAN_HEURE + BILAN_MINUTE) &&
       (!dernier || Utilities.formatDate(new Date(dernier), TZ, 'yyyy-MM-dd') !== jour)) res = bilanSoir(now);
   programmerBilan_(now);
+  try { noterDates_(now); } catch (e) { /* EJEM Qualité : rattrapé demain à 7 h */ }
   return res;
 }
 

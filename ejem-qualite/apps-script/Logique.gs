@@ -26,7 +26,12 @@ var PROCESSUS = [
       { k: 'logReclamations', court: 'Réclam.', nom: 'Réclamations liées au stockage ou au transport', cible: 1, max: true, src: 'Odoo, alertes qualité et tickets ÷ BL du dépôt' }],
     docs: ['PCS-LOG-01', 'PRO-LOG-01', 'PRO-LOG-02', 'PRO-LOG-03', 'PRO-LOG-04', 'FOR-LOG-02'],
     enr: [['Fiches de réception', 'EJEM Stock', 'en service'], ['Inventaires', 'EJEM Stock', 'en service']] },
-  { id: 'com', nom: 'Commercial', code: 'PCS-COM-01', pilote: 'Asma et Ibtissem', kpi: [],
+  { id: 'com', nom: 'Commercial', code: 'PCS-COM-01', pilote: 'Asma et Ibtissem',
+    // Règles et cibles 2027 : Fares, 23/12/2026.
+    kpi: [
+      { k: 'comConformes', court: 'Conformes', nom: 'Commandes livrées conformes', cible: 95, src: 'Odoo, BL du dépôt : 1re date annoncée, une seule livraison, sans réclamation' },
+      { k: 'comResolues', court: 'Résolues', nom: 'Réclamations clients résolues', cible: 100, src: 'Odoo Assistance, hors tickets ouverts depuis moins de 30 jours' },
+      { k: 'comSatisfaction', court: 'Satisfaction', nom: 'Satisfaction des clients', cible: 75, src: 'Odoo Sondages, enquête annuelle' }],
     docs: ['PCS-COM-01'], enr: [['Réclamations clients', 'Odoo Assistance', 'en service']] },
   { id: 'rh', nom: 'Ressources humaines', code: 'PCS-GRH-01', pilote: 'Houda et Fares', kpi: [], docs: ['PCS-GRH-01', 'EN-RH-01'], enr: [] },
   { id: 'haccp', nom: 'HACCP', code: 'PRO-LOG-02', pilote: 'Riadh Sassi', transverse: true, kpi: [],

@@ -858,7 +858,7 @@ test('KPI pour EJEM Qualité : route fermée sans clé, 4 indicateurs Achats de 
   assert.ok(a.attestations.t >= a.attestations.n);
   const r = appel({ action: 'kpi_qualite', cle: 'cle-qualite', annee: 2026, forcer: true });
   assert.equal(r.ok, true); assert.equal(r.achats.annee, 2026);
-  assert.deepEqual(r.log.logReceptions, r.achats.conformite, 'même calcul que les Achats');
+  assert.deepEqual(r.log.logReceptions, r.achats.conformite, 'même calcul que les Achats'); assert.ok(r.com.comResolues);
 });
 
 test('KPI Logistique : erreurs et réclamations sans double compte, nuisibles, photos du mois', () => {
@@ -881,6 +881,38 @@ test('KPI Logistique : erreurs et réclamations sans double compte, nuisibles, p
   assert.deepEqual([log().logNuisibles.v, log().logNuisibles.t], [2, 3], 'année civile, passage sans réponse ignoré');
   g.odoo.pasAlertes = true; r = log();
   assert.equal(r.logErreurs.v, null, 'illisible = à mesurer, jamais 0'); assert.match(r.erreurs[0], /Accès refusé/);
+});
+
+test('KPI Commercial : date annoncée notée une seule fois, une seule livraison, réclamations de plus de 30 jours', () => {
+  const { g } = pret(), com = () => g.kpiCommercial_(2026, '2026-12-20T12:00:00Z');
+  const bl = (id, sale, cree, prevu, livre, plus) => ({ id, name: 'BL' + id, sale_id: [sale, 'CO' + sale], create_date: cree + '.123456', scheduled_date: prevu, date_done: livre, state: livre ? 'done' : 'assigned', backorder_id: false, ...plus });
+  g.odoo.tickets = []; g.odoo.blCommandes = [bl(20, 20, '2026-11-20 09:00:00', '2026-11-30 09:00:00', '2026-12-02 09:00:00')];
+  assert.equal(com().comConformes.v, null, 'aucune date notée : à mesurer');
+  g.odoo.blCommandes.push(
+    bl(1, 1, '2026-12-01 09:00:00', '2026-12-01 09:00:00', '2026-12-01 15:00:00'),  // livré le jour même
+    bl(2, 2, '2026-12-01 09:00:00', '2026-12-08 09:00:00', '2026-12-08 12:00:00'),  // Sousse : annoncé le 8, livré le 8
+    bl(3, 3, '2026-12-01 09:00:00', '2026-12-02 09:00:00', '2026-12-05 12:00:00'),  // annoncé le 2, repoussé au 5
+    bl(4, 4, '2026-12-01 09:00:00', '2026-11-16 09:00:00', '2026-12-02 12:00:00'),  // date avant la création : jour de création, en retard
+    bl(6, 6, '2026-12-01 09:00:00', '2026-12-01 09:00:00', '2026-12-01 12:00:00'),
+    bl(7, 6, '2026-12-01 12:00:00', '2026-12-01 12:00:00', '2026-12-01 13:00:00', { backorder_id: [6, 'BL6'] }), // deux livraisons
+    bl(8, 7, '2026-12-01 09:00:00', '2026-12-01 09:00:00', '2026-12-01 12:00:00'),
+    bl(9, 7, '2026-12-01 12:00:00', '2026-12-09 09:00:00', false, { backorder_id: [8, 'BL8'] }));                 // reliquat pas livré
+  assert.equal(g.noterDates_('2026-12-01T16:30:00Z'), 8, 'premier passage : les BL du jour seulement');
+  g.odoo.blCommandes.find((b) => b.id === 3).scheduled_date = '2026-12-05 09:00:00';
+  g.odoo.blCommandes.push(bl(10, 8, '2026-12-01 23:30:00', '2026-12-02 09:00:00', '2026-12-02 08:00:00'));         // 0 h 30 à Tunis le 2
+  assert.equal(g.noterDates_('2026-12-02T06:00:00Z'), 1, 'un BL déjà noté garde sa première date');
+  assert.deepEqual([...g.lire_('DatesBL').map((x) => x.bl + ' ' + x.annonce)], ['1 2026-12-01', '2 2026-12-08', '3 2026-12-02', '4 2026-12-01', '6 2026-12-01', '7 2026-12-01', '8 2026-12-01', '9 2026-12-09', '10 2026-12-02']);
+  let r = com(); assert.deepEqual([r.comConformes.n, r.comConformes.t], [3, 7], '1, 2 et 8 ; commande d\'avant le premier BL noté hors calcul');
+  g.odoo.tickets = [{ id: 1, create_date: '2026-12-02 09:00:00', close_date: '2026-12-03 09:00:00', tags: [] }, { id: 2, create_date: '2026-11-25 09:00:00', close_date: '2026-11-26 09:00:00', tags: [] }, { id: 5, create_date: '2026-12-15 09:00:00', close_date: false, tags: [] },
+    { id: 3, create_date: '2025-11-02 09:00:00', close_date: false, tags: [] }, { id: 4, create_date: '2025-11-02 09:00:00', close_date: '2025-11-03 09:00:00', tags: [] }];
+  g.odoo.notes = [{ rating: 5, consumed: true, create_date: '2026-12-03 09:00:00' }, { rating: 4, consumed: true, create_date: '2026-12-04 09:00:00' }, { rating: 0, consumed: false, create_date: '2026-12-05 09:00:00' }];
+  r = com();
+  assert.equal(r.comConformes.n, 1, 'moins les 2 réclamations depuis le premier BL noté');
+  assert.deepEqual([r.comResolues.n, r.comResolues.t], [2, 3], 'ticket de 5 jours hors calcul, vieux ticket ouvert de 2025 compté');
+  assert.equal(r.comSatisfaction.v, null); assert.equal(r.comSatisfaction.note, 'Pour information : 2 notes après réclamation sur 3 envois, moyenne 4,5/5.');
+  assert.deepEqual([...r.erreurs], []);
+  g.odoo.pasTickets = true; r = com();
+  assert.deepEqual([r.comConformes.v, r.comResolues.v], [null, null], 'illisible = à mesurer'); assert.match(r.erreurs[0], /Accès refusé/);
 });
 
 test('photos : toutes les miniatures d’un écran en une seule lecture Odoo', () => {

@@ -97,7 +97,7 @@ function dessiner() {
 }
 /** Valeur et cible d'un indicateur avec son unité ; max = à ne pas dépasser. */
 function val(k, v) { return k.u === '' && v !== null && v !== undefined ? String(v) : pc(v); }
-function cib(k) { return (k.max ? k.cible ? '≤ ' : '' : '≥ ') + val(k, k.cible); }
+function cib(k) { return (k.max ? k.cible ? '≤ ' : '' : k.cible === 100 ? '' : '≥ ') + val(k, k.cible); }
 function ecranKpi(P) {
   var l = E.kpis.liste.filter(function (k) { return k.p === P.id; });
   if (!l.length) return '<div class="vide-bloc">Indicateurs de ce processus : à remplir au fur et à mesure (liste dans EN-QUA-05).</div>';
@@ -108,7 +108,7 @@ function ecranKpi(P) {
     return '<div class="carte"><div class="haut"><span>' + h(k.nom) + '</span><span class="pastille ' + c[0] + '">' + c[1] + '</span></div>' +
       '<div><span class="val" style="color:' + c[2] + '">' + val(k, k.v) + '</span> <span class="sous">cible : ' + cib(k) + vr + '</span></div>' +
       (ech ? '<div class="jauge"><i style="width:' + v + '%;background:' + c[2] + '"></i><u style="left:' + k.cible / ech * 100 + '%"></u></div>' : '') +
-      '<span class="petit">Source : ' + h(k.src) + (k.t ? ' · ' + k.n + ' sur ' + k.t : '') + (E.kpis.mesure_le ? ' · mesuré le ' + h(E.kpis.mesure_le) : '') + '</span></div>';
+      '<span class="petit">Source : ' + h(k.src) + (k.t ? ' · ' + k.n + ' sur ' + k.t : '') + (E.kpis.mesure_le ? ' · mesuré le ' + h(E.kpis.mesure_le) : '') + '</span>' + (k.note ? '<span class="petit">' + h(k.note) + '</span>' : '') + '</div>';
   }).join('') + '</div><p class="petit">Le trait noir marque la cible. <button class="btn" data-a="recalculer">Recalculer maintenant</button></p>' +
     (E.kpis.erreurs.length ? '<div class="erreur">' + E.kpis.erreurs.map(h).join('<br>') + '</div>' : '');
 }
@@ -138,7 +138,7 @@ function ecranMois(P) {
         var ok = l[j].max ? Number(v) <= l[j].cible : Number(v) >= l[j].cible;
         return '<td><span class="pastille ' + (ok ? 'atteint' : 'sous-cible') + '" style="font-size:13px" title="' + (ok ? 'cible atteinte' : 'cible pas atteinte') + '">' + (ok ? '✓ ' : l[j].max ? '↑ ' : '↓ ') + val(l[j], v) + '</span></td>';
       }).join('') + '</tr>'; }).join('') + '</tbody></table></div>' +
-    '<p class="petit">✓ cible atteinte · ↓ ou ↑ cible pas atteinte · — pas de relevé. ' + (P.id === 'log' ? 'Contrôles et hygiène : photos du mois. Les autres valeurs comptent depuis le 1er janvier.' : 'Chaque valeur compte depuis le 1er janvier, sauf les attestations (stock du jour).') + ' Le relevé d\'un mois est gardé le 1er du mois suivant, à 8 h ; le premier sera celui de décembre 2026.</p>';
+    '<p class="petit">✓ cible atteinte · ↓ ou ↑ cible pas atteinte · — pas de relevé. ' + (P.id === 'log' ? 'Contrôles et hygiène : photos du mois. Les autres valeurs comptent depuis le 1er janvier.' : P.id === 'com' ? 'Chaque valeur compte depuis le 1er janvier.' : 'Chaque valeur compte depuis le 1er janvier, sauf les attestations (stock du jour).') + ' Le relevé d\'un mois est gardé le 1er du mois suivant, à 8 h ; le premier sera celui de décembre 2026.</p>';
 }
 function etiquette(d) { return d ? (d.statut === 'attente' ? '<span class="pastille attente">en attente d\'approbation</span>' : '<span class="pastille atteint">approuvé le ' + h(d.approuve_le) + '</span>') : '<span class="pastille vide">pas encore déposé</span>'; }
 function ecranDocs(P) {
