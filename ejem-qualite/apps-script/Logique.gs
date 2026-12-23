@@ -15,7 +15,15 @@ var PROCESSUS = [
     docs: ['PCS-ACH-01', 'PRO-ACH-01'],
     enr: [['Évaluation annuelle des fournisseurs', 'EJEM Stock, admin', 'en service'], ['Bilans annuels envoyés aux fournisseurs', 'PDF par fournisseur', 'janvier 2027'],
       ['Attestations sanitaires par article', 'Odoo, fiche article', 'en service']] },
-  { id: 'log', nom: 'Logistique', code: 'PCS-LOG-01', pilote: 'Riadh Sassi', kpi: [],
+  { id: 'log', nom: 'Logistique', code: 'PCS-LOG-01', pilote: 'Riadh Sassi',
+    // max : la valeur doit rester sous la cible ; u : unité (« % » par défaut). Cibles 2027 : Fares, 23/12/2026.
+    kpi: [
+      { k: 'logReceptions', court: 'Réceptions', nom: 'Réceptions conformes', cible: 75, src: 'EJEM Stock, fiches de réception FOR-LOG-02' },
+      { k: 'logBph', court: 'Contrôles', nom: 'Contrôles d\'hygiène faits dans le mois', cible: 80, src: 'EJEM Stock, photos HACCP' },
+      { k: 'logHygiene', court: 'Hygiène', nom: 'Conformité hygiène du dépôt', cible: 70, src: 'EJEM Stock, photos HACCP sans anomalie' },
+      { k: 'logNuisibles', court: 'Nuisibles', nom: 'Constats de nuisibles', cible: 0, max: true, u: '', src: 'EJEM Stock, passages du prestataire' },
+      { k: 'logErreurs', court: 'Erreurs', nom: 'Erreurs de préparation et de livraison', cible: 0.5, max: true, src: 'Odoo, alertes qualité et tickets ÷ BL du dépôt' },
+      { k: 'logReclamations', court: 'Réclam.', nom: 'Réclamations liées au stockage ou au transport', cible: 1, max: true, src: 'Odoo, alertes qualité et tickets ÷ BL du dépôt' }],
     docs: ['PCS-LOG-01', 'PRO-LOG-01', 'PRO-LOG-02', 'PRO-LOG-03', 'PRO-LOG-04', 'FOR-LOG-02'],
     enr: [['Fiches de réception', 'EJEM Stock', 'en service'], ['Inventaires', 'EJEM Stock', 'en service']] },
   { id: 'com', nom: 'Commercial', code: 'PCS-COM-01', pilote: 'Asma et Ibtissem', kpi: [],
@@ -56,7 +64,7 @@ function lireNomFichier_(nom) {
 }
 
 /** État d'un indicateur face à sa cible. */
-function etatKpi_(v, cible) { return v === null || v === undefined || v === '' ? 'vide' : Number(v) >= cible ? 'atteint' : 'sous'; }
+function etatKpi_(v, cible, max) { return v === null || v === undefined || v === '' ? 'vide' : (max ? Number(v) <= cible : Number(v) >= cible) ? 'atteint' : 'sous'; }
 
 /** Variation en points entre deux valeurs (null si l'une manque), arrondie à 0,1. */
 function variation_(v, avant) {
@@ -71,7 +79,8 @@ function notifications_(docs, kpis, alertesAnciennes, echeances) {
   var n = [], att = docs.filter(function (d) { return d.statut === 'attente'; });
   if (att.length) n.push({ t: 'appro', txt: att.length + ' document' + (att.length > 1 ? 's attendent' : ' attend') + ' l\'approbation de Jamel : ' + att.map(function (d) { return d.code + ' v' + d.version; }).join(', ') + '.' });
   kpis.forEach(function (k) {
-    if (etatKpi_(k.v, k.cible) === 'sous') n.push({ t: 'kpi', txt: k.processus + ' : ' + k.nom + ' à ' + pc_(k.v) + ', sous la cible de ' + k.cible + ' %.' });
+    var u = k.u === '' ? function (v) { return String(v); } : pc_;
+    if (etatKpi_(k.v, k.cible, k.max) === 'sous') n.push({ t: 'kpi', txt: k.processus + ' : ' + k.nom + ' à ' + u(k.v) + (k.max ? ', au-dessus du maximum de ' : ', sous la cible de ') + u(k.cible) + '.' });
   });
   if (alertesAnciennes > 0) n.push({ t: 'nc', txt: 'Non-conformités : ' + alertesAnciennes + ' alerte' + (alertesAnciennes > 1 ? 's' : '') + ' qualité ouverte' + (alertesAnciennes > 1 ? 's' : '') + ' depuis plus de 30 jours.' });
   (echeances || []).forEach(function (e) { if (!e.fait && e.j <= 60) n.push({ t: 'ech', txt: compteur_(e.j) + ' : ' + e.txt + ' (' + e.qui + ', ' + e.date + ').' }); });
