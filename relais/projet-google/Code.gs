@@ -5897,12 +5897,18 @@ function kpiCommercial_(annee, maintenant) {
   return r;
 }
 
+/** Prénoms des employés actifs : EJEM Qualité en tire le taux d'encadrement (Fares, 23/12/2026). */
+function kpiRh_() {
+  try { return { prenoms: odoo_('hr.employee.public', 'search_read', [[['active', '=', true]]], { fields: ['name'] }).map(function (e) { return e.name.trim().split(/\s+/)[0]; }), erreurs: [] }; }
+  catch (e) { return { erreurs: ['Employés : ' + e.message] }; }
+}
+
 /** Route « kpi_qualite » : résultat gardé 30 min. mois (« aaaa-MM ») : mois des photos HACCP, le mois en cours par défaut. */
 function kpiQualite_(q) {
   cleQualite_(q.cle);
-  var P = anneeFournisseurs_(q.annee), cache = CacheService.getScriptCache(), mois = /^\d{4}-\d{2}$/.test(q.mois || '') ? q.mois : moisCourant_(), k = 'kpi_qualite3_' + P.annee + '_' + mois, x = q.forcer ? null : cache.get(k);
+  var P = anneeFournisseurs_(q.annee), cache = CacheService.getScriptCache(), mois = /^\d{4}-\d{2}$/.test(q.mois || '') ? q.mois : moisCourant_(), k = 'kpi_qualite4_' + P.annee + '_' + mois, x = q.forcer ? null : cache.get(k);
   if (x) return JSON.parse(x);
-  var r = { achats: kpiAchats_(P.annee) }; r.log = kpiLogistique_(P.annee, mois, r.achats.conformite); r.com = kpiCommercial_(P.annee);
+  var r = { achats: kpiAchats_(P.annee) }; r.log = kpiLogistique_(P.annee, mois, r.achats.conformite); r.com = kpiCommercial_(P.annee); r.rh = kpiRh_();
   try { cache.put(k, JSON.stringify(r), 1800); } catch (e) { /* sans cache */ }
   return r;
 }

@@ -24,3 +24,7 @@ Onglet des processus Achats et Logistique : 12 mois, la cible en tête, un bouto
 ## Indicateurs Logistique
 
 Six indicateurs d'EN-QUA-05, calculés par `kpiLogistique_` du relais EJEM Stock (`relais/Qualite.gs`). Contrôles et hygiène = photos HACCP du mois ; les quatre autres comptent depuis le 1er janvier. `max: true` = valeur à ne pas dépasser, `u: ''` = nombre sans %. Le relais doit être mis en ligne avant EJEM Qualité.
+
+## Indicateurs Ressources humaines
+
+`FORMATIONS` (`Logique.gs`) = le plan de formation, affiché dans l'onglet Formations. Une ligne avec `k` reprend l'échéance du même `k` (date limite, rappels, bouton « Faite ») ; « Efficace ? » est gardé dans la propriété `FORMATIONS_EFFICACES`. Une formation pas encore faite ne compte qu'une fois sa date passée. Taux d'encadrement = employés actifs qui pilotent un processus (prénoms donnés par `kpiRh_` du relais, comparés aux pilotes de `PROCESSUS`). Le relais doit être mis en ligne avant EJEM Qualité.

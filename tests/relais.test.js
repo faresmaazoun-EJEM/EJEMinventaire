@@ -889,6 +889,7 @@ test('KPI pour EJEM Qualité : route fermée sans clé, 4 indicateurs Achats de 
   const r = appel({ action: 'kpi_qualite', cle: 'cle-qualite', annee: 2026, forcer: true });
   assert.equal(r.ok, true); assert.equal(r.achats.annee, 2026);
   assert.deepEqual(r.log.logReceptions, r.achats.conformite, 'même calcul que les Achats'); assert.ok(r.com.comResolues);
+  assert.ok(r.rh.prenoms.length && r.rh.prenoms.every((p) => !/\s/.test(p)), 'prénoms seulement'); assert.deepEqual([...r.rh.erreurs], []);
 });
 
 test('KPI Logistique : erreurs et réclamations sans double compte, nuisibles, photos du mois', () => {

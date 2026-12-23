@@ -9,7 +9,7 @@ var DOCS = [
  {id:'a1',code:'EN-QUA-05',version:'04',titre:'Tableau de bord des indicateurs',statut:'attente',depose_le:'21/12/2026 à 22h40',fichier_id:'F1',empreinte:'a41f9c0722be5d13'},
  {id:'a2',code:'PCS-ACH-01',version:'04',titre:'Fiche processus Achats',statut:'attente',depose_le:'21/12/2026 à 22h40',fichier_id:'F2',empreinte:'7be20d4ac915e360'},
  {id:'a3',code:'PRO-ACH-01',version:'01',titre:'Sélection et évaluation des fournisseurs',statut:'attente',depose_le:'21/12/2026 à 23h30',fichier_id:'F3',empreinte:'3c88f1a26e07b94d'}];
-var FAITS={}, HIST=[['2026-12',[62.5,84.6,57,80]],['2027-01',[48,null,71,82.5]],['2027-02',[51,90,75,95.1]]].reduce(function(l,m){ return l.concat(['classesA','conformite','ponctualite','attestations'].map(function(c,i){ return {mois:m[0],kpi:c,valeur:m[1][i]}; })); },[]).concat([['2027-01',[80,87,95,0,0.2,0.5]],['2027-02',[72,100,91.3,1,0.6,0.2]]].reduce(function(l,m){ return l.concat(['logReceptions','logBph','logHygiene','logNuisibles','logErreurs','logReclamations'].map(function(c,i){ return {mois:m[0],kpi:c,valeur:m[1][i]}; })); },[]));
+var FAITS={}, EFF={}, HIST=[['2026-12',[62.5,84.6,57,80]],['2027-01',[48,null,71,82.5]],['2027-02',[51,90,75,95.1]]].reduce(function(l,m){ return l.concat(['classesA','conformite','ponctualite','attestations'].map(function(c,i){ return {mois:m[0],kpi:c,valeur:m[1][i]}; })); },[]).concat([['2027-01',[80,87,95,0,0.2,0.5]],['2027-02',[72,100,91.3,1,0.6,0.2]]].reduce(function(l,m){ return l.concat(['logReceptions','logBph','logHygiene','logNuisibles','logErreurs','logReclamations'].map(function(c,i){ return {mois:m[0],kpi:c,valeur:m[1][i]}; })); },[]));
 function etatFaux(){ var ech=echeances_(FAITS,'2026-12-22'); var k=[{p:'ach',processus:'Achats',k:'classesA',nom:'Réceptions de fournisseurs classés A',cible:51,src:'EJEM Stock',v:62.5,n:250,t:400,etat:'atteint',avant:null,moisAvant:'',variation:null},
  {p:'ach',processus:'Achats',k:'conformite',nom:'Conformité des achats à la réception',cible:75,src:'EJEM Stock',v:null,etat:'vide',avant:null,moisAvant:'',variation:null},
  {p:'ach',processus:'Achats',k:'ponctualite',nom:"Livraisons fournisseurs à l'heure",cible:75,src:'Odoo',v:57,n:570,t:1000,etat:'sous',avant:60,moisAvant:'2026-11',variation:-3},
@@ -18,12 +18,15 @@ function etatFaux(){ var ech=echeances_(FAITS,'2026-12-22'); var k=[{p:'ach',pro
  PROCESSUS.filter(function(P){return P.id==='log'})[0].kpi.forEach(function(d){ var x=LOG[d.k]; k.push(Object.assign({p:'log',processus:'Logistique',v:x[0],n:x[1],t:x[2],etat:etatKpi_(x[0],d.cible,d.max),avant:null,moisAvant:'',variation:null},d)); });
  var COM={comConformes:[90,360,400],comResolues:[80,8,10],comSatisfaction:[null,0,0]};
  PROCESSUS.filter(function(P){return P.id==='com'})[0].kpi.forEach(function(d){ var x=COM[d.k]; k.push(Object.assign({p:'com',processus:'Commercial',v:x[0],n:x[1],t:x[2],note:d.k==='comSatisfaction'?'Pour information : 8 notes après réclamation sur 10 envois, moyenne 4/5.':'',etat:etatKpi_(x[0],d.cible,d.max),avant:null,moisAvant:'',variation:null},d)); });
+ var RH=kpiRh_(formations_(ech,EFF),['Jamel','Houda','Louay','Riadh'],2027);
+ PROCESSUS.filter(function(P){return P.id==='rh'})[0].kpi.forEach(function(d){ var x=RH[d.k]; k.push(Object.assign({p:'rh',processus:'Ressources humaines',v:x.v,n:x.n,t:x.t,etat:etatKpi_(x.v,d.cible),avant:null,moisAvant:'',variation:null},d)); });
  var d=DOCS.filter(function(x){return x.statut!=='remplace'});
- return {processus:PROCESSUS,docs:d,kpis:{liste:k,mois:'2027-03',historique:HIST,erreur:'',erreurs:[],alertesAnciennes:3,mesure_le:'22/12/2026 18:40'},echeances:ech,notifs:notifications_(d,k,3,ech),approbateur:'Jamel Maazoun'}; }
+ return {processus:PROCESSUS,docs:d,kpis:{liste:k,mois:'2027-03',historique:HIST,erreur:'',erreurs:[],alertesAnciennes:3,mesure_le:'22/12/2026 18:40'},echeances:ech,formations:formations_(ech,EFF),notifs:notifications_(d,k,3,ech),approbateur:'Jamel Maazoun'}; }
 var google={script:{run:(function(){ function R(){ this.ok=null; }
  R.prototype.withSuccessHandler=function(f){ var r=new R(); r.ok=f; return r; }; R.prototype.withFailureHandler=function(){ return this; };
  R.prototype.etat=function(){ var s=this; setTimeout(function(){ s.ok(etatFaux()); },0); };
  R.prototype.marquerEcheance=function(k,f){ if(f) FAITS[k]='22/12/2026 à 22h50'; else delete FAITS[k]; this.etat(); };
+ R.prototype.noterEfficacite=function(k,v){ if(v) EFF[k]=v; else delete EFF[k]; this.etat(); };
  R.prototype.heure=function(){ var s=this; setTimeout(function(){ s.ok('22/12/2026 à 18h45'); },0); };
  R.prototype.pdf=function(){ var s=this; setTimeout(function(){ s.ok(PDF_ESSAI); },0); };
  R.prototype.approuverUn=function(id,quand,b64){ var s=this; window.RECUS=window.RECUS||{}; window.RECUS[id]=b64; DOCS.forEach(function(d){ if(d.id===id){ d.statut='approuve'; d.approuve_le=quand; d.approuve_par='Jamel Maazoun'; } }); setTimeout(function(){ s.ok(true); },0); };
@@ -63,7 +66,13 @@ var google={script:{run:(function(){ function R(){ this.ok=null; }
     await p.click('[data-p="dir"]'); if ((await p.locator('[data-o="mois"]').count())) erreurs.push(nom + ' : pas de KPI par mois en Direction');
     await p.click('[data-o="docs"]'); if (!/EN-QUA-03/.test(await p.textContent('.liste'))) erreurs.push(nom + ' : registre des risques en Direction'); await shot('11-direction-documents');
     await p.click('[data-p="ach"]'); await p.click('[data-o="docs"]'); if ((await p.locator('.ligne').count()) !== 2) erreurs.push(nom + ' : 2 documents Achats'); await shot('3-achats-documents');
-    await p.click('[data-o="enr"]'); await p.click('[data-p="rh"]'); if (!(await p.isVisible('.vide-bloc'))) erreurs.push(nom + ' : RH à remplir');
+    await p.click('[data-p="rh"]'); const vals = async () => (await p.locator('.val').allInnerTexts()).join(); if ((await vals()) !== 'à mesurer,à mesurer,75 %') erreurs.push(nom + ' : KPI RH ' + await vals());
+    await p.click('[data-o="form"]'); if ((await p.locator('.ligne').count()) !== 4 || (await p.locator('[data-ech]').count()) !== 1) erreurs.push(nom + ' : 4 formations, 1 à faire'); await shot('16-formations');
+    await p.click('[data-ech="formation"]'); await p.click('[data-eff="oui"]'); await p.waitForSelector('[aria-pressed="true"]'); await shot('17-formation-faite');
+    if (await p.evaluate(() => document.documentElement.scrollWidth > innerWidth)) erreurs.push(nom + ' : Formations trop large');
+    await p.click('[data-o="kpi"]'); if ((await vals()) !== '100 %,100 %,75 %') erreurs.push(nom + ' : KPI RH après la séance ' + await vals()); await shot('18-rh-kpi');
+    await p.click('[data-o="mois"]'); if (!/^Cible\s+100 %\s+≥ 80 %\s+≥ 35 %/.test((await lignes())[0])) erreurs.push(nom + ' : cibles RH'); await p.click('[data-o="form"]');
+    await p.click('[data-ech="formation"]'); await p.waitForSelector('[data-ech="formation"][data-fait="1"]');
     if (!/J-99 · 5 à faire/.test(await p.textContent('[data-p="haccp"]'))) erreurs.push(nom + ' : compteur du menu HACCP');
     await p.click('[data-p="haccp"]'); if ((await p.locator('[data-ech]').count()) !== 5) erreurs.push(nom + ' : 5 échéances'); await shot('8-echeances');
     await p.click('[data-ech="contrats"]'); await p.waitForFunction(() => /J-99 · 4 à faire/.test(document.querySelector('[data-p="haccp"]').textContent)); await shot('9-echeance-faite');
