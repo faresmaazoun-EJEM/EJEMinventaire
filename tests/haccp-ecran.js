@@ -58,6 +58,7 @@ const google = require('./google-simule');
   await p.click('#pass'); await p.waitForSelector('#tech'); await p.fill('#dt', '2026-12-08'); await p.dispatchEvent('#dt', 'change'); await p.fill('#tech', 'M. Ben Salah');
   await photoDe(p, '#addP'); await photoDe(p, '#addP');
   for (const [k, v] of [['tel', 'oui'], ['dates', 'non'], ['taches', 'oui'], ['rapport', 'oui'], ['changer', 'non']]) await p.click(`[data-k="${k}"][data-r="${v}"]`);
+  await p.click('#go'); await p.waitForSelector('#err .bad'); if (!/nuisibles/.test(await p.textContent('#err'))) throw new Error('question nuisibles obligatoire'); await p.click('[data-constat="oui"]');
   await photoDe(p, '#addX'); await p.fill('#com', 'arrivé avec 2 h de retard'); await shot('h12-passage');
   await p.click('#go'); await p.waitForSelector('.modal'); await shot('h12b-confirmer'); await p.click('.modal button:has-text("Enregistrer")'); await p.waitForTimeout(1500); await shot('h12c-apres'); await p.waitForSelector('#hist'); await p.waitForTimeout(2700); await shot('h13-presta-apres');
   await p.click('#ctr'); await p.fill('#pn', 'Hygiène Services (exemple)'); await p.fill('#nu', 'N-07'); await p.fill('#db', '2026-01-01'); await photoDe(p, '#addP'); await shot('h14-contrat');

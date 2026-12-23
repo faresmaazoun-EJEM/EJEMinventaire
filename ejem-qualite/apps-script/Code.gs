@@ -168,15 +168,15 @@ function cloturer(ids, quand) {
 }
 
 /* ---------- Indicateurs ---------- */
-/** annee : année demandée à EJEM Stock (vide = année en cours). Chaque année a son propre cache. */
-function kpiStock_(forcer, annee) {
+/** annee et mois (« aaaa-MM », photos HACCP) demandés à EJEM Stock ; vides = en cours. Chaque année a son propre cache. */
+function kpiStock_(forcer, annee, mois) {
   var p = props_(), url = p.getProperty('STOCK_URL'), cle = p.getProperty('QUALITE_KEY');
   if (!url || !cle) return { erreur: 'Lien avec EJEM Stock pas encore réglé (STOCK_URL et QUALITE_KEY).' };
   var cache = CacheService.getScriptCache(), k = 'kpi' + (annee ? '_' + annee : ''), x = forcer ? null : cache.get(k);
   if (x) return JSON.parse(x);
   try {
     var r = JSON.parse(UrlFetchApp.fetch(url, { method: 'post', contentType: 'text/plain', muteHttpExceptions: true,
-      payload: JSON.stringify({ action: 'kpi_qualite', cle: cle, forcer: !!forcer, annee: annee }) }).getContentText());
+      payload: JSON.stringify({ action: 'kpi_qualite', cle: cle, forcer: !!forcer, annee: annee, mois: mois }) }).getContentText());
     if (!r.ok) return { erreur: 'EJEM Stock : ' + r.erreur };
     cache.put(k, JSON.stringify(r), 1800);
     return r;
@@ -191,17 +191,17 @@ function avant_(hist, k, mois) {
   var l = hist.filter(function (h) { return h.kpi === k && h.mois < mois && h.valeur !== null; }).sort(function (a, b) { return a.mois < b.mois ? 1 : -1; });
   return l.length ? l[0] : null;
 }
-function kpis_(forcer, annee) {
-  var s = kpiStock_(forcer, annee), hist = historique_(), mois = Utilities.formatDate(new Date(), TZ, 'yyyy-MM'), l = [];
+function kpis_(forcer, annee, moisVoulu) {
+  var s = kpiStock_(forcer, annee, moisVoulu), hist = historique_(), mois = Utilities.formatDate(new Date(), TZ, 'yyyy-MM'), l = [];
   PROCESSUS.forEach(function (P) {
     P.kpi.forEach(function (d) {
       var x = (s[P.id === 'ach' ? 'achats' : P.id] || {})[d.k] || {}, v = x.v === undefined ? null : x.v, a = avant_(hist, d.k, mois);
-      l.push({ p: P.id, processus: P.nom, k: d.k, nom: d.nom, cible: d.cible, src: d.src, v: v, n: x.n, t: x.t,
-        etat: etatKpi_(v, d.cible), avant: a ? a.valeur : null, moisAvant: a ? a.mois : '', variation: variation_(v, a ? a.valeur : null) });
+      l.push({ p: P.id, processus: P.nom, k: d.k, nom: d.nom, cible: d.cible, max: !!d.max, u: d.u, src: d.src, v: v, n: x.n, t: x.t,
+        etat: etatKpi_(v, d.cible, d.max), avant: a ? a.valeur : null, moisAvant: a ? a.mois : '', variation: variation_(v, a ? a.valeur : null) });
     });
   });
   var ach = s.achats || {};
-  return { liste: l, mois: mois, historique: hist, erreur: s.erreur || '', erreurs: ach.erreurs || [], alertesAnciennes: ach.alertesAnciennes || 0,
+  return { liste: l, mois: mois, historique: hist, erreur: s.erreur || '', erreurs: (ach.erreurs || []).concat((s.log || {}).erreurs || []), alertesAnciennes: ach.alertesAnciennes || 0,
     mesure_le: ach.calcule_le ? Utilities.formatDate(new Date(ach.calcule_le), TZ, 'dd/MM/yyyy HH:mm') : '' };
 }
 
@@ -244,7 +244,7 @@ function etat(forcer) {
 /** Le 1er du mois à 8 h : relève les valeurs du mois écoulé, puis envoie le bilan avec la variation. */
 function bilanMensuel() {
   var d = new Date(); d.setDate(0);
-  var mois = Utilities.formatDate(d, TZ, 'yyyy-MM'), K = kpis_(true, Number(mois.slice(0, 4)));   // année du mois écoulé : le 1er janvier, c'est l'année d'avant
+  var mois = Utilities.formatDate(d, TZ, 'yyyy-MM'), K = kpis_(true, Number(mois.slice(0, 4)), mois);   // année du mois écoulé : le 1er janvier, c'est l'année d'avant
   var f = classeur_().getSheetByName('Historique'), quand = maintenant_();
   // EJEM Stock injoignable : rien n'est enregistré, pour pouvoir relancer bilanMensuel() plus tard.
   var deja = historique_().some(function (h) { return h.mois === mois; });
@@ -252,8 +252,8 @@ function bilanMensuel() {
   var hist = historique_(), docs = lireDocs_(), att = docs.filter(function (x) { return x.statut === 'attente'; });
   var lignes = K.liste.map(function (k) {
     var a = avant_(hist, k.k, mois), delta = variation_(k.v, a ? a.valeur : null);
-    return '<tr><td>' + k.processus + '</td><td>' + k.nom + '</td><td style="text-align:right"><b>' + pc_(k.v) + '</b></td><td style="text-align:right">' +
-      (a ? pc_(a.valeur) : '—') + '</td><td style="text-align:right">' + signe_(delta) + '</td><td style="text-align:right">≥ ' + k.cible + ' %</td></tr>';
+    return '<tr><td>' + k.processus + '</td><td>' + k.nom + '</td><td style="text-align:right"><b>' + unite_(k, k.v) + '</b></td><td style="text-align:right">' +
+      (a ? unite_(k, a.valeur) : '—') + '</td><td style="text-align:right">' + (k.u === '' ? signe_(delta).replace(' pt', '') : signe_(delta)) + '</td><td style="text-align:right">' + (k.max ? k.cible ? '≤ ' : '' : '≥ ') + unite_(k, k.cible) + '</td></tr>';
   }).join('');
   var html = '<p>Bonjour Jamel,</p><p>Bilan qualité du mois (' + mois + ').</p>' +
     '<table border="1" cellpadding="6" style="border-collapse:collapse;font-family:Arial;font-size:13px"><tr><th>Processus</th><th>Indicateur</th><th>Valeur</th><th>Mois précédent</th><th>Variation</th><th>Cible</th></tr>' + lignes + '</table>' +

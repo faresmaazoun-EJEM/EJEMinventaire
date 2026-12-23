@@ -74,13 +74,15 @@ function variation_(v, avant) {
 function signe_(d) { return d === null ? 'première mesure' : d === 0 ? 'stable' : (d > 0 ? '+' : '−') + String(Math.abs(d)).replace('.', ',') + ' pt'; }
 function pc_(v) { return v === null || v === undefined || v === '' ? 'à mesurer' : String(v).replace('.', ',') + ' %'; }
 
+/** Valeur d'un indicateur avec son unité (« % » par défaut, u = '' pour un nombre). */
+function unite_(k, v) { return k.u === '' && v !== null && v !== undefined ? String(v) : pc_(v); }
+
 /** Notifications de la cloche : documents en attente, KPI sous la cible, alertes qualité anciennes, échéances à 60 jours ou moins. */
 function notifications_(docs, kpis, alertesAnciennes, echeances) {
   var n = [], att = docs.filter(function (d) { return d.statut === 'attente'; });
   if (att.length) n.push({ t: 'appro', txt: att.length + ' document' + (att.length > 1 ? 's attendent' : ' attend') + ' l\'approbation de Jamel : ' + att.map(function (d) { return d.code + ' v' + d.version; }).join(', ') + '.' });
   kpis.forEach(function (k) {
-    var u = k.u === '' ? function (v) { return String(v); } : pc_;
-    if (etatKpi_(k.v, k.cible, k.max) === 'sous') n.push({ t: 'kpi', txt: k.processus + ' : ' + k.nom + ' à ' + u(k.v) + (k.max ? ', au-dessus du maximum de ' : ', sous la cible de ') + u(k.cible) + '.' });
+    if (etatKpi_(k.v, k.cible, k.max) === 'sous') n.push({ t: 'kpi', txt: k.processus + ' : ' + k.nom + ' à ' + unite_(k, k.v) + (k.max ? ', au-dessus du maximum de ' : ', sous la cible de ') + unite_(k, k.cible) + '.' });
   });
   if (alertesAnciennes > 0) n.push({ t: 'nc', txt: 'Non-conformités : ' + alertesAnciennes + ' alerte' + (alertesAnciennes > 1 ? 's' : '') + ' qualité ouverte' + (alertesAnciennes > 1 ? 's' : '') + ' depuis plus de 30 jours.' });
   (echeances || []).forEach(function (e) { if (!e.fait && e.j <= 60) n.push({ t: 'ech', txt: compteur_(e.j) + ' : ' + e.txt + ' (' + e.qui + ', ' + e.date + ').' }); });

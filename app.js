@@ -2018,6 +2018,7 @@
       <label class="mut" for="tech">Nom du technicien</label><input class="in" id="tech" maxlength="80" autocomplete="off" value="${esc(x.technicien || '')}" placeholder="Ex. : M. Ben Salah">
       <div class="c"><h3>Fiche de passage du prestataire</h3><p class="mut">Obligatoire. Une photo par page, bien lisible, avec la signature.</p>${vignettesForm(x.pages, 'pages')}
         <button class="btn" id="addP">📷 Ajouter une page de la fiche</button></div>
+      ${t === 'nuisibles' ? `<div class="c"><h3>Constat du technicien</h3><div class="row"><span>Nuisibles constatés ?</span><span class="chips">${['oui', 'non'].map((v) => `<button class="chip ${x.constat === v ? 'on' : ''}" data-constat="${v}">${v === 'oui' ? 'Oui' : 'Non'}</button>`).join('')}</span></div><small class="mut">Regarde sa fiche : traces, captures ou insectes.</small></div>` : ''}
       <div class="c"><h3>Ta note du prestataire</h3>${crit.map((k) => `<div class="row"><span>${esc(k.q)}</span><span class="chips">${['oui', 'non'].map((v) => `<button class="chip ${x.criteres[k.id] === v ? 'on' : ''}" data-k="${k.id}" data-r="${v}">${v === 'oui' ? 'Oui' : 'Non'}</button>`).join('')}</span></div>`).join('')}</div>
       <label class="mut" for="pr">Prochain passage (modifiable)</label><input class="in" id="pr" type="date" value="${esc(prochain)}">
       <div class="c"><h3>Ajouts (facultatif)</h3>${vignettesForm(x.photos, 'photos')}<button class="btn sec" id="addX">📷 Ajouter une photo</button>
@@ -2028,6 +2029,7 @@
     document.getElementById('ret').onclick = () => confirmer('Abandonner ce passage ?', 'Les photos prises ne seront pas gardées.', 'Abandonner', 'Continuer', (oui) => { if (oui) ecranPresta(t); });
     document.getElementById('dt').onchange = () => { const v = lire(); v.prochain = v.date ? plusMois(v.date, P.mois) : ''; formPassage(t, v); };
     A.querySelectorAll('[data-k]').forEach((b) => b.onclick = () => { const v = lire(); v.criteres = { ...v.criteres, [b.dataset.k]: b.dataset.r }; formPassage(t, v); });
+    A.querySelectorAll('[data-constat]').forEach((b) => b.onclick = () => formPassage(t, { ...lire(), constat: b.dataset.constat }));
     A.querySelectorAll('[data-del]').forEach((b) => b.onclick = () => { const [k, i] = b.dataset.del.split(':'), v = lire(); v[k] = v[k].filter((_, j) => j !== Number(i)); formPassage(t, v); });
     document.getElementById('addP').onclick = async () => { const v = lire(); if (await ajouterPhotoListe(v.pages)) formPassage(t, v); };
     document.getElementById('addX').onclick = async () => { const v = lire(); if (await ajouterPhotoListe(v.photos)) formPassage(t, v); };
@@ -2036,10 +2038,11 @@
       if (!v.date) return err('Indique la date du passage');
       if (!v.technicien.trim()) return err('Écris le nom du technicien');
       if (!v.pages.length) return err('Photographie la fiche de passage du prestataire');
+      if (t === 'nuisibles' && !v.constat) return err('Réponds à la question : des nuisibles ont-ils été constatés ?');
       const manque = crit.find((k) => !v.criteres[k.id]); if (manque) return err('Réponds à la question : ' + manque.q);
       if (!(await new Promise((ok) => confirmer('Enregistrer ce passage ?', 'Il sera verrouillé : seule l’administration pourra le supprimer.', 'Enregistrer', 'Revoir', ok)))) return;
       try {
-        const r = await attendre('Envoi du passage…', () => api('haccp_passage', { type: t, date: v.date, technicien: v.technicien, criteres: v.criteres, pages: v.pages, photos: v.photos, note: v.note, prochain: v.prochain }));
+        const r = await attendre('Envoi du passage…', () => api('haccp_passage', { type: t, date: v.date, technicien: v.technicien, criteres: v.criteres, pages: v.pages, photos: v.photos, note: v.note, prochain: v.prochain, constat: v.constat }));
         H.prestataires = r.prestataires; accueilData = null;
         fete('Passage enregistré, merci !', 'Note ' + notePresta(r.passage.notePresta) + ' · mail envoyé avec la fiche PDF');
         ecranPresta(t);
