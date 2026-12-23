@@ -21,7 +21,7 @@ test('Odoo : une seule connexion pour toutes les actions (identifiant gardé)', 
   assert.equal(g.odoo.connexions, 1, 'une seule connexion depuis l’installation');
 });
 
-test('Odoo : identifiant gardé mais refusé (compte recréé) : une vraie connexion, puis l’appel repart une seule fois', () => {
+test('Odoo : identifiant gardé d’un compte qui n’existe plus (compte recréé) : une vraie connexion, puis l’appel repart une seule fois', () => {
   const { g, jeton } = pret();
   g.odoo.uid = 77;
   const avant = g.odoo.connexions, lus = g.odoo.appels.length;
@@ -40,6 +40,28 @@ test('Odoo : clé refusée : même message qu’avant, rien n’est lu ni écrit
   assert.equal(g.odoo.appels.length, lus);
   g.odoo.cleRefusee = false;
   assert.equal(photos(g, jeton).ok, true, 'la clé revenue, tout repart sans intervention');
+});
+
+test('Odoo : clé refusée alors que l’identifiant est gardé : une reconnexion, puis le même message qu’avant', () => {
+  const { g, jeton } = pret();
+  assert.equal(photos(g, jeton).ok, true);
+  g.odoo.cleRefusee = true;
+  const avant = g.odoo.connexions, lus = g.odoo.appels.length;
+  assert.match(photos(g, jeton).erreur, /Connexion Odoo refusée : vérifier ODOO_LOGIN et ODOO_KEY/);
+  assert.equal(g.odoo.connexions - avant, 1);
+  assert.equal(g.odoo.appels.length, lus);
+  assert.equal(g.cache.odoo_uid_v1, undefined, 'l’identifiant gardé est oublié');
+});
+
+test('Odoo : un autre enregistrement introuvable n’est pas pris pour un identifiant perdu (ni reconnexion, ni rejeu)', () => {
+  const { g, jeton } = pret();
+  assert.equal(photos(g, jeton).ok, true);
+  const avant = g.odoo.connexions;
+  let n = 0;
+  g.odoo.execute = () => { n++; const e = new Error('Odoo Server Error'); e.data = { name: 'odoo.exceptions.MissingError', message: 'Record does not exist or has been deleted.\n(Record: stock.quant(5,), User: 13)' }; throw e; };
+  assert.match(photos(g, jeton).erreur, /Record does not exist/);
+  assert.equal(n, 1);
+  assert.equal(g.odoo.connexions, avant);
 });
 
 test('Odoo : une erreur ordinaire n’est jamais rejouée (pas de double écriture)', () => {

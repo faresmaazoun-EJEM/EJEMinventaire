@@ -35,7 +35,8 @@ function rpc_(c, service, method, args) {
   var body = JSON.parse(res.getContentText());
   if (body.error) {
     var d = body.error.data || {}, e = new Error('Odoo : ' + (d.message || body.error.message));
-    e.refus = /AccessDenied/.test(String(d.name || '')) || /^access denied$/i.test(String(d.message || ''));   // identifiant ou clé refusés (et non un droit manquant sur un modèle)
+    e.refus = /AccessDenied/.test(String(d.name || '')) || /^access denied$/i.test(String(d.message || ''));   // clé refusée ou compte désactivé (et non un droit manquant sur un modèle)
+    e.absent = /MissingError/.test(String(d.name || ''));   // un enregistrement n'existe pas (ou plus)
     throw e;
   }
   return body.result;
@@ -73,9 +74,11 @@ function odoo_(model, method, args, kwargs) {
   }
   var c = cfg_(), appel = function () { return rpc_(c, 'object', 'execute_kw', [c.db, uid_(c), c.key, model, method, args, kwargs]); };
   try { return appel(); } catch (e) {
-    // Identifiant gardé mais refusé par Odoo (compte recréé, clé expirée) : rien n'a été fait côté Odoo. On refait une vraie connexion,
-    // puis l'appel repart une seule fois. Toute autre erreur remonte telle quelle, sans être rejouée.
-    if (!e.refus || !MEMO_.uidGarde) throw e;
+    // Identifiant gardé mais refusé par Odoo : rien n'a été fait côté Odoo. On refait une vraie connexion, puis l'appel repart une seule fois.
+    // Deux réponses d'Odoo veulent dire cela : « Access Denied » (clé expirée, compte désactivé) et, si le compte de l'identifiant n'existe plus,
+    // « Record does not exist… res.users(<identifiant>,) » (vu sur le vrai Odoo le 23/12/2026). Toute autre erreur remonte telle quelle, sans être rejouée.
+    var perdu = e.absent && String(e.message).indexOf('res.users(' + MEMO_.uid + ',') >= 0;
+    if (!(e.refus || perdu) || !MEMO_.uidGarde) throw e;
     oublierUid_();
     return appel();
   }

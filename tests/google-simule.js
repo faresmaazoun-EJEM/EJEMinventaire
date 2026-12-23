@@ -223,14 +223,16 @@ function google() {
         if (!u.endsWith('/jsonrpc')) return { getResponseCode: () => 404, getContent: () => [] };
         const p = JSON.parse(o.payload).params; let result, error;
         try {
-          // Comme Odoo : la connexion rend l'identifiant du compte (faux si la clé est refusée) ; un appel avec un mauvais identifiant ou une clé refusée = « Access Denied ».
+          // Comme le vrai Odoo (vérifié le 23/12/2026) : la connexion rend l'identifiant du compte (faux si la clé est refusée) ; un appel avec une clé refusée = « Access Denied » ;
+          // un appel avec un identifiant qui n'existe pas (ou plus) = « Record does not exist… res.users(<identifiant>,) ».
           if (p.service === 'common') { odoo.connexions = (odoo.connexions || 0) + 1; result = odoo.cleRefusee ? false : (odoo.uid || 13); }
           else {
             const [db, uid, key, model, method, args, kw] = p.args;
-            if (odoo.cleRefusee || uid !== (odoo.uid || 13)) error = { message: 'Odoo Server Error', data: { name: 'odoo.exceptions.AccessDenied', message: 'Access Denied' } };
+            if (uid !== (odoo.uid || 13)) error = { message: 'Odoo Server Error', data: { name: 'odoo.exceptions.MissingError', message: 'Record does not exist or has been deleted.\n(Record: res.users(' + uid + ',), User: ' + uid + ')' } };
+            else if (odoo.cleRefusee) error = { message: 'Odoo Server Error', data: { name: 'odoo.exceptions.AccessDenied', message: 'Access Denied' } };
             else result = odoo.execute(model, method, args, kw);
           }
-        } catch (e) { error = { message: e.message }; }
+        } catch (e) { error = { message: e.message, data: e.data }; }
         return { getResponseCode: () => 200, getContentText: () => JSON.stringify(error ? { error } : { result }) };
       },
       fetchAll: (l) => l.map((r) => ctx.UrlFetchApp.fetch(r.url, r))
