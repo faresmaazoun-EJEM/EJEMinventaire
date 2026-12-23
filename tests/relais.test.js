@@ -859,3 +859,19 @@ test('KPI pour EJEM Qualité : route fermée sans clé, 4 indicateurs Achats de 
   const r = appel({ action: 'kpi_qualite', cle: 'cle-qualite', annee: 2026, forcer: true });
   assert.equal(r.ok, true); assert.equal(r.achats.annee, 2026);
 });
+
+test('photos : toutes les miniatures d’un écran en une seule lecture Odoo', () => {
+  const { g, riadh } = pret();
+  const ids = Object.keys(g.odoo.produits).map(Number).slice(0, 3);
+  g.odoo.produits[ids[0]].image_128 = 'AAAA';
+  const avant = g.odoo.appels ? g.odoo.appels.length : null;
+  const r = g.appel({ action: 'photos', jeton: riadh, pids: [ids[0], ids[1], String(ids[2]), ids[0], 'x', -4, 999999] });
+  assert.equal(r.ok, true);
+  assert.equal(r.imgs[ids[0]], 'AAAA');
+  assert.equal(r.imgs[ids[1]], '');
+  assert.equal(r.imgs[999999], '', 'article inconnu : vide, sans erreur');
+  assert.deepEqual(Object.keys(r.imgs).map(Number).sort((a, b) => a - b), [...ids, 999999].sort((a, b) => a - b));
+  if (avant !== null) assert.equal(g.odoo.appels.length - avant, 1, 'une seule lecture Odoo');
+  assert.deepEqual(g.appel({ action: 'photos', jeton: riadh, pids: [] }).imgs, {});
+  assert.equal(g.appel({ action: 'photos', jeton: 'faux', pids: ids }).erreur, 'SESSION');
+});

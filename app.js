@@ -91,13 +91,37 @@
   if (jeton && Date.now() - derniereAct > INACTIF_MS) { jeton = null; stock.set('jeton', null); }
 
   /* ---------- Miniatures des produits (chargées au premier scan, gardées en mémoire) ---------- */
-  const photos = {}, photosEnCours = {};
+  // Une seule demande au serveur pour toutes les miniatures d’un écran (avant : une demande par article, 51 à la fois sur une longue liste).
+  // Les miniatures restent sur le téléphone (cache « photos ») : la fois suivante, aucune demande.
+  const photos = {}, photosEnCours = {}, PHOTOS_LOT = 60;
+  let photosTimer = null;
+  const cachePhotos = () => (window.caches ? caches.open('photos').catch(() => null) : Promise.resolve(null));
+  async function chargerPhotos() {
+    photosTimer = null;
+    const pids = Object.keys(photosEnCours).filter((k) => !photosEnCours[k].parti);
+    if (!pids.length) return;
+    pids.forEach((k) => { photosEnCours[k].parti = true; });
+    const fini = (liste) => { const s = new Set(); liste.forEach((k) => { (photosEnCours[k] ? photosEnCours[k].suites : []).forEach((f) => s.add(f)); delete photosEnCours[k]; }); s.forEach((f) => { try { f(); } catch (e) { /* écran fermé */ } }); };
+    const c = await cachePhotos(), manque = [];
+    for (const k of pids) {
+      const r = c && await c.match('/photo/' + k).catch(() => null);
+      if (r) photos[k] = await r.text(); else manque.push(k);
+    }
+    fini(pids.filter((k) => k in photos));
+    for (let i = 0; i < manque.length; i += PHOTOS_LOT) {
+      const lot = manque.slice(i, i + PHOTOS_LOT);
+      try {
+        const r = await api('photos', { pids: lot.map(Number) });
+        lot.forEach((k) => { photos[k] = r.imgs[k] ? 'data:image/png;base64,' + r.imgs[k] : ''; if (c && photos[k]) c.put('/photo/' + k, new Response(photos[k])).catch(() => {}); });
+      } catch (e) { lot.forEach((k) => { photos[k] = ''; }); }
+      fini(lot);
+    }
+  }
   function photo(pid, suite) {
     if (pid in photos) return photos[pid];
-    if (!photosEnCours[pid]) {
-      photosEnCours[pid] = api('photo', { pid }).then((r) => { photos[pid] = r.img ? 'data:image/png;base64,' + r.img : ''; })
-        .catch(() => { photos[pid] = ''; }).finally(() => { delete photosEnCours[pid]; suite && suite(); });
-    }
+    const x = photosEnCours[pid] || (photosEnCours[pid] = { suites: [] });
+    if (suite && x.suites.indexOf(suite) < 0) x.suites.push(suite);
+    if (!photosTimer) photosTimer = setTimeout(chargerPhotos, 60);
     return null;
   }
   const vignette = (pid, suite) => { const p = photo(pid, suite); return p ? `<img class="vign" src="${p}" alt="">` : (p === '' ? '' : '<span class="vign vide"></span>'); };

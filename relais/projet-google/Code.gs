@@ -80,6 +80,7 @@ function doPost(e) {
       else if (a === 'ss3_envoyer') r = ss3Envoyer_(m, q);
       else if (a === 'pdf') r = pdfBase64_(rapportOuvert_(inventaireDe_(q.inventaire_id)));
       else if (a === 'photo') r = photo_(q.pid);
+      else if (a === 'photos') r = photos_(q.pids);
       else if (a === 'bl_chercher') r = blChercher_(m, q);
       else if (a === 'bl_ouvrir') r = blOuvrir_(m, q);
       else if (a === 'bl_terminer') r = blTerminer_(m, q);
@@ -453,6 +454,16 @@ function photo_(pid) {
   if (!(pid > 0)) throw new Error('Article inconnu');
   var r = odoo_('product.product', 'read', [[pid]], { fields: ['image_128'] });
   return { pid: pid, img: (r && r[0] && r[0].image_128) || '' };
+}
+
+/** Miniatures de plusieurs produits en une seule lecture Odoo (une liste de 51 articles lançait 51 appels en même temps). */
+function photos_(pids) {
+  var ids = {}, imgs = {};
+  (Array.isArray(pids) ? pids : []).forEach(function (p) { p = parseInt(p, 10); if (p > 0) ids[p] = 1; });
+  ids = Object.keys(ids).map(Number).slice(0, 80);
+  ids.forEach(function (p) { imgs[p] = ''; });
+  if (ids.length) odoo_('product.product', 'read', [ids], { fields: ['image_128'] }).forEach(function (r) { imgs[r.id] = r.image_128 || ''; });
+  return { imgs: imgs };
 }
 
 function inventaireDe_(id) {
@@ -4493,6 +4504,7 @@ function actionLac_(m, a, q) {
   if (a === 'accueil') return accueilDe_(m);
   if (a === 'verifier') return verifier_(m, q);
   if (a === 'photo') return photo_(q.pid);
+  if (a === 'photos') return photos_(q.pids);
   if (a === 'lac_ref') return lacRef_();
   if (a === 'lac_ouvrir') return lacOuvrir_(m, q);
   if (a === 'lac_sauver') return lacSauver_(m, q);
