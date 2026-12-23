@@ -42,6 +42,10 @@ h1{margin:0;font-size:22px}.sous{font-size:13px;color:#5d5864}
 iframe{width:100%;height:70vh;border:1px solid #d9d3dc;border-radius:8px;background:#fff}
 @media(max-width:700px){nav{flex-direction:row;overflow-x:auto;border-right:0;border-bottom:1px solid #e4dfe6;padding:8px}nav h2{display:none}nav button{flex:0 0 auto}main{padding:16px 14px}.ligne .c{width:auto}}
 input[type=checkbox]{width:22px;height:22px;accent-color:#714B67}
+.defile{overflow-x:auto;background:#fff;border:1px solid #e4dfe6;border-radius:12px}
+.mois{width:100%;border-collapse:collapse;font-size:14px}.mois th,.mois td{padding:10px 12px;border-bottom:1px solid #f0ecf1;text-align:center;min-width:74px}
+.mois th:first-child,.mois td:first-child{text-align:left;white-space:nowrap}.mois th{font-size:12px;vertical-align:bottom}.mois .cible td{background:#f1e8ef;color:#714B67;font-weight:700}
+@media(max-width:700px){.mois th,.mois td{padding:9px 3px;min-width:0}.mois th{font-size:11px}.mois .pastille{padding:3px 4px}}
 </style>
 </head>
 <body>
@@ -84,10 +88,10 @@ function dessiner() {
   m += '<div><h1>' + h(P.nom) + '</h1><span class="sous">Pilote : ' + h(P.pilote) + (P.code ? ' · ' + h(P.code) : '') + '</span></div>';
   if (V.p === 'appro') m += ecranAppro();
   else {
-    var og = (P.transverse ? [] : [['kpi', 'Indicateurs']]).concat(echeances(P.id).length ? [['ech', 'Échéances']] : []).concat([['docs', 'Documents'], ['enr', 'Enregistrements']]);
+    var og = (P.transverse ? [] : [['kpi', 'Indicateurs']].concat(P.kpi.length ? [['mois', 'KPI par mois']] : [])).concat(echeances(P.id).length ? [['ech', 'Échéances']] : []).concat([['docs', 'Documents'], ['enr', 'Enregistrements']]);
     if (!og.some(function (o) { return o[0] === V.o; })) V.o = og[0][0];
     m += '<div class="onglets">' + og.map(function (o) { return '<button data-o="' + o[0] + '" class="' + (V.o === o[0] ? 'on' : '') + '">' + o[1] + '</button>'; }).join('') + '</div>';
-    m += V.o === 'kpi' ? ecranKpi(P) : V.o === 'ech' ? ecranEch(P) : V.o === 'docs' ? ecranDocs(P) : ecranEnr(P);
+    m += V.o === 'kpi' ? ecranKpi(P) : V.o === 'mois' ? ecranMois(P) : V.o === 'ech' ? ecranEch(P) : V.o === 'docs' ? ecranDocs(P) : ecranEnr(P);
   }
   document.getElementById('main').innerHTML = m;
 }
@@ -104,6 +108,34 @@ function ecranKpi(P) {
       '<span class="petit">Source : ' + h(k.src) + (k.t ? ' · ' + k.n + ' sur ' + k.t : '') + (E.kpis.mesure_le ? ' · mesuré le ' + h(E.kpis.mesure_le) : '') + '</span></div>';
   }).join('') + '</div><p class="petit">Le trait noir marque la cible. <button class="btn" data-a="recalculer">Recalculer maintenant</button></p>' +
     (E.kpis.erreurs.length ? '<div class="erreur">' + E.kpis.erreurs.map(h).join('<br>') + '</div>' : '');
+}
+/** « KPI par mois » : 12 lignes. Mois en cours = valeur du jour ; mois passés = relevé du 1er du mois suivant ; undefined = pas de relevé. */
+function moisKpi(liste, hist, annee, moisCourant) {
+  return [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map(function (n) {
+    var m = annee + '-' + ('0' + n).slice(-2), encours = m === moisCourant;
+    return { mois: m, encours: encours, futur: m > moisCourant, v: liste.map(function (k) {
+      if (encours) return k.v;
+      var h = hist.filter(function (x) { return x.mois === m && x.kpi === k.k; })[0];
+      return h ? h.valeur : undefined;
+    }) };
+  });
+}
+function ecranMois(P) {
+  var l = E.kpis.liste.filter(function (k) { return k.p === P.id; }), cette = Number(E.kpis.mois.slice(0, 4)), annees = [cette];
+  E.kpis.historique.forEach(function (x) { var a = Number(x.mois.slice(0, 4)); if (annees.indexOf(a) < 0) annees.push(a); });
+  if (annees.indexOf(V.an) < 0) V.an = cette;
+  var noms = ['Janvier', 'Février', 'Mars', 'Avril', 'Mai', 'Juin', 'Juillet', 'Août', 'Septembre', 'Octobre', 'Novembre', 'Décembre'];
+  return (E.kpis.erreur ? '<div class="erreur">' + h(E.kpis.erreur) + '</div>' : '') +
+    '<div>' + annees.sort().map(function (a) { return '<button class="btn' + (a === V.an ? ' plein' : '') + '" data-an="' + a + '">' + a + '</button>'; }).join(' ') + '</div>' +
+    '<div class="defile"><table class="mois"><thead><tr><th scope="col">Mois</th>' + P.kpi.map(function (k) { return '<th scope="col" title="' + h(k.nom) + '">' + h(k.court) + '</th>'; }).join('') + '</tr></thead><tbody>' +
+    '<tr class="cible"><td>Cible</td>' + l.map(function (k) { return '<td>≥ ' + k.cible + ' %</td>'; }).join('') + '</tr>' +
+    moisKpi(l, E.kpis.historique, V.an, E.kpis.mois).map(function (m, i) {
+      return '<tr><td>' + (m.encours ? '<b>' + noms[i] + '</b><br><span class="petit">en cours</span>' : noms[i]) + '</td>' + m.v.map(function (v, j) {
+        if (v === undefined || v === null) return '<td class="petit">' + (m.futur ? '' : v === null ? 'à mesurer' : '—') + '</td>';
+        var ok = Number(v) >= l[j].cible;
+        return '<td><span class="pastille ' + (ok ? 'atteint' : 'sous-cible') + '" style="font-size:13px" title="' + (ok ? 'cible atteinte' : 'sous la cible') + '">' + (ok ? '✓ ' : '↓ ') + pc(v) + '</span></td>';
+      }).join('') + '</tr>'; }).join('') + '</tbody></table></div>' +
+    '<p class="petit">✓ cible atteinte · ↓ sous la cible · — pas de relevé. Chaque valeur compte depuis le 1er janvier, sauf les attestations (stock du jour). Le relevé d\'un mois est gardé le 1er du mois suivant, à 8 h ; le premier sera celui de décembre 2026.</p>';
 }
 function etiquette(d) { return d ? (d.statut === 'attente' ? '<span class="pastille attente">en attente d\'approbation</span>' : '<span class="pastille atteint">approuvé le ' + h(d.approuve_le) + '</span>') : '<span class="pastille vide">pas encore déposé</span>'; }
 function ecranDocs(P) {
@@ -190,10 +222,11 @@ async function approuver(ids, bouton) {
   dessiner();
 }
 document.addEventListener('click', function (e) {
-  var t = e.target.closest('[data-p],[data-o],[data-ech],[data-doc],[data-dl],[data-a],#cloche'); if (!t) { document.getElementById('panneau').hidden = true; return; }
+  var t = e.target.closest('[data-p],[data-o],[data-an],[data-ech],[data-doc],[data-dl],[data-a],#cloche'); if (!t) { document.getElementById('panneau').hidden = true; return; }
   if (t.id === 'cloche') { var p = document.getElementById('panneau'); p.hidden = !p.hidden; return; }
   if (t.dataset.p) { V.p = t.dataset.p; V.doc = null; V.o = 'kpi'; }
   else if (t.dataset.o) V.o = t.dataset.o;
+  else if (t.dataset.an) V.an = Number(t.dataset.an);
   else if (t.dataset.doc) V.doc = t.dataset.doc;
   else if (t.dataset.ech) { t.disabled = true; appel('marquerEcheance', [t.dataset.ech, !!t.dataset.fait]); return; }
   else if (t.dataset.a === 'retour') V.doc = null;

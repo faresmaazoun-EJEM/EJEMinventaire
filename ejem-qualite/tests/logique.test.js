@@ -15,7 +15,7 @@ test('chaque document rangé dans un menu a un code que le dépôt accepte, sans
   const codes = L.PROCESSUS.flatMap((p) => [...p.docs]);
   codes.forEach((c) => assert.equal(L.lireNomFichier_(c + '_v01_Titre.pdf')?.code, c));
   assert.equal(new Set(codes).size, codes.length);
-  ['PRO-LOG-01', 'PRO-LOG-03', 'PRO-LOG-04', 'PRO-MAN-01', 'PRO-MAN-03', 'PRO-MAN-04', 'MAN-HACCP-01'].forEach((c) => assert.ok(codes.includes(c), c));
+  ['PRO-LOG-01', 'PRO-LOG-03', 'PRO-LOG-04', 'PRO-MAN-01', 'PRO-MAN-03', 'PRO-MAN-04', 'MAN-HACCP-01', 'EN-QUA-03', 'EN-QUA-06', 'EN-RH-01'].forEach((c) => assert.ok(codes.includes(c), c));
 });
 
 test('état, variation et libellés des indicateurs', () => {

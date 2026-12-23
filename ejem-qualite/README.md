@@ -16,3 +16,7 @@ Appli de pilotage ISO 9001 / HACCP de la direction d'EJEM : menu par processus (
 ## Déposer un document
 
 Un PDF nommé `CODE_vNN_Titre.pdf` (ex. `PRO-ACH-01_v01_Selection des fournisseurs.pdf`), soit dans le dossier Drive « À déposer », soit par le bouton de la rubrique Approbations. Un nouveau dépôt du même code remplace la version en attente. À l'approbation, l'ancienne version approuvée est retirée.
+
+## KPI par mois
+
+Onglet du processus Achats : 12 mois, la cible en tête, un bouton par année. Les valeurs viennent de l'onglet `Historique` du classeur, rempli par `bilanMensuel()` le 1er de chaque mois ; le mois en cours montre la valeur du jour.
