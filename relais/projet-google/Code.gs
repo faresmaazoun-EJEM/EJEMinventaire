@@ -597,7 +597,8 @@ function pinAdminChanger_(ancien, nouveau) {
  * Mémoire d'un seul appel : le classeur est ouvert une fois et chaque onglet lu une fois (l'accueil relisait « Reglages » 75 fois).
  * Toute écriture oublie l'onglet écrit ; prendre le verrou oublie tout, pour décider sur des données fraîches.
  */
-var MEMO_ = { ss: null, f: {}, d: {} };
+function memoNeuf_() { return { ss: null, f: {}, d: {}, cfg: null, uid: null, uidGarde: false }; }   // cfg, uid : réglages et identifiant Odoo (Odoo.gs)
+var MEMO_ = memoNeuf_();
 function oublier_(nom) { if (nom) delete MEMO_.d[nom]; else MEMO_.d = {}; }
 function verrou_() { var v = LockService.getScriptLock(); v.waitLock(20000); oublier_(); return v; }
 function valeurs_(nom) { return MEMO_.d[nom] || (MEMO_.d[nom] = feuille_(nom).getDataRange().getValues()); }
@@ -632,13 +633,37 @@ function majLigne_(nom, col, val, champs) {
   oublier_(nom);   // relu juste avant d'écrire, puis oublié : le prochain lecteur voit l'écriture
   var f = feuille_(nom), d = f.getDataRange().getValues(), t = d[0].map(String), ic = t.indexOf(col);
   for (var i = 1; i < d.length; i++) if (String(d[i][ic]) === String(val)) {
+    var parCol = {};
     Object.keys(champs).forEach(function (k) {
       if (t.indexOf(k) < 0) { t.push(k); f.getRange(1, t.length).setNumberFormat('@').setValue(k); }
-      f.getRange(i + 1, t.indexOf(k) + 1).setNumberFormat('@').setValue(champs[k] === undefined || champs[k] === null ? '' : String(champs[k]));
+      parCol[t.indexOf(k)] = champs[k] === undefined || champs[k] === null ? '' : String(champs[k]);
     });
+    // Une écriture par suite de colonnes voisines (avant : une par cellule, 15 pour finir un inventaire).
+    // Seules les cellules modifiées sont écrites : une autre écriture faite au même moment sur la même ligne n'est pas effacée.
+    var cols = Object.keys(parCol).map(Number).sort(function (a, b) { return a - b; });
+    for (var a = 0; a < cols.length; a = b + 1) {
+      var b = a;
+      while (b + 1 < cols.length && cols[b + 1] === cols[b] + 1) b++;
+      f.getRange(i + 1, cols[a] + 1, 1, b - a + 1).setNumberFormat('@').setValues([cols.slice(a, b + 1).map(function (c) { return parCol[c]; })]);
+    }
     return true;
   }
   return false;
+}
+
+/**
+ * Retire les connexions expirées de l'onglet « Sessions » : il est lu à chaque appel et ne faisait que grossir.
+ * Lancé chaque matin par haccpQuotidien. Une date illisible est gardée (session_ accepte encore cette connexion). 200 lignes au plus par passage.
+ */
+function purgerSessions_() {
+  var f = feuille_('Sessions'), v = verrou_(), n = 0;
+  try {
+    var d = f.getDataRange().getValues(), ie = (d[0] || []).map(String).indexOf('expire'), now = Date.now();
+    for (var i = d.length - 1; ie >= 0 && i >= 1 && n < 200; i--) {
+      if (new Date(String(d[i][ie])).getTime() < now) { f.deleteRow(i + 1); n++; }
+    }
+    return n;
+  } finally { oublier_('Sessions'); v.releaseLock(); }
 }
 
 /** Ajoute ou met à jour beaucoup de lignes en une seule écriture (630 articles au SS3 : une écriture par article dépasserait le temps permis). */
@@ -1073,12 +1098,15 @@ var ECRITURE_QUANT = ['write', 'create'];
 var PIECE_JOINTE_SUR = ['stock.picking'];   // v5.4 : plus de contrôle qualité Odoo à la réception
 var ZONES_ODOO = { 5: 'SS1', 15: 'SS2', 16: 'SS2BIS', 39: 'ZONE colorant', 19: 'SS3', 32: 'SS3 Production' };
 
+/** Réglages Odoo : lus en une fois et gardés pour tout l'appel (avant : 4 lectures des propriétés à chaque appel Odoo, 20 à 50 par action). */
 function cfgSans_() {
-  var p = PropertiesService.getScriptProperties();
-  var c = { url: (p.getProperty('ODOO_URL') || '').replace(/\/+$/, ''), db: p.getProperty('ODOO_DB'),
-    login: p.getProperty('ODOO_LOGIN'), key: p.getProperty('ODOO_KEY') };
+  if (!MEMO_.cfg) {
+    var p = PropertiesService.getScriptProperties().getProperties();
+    MEMO_.cfg = { url: String(p.ODOO_URL || '').replace(/\/+$/, ''), db: p.ODOO_DB || null, login: p.ODOO_LOGIN || null, key: p.ODOO_KEY || null };
+  }
+  var c = MEMO_.cfg;
   if (!c.url || !c.db) throw new Error('Propriétés ODOO_URL ou ODOO_DB manquantes.');
-  return c;
+  return { url: c.url, db: c.db, login: c.login, key: c.key };   // une copie : la page admin y essaie une nouvelle clé avant de l'enregistrer
 }
 function cfg_() {
   var c = cfgSans_();
@@ -1092,17 +1120,33 @@ function rpc_(c, service, method, args) {
     payload: JSON.stringify({ jsonrpc: '2.0', method: 'call', id: 1, params: { service: service, method: method, args: args } })
   });
   var body = JSON.parse(res.getContentText());
-  if (body.error) throw new Error('Odoo : ' + ((body.error.data && body.error.data.message) || body.error.message));
+  if (body.error) {
+    var d = body.error.data || {}, e = new Error('Odoo : ' + (d.message || body.error.message));
+    e.refus = /AccessDenied/.test(String(d.name || '')) || /^access denied$/i.test(String(d.message || ''));   // identifiant ou clé refusés (et non un droit manquant sur un modèle)
+    throw e;
+  }
   return body.result;
 }
 
-var ODOO_UID_ = null;
+/**
+ * Identifiant Odoo du compte. Demandé à Odoo une fois puis gardé 6 h (avant : une connexion Odoo de plus à chaque action).
+ * Ce n'est pas un secret : la clé API part toujours avec chaque appel et Odoo la vérifie à chaque fois.
+ */
+var UID_GARDE = 'odoo_uid_v1', UID_GARDE_S = 21600;
 function uid_(c) {
-  if (ODOO_UID_) return ODOO_UID_;
-  ODOO_UID_ = rpc_(c, 'common', 'login', [c.db, c.login, c.key]);
-  if (!ODOO_UID_) throw new Error('Connexion Odoo refusée : vérifier ODOO_LOGIN et ODOO_KEY.');
-  return ODOO_UID_;
+  if (MEMO_.uid) return MEMO_.uid;
+  var cache = CacheService.getScriptCache(), qui = c.url + '|' + c.db + '|' + c.login, x = null;
+  try { x = JSON.parse(cache.get(UID_GARDE) || 'null'); } catch (e) { x = null; }
+  if (x && x.qui === qui && Number(x.uid) > 0) { MEMO_.uidGarde = true; return (MEMO_.uid = Number(x.uid)); }
+  var uid = rpc_(c, 'common', 'login', [c.db, c.login, c.key]);
+  if (!uid) throw new Error('Connexion Odoo refusée : vérifier ODOO_LOGIN et ODOO_KEY.');
+  try { cache.put(UID_GARDE, JSON.stringify({ qui: qui, uid: uid }), UID_GARDE_S); } catch (e) { /* sans mémoire : on redemandera à Odoo */ }
+  MEMO_.uidGarde = false;
+  return (MEMO_.uid = uid);
 }
+function oublierUid_() { MEMO_.uid = null; MEMO_.uidGarde = false; try { CacheService.getScriptCache().remove(UID_GARDE); } catch (e) { /* rien à oublier */ } }
+/** Login ou clé changés (page admin) : la suite du même appel relit les réglages et redemande l'identifiant. */
+function oublierOdoo_() { MEMO_.cfg = null; oublierUid_(); }
 
 /** Seul point d'appel à Odoo : contrôle la liste blanche avant d'envoyer. */
 function odoo_(model, method, args, kwargs) {
@@ -1114,8 +1158,14 @@ function odoo_(model, method, args, kwargs) {
   if (model === 'stock.quant' && ECRITURE_QUANT.indexOf(method) >= 0) {
     kwargs.context = { inventory_mode: true };
   }
-  var c = cfg_();
-  return rpc_(c, 'object', 'execute_kw', [c.db, uid_(c), c.key, model, method, args, kwargs]);
+  var c = cfg_(), appel = function () { return rpc_(c, 'object', 'execute_kw', [c.db, uid_(c), c.key, model, method, args, kwargs]); };
+  try { return appel(); } catch (e) {
+    // Identifiant gardé mais refusé par Odoo (compte recréé, clé expirée) : rien n'a été fait côté Odoo. On refait une vraie connexion,
+    // puis l'appel repart une seule fois. Toute autre erreur remonte telle quelle, sans être rejouée.
+    if (!e.refus || !MEMO_.uidGarde) throw e;
+    oublierUid_();
+    return appel();
+  }
 }
 
 function m2o_(v) { return Array.isArray(v) ? v[0] : (v || null); }
@@ -1533,7 +1583,7 @@ function adminCleOdoo(cle, x) {
   if (!uid) throw new Error('Odoo refuse cette clé pour ' + login + ' : rien n\'a été changé');
   rpc_(c, 'object', 'execute_kw', [c.db, uid, key, 'stock.location', 'search_count', [[['id', 'in', [5, 15, 16]]]]]);
   p.setProperty('ODOO_LOGIN', login); p.setProperty('ODOO_KEY', key); p.setProperty('ODOO_KEY_DATE', new Date().toISOString());
-  ODOO_UID_ = null;
+  oublierOdoo_();
   var r = adminDonnees(cle);
   if (!lire_('Magasiniers').length) r.importes = importerMagasiniers_(), r.magasiniers = adminDonnees(cle).magasiniers;
   return r;
@@ -3391,6 +3441,8 @@ function haccpQuotidien(maintenant) {
   try { if (rattacherNuit_().length) fait.push('rattachement'); } catch (e) { /* on réessaie demain */ }
   // Lac : la liste des produits à compter est prête avant l'ouverture du magasin.
   try { lacTourAccueil_(); } catch (e) { /* refait à la première ouverture */ }
+  // Entretien : les connexions expirées sortent de l'onglet « Sessions », lu à chaque appel.
+  try { purgerSessions_(); } catch (e) { /* refait demain */ }
   return fait;
 }
 

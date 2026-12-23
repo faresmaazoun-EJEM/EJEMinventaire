@@ -64,7 +64,7 @@ function adminCleOdoo(cle, x) {
   if (!uid) throw new Error('Odoo refuse cette clé pour ' + login + ' : rien n\'a été changé');
   rpc_(c, 'object', 'execute_kw', [c.db, uid, key, 'stock.location', 'search_count', [[['id', 'in', [5, 15, 16]]]]]);
   p.setProperty('ODOO_LOGIN', login); p.setProperty('ODOO_KEY', key); p.setProperty('ODOO_KEY_DATE', new Date().toISOString());
-  ODOO_UID_ = null;
+  oublierOdoo_();
   var r = adminDonnees(cle);
   if (!lire_('Magasiniers').length) r.importes = importerMagasiniers_(), r.magasiniers = adminDonnees(cle).magasiniers;
   return r;
