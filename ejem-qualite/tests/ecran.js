@@ -52,7 +52,7 @@ var google={script:{run:(function(){ function R(){ this.ok=null; }
     if (await p.evaluate(() => { const d = document.querySelector('.defile'); return d.scrollWidth > d.clientWidth; })) erreurs.push(nom + ' : colonne KPI coupée');
     await shot('10-kpi-par-mois');
     await p.click('[data-an="2026"]'); L12 = await lignes(); if (!/—/.test(L12[11]) || !/✓ 84,6 %/.test(L12[12])) erreurs.push(nom + ' : année 2026 ' + L12[12]);
-    await p.click('[data-p="log"]'); if ((await p.locator('.carte').count()) !== 6) erreurs.push(nom + ' : 6 KPI Logistique'); await shot('12-logistique-kpi');
+    await p.click('[data-p="log"]'); if ((await p.locator('.carte').count()) !== 6) erreurs.push(nom + ' : 6 KPI Logistique'); if ((await p.evaluate(() => ['', '%'].flatMap((u) => [val({ u }, undefined), val({ u }, null)]).join())) !== 'à mesurer,à mesurer,à mesurer,à mesurer') erreurs.push(nom + ' : KPI sans valeur'); await shot('12-logistique-kpi');
     await p.click('[data-o="mois"]'); await p.click('[data-an="2027"]'); if (!/↓ 72 %[\s\S]*↑ 1[\s\S]*↑ 0,6 %/.test((await lignes())[2])) erreurs.push(nom + ' : février Logistique ' + (await lignes())[2]); if (!/≥ 75 %[\s\S]*≤ 0,5 %[\s\S]*≤ 1 %/.test((await lignes())[0])) erreurs.push(nom + ' : cibles Logistique ' + (await lignes())[0]);
     if (await p.evaluate(() => { const d = document.querySelector('.defile'); return d.scrollWidth > d.clientWidth; })) erreurs.push(nom + ' : colonne Logistique coupée');
     await shot('13-logistique-mois');
