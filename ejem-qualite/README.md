@@ -19,4 +19,8 @@ Un PDF nommé `CODE_vNN_Titre.pdf` (ex. `PRO-ACH-01_v01_Selection des fournisseu
 
 ## KPI par mois
 
-Onglet du processus Achats : 12 mois, la cible en tête, un bouton par année. Les valeurs viennent de l'onglet `Historique` du classeur, rempli par `bilanMensuel()` le 1er de chaque mois ; le mois en cours montre la valeur du jour.
+Onglet des processus Achats et Logistique : 12 mois, la cible en tête, un bouton par année. Les valeurs viennent de l'onglet `Historique` du classeur, rempli par `bilanMensuel()` le 1er de chaque mois ; le mois en cours montre la valeur du jour.
+
+## Indicateurs Logistique
+
+Six indicateurs d'EN-QUA-05, calculés par `kpiLogistique_` du relais EJEM Stock (`relais/Qualite.gs`). Contrôles et hygiène = photos HACCP du mois ; les quatre autres comptent depuis le 1er janvier. `max: true` = valeur à ne pas dépasser, `u: ''` = nombre sans %. Le relais doit être mis en ligne avant EJEM Qualité.

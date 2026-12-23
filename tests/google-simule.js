@@ -131,6 +131,7 @@ function odooFictif() {
       return Object.keys(o.produits).map((id) => ({ id: Number(id), ...o.produits[id] })).filter((p) => !s || (p.default_code + ' ' + p.name).toLowerCase().includes(s));
     }
     if (model === 'product.product') return args[0].filter((id) => o.produits[id]).map((id) => ({ id, uom_id: [1, 'Unité(s)'], product_tmpl_id: [id, 'T'], type: 'consu', ...o.produits[id] }));
+    if (model === 'stock.picking' && method === 'search_count') return o.blAnnee === undefined ? 0 : o.blAnnee;
     if (model === 'stock.picking') {
       const co = dom.find((t) => t[1] === 'child_of' && Array.isArray(t[2]));
       return o.pickings.filter((p) => filtre(p, dom.filter((t) => !String(t[0]).includes('.') && t !== co)) &&
@@ -153,6 +154,8 @@ function odooFictif() {
     if (model === 'quality.tag') return (o.etiquettesAlerte || []).filter((x) => dom[0][2].includes(x.name));
     if (model === 'quality.alert.team') return [{ id: 1 }];
     if (model === 'quality.reason') return (o.causesAlerte || []).filter((x) => dom[0][2].includes(x.name));
+    if (model === 'quality.alert' && method === 'search_read' && dom[0][0] === 'create_date') { if (o.pasAlertes) throw new Error('Accès refusé'); return (o.alertesLog || []).filter((a) => filtre(a, dom)); }
+    if (model === 'helpdesk.ticket') return (o.tickets || []).filter((x) => filtre(x, dom.filter((t) => t[0] === 'create_date')) && x.tags.some((t) => dom.find((d) => d[0] === 'tag_ids.name')[2].includes(t)));
     if (model === 'quality.alert' && method === 'search_read') { if (o.pasAlertes) throw new Error('Accès refusé'); return (o.alertesQualite || []).filter((a) => dom[0][2].includes(a.reason_id)); }
     if (model === 'quality.alert') return args[0].map((id) => ({ id, name: 'QA00021' }));
     if (/^hr\.employee/.test(model) && dom[0] && dom[0][0] === 'active') {

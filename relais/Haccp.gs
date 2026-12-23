@@ -64,7 +64,7 @@ var HACCP_ONGLETS = {
     'corrige_le', 'apres_id', 'valide_le', 'valide_par', 'alerte7', 'genre'],
   HaccpEconomies: ['id', 'mois', 'quoi', 'montant', 'photo_id', 'magasinier_id', 'nom', 'date', 'statut', 'juge_le', 'motif'],
   HaccpMalus: ['id', 'mois', 'zone', 'mot', 'valeur', 'photo_id', 'nom', 'date'],
-  HaccpPassages: ['id', 'type', 'date', 'technicien', 'criteres', 'note', 'photo_id', 'pages', 'photos', 'prochain', 'magasinier_id', 'nom', 'pdf_id', 'supprime_le', 'supprime_par', 'motif_suppr'],
+  HaccpPassages: ['id', 'type', 'date', 'technicien', 'criteres', 'note', 'photo_id', 'pages', 'photos', 'prochain', 'magasinier_id', 'nom', 'pdf_id', 'supprime_le', 'supprime_par', 'motif_suppr', 'constat'],
   HaccpContrats: ['id', 'type', 'prestataire', 'numero', 'debut', 'fin', 'tacite', 'frequence', 'pdf_id', 'pages', 'cree_le', 'cree_par', 'supprime_le', 'supprime_par', 'motif_suppr'],
   HaccpAudit: ['date', 'action', 'objet', 'objet_id', 'par', 'motif'],
   HaccpRapports: ['mois', 'cloture_le', 'mode', 'score', 'prime', 'resume', 'pdf_id', 'scores']
@@ -355,6 +355,8 @@ function enregistrerPassage_(m, q, parAdmin) {
     if (v !== 'oui' && v !== 'non') throw new Error('Réponds à la question : ' + k[1]);
     crit[k[0]] = v;
   });
+  // Nuisibles constatés : compté dans EN-QUA-05. Vide accepté (téléphone resté sur l'ancienne version) : le passage n'est alors pas compté.
+  var constat = type === 'nuisibles' && (q.constat === 'oui' || q.constat === 'non') ? q.constat : '';
   var pages = [].concat(q.pages || []).filter(Boolean), photos = [].concat(q.photos || []).filter(Boolean);
   if (!pages.length) throw new Error('Photographie la fiche de passage du prestataire');
   if (pages.length > PRESTA_PAGES_MAX) throw new Error('Au plus ' + PRESTA_PAGES_MAX + ' pages pour la fiche');
@@ -366,7 +368,7 @@ function enregistrerPassage_(m, q, parAdmin) {
   var idsPhotos = photos.map(function (x, i) { return enregistrerPhotoH_(x, 'passage-' + type + '-ajout' + (i + 1), mois); });
   var r = { id: nouvelIdH_(type === 'nuisibles' ? 'NUI' : 'EXT'), type: type, date: date, technicien: tech, criteres: JSON.stringify(crit),
     note: String(q.note || '').trim().slice(0, 500), photo_id: idsPages[0], pages: JSON.stringify(idsPages), photos: JSON.stringify(idsPhotos),
-    prochain: prochain, magasinier_id: m.id, nom: m.nom, pdf_id: '' };
+    prochain: prochain, magasinier_id: m.id, nom: m.nom, pdf_id: '', constat: constat };
   if (!r.prochain) r.prochain = echeancePassage_(r).slice(0, 10);
   var pdf = null;
   try { pdf = pdfPassage_(r, m.nom); r.pdf_id = dossierHaccp_(mois).createFile(pdf).getId(); } catch (e) { pdf = null; }
@@ -384,7 +386,7 @@ function pdfPassage_(r, par) {
   var img = function (id, cap, h) { var s = imgPdfH_(id); return '<div style="display:inline-block;width:48%;margin:0 1% 8px 0;vertical-align:top;font-size:8pt;page-break-inside:avoid">' +
     (s ? '<img src="' + s + '" style="width:100%;height:' + h + 'px;object-fit:contain;border:1px solid #999">' : '<div style="height:60px;background:#eee">photo absente</div>') + '<br>' + esc_(cap) + '</div>'; };
   var kv = [['Prestataire', c ? c.prestataire : 'non renseigné'], ['Contrat', texteContrat_(c)], ['Date du passage', dateIso_(r.date)], ['Technicien', r.technicien],
-    ['Enregistré par', r.nom], ['Prochain passage', dateIso_(echeancePassage_(r))]];
+    ['Enregistré par', r.nom], ['Prochain passage', dateIso_(echeancePassage_(r))]].concat(r.constat ? [['Nuisibles constatés', r.constat === 'oui' ? 'Oui' : 'Non']] : []);
   var html = '<html><head><meta charset="utf-8"><style>' + stylePdf_('passage', par, essai) + '</style></head><body>' + (essai ? '<p><span class="essai">ESSAI : fiche de test</span></p>' : '') +
     '<h1 style="font-size:14pt;color:#714B67">' + esc_(titre) + '</h1><p>Passage n° ' + esc_(r.id) + ' · enregistré et verrouillé</p>' +
     '<table>' + kv.map(function (x) { return '<tr><th style="width:32%">' + esc_(x[0]) + '</th><td>' + esc_(x[1]) + '</td></tr>'; }).join('') + '</table>' +
@@ -403,6 +405,7 @@ function mailPassage_(r, pdf) {
   mailDepot_('Passage ' + court.toLowerCase() + ' du ' + dateIso_(r.date) + ' – ' + (c ? c.prestataire + ' – ' : '') + 'note ' + n.n + '/' + n.t,
     '<p>Passage du prestataire <b>' + esc_(HACCP_PRESTA[r.type].lib) + '</b> enregistré par ' + esc_(r.nom) + '.</p><p>Date : <b>' + dateIso_(r.date) + '</b> · technicien : ' + esc_(r.technicien) +
     '<br>Note du prestataire : <b>' + n.n + '/' + n.t + '</b>' + (criteres_(r.criteres).changer === 'oui' ? ' · <b style="color:#c0392b">le magasinier propose de changer de prestataire</b>' : '') +
+    (r.constat ? '<br>Nuisibles constatés : <b' + (r.constat === 'oui' ? ' style="color:#c0392b">Oui' : '>Non') + '</b>' : '') +
     '<br>Prochain passage : ' + dateIso_(echeancePassage_(r)) + (r.note ? '<br>Commentaire : « ' + esc_(r.note) + ' »' : '') + '</p>' +
     '<p>La fiche de passage (FOR-LOG-13, PDF joint) contient la fiche du prestataire photographiée ; elle peut lui être transmise.</p>', pdf ? [pdf] : [], 'EJEM Stock');
 }
@@ -561,8 +564,8 @@ function scoreMois_(mois) {
     parts: parts,
     kpi: {
       bph: { v: Math.round(prises / iso.length * 100), calc: prises + ' photos prises / ' + iso.length + ' (hors showroom)', cible: cib.bph, finale: HACCP_CIBLES_FINALES.bph },
-      hyg: { v: prises ? Math.round(sansQ / prises * 100) : null, calc: sansQ + ' photos sans anomalie relevée par le contrôle qualité / ' + prises + ' prises (' + nQ + ' relevée(s))', cible: cib.hyg, finale: HACCP_CIBLES_FINALES.hyg },
-      nuis: { v: null, calc: nuis.length ? nuis.length + ' passage(s) du prestataire : constats sur sa fiche photographiée' : 'pas de passage du prestataire ce mois-ci', cible: 0, finale: 0 },
+      hyg: { n: sansQ, v: prises ? Math.round(sansQ / prises * 100) : null, calc: sansQ + ' photos sans anomalie relevée par le contrôle qualité / ' + prises + ' prises (' + nQ + ' relevée(s))', cible: cib.hyg, finale: HACCP_CIBLES_FINALES.hyg },
+      nuis: { v: nuis.some(function (n) { return n.constat; }) ? nuis.filter(function (n) { return n.constat === 'oui'; }).length : null, calc: nuis.length ? nuis.length + ' passage(s) du prestataire, nuisibles constatés : ' + nuis.map(function (n) { return n.constat || 'voir sa fiche'; }).join(', ') : 'pas de passage du prestataire ce mois-ci', cible: 0, finale: 0 },
       anos: { v: evaluees ? Math.round(aTemps / evaluees * 100) : null, calc: aTemps + ' corrigées en 7 j ou moins / ' + evaluees + ' évaluées', cible: cib.anos, finale: HACCP_CIBLES_FINALES.anos },
       presta: { v: presta.attendus ? Math.round(presta.ok / presta.attendus * 100) : null, calc: presta.ok + ' passages à l’heure / ' + presta.attendus + ' attendus (12 mois)', cible: cib.presta, finale: HACCP_CIBLES_FINALES.presta }
     }

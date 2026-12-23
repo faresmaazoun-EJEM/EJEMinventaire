@@ -44,12 +44,49 @@ function kpiAchats_(annee, maintenant) {
   return r;
 }
 
-/** Route « kpi_qualite » : résultat gardé 30 min. */
+/**
+ * Les 6 indicateurs Logistique d'EN-QUA-05 (Fares, 23/12/2026). Contrôles et hygiène = photos HACCP du mois demandé ;
+ * réceptions, nuisibles, erreurs et réclamations = depuis le 1er janvier. Une valeur illisible reste à null et l'erreur est notée.
+ */
+var ETIQUETTES_ERREUR = ['Mauvais article', 'Quantité manquante'], ETIQUETTE_TRANSPORT = 'Abîmé au transport', CAUSE_EJEM = /^Erreur EJEM/;
+function kpiLogistique_(annee, mois, conformite, maintenant) {
+  var P = anneeFournisseurs_(annee, maintenant), erreurs = [], r = { mois: mois, logReceptions: conformite };
+  var vide = function () { return { v: null, n: 0, t: 0 }; };
+  try {
+    var b = scoreMois_(mois), sansQ = b.kpi.hyg.n;
+    r.logBph = { v: pct1_(b.blocs.photosValidees, b.blocs.pointsIso), n: b.blocs.photosValidees, t: b.blocs.pointsIso };
+    r.logHygiene = { v: pct1_(sansQ, b.blocs.photosValidees), n: sansQ, t: b.blocs.photosValidees };
+  } catch (e) { r.logBph = vide(); r.logHygiene = vide(); erreurs.push('Photos HACCP : ' + e.message); }
+  // Un passage enregistré avant la question « Nuisibles constatés ? » n'a pas de réponse : il ne compte pas.
+  var pas = passagesActifs_('nuisibles').filter(function (p) { var t = new Date(p.date).getTime(); return p.constat && t >= P.debut && t < P.fin; });
+  var oui = pas.filter(function (p) { return p.constat === 'oui'; }).length;
+  r.logNuisibles = { v: pas.length ? oui : null, n: oui, t: pas.length };
+  try {
+    var per = [['create_date', '>=', utcOdoo_(P.debut)], ['create_date', '<', utcOdoo_(P.fin)]];
+    var bl = Number(odoo_('stock.picking', 'search_count', [domaineBL_().concat([['state', '=', 'done'], ['date_done', '>=', utcOdoo_(P.debut)], ['date_done', '<', utcOdoo_(P.fin)]])])) || 0;
+    var al = odoo_('quality.alert', 'search_read', [per], { fields: ['x_studio_origine_de_la_nc', 'reason_id', 'x_studio_ticket_assistance'] });
+    var tickets = function (noms) { return odoo_('helpdesk.ticket', 'search_read', [per.concat([['tag_ids.name', 'in', noms]])], { fields: ['id'] }).map(function (x) { return x.id; }); };
+    // Un ticket déjà suivi par une alerte n'est compté qu'une fois ; si l'alerte accuse le fournisseur, il n'est pas une erreur d'EJEM.
+    var origine = {}, regle = {};
+    al.forEach(function (a) {
+      var o = a.x_studio_origine_de_la_nc, k = o === 'Préparation' ? 'err' : o === 'Stockage' || o === 'Chargement' ? 'rec' : '', cause = Array.isArray(a.reason_id) ? a.reason_id[1] : '';
+      if (k) origine[k] = (origine[k] || 0) + 1;
+      if (Array.isArray(a.x_studio_ticket_assistance) && (k || (cause && !CAUSE_EJEM.test(cause)))) regle[a.x_studio_ticket_assistance[0]] = true;
+    });
+    var compte = function (k, noms) { return (origine[k] || 0) + tickets(noms).filter(function (id) { return !regle[id]; }).length; };
+    var nE = compte('err', ETIQUETTES_ERREUR), nR = compte('rec', [ETIQUETTE_TRANSPORT]), pct2 = function (n) { return bl ? Math.round(n / bl * 10000) / 100 : null; };
+    r.logErreurs = { v: pct2(nE), n: nE, t: bl }; r.logReclamations = { v: pct2(nR), n: nR, t: bl };
+  } catch (e) { r.logErreurs = vide(); r.logReclamations = vide(); erreurs.push('Erreurs et réclamations : ' + e.message); }
+  r.erreurs = erreurs;
+  return r;
+}
+
+/** Route « kpi_qualite » : résultat gardé 30 min. mois (« aaaa-MM ») : mois des photos HACCP, le mois en cours par défaut. */
 function kpiQualite_(q) {
   cleQualite_(q.cle);
-  var P = anneeFournisseurs_(q.annee), cache = CacheService.getScriptCache(), k = 'kpi_qualite_' + P.annee, x = q.forcer ? null : cache.get(k);
+  var P = anneeFournisseurs_(q.annee), cache = CacheService.getScriptCache(), mois = /^\d{4}-\d{2}$/.test(q.mois || '') ? q.mois : moisCourant_(), k = 'kpi_qualite2_' + P.annee + '_' + mois, x = q.forcer ? null : cache.get(k);
   if (x) return JSON.parse(x);
-  var r = { achats: kpiAchats_(P.annee) };
+  var r = { achats: kpiAchats_(P.annee) }; r.log = kpiLogistique_(P.annee, mois, r.achats.conformite);
   try { cache.put(k, JSON.stringify(r), 1800); } catch (e) { /* sans cache */ }
   return r;
 }

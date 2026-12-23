@@ -31,6 +31,17 @@ test('1er janvier : le bilan de décembre demande l\'année écoulée', () => {
   assert.match(a.mails[0].subject, /2026-12/); assert.match(a.mails[0].htmlBody, /84,6 %/);
 });
 
+test('KPI Logistique : le bilan du 1er février demande les photos de janvier, e-mail avec « ≤ » et un nombre sans %', () => {
+  const a = appli('2027-02-01T07:00:00Z', (q) => ({ ok: true, achats: {}, log: { logErreurs: { v: 0.6, n: 3, t: 500 }, logNuisibles: { v: 1, n: 1, t: 1 }, erreurs: ['Photos HACCP : essai'] } }));
+  a.c.bilanMensuel();
+  assert.equal(a.demandes[0].mois, '2027-01');
+  assert.deepEqual(a.histo.filter((l) => l[1] === 'logErreurs').map((l) => [l[0], l[2]]), [['2027-01', 0.6]]);
+  const h = a.mails[0].htmlBody; assert.match(h, /0,6 %/); assert.match(h, /≤ 0,5 %/); assert.match(h, /<b>1<\/b>[\s\S]*?>0<\/td>/);
+  const k = a.c.kpis_(false), e = (c) => k.liste.find((x) => x.k === c).etat;
+  assert.deepEqual([e('logErreurs'), e('logNuisibles'), e('logBph')], ['sous', 'sous', 'vide']); assert.deepEqual([...k.erreurs], ['Photos HACCP : essai']);
+  assert.match(a.c.notifications_([], k.liste, 0).map((n) => n.txt).join(), /au-dessus du maximum de 0,5 %/);
+});
+
 test('l\'écran du 1er janvier reste sur la nouvelle année, sans reprendre le cache du bilan', () => {
   const a = appli('2027-01-01T07:00:00Z', stock); a.c.bilanMensuel();
   assert.equal(a.c.kpis_(false).liste.find((k) => k.k === 'conformite').v, null);

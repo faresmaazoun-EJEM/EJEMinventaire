@@ -9,11 +9,13 @@ var DOCS = [
  {id:'a1',code:'EN-QUA-05',version:'04',titre:'Tableau de bord des indicateurs',statut:'attente',depose_le:'21/12/2026 à 22h40',fichier_id:'F1',empreinte:'a41f9c0722be5d13'},
  {id:'a2',code:'PCS-ACH-01',version:'04',titre:'Fiche processus Achats',statut:'attente',depose_le:'21/12/2026 à 22h40',fichier_id:'F2',empreinte:'7be20d4ac915e360'},
  {id:'a3',code:'PRO-ACH-01',version:'01',titre:'Sélection et évaluation des fournisseurs',statut:'attente',depose_le:'21/12/2026 à 23h30',fichier_id:'F3',empreinte:'3c88f1a26e07b94d'}];
-var FAITS={}, HIST=[['2026-12',[62.5,84.6,57,80]],['2027-01',[48,null,71,82.5]],['2027-02',[51,90,75,95.1]]].reduce(function(l,m){ return l.concat(['classesA','conformite','ponctualite','attestations'].map(function(c,i){ return {mois:m[0],kpi:c,valeur:m[1][i]}; })); },[]);
+var FAITS={}, HIST=[['2026-12',[62.5,84.6,57,80]],['2027-01',[48,null,71,82.5]],['2027-02',[51,90,75,95.1]]].reduce(function(l,m){ return l.concat(['classesA','conformite','ponctualite','attestations'].map(function(c,i){ return {mois:m[0],kpi:c,valeur:m[1][i]}; })); },[]).concat([['2027-01',[80,87,95,0,0.2,0.5]],['2027-02',[72,100,91.3,1,0.6,0.2]]].reduce(function(l,m){ return l.concat(['logReceptions','logBph','logHygiene','logNuisibles','logErreurs','logReclamations'].map(function(c,i){ return {mois:m[0],kpi:c,valeur:m[1][i]}; })); },[]));
 function etatFaux(){ var ech=echeances_(FAITS,'2026-12-22'); var k=[{p:'ach',processus:'Achats',k:'classesA',nom:'Réceptions de fournisseurs classés A',cible:51,src:'EJEM Stock',v:62.5,n:250,t:400,etat:'atteint',avant:null,moisAvant:'',variation:null},
  {p:'ach',processus:'Achats',k:'conformite',nom:'Conformité des achats à la réception',cible:75,src:'EJEM Stock',v:null,etat:'vide',avant:null,moisAvant:'',variation:null},
  {p:'ach',processus:'Achats',k:'ponctualite',nom:"Livraisons fournisseurs à l'heure",cible:75,src:'Odoo',v:57,n:570,t:1000,etat:'sous',avant:60,moisAvant:'2026-11',variation:-3},
  {p:'ach',processus:'Achats',k:'attestations',nom:'Articles alimentaires en stock avec attestation sanitaire',cible:95,src:'Odoo',v:80,n:532,t:662,etat:'sous',avant:79.2,moisAvant:'2026-11',variation:0.8}];
+ var LOG={logReceptions:[82,41,50],logBph:[91.3,21,23],logHygiene:[90.5,19,21],logNuisibles:[1],logErreurs:[0.3,1,400],logReclamations:[0,0,400]};
+ PROCESSUS.filter(function(P){return P.id==='log'})[0].kpi.forEach(function(d){ var x=LOG[d.k]; k.push(Object.assign({p:'log',processus:'Logistique',v:x[0],n:x[1],t:x[2],etat:etatKpi_(x[0],d.cible,d.max),avant:null,moisAvant:'',variation:null},d)); });
  var d=DOCS.filter(function(x){return x.statut!=='remplace'});
  return {processus:PROCESSUS,docs:d,kpis:{liste:k,mois:'2027-03',historique:HIST,erreur:'',erreurs:[],alertesAnciennes:3,mesure_le:'22/12/2026 18:40'},echeances:ech,notifs:notifications_(d,k,3,ech),approbateur:'Jamel Maazoun'}; }
 var google={script:{run:(function(){ function R(){ this.ok=null; }
@@ -36,7 +38,7 @@ var google={script:{run:(function(){ function R(){ this.ok=null; }
     await p.setContent(html.replace("<?!= HtmlService.createHtmlOutputFromFile('PdfLib').getContent() ?>", fs.readFileSync(__dirname + '/../apps-script/PdfLib.html', 'utf8')).replace('<script>\nvar E', '<script>' + fs.readFileSync(__dirname + '/../apps-script/Logique.gs', 'utf8') + faux + '</script><script>\nvar E'));
     const shot = async (n) => { if (out) await p.screenshot({ path: path.join(out, nom + '-' + n + '.png'), fullPage: true }); };
     await p.waitForSelector('.carte'); if ((await p.locator('.carte').count()) !== 4) erreurs.push(nom + ' : 4 KPI attendus');
-    if ((await p.textContent('#nb')) !== '4') erreurs.push(nom + ' : cloche = ' + await p.textContent('#nb'));
+    if ((await p.textContent('#nb')) !== '5') erreurs.push(nom + ' : cloche = ' + await p.textContent('#nb'));
     await shot('1-achats-kpi');
     await p.click('#cloche'); if (!(await p.isVisible('#panneau'))) erreurs.push(nom + ' : panneau'); await shot('2-cloche'); await p.click('#cloche');
     await p.click('[data-o="mois"]');
@@ -50,6 +52,10 @@ var google={script:{run:(function(){ function R(){ this.ok=null; }
     if (await p.evaluate(() => { const d = document.querySelector('.defile'); return d.scrollWidth > d.clientWidth; })) erreurs.push(nom + ' : colonne KPI coupée');
     await shot('10-kpi-par-mois');
     await p.click('[data-an="2026"]'); L12 = await lignes(); if (!/—/.test(L12[11]) || !/✓ 84,6 %/.test(L12[12])) erreurs.push(nom + ' : année 2026 ' + L12[12]);
+    await p.click('[data-p="log"]'); if ((await p.locator('.carte').count()) !== 6) erreurs.push(nom + ' : 6 KPI Logistique'); await shot('12-logistique-kpi');
+    await p.click('[data-o="mois"]'); await p.click('[data-an="2027"]'); if (!/↓ 72 %[\s\S]*↑ 1[\s\S]*↑ 0,6 %/.test((await lignes())[2])) erreurs.push(nom + ' : février Logistique ' + (await lignes())[2]); if (!/≥ 75 %[\s\S]*≤ 0,5 %[\s\S]*≤ 1 %/.test((await lignes())[0])) erreurs.push(nom + ' : cibles Logistique ' + (await lignes())[0]);
+    if (await p.evaluate(() => { const d = document.querySelector('.defile'); return d.scrollWidth > d.clientWidth; })) erreurs.push(nom + ' : colonne Logistique coupée');
+    await shot('13-logistique-mois');
     await p.click('[data-p="dir"]'); if ((await p.locator('[data-o="mois"]').count())) erreurs.push(nom + ' : pas de KPI par mois en Direction');
     await p.click('[data-o="docs"]'); if (!/EN-QUA-03/.test(await p.textContent('.liste'))) erreurs.push(nom + ' : registre des risques en Direction'); await shot('11-direction-documents');
     await p.click('[data-p="ach"]'); await p.click('[data-o="docs"]'); if ((await p.locator('.ligne').count()) !== 2) erreurs.push(nom + ' : 2 documents Achats'); await shot('3-achats-documents');
@@ -71,7 +77,7 @@ var google={script:{run:(function(){ function R(){ this.ok=null; }
     for (const id of Object.keys(recus)) { const o = Buffer.from(recus[id], 'base64'); if (o.slice(0, 4).toString() !== '%PDF' || !o.includes('Approuv')) { /* le texte est compressé : on vérifie surtout l'en-tête */ if (o.slice(0, 4).toString() !== '%PDF') erreurs.push(nom + ' : PDF ' + id + ' illisible'); }
       if (out && nom === 'pc' && id === 'a3') fs.writeFileSync(path.join(out, 'PRO-ACH-01_v01_approuve_exemple.pdf'), o); }
     await p.click('[data-a="retour"]'); if (!/Rien à approuver/.test(await p.textContent('#main'))) erreurs.push(nom + ' : liste vide attendue');
-    if ((await p.textContent('#nb')) !== '3') erreurs.push(nom + ' : cloche après approbation = ' + await p.textContent('#nb'));
+    if ((await p.textContent('#nb')) !== '4') erreurs.push(nom + ' : cloche après approbation = ' + await p.textContent('#nb'));
     await p.close();
   }
   await b.close();

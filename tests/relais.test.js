@@ -858,6 +858,29 @@ test('KPI pour EJEM Qualité : route fermée sans clé, 4 indicateurs Achats de 
   assert.ok(a.attestations.t >= a.attestations.n);
   const r = appel({ action: 'kpi_qualite', cle: 'cle-qualite', annee: 2026, forcer: true });
   assert.equal(r.ok, true); assert.equal(r.achats.annee, 2026);
+  assert.deepEqual(r.log.logReceptions, r.achats.conformite, 'même calcul que les Achats');
+});
+
+test('KPI Logistique : erreurs et réclamations sans double compte, nuisibles, photos du mois', () => {
+  const { g } = pret(), log = (mois) => g.kpiLogistique_(2026, mois || '2026-12', { v: 80, n: 8, t: 10 }, '2026-12-20T12:00:00Z'), d = '2026-12-05 09:00:00';
+  g.odoo.blAnnee = 400;
+  g.odoo.alertesLog = [
+    { id: 1, create_date: d, x_studio_origine_de_la_nc: 'Préparation', reason_id: [5, 'Erreur EJEM (stockage, préparation, livraison)'], x_studio_ticket_assistance: [10, 'T'] },
+    { id: 2, create_date: d, x_studio_origine_de_la_nc: 'Réclamation client', reason_id: [1, 'Erreur de conditionnement fournisseur'], x_studio_ticket_assistance: [11, 'T'] },
+    { id: 3, create_date: d, x_studio_origine_de_la_nc: 'Chargement', reason_id: false, x_studio_ticket_assistance: false },
+    { id: 4, create_date: '2025-12-05 09:00:00', x_studio_origine_de_la_nc: 'Préparation', reason_id: false, x_studio_ticket_assistance: false }];
+  g.odoo.tickets = [{ id: 10, create_date: d, tags: ['Mauvais article'] }, { id: 11, create_date: d, tags: ['Quantité manquante'] },
+    { id: 12, create_date: d, tags: ['Quantité manquante', 'Mauvais article'] }, { id: 13, create_date: d, tags: ['Abîmé au transport'] }, { id: 14, create_date: d, tags: ['Autre'] }];
+  let r = log();
+  assert.deepEqual([r.logErreurs.v, r.logErreurs.n, r.logErreurs.t], [0.5, 2, 400], 'alerte 1 + ticket 12 ; 10 déjà compté, 11 = fournisseur');
+  assert.deepEqual([r.logReclamations.v, r.logReclamations.n], [0.5, 2], 'alerte 3 + ticket 13');
+  assert.equal(r.logNuisibles.v, null, 'aucun passage : à mesurer');
+  assert.deepEqual([r.logBph.v, r.logBph.t, r.logHygiene.v], [0, 23, null], 'aucune photo');
+  const p = (date, constat) => ({ id: date, type: 'nuisibles', date: date + 'T12:00:00.000Z', constat });
+  ['2026-10-01', '2026-11-01', '2025-11-01'].forEach((x) => g.ajouter_('HaccpPassages', p(x, 'oui'))); g.ajouter_('HaccpPassages', p('2026-12-01', 'non')); g.ajouter_('HaccpPassages', p('2026-09-01', ''));
+  assert.deepEqual([log().logNuisibles.v, log().logNuisibles.t], [2, 3], 'année civile, passage sans réponse ignoré');
+  g.odoo.pasAlertes = true; r = log();
+  assert.equal(r.logErreurs.v, null, 'illisible = à mesurer, jamais 0'); assert.match(r.erreurs[0], /Accès refusé/);
 });
 
 test('photos : toutes les miniatures d’un écran en une seule lecture Odoo', () => {
