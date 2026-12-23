@@ -29,9 +29,9 @@ const google = require('./google-simule');
   await scan('Palette de 20 cartons de 50 PCB'); await p.waitForTimeout(1200);
   console.log('après 2 scans :', vus.join(' '));
   let ok = vus.length === 2 && vus.every((v) => /^photos:\d+$/.test(v));
-  // Page rechargée : les miniatures viennent du téléphone, aucune demande.
+  // Page rechargée : la miniature vient du téléphone ; seul l’article sans photo dans Odoo est redemandé (sa photo peut arriver plus tard).
   vus.length = 0; await p.reload(); await ouvrir(); const n1 = await liste();
-  console.log('rechargé, miniatures affichées :', n1, '| demandes :', vus.length); ok = ok && vus.length === 0 && n1 === 1;
+  console.log('rechargé, miniatures affichées :', n1, '| demandes :', vus.join(' ')); ok = ok && vus.join() === 'photos:101' && n1 === 1;
   // Téléphone vidé : une seule demande pour les deux articles.
   vus.length = 0; await p.evaluate(() => caches.delete('photos')); await p.reload(); await ouvrir(); const n2 = await liste();
   console.log('téléphone vidé :', vus.join(' '), '| miniatures :', n2); ok = ok && vus.length === 1 && /^photos:\d+\+\d+$/.test(vus[0]) && n2 === 1;
