@@ -31,3 +31,7 @@ Code : `relais/Haccp.gs`, `relais/Equipe.gs`, écrans dans `app.js`, onglets « 
 Commande Odoo de la réception (22/12/2026) : la réception trouvée est toujours montrée au magasinier, même s'il n'y en a qu'une ; une panne affiche « Réessayer » au lieu de continuer sans rien dire ; les articles de la commande sont proposés avec la quantité commandée.
 
 Réception fournisseur : fiche **FOR-LOG-02 v08** (20/12/2026) : fournisseur → produits → contrôles → documents → vérification. Bloc transport (camion conforme par défaut), actions sur place à choix multiples (l'acheteur est toujours informé par le mail), NC corrigée sur place = moitié des points, état du carton et PCB au prorata des cartons, cartons du BL saisis par produit, attestation N/A d'office sans article alimentaire (n° attendu lu dans la description de vente Odoo), code-barres sleeve masqué si sleeve N/A. Pas de refus de marchandise : l'acheteuse évalue dans Odoo.
+
+## Bilan du pointage BL (mail de 16 h 55, FOR-LOG-12)
+
+Code : `relais/Bilan.gs` (chiffres et mise en page), envoi dans `relais/Controle.gs` (`bilanSoir`). Alertes, indicateurs et graphiques en haut, détail en bas. Graphiques en tableaux HTML : Gmail n'affiche ni SVG ni script. Tests : `tests/relais.test.js`.

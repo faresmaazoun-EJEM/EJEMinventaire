@@ -407,6 +407,8 @@ test('bilan du soir : taux, BL sans contrôle, top articles ; déclencheur 16 h 
   const m = g.mails.pop();
   assert.match(m.subject, /Bilan pointage BL du .* – 0 % conformes, 1 BL sans contrôle/);
   assert.match(m.htmlBody, /SH2612-04306/);
+  assert.match(m.subject, /^\[ESSAI\] ALERTE – /, 'BL non conforme et BL client sans pointage : alerte dans le sujet');
+  assert.doesNotMatch(m.htmlBody, /<svg|<script/, 'graphiques lisibles dans Gmail');
   assert.equal(g.bilanSoir(new Date(samedi.getTime() + 86400000)), null, 'dimanche');
   assert.doesNotThrow(() => g.bilanSoir({ triggerUid: '123', 'day-of-week': 2 }), 'appel par le déclencheur horaire (objet événement)');
   assert.ok(g.declencheurAt > new Date(), 'le déclencheur reprogramme le bilan suivant');
@@ -415,6 +417,32 @@ test('bilan du soir : taux, BL sans contrôle, top articles ; déclencheur 16 h 
   const n = g.mails.length; assert.equal(g.bilanSecours(lundi), null); assert.equal(g.mails.length, n);
   g.setReglage_('bilan_dernier', '2026-12-19T15:55:00.000Z');
   assert.ok(g.bilanSecours(lundi)); assert.equal(g.mails.length, n + 1);
+});
+
+test('bilan BL : modes, tendance par mois, alertes (code carton, client, interne)', () => {
+  const { g } = pret();
+  const l = (pid, u, man, statut = 'ok') => ({ pid, ref: 'R' + pid, nom: 'N' + pid + ' — x', pointeU: u, manU: man, statut });
+  const c = (id, fin, lignes, statut = 'conforme') => ({ id, bl: 'BL' + id, client: 'C' + id, nom: 'Riadh', fin, statut, motif: '', lignes });
+  const v = (id, date, client = 'C' + id) => ({ id, bl: 'BL' + id, client, date });
+  const d = { depuis: '2027-01-05T15:55:00.000Z', now: '2027-01-06T15:55:00.000Z', debut: '2026-12-14',
+    controles: [c(1, '2026-12-14T09:00:00.000Z', [l(1, 10, 10)]), c(2, '2027-01-06T09:00:00.000Z', [l(1, 10, 0)]), c(3, '2027-01-06T10:00:00.000Z', [l(1, 10, 10), l(2, 5, 0), l(3, 5, 5), l(4, 5, 5)]), c(4, '2027-01-06T11:00:00.000Z', [l(3, 5, 5)])],
+    valides: [v(9, '2026-12-12T09:00:00.000Z'), v(1, '2026-12-14T08:00:00.000Z'), v(2, '2027-01-06T08:00:00.000Z'), v(3, '2027-01-06T08:00:00.000Z'), v(4, '2027-01-06T08:00:00.000Z'),
+      v(5, '2027-01-06T08:00:00.000Z'), v(6, '2027-01-06T08:00:00.000Z', 'STE ETS JAMELDDINE MAAZOUN E-J-E-M, Siège LAC')],
+    codes: { 1: '2026-04-01 08:00:00', 4: '2027-01-06 15:00:00' } };   // article 3 sans code ; article 4 codé après le pointage
+  const r = g.chiffresBilan_(d), p = r.periode, js = (x) => JSON.parse(JSON.stringify(x));
+  assert.deepEqual([p.scan, p.mixte, p.main, p.n, p.pointes, p.valides], [1, 1, 1, 3, 3, 5]);
+  assert.deepEqual(js(r.mois.map((m) => m.mois)), ['2026-12', '2027-01', '2027-02', '2027-03', '2027-04', '2027-05']);
+  assert.deepEqual([r.mois[0].v.pointes, r.mois[0].v.valides, r.mois[0].v.main], [1, 1, 1], 'le BL d’avant le premier jour de pointage ne compte pas');
+  assert.deepEqual(js(r.avecCode), { lignes: 1, bls: 1 }, 'seulement l’article qui avait déjà un code');
+  assert.deepEqual(js(r.sansCode.map((a) => [a.ref, a.fois])), [['R3', 2]]);
+  assert.deepEqual(js(r.alertes.map((a) => a.niveau)), ['urgent', 'suivre', 'suivre']);
+  assert.match(r.alertes[0].titre, /^1 BL client sorti sans pointage/); assert.match(r.alertes[2].titre, /interne/);
+  assert.deepEqual(js(g.moisBilan_('2026-12-14', '2027-08')), ['2027-03', '2027-04', '2027-05', '2027-06', '2027-07', '2027-08'], 'puis les 6 derniers mois');
+  assert.equal(g.chiffresBilan_({ ...d, codes: null }).avecCode.lignes, 0, 'Odoo muet : pas de fausse alerte');
+  assert.ok(!g.blInterne_('STE EJEMPLO')); assert.ok(g.blInterne_('EJEM (DEPOT)'));
+  const vide = g.chiffresBilan_({ ...d, controles: [], valides: [], debut: '' });
+  assert.equal(vide.alertes.length, 0);
+  assert.match(g.htmlBilan_({ depuis: d.depuis, jusqua: d.now, chiffres: vide, stats: { top: [] }, attente: [], kpi: null }), /Aucune anomalie/);
 });
 
 test('miniature produit : lue dans Odoo (image_128), réservée aux magasiniers connectés', () => {

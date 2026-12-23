@@ -201,17 +201,27 @@ function bilanSoir(maintenant) {
   if (parDeclencheur) { try { programmerBilan_(now); } catch (e) { Logger.log('Reprogrammation du bilan : ' + e); } }
   if (Utilities.formatDate(now, TZ, 'u') === '7') return null;   // dimanche
   var depuis = reglage_('bilan_dernier', '') || new Date(now.getTime() - 86400000).toISOString();
-  var valides = odoo_('stock.picking', 'search_read', [domaineBL_().concat([['state', '=', 'done'], ['date_done', '>=', utcOdoo_(depuis)], ['date_done', '<', utcOdoo_(now)]])],
-    { fields: ['name', 'partner_id', 'date_done'], order: 'date_done asc' });
-  var ctl = derniersControles_(), lim30 = new Date(now.getTime() - 30 * 86400000).toISOString();
-  var tous = Object.keys(ctl).map(function (k) { return ctl[k]; }).filter(function (c) { return c.fin >= lim30; })
-    .map(function (c) { return { bl: c.bl, client: c.client, nom: c.nom, fin: c.fin, statut: c.statut, motif: libelleMotif_(c), manuel: Number(c.manuel || 0), mode: c.mode, lignes: JSON.parse(c.lignes || '[]') }; });
-  var periode = tous.filter(function (c) { return c.fin >= depuis; }).sort(function (a, b) { return a.fin < b.fin ? -1 : 1; });
-  var sans = valides.filter(function (p) { var c = ctl[p.id]; return !c; })
-    .map(function (p) { return { bl: p.name, client: Array.isArray(p.partner_id) ? p.partner_id[1] : '', date: isoOdoo_(p.date_done) }; });
-  var s = statsBilan_(tous, depuis);
-  var b = { depuis: depuis, jusqua: now.toISOString(), stats: s, controles: periode, sansControle: sans, valides: valides.length };
-  try { b.kpi = kpi_(1, now); } catch (e) { b.kpi = null; }
+  var ctl = derniersControles_(), debut = debutPointage_(ctl), moisDebut = moisBilan_(debut, jourBilan_(now).slice(0, 7))[0];
+  // Une seule lecture d'Odoo : les BL validés depuis le début du graphique mensuel (ou depuis le dernier bilan).
+  var lim = new Date(new Date(moisDebut + '-01T00:00:00Z').getTime() - 86400000).toISOString(); if (depuis < lim) lim = depuis;
+  var valides = odoo_('stock.picking', 'search_read', [domaineBL_().concat([['state', '=', 'done'], ['date_done', '>=', utcOdoo_(lim)], ['date_done', '<', utcOdoo_(now)]])],
+    { fields: ['name', 'partner_id', 'date_done'], order: 'date_done asc' })
+    .map(function (p) { return { id: p.id, bl: p.name, client: Array.isArray(p.partner_id) ? p.partner_id[1] : '', date: new Date(isoOdoo_(p.date_done)).toISOString() }; });
+  var tous = Object.keys(ctl).map(function (k) { return ctl[k]; }).filter(function (c) { return c.fin >= lim; })
+    .map(function (c) { return { id: Number(c.bl_id), bl: c.bl, client: c.client, nom: c.nom, fin: c.fin, statut: c.statut, motif: libelleMotif_(c), lignes: JSON.parse(c.lignes || '[]') }; });
+  var mois0 = jourBilan_(now).slice(0, 7), pids = {}, codes = null;
+  tous.forEach(function (c) { if (c.fin >= depuis || jourBilan_(c.fin).slice(0, 7) === mois0) c.lignes.forEach(function (l) { if (Number(l.manU)) pids[l.pid] = true; }); });
+  try { codes = codesCarton_(Object.keys(pids).map(Number)); } catch (e) { Logger.log('Codes carton du bilan : ' + e); }
+  var chiffres = chiffresBilan_({ depuis: depuis, now: now.toISOString(), debut: debut, valides: valides, controles: tous, codes: codes });
+  var lim30 = new Date(now.getTime() - 30 * 86400000).toISOString(), sans = chiffres.sans;
+  var s = statsBilan_(tous.filter(function (c) { return c.fin >= lim30; }), depuis);
+  var b = { depuis: depuis, jusqua: now.toISOString(), stats: s, chiffres: chiffres, controles: chiffres.controles, sansControle: sans, valides: chiffres.periode.valides, sansCodes: !codes };
+  try {
+    b.kpi = kpi_(1, now);
+    // Même taux que la carte du haut : seulement les BL validés depuis le premier jour de pointage. (kpi_ reste inchangé : il sert aux scores d'équipe et aux primes.)
+    var mc = chiffres.moisCourant, k1 = b.kpi.mois[0].k1;
+    k1.n = mc.pointes; k1.t = mc.valides; k1.v = mc.valides ? Math.round(mc.pointes / mc.valides * 1000) / 10 : null;
+  } catch (e) { b.kpi = null; }
   try {
     b.attente = lire_('Inventaires').filter(function (i) { return i.statut === 'en_cours'; }).map(function (i) {
       var ez = etatZones_(i), finies = ez.filter(function (x) { return x.statut === 'terminee'; }).length;
@@ -221,39 +231,11 @@ function bilanSoir(maintenant) {
   var dest = reglage_('destinataires', DESTINATAIRES_DEFAUT), essai = essai_();
   if (dest) MailApp.sendEmail({
     to: dest,
-    subject: (essai ? '[ESSAI] ' : '') + 'Bilan pointage BL du ' + Utilities.formatDate(now, TZ, 'dd/MM/yyyy') + ' – ' +
+    subject: (essai ? '[ESSAI] ' : '') + (chiffres.alertes.some(function (a) { return a.niveau === 'urgent'; }) ? 'ALERTE – ' : '') + 'Bilan pointage BL du ' + Utilities.formatDate(now, TZ, 'dd/MM/yyyy') + ' – ' +
       (s.tauxJour === null ? 'aucun contrôle' : s.tauxJour + ' % conformes') + ', ' + sans.length + ' BL sans contrôle',
     htmlBody: htmlBilan_(b), attachments: [Utilities.newBlob(htmlBilan_(b, true), 'text/html', 'bilan.html').getAs('application/pdf').setName('Bilan-BL-' + Utilities.formatDate(now, TZ, 'yyyy-MM-dd') + '.pdf')],
     name: 'EJEM Pointage BL'
   });
   setReglage_('bilan_dernier', now.toISOString());
   return b;
-}
-
-function htmlBilan_(b, pdf) {
-  var s = b.stats, pc = function (x) { return x === null ? '–' : String(x).replace('.', ',') + ' %'; };
-  return '<html><head><meta charset="utf-8"><style>' + (pdf ? stylePdf_('bilan', '', essai_()) : STYLE_PDF_) + '</style></head><body>' +
-    (pdf ? bandeauEssai_(essai_()) + '<h1>Bilan pointage BL</h1><p>Du ' + dateFr_(b.depuis) + ' au ' + dateFr_(b.jusqua) + '</p>' : '<h1 style="color:#714B67">Bilan pointage BL</h1><p>Du ' + dateFr_(b.depuis) + ' au ' + dateFr_(b.jusqua) + '</p>') +
-    '<table><tr><th>BL conformes (période)</th><th>BL conformes (30 jours)</th><th>BL validés sans contrôle</th><th>Contrôles (période)</th></tr>' +
-    '<tr><td><b>' + pc(s.tauxJour) + '</b></td><td><b>' + pc(s.taux30) + '</b> (' + s.nb30 + ' contrôles)</td><td><b style="color:' + (b.sansControle.length ? '#c0392b' : '#017E84') + '">' + b.sansControle.length + '</b> sur ' + b.valides + '</td><td>' + s.nbJour + '</td></tr></table>' +
-    (s.top.length ? '<h2>Articles les plus souvent en écart (30 jours)</h2><ol>' + s.top.map(function (a) { return '<li>' + esc_(a.ref) + ' – ' + esc_(a.nom) + ' : ' + a.fois + ' fois</li>'; }).join('') + '</ol>' : '') +
-    tableau_('BL validés dans Odoo sans contrôle', b.sansControle, [['BL', function (l) { return l.bl; }], ['Client', function (l) { return l.client; }], ['Validé le', function (l) { return dateFr_(l.date); }]], '#c0392b') +
-    tableau_('Contrôles de la période', b.controles, [['BL', function (l) { return l.bl; }], ['Client', function (l) { return l.client; }], ['Magasinier', function (l) { return l.nom; }],
-      ['Heure', function (l) { return dateFr_(l.fin); }], ['Résultat', function (l) { return l.statut === 'conforme' ? 'Conforme' : 'NON CONFORME'; }],
-      ['Motif', function (l) { return l.motif; }], ['Sans scan', function (l) { return l.manuel ? l.manuel + ' ligne(s)' : ''; }]], '#714B67') +
-    (b.controles.length || b.sansControle.length ? '' : '<p>Aucun BL validé ni contrôlé sur la période.</p>') +
-    tableau_('Inventaires non terminés', b.attente || [], [['Emplacement', function (l) { return l.emp; }], ['Commencé le', function (l) { return dateFr_(l.debut); }],
-      ['Zones finies', function (l) { return l.finies + ' / ' + l.total; }], ['État', function (l) { return l.finies === l.total ? 'EN ATTENTE D\'ENVOI (Terminer non fait)' : 'Comptage en cours'; }],
-      ['Mode', function (l) { return l.mode === 'reel' ? 'réel' : 'essai'; }]], '#c0392b') + htmlKpi_(b.kpi) + alerteCle_() + '</body></html>';
-}
-
-/** Tableau des 6 KPI du mois en cours (réalisé / cible). */
-function htmlKpi_(k) {
-  if (!k || !k.mois || !k.mois.length) return '';
-  var m = k.mois[0], pc = function (x) { return x === null || x === undefined ? '–' : String(x).replace('.', ',') + ' %'; };
-  return '<h2>Indicateurs du mois (' + m.mois + ')</h2><table><tr><th>Indicateur</th><th>Réalisé</th><th>Détail</th><th>Cible</th></tr>' +
-    k.def.map(function (d) {
-      var x = m[d.k], ok = x.v !== null && x.cible !== null && x.cible !== undefined ? x.v >= x.cible : null;
-      return '<tr><td>' + esc_(d.nom) + '</td><td style="color:' + (ok === null ? '#222' : ok ? '#017E84' : '#c0392b') + '"><b>' + pc(x.v) + '</b></td><td>' + x.n + ' / ' + x.t + '</td><td>' + pc(x.cible) + '</td></tr>';
-    }).join('') + '</table>';
 }
