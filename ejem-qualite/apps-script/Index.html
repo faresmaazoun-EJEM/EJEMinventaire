@@ -96,7 +96,7 @@ function dessiner() {
   document.getElementById('main').innerHTML = m;
 }
 /** Valeur et cible d'un indicateur avec son unité ; max = à ne pas dépasser. */
-function val(k, v) { return k.u === '' && v !== null ? String(v) : pc(v); }
+function val(k, v) { return k.u === '' && v !== null && v !== undefined ? String(v) : pc(v); }
 function cib(k) { return (k.max ? k.cible ? '≤ ' : '' : '≥ ') + val(k, k.cible); }
 function ecranKpi(P) {
   var l = E.kpis.liste.filter(function (k) { return k.p === P.id; });
