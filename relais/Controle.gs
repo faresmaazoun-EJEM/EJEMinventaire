@@ -218,9 +218,6 @@ function bilanSoir(maintenant) {
   var b = { depuis: depuis, jusqua: now.toISOString(), stats: s, chiffres: chiffres, controles: chiffres.controles, sansControle: sans, valides: chiffres.periode.valides, sansCodes: !codes };
   try {
     b.kpi = kpi_(1, now);
-    // Même taux que la carte du haut : seulement les BL validés depuis le premier jour de pointage. (kpi_ reste inchangé : il sert aux scores d'équipe et aux primes.)
-    var mc = chiffres.moisCourant, k1 = b.kpi.mois[0].k1;
-    k1.n = mc.pointes; k1.t = mc.valides; k1.v = mc.valides ? Math.round(mc.pointes / mc.valides * 1000) / 10 : null;
   } catch (e) { b.kpi = null; }
   try {
     b.attente = lire_('Inventaires').filter(function (i) { return i.statut === 'en_cours'; }).map(function (i) {

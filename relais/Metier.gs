@@ -351,7 +351,7 @@ function cibleA_(hist, dateIso) {
 /** Une réception est « conforme » si le score de sa fiche est au moins de 70 % (choix de la direction, 20/12/2026). */
 var SEUIL_RECEPTION_CONFORME = 70;
 var KPI_DEF = [
-  { k: 'k1', nom: 'Taux de BL pointés', calcul: 'BL contrôlés ÷ BL du dépôt validés dans Odoo', iso: 'Couverture du contrôle à la sortie (PCS-LOG-01)' },
+  { k: 'k1', nom: 'Taux de BL pointés', calcul: 'BL contrôlés ÷ BL du dépôt validés dans Odoo depuis le premier jour de pointage', iso: 'Couverture du contrôle à la sortie (PCS-LOG-01)' },
   { k: 'k2', nom: 'Taux de BL conformes', calcul: 'BL conformes ÷ BL contrôlés', iso: 'Taux d\'erreur de préparation / livraison = 100 % − ce taux (EN-QUA-05, LOG)' },
   { k: 'k3', nom: 'Taux de scan', calcul: 'Unités scannées ÷ unités pointées (scan + à la main)', iso: 'Avancement de la pose des codes-barres' },
   { k: 'k4', nom: 'Taux de réceptions avec fiche', calcul: 'Fiches de réception ÷ réceptions du dépôt validées dans Odoo', iso: 'Couverture PRO-LOG-01' },
