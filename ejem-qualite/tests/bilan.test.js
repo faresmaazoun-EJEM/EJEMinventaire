@@ -85,3 +85,14 @@ test('rappels : un jour manqué est rattrapé, un envoi en échec est retenté',
   a.c.MailApp.sendEmail = envoyer; a.c.rappelsEcheances();
   assert.match(a.mails[0].subject, /J-57/); assert.equal(a.mails.length, 1);
 });
+
+test('formations : « Faite », « Efficace ? », « Annuler », et KPI RH avec les prénoms du relais', () => {
+  const a = appli('2027-03-10T07:30:00Z', () => ({ ok: true, achats: {}, rh: { prenoms: ['Jamel', 'Louay'], erreurs: ['Employés : essai'] } }));
+  const v = () => [...a.c.kpis_(false).liste.filter((k) => k.p === 'rh').map((k) => k.v)];
+  assert.deepEqual(v(), [null, null, 50]); assert.deepEqual([...a.c.kpis_(false).erreurs], ['Employés : essai']);
+  assert.throws(() => a.c.noterEfficacite('formation', 'oui'), /pas encore faite/);
+  a.c.marquerEcheance('formation', true); a.c.noterEfficacite('formation', 'non'); assert.deepEqual(v(), [100, 0, 50]);
+  assert.throws(() => a.c.noterEfficacite('formation', 'peut-être'));
+  a.c.noterEfficacite('formation', 'oui'); assert.deepEqual(v(), [100, 100, 50]);
+  a.c.marquerEcheance('formation', false); a.c.marquerEcheance('formation', true); assert.deepEqual(v(), [100, null, 50], '« Annuler » efface aussi le jugement');
+});

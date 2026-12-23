@@ -53,3 +53,14 @@ test('échéances : compteur, paliers J-60, J-30, J-15, cloche', () => {
   assert.equal(new Set(L.ECHEANCES.map((e) => e.k)).size, L.ECHEANCES.length);
   L.ECHEANCES.forEach((e) => assert.ok(L.PROCESSUS.some((p) => p.id === e.p)));
 });
+
+test('KPI RH : plan, efficacité et encadrement', () => {
+  const kpi = (faits, eff, jour, annee) => { const r = L.kpiRh_(L.formations_(L.echeances_(faits, jour), eff), ['Jamel', 'Houda', 'Louay', 'Riadh'], annee || 2027); return [r.rhPlan.v, r.rhEfficacite.v, r.rhEncadrement.v]; };
+  assert.deepEqual(kpi({}, {}, '2027-01-15'), [null, null, 75], 'pas encore due : à mesurer');
+  assert.deepEqual(kpi({}, {}, '2027-04-01'), [0, null, 75], 'date passée : 0 %');
+  assert.deepEqual(kpi({ formation: 'x' }, { formation: 'oui' }, '2027-02-01'), [100, 100, 75]);
+  assert.deepEqual(kpi({ formation: 'x' }, { formation: 'non' }, '2027-04-01'), [100, 0, 75]);
+  assert.deepEqual(kpi({ formation: 'x' }, { formation: 'oui' }, '2026-12-24', 2026), [null, null, 75], 'le plan 2027 ne compte pas en 2026');
+  assert.equal(L.kpiRh_([], undefined, 2027).rhEncadrement.v, null, 'Odoo illisible : à mesurer');
+  L.FORMATIONS.filter((f) => f.k).forEach((f) => assert.ok(L.ECHEANCES.some((e) => e.k === f.k), f.k));
+});

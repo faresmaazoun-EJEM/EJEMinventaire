@@ -193,6 +193,8 @@ function avant_(hist, k, mois) {
 }
 function kpis_(forcer, annee, moisVoulu) {
   var s = kpiStock_(forcer, annee, moisVoulu), hist = historique_(), mois = Utilities.formatDate(new Date(), TZ, 'yyyy-MM'), l = [];
+  var rhErr = (s.rh || {}).erreurs || [];
+  s.rh = kpiRh_(formationsDuJour_(), (s.rh || {}).prenoms, annee || Number(mois.slice(0, 4)));
   PROCESSUS.forEach(function (P) {
     P.kpi.forEach(function (d) {
       var x = (s[P.id === 'ach' ? 'achats' : P.id] || {})[d.k] || {}, v = x.v === undefined ? null : x.v, a = avant_(hist, d.k, mois);
@@ -201,7 +203,7 @@ function kpis_(forcer, annee, moisVoulu) {
     });
   });
   var ach = s.achats || {};
-  return { liste: l, mois: mois, historique: hist, erreur: s.erreur || '', erreurs: (ach.erreurs || []).concat((s.log || {}).erreurs || [], (s.com || {}).erreurs || []), alertesAnciennes: ach.alertesAnciennes || 0,
+  return { liste: l, mois: mois, historique: hist, erreur: s.erreur || '', erreurs: (ach.erreurs || []).concat((s.log || {}).erreurs || [], (s.com || {}).erreurs || [], rhErr), alertesAnciennes: ach.alertesAnciennes || 0,
     mesure_le: ach.calcule_le ? Utilities.formatDate(new Date(ach.calcule_le), TZ, 'dd/MM/yyyy HH:mm') : '' };
 }
 
@@ -209,12 +211,24 @@ function kpis_(forcer, annee, moisVoulu) {
 function lireJson_(cle) { return JSON.parse(props_().getProperty(cle) || '{}'); }
 function echeancesDuJour_() { return echeances_(lireJson_('ECHEANCES_FAITES'), Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd')); }
 
+function formationsDuJour_() { return formations_(echeancesDuJour_(), lireJson_('FORMATIONS_EFFICACES')); }
+
 /** Bouton « Fait » (fait = true) ou « Annuler » (false) d'une échéance : une action faite n'a plus de rappel. */
 function marquerEcheance(k, fait) {
   if (!ECHEANCES.some(function (e) { return e.k === k; })) throw new Error('Échéance introuvable');
   var f = lireJson_('ECHEANCES_FAITES');
-  if (fait) f[k] = maintenant_(); else delete f[k];
+  if (fait) f[k] = maintenant_();
+  else { delete f[k]; var x = lireJson_('FORMATIONS_EFFICACES'); delete x[k]; props_().setProperty('FORMATIONS_EFFICACES', JSON.stringify(x)); }
   props_().setProperty('ECHEANCES_FAITES', JSON.stringify(f));
+  return etat();
+}
+
+/** « Efficace ? Oui / Non » d'une formation faite ; vide = pas encore jugée. */
+function noterEfficacite(k, v) {
+  if (['oui', 'non', ''].indexOf(v) < 0 || !formationsDuJour_().some(function (f) { return f.k && f.k === k && f.fait; })) throw new Error('Formation introuvable ou pas encore faite');
+  var f = lireJson_('FORMATIONS_EFFICACES');
+  if (v) f[k] = v; else delete f[k];
+  props_().setProperty('FORMATIONS_EFFICACES', JSON.stringify(f));
   return etat();
 }
 
@@ -238,7 +252,7 @@ function rappelsEcheances() {
 /** Tout ce que l'écran affiche. */
 function etat(forcer) {
   var docs = lireDocs_().filter(function (d) { return d.statut !== 'remplace'; }), K = kpis_(forcer), ech = echeancesDuJour_();
-  return { processus: PROCESSUS, docs: docs, kpis: K, echeances: ech, notifs: notifications_(docs, K.liste, K.alertesAnciennes, ech), approbateur: APPROBATEUR };
+  return { processus: PROCESSUS, docs: docs, kpis: K, echeances: ech, formations: formationsDuJour_(), notifs: notifications_(docs, K.liste, K.alertesAnciennes, ech), approbateur: APPROBATEUR };
 }
 
 /** Le 1er du mois à 8 h : relève les valeurs du mois écoulé, puis envoie le bilan avec la variation. */

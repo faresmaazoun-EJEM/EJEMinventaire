@@ -33,7 +33,13 @@ var PROCESSUS = [
       { k: 'comResolues', court: 'Résolues', nom: 'Réclamations clients résolues', cible: 100, src: 'Odoo Assistance, hors tickets ouverts depuis moins de 30 jours' },
       { k: 'comSatisfaction', court: 'Satisfaction', nom: 'Satisfaction des clients', cible: 75, src: 'Odoo Sondages, enquête annuelle' }],
     docs: ['PCS-COM-01'], enr: [['Réclamations clients', 'Odoo Assistance', 'en service']] },
-  { id: 'rh', nom: 'Ressources humaines', code: 'PCS-GRH-01', pilote: 'Houda et Fares', kpi: [], docs: ['PCS-GRH-01', 'EN-RH-01'], enr: [] },
+  { id: 'rh', nom: 'Ressources humaines', code: 'PCS-GRH-01', pilote: 'Houda et Fares',
+    kpi: [
+      { k: 'rhPlan', court: 'Plan', nom: 'Plan de formation réalisé', cible: 100, src: 'EJEM Qualité, onglet Formations' },
+      { k: 'rhEfficacite', court: 'Efficacité', nom: 'Efficacité des formations', cible: 80, src: 'EJEM Qualité, onglet Formations' },
+      { k: 'rhEncadrement', court: 'Encadrement', nom: 'Taux d\'encadrement', cible: 35, src: 'Odoo Employés : direction et pilotes des processus' }],
+    docs: ['PCS-GRH-01', 'EN-RH-01'],
+    enr: [['Plan de formation', 'EJEM Qualité, onglet Formations', 'en service'], ['Feuilles de présence et attestations', 'Drive', 'à compléter']] },
   { id: 'haccp', nom: 'HACCP', code: 'PRO-LOG-02', pilote: 'Riadh Sassi', transverse: true, kpi: [],
     docs: ['MAN-HACCP-01', 'FOR-LOG-13', 'FOR-LOG-14'], enr: [['Contrôles HACCP du dépôt', 'EJEM Stock', 'en service'], ['Passages des prestataires', 'EJEM Stock', 'en service']] },
   { id: 'nc', nom: 'Non-conformités', code: 'FOR-MAN-01', pilote: 'Fares Maazoun', transverse: true, kpi: [],
@@ -48,6 +54,16 @@ var ECHEANCES = [
   { k: 'rappel', p: 'haccp', txt: 'Faire le premier exercice de rappel de produit', qui: 'Fares Maazoun', date: '2027-03-31' },
   { k: 'formation', p: 'haccp', txt: 'Faire la formation annuelle hygiène et HACCP et garder la feuille de présence', qui: 'Houda Tezi', date: '2027-03-31' }
 ];
+/**
+ * Plan de formation (Fares, 23/12/2026). k = celui de l'échéance : « Faite » ici et « Fait » dans le menu HACCP sont le même bouton.
+ * Sans k : formation faite avant l'appli, hors calcul. Une nouvelle année = une nouvelle ligne avec un nouveau k.
+ */
+var FORMATIONS = [
+  { k: 'formation', txt: 'Rappel hygiène et HACCP, et consignes incendie', pers: 'Équipe du dépôt (6 personnes) ; incendie pour les 3 arrivés après 2024', qui: 'Houda Tezi' },
+  { txt: 'Méthode HACCP', pers: 'Belkis Ibn Fraj', fait: '28/06/2025' },
+  { txt: 'Exigences de la norme ISO 9001', pers: 'Belkis Ibn Fraj', fait: '31/05/2025' },
+  { txt: 'Lutte contre l\'incendie', pers: 'Prévention Plus · 11 personnes', fait: '21/04/2024' }
+];
 var PALIERS = [15, 30, 60];   // e-mails de rappel à J-60, J-30 et J-15 (Fares, 22/12/2026)
 
 /** Échéances avec leur compteur. faits = { k: date du « Fait » } ; jour = « aaaa-MM-jj » à Tunis. */
@@ -56,6 +72,23 @@ function echeances_(faits, jour) {
     var j = Math.round((Date.parse(e.date) - Date.parse(jour)) / 86400000);
     return { k: e.k, p: e.p, txt: e.txt, qui: e.qui, date: e.date.split('-').reverse().join('/'), j: j, fait: faits[e.k] || '' };
   });
+}
+/** Plan de formation avec date limite, compteur et « Faite » pris dans les échéances ; efficaces = { k: 'oui' ou 'non' }. */
+function formations_(echeances, efficaces) {
+  return FORMATIONS.map(function (f) {
+    var e = echeances.filter(function (x) { return x.k === f.k; })[0] || {};
+    return { k: f.k || '', txt: f.txt, pers: f.pers, qui: f.qui || '', date: e.date || '', j: e.j, fait: f.fait || e.fait || '', efficace: (f.k && efficaces[f.k]) || '' };
+  });
+}
+function part_(n, t) { return { v: t ? Math.round(n / t * 1000) / 10 : null, n: n, t: t }; }
+/** Les 3 KPI RH. Une formation pas encore faite ne compte qu'une fois sa date passée. Encadrement : employés actifs qui pilotent un processus. */
+function kpiRh_(formations, prenoms, annee) {
+  var plan = formations.filter(function (f) { return f.k && f.date.slice(-4) === String(annee); }), faites = plan.filter(function (f) { return f.fait; }), jugees = faites.filter(function (f) { return f.efficace; });
+  var pilotes = {}, noms = prenoms || [];
+  PROCESSUS.forEach(function (P) { P.pilote.split(' et ').forEach(function (n) { pilotes[n.split(' ')[0]] = 1; }); });
+  return { rhPlan: part_(faites.length, plan.filter(function (f) { return f.fait || f.j < 0; }).length),
+    rhEfficacite: part_(jugees.filter(function (f) { return f.efficace === 'oui'; }).length, jugees.length),
+    rhEncadrement: part_(noms.filter(function (n) { return pilotes[n]; }).length, noms.length) };
 }
 function compteur_(j) { return j < 0 ? 'Retard de ' + -j + ' j' : j === 0 ? 'Aujourd\'hui' : 'J-' + j; }
 /** Palier de rappel atteint (60, 30 ou 15), 0 si trop tôt ou si la date est passée. Un jour manqué est rattrapé le lendemain. */
