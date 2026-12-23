@@ -9,13 +9,13 @@ var DOCS = [
  {id:'a1',code:'EN-QUA-05',version:'04',titre:'Tableau de bord des indicateurs',statut:'attente',depose_le:'21/12/2026 à 22h40',fichier_id:'F1',empreinte:'a41f9c0722be5d13'},
  {id:'a2',code:'PCS-ACH-01',version:'04',titre:'Fiche processus Achats',statut:'attente',depose_le:'21/12/2026 à 22h40',fichier_id:'F2',empreinte:'7be20d4ac915e360'},
  {id:'a3',code:'PRO-ACH-01',version:'01',titre:'Sélection et évaluation des fournisseurs',statut:'attente',depose_le:'21/12/2026 à 23h30',fichier_id:'F3',empreinte:'3c88f1a26e07b94d'}];
-var FAITS={};
+var FAITS={}, HIST=[['2026-12',[62.5,84.6,57,80]],['2027-01',[48,null,71,82.5]],['2027-02',[51,90,75,95.1]]].reduce(function(l,m){ return l.concat(['classesA','conformite','ponctualite','attestations'].map(function(c,i){ return {mois:m[0],kpi:c,valeur:m[1][i]}; })); },[]);
 function etatFaux(){ var ech=echeances_(FAITS,'2026-12-22'); var k=[{p:'ach',processus:'Achats',k:'classesA',nom:'Réceptions de fournisseurs classés A',cible:51,src:'EJEM Stock',v:62.5,n:250,t:400,etat:'atteint',avant:null,moisAvant:'',variation:null},
  {p:'ach',processus:'Achats',k:'conformite',nom:'Conformité des achats à la réception',cible:75,src:'EJEM Stock',v:null,etat:'vide',avant:null,moisAvant:'',variation:null},
  {p:'ach',processus:'Achats',k:'ponctualite',nom:"Livraisons fournisseurs à l'heure",cible:75,src:'Odoo',v:57,n:570,t:1000,etat:'sous',avant:60,moisAvant:'2026-11',variation:-3},
  {p:'ach',processus:'Achats',k:'attestations',nom:'Articles alimentaires en stock avec attestation sanitaire',cible:95,src:'Odoo',v:80,n:532,t:662,etat:'sous',avant:79.2,moisAvant:'2026-11',variation:0.8}];
  var d=DOCS.filter(function(x){return x.statut!=='remplace'});
- return {processus:PROCESSUS,docs:d,kpis:{liste:k,erreur:'',erreurs:[],alertesAnciennes:3,mesure_le:'22/12/2026 18:40'},echeances:ech,notifs:notifications_(d,k,3,ech),approbateur:'Jamel Maazoun'}; }
+ return {processus:PROCESSUS,docs:d,kpis:{liste:k,mois:'2027-03',historique:HIST,erreur:'',erreurs:[],alertesAnciennes:3,mesure_le:'22/12/2026 18:40'},echeances:ech,notifs:notifications_(d,k,3,ech),approbateur:'Jamel Maazoun'}; }
 var google={script:{run:(function(){ function R(){ this.ok=null; }
  R.prototype.withSuccessHandler=function(f){ var r=new R(); r.ok=f; return r; }; R.prototype.withFailureHandler=function(){ return this; };
  R.prototype.etat=function(){ var s=this; setTimeout(function(){ s.ok(etatFaux()); },0); };
@@ -39,7 +39,20 @@ var google={script:{run:(function(){ function R(){ this.ok=null; }
     if ((await p.textContent('#nb')) !== '4') erreurs.push(nom + ' : cloche = ' + await p.textContent('#nb'));
     await shot('1-achats-kpi');
     await p.click('#cloche'); if (!(await p.isVisible('#panneau'))) erreurs.push(nom + ' : panneau'); await shot('2-cloche'); await p.click('#cloche');
-    await p.click('[data-o="docs"]'); if ((await p.locator('.ligne').count()) !== 2) erreurs.push(nom + ' : 2 documents Achats'); await shot('3-achats-documents');
+    await p.click('[data-o="mois"]');
+    const lignes = async () => p.locator('.mois tbody tr').allInnerTexts();
+    let L12 = await lignes(); if (L12.length !== 13) erreurs.push(nom + ' : cible + 12 mois attendus');
+    if (!/↓ 48 %[\s\S]*à mesurer[\s\S]*↓ 71 %[\s\S]*↓ 82,5 %/.test(L12[1])) erreurs.push(nom + ' : janvier ' + L12[1]);
+    if (!/✓ 51 %[\s\S]*✓ 90 %[\s\S]*✓ 75 %[\s\S]*✓ 95,1 %/.test(L12[2])) erreurs.push(nom + ' : février ' + L12[2]);
+    if (!/en cours[\s\S]*✓ 62,5 %[\s\S]*à mesurer/.test(L12[3])) erreurs.push(nom + ' : mois en cours ' + L12[3]);
+    if (/%|—|mesurer/.test(L12[4])) erreurs.push(nom + ' : avril doit être vide ' + L12[4]);
+    if (await p.evaluate(() => document.documentElement.scrollWidth > innerWidth)) erreurs.push(nom + ' : page trop large');
+    if (await p.evaluate(() => { const d = document.querySelector('.defile'); return d.scrollWidth > d.clientWidth; })) erreurs.push(nom + ' : colonne KPI coupée');
+    await shot('10-kpi-par-mois');
+    await p.click('[data-an="2026"]'); L12 = await lignes(); if (!/—/.test(L12[11]) || !/✓ 84,6 %/.test(L12[12])) erreurs.push(nom + ' : année 2026 ' + L12[12]);
+    await p.click('[data-p="dir"]'); if ((await p.locator('[data-o="mois"]').count())) erreurs.push(nom + ' : pas de KPI par mois en Direction');
+    await p.click('[data-o="docs"]'); if (!/EN-QUA-03/.test(await p.textContent('.liste'))) erreurs.push(nom + ' : registre des risques en Direction'); await shot('11-direction-documents');
+    await p.click('[data-p="ach"]'); await p.click('[data-o="docs"]'); if ((await p.locator('.ligne').count()) !== 2) erreurs.push(nom + ' : 2 documents Achats'); await shot('3-achats-documents');
     await p.click('[data-o="enr"]'); await p.click('[data-p="rh"]'); if (!(await p.isVisible('.vide-bloc'))) erreurs.push(nom + ' : RH à remplir');
     if (!/J-99 · 5 à faire/.test(await p.textContent('[data-p="haccp"]'))) erreurs.push(nom + ' : compteur du menu HACCP');
     await p.click('[data-p="haccp"]'); if ((await p.locator('[data-ech]').count()) !== 5) erreurs.push(nom + ' : 5 échéances'); await shot('8-echeances');

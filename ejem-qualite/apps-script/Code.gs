@@ -201,7 +201,7 @@ function kpis_(forcer, annee) {
     });
   });
   var ach = s.achats || {};
-  return { liste: l, erreur: s.erreur || '', erreurs: ach.erreurs || [], alertesAnciennes: ach.alertesAnciennes || 0,
+  return { liste: l, mois: mois, historique: hist, erreur: s.erreur || '', erreurs: ach.erreurs || [], alertesAnciennes: ach.alertesAnciennes || 0,
     mesure_le: ach.calcule_le ? Utilities.formatDate(new Date(ach.calcule_le), TZ, 'dd/MM/yyyy HH:mm') : '' };
 }
 
