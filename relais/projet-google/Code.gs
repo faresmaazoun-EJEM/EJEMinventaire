@@ -1938,6 +1938,7 @@ function bilanSecours(maintenant) {
   if (Utilities.formatDate(now, TZ, 'u') !== '7' && Utilities.formatDate(now, TZ, 'HHmm') >= ('' + BILAN_HEURE + BILAN_MINUTE) &&
       (!dernier || Utilities.formatDate(new Date(dernier), TZ, 'yyyy-MM-dd') !== jour)) res = bilanSoir(now);
   programmerBilan_(now);
+  try { noterDates_(now); } catch (e) { /* EJEM Qualité : rattrapé demain à 7 h */ }
   return res;
 }
 
@@ -3449,6 +3450,8 @@ function haccpQuotidien(maintenant) {
   try { lacTourAccueil_(); } catch (e) { /* refait à la première ouverture */ }
   // Entretien : les connexions expirées sortent de l'onglet « Sessions », lu à chaque appel.
   try { purgerSessions_(); } catch (e) { /* refait demain */ }
+  // EJEM Qualité : date annoncée au client des nouveaux BL (Qualite.gs), aussi notée le soir par bilanSecours.
+  try { noterDates_(now); } catch (e) { /* rattrapé au prochain passage */ }
   return fait;
 }
 
@@ -5642,26 +5645,22 @@ function kpiLogistique_(annee, mois, conformite, maintenant) {
 }
 
 /**
- * Première date annoncée au client, par BL (Fares, 23/12/2026) : « Date planifiée » de la fin de la saisie (10 min après la création, fautes de frappe
- * comprises), sinon le premier changement, sinon le jour de création. bls : BL livrés après leur jour de création. → { id du BL : 'aaaa-MM-jj' }
+ * Date annoncée au client (Fares, 23/12/2026) : la première « Date planifiée » du BL, notée ici le soir de sa création, puis à 7 h, avant qu'elle soit repoussée.
+ * Odoo garde l'historique de cette date mais ne le montre qu'aux administrateurs : le compte du relais ne peut pas le lire. Une ligne par BL, jamais modifiée.
  */
-function premieresDates_(bls) {
-  var chg = {}, bl = {}, r = {};
-  bls.forEach(function (b) { bl[b.id] = b; });
-  parPaquets_(bls.map(function (b) { return b.id; }), 500, function (ids) {
-    var msg = odoo_('mail.message', 'search_read', [[['model', '=', 'stock.picking'], ['res_id', 'in', ids], ['tracking_value_ids.field_id.name', '=', 'scheduled_date']]], { fields: ['res_id', 'date'] }), parId = {};
-    msg.forEach(function (m) { parId[m.id] = m; });
-    parPaquets_(msg.map(function (m) { return m.id; }), 500, function (mids) {
-      return odoo_('mail.tracking.value', 'search_read', [[['mail_message_id', 'in', mids], ['field_id.name', '=', 'scheduled_date'], ['new_value_datetime', '!=', false]]], { fields: ['mail_message_id', 'new_value_datetime'] });
-    }).forEach(function (v) { var m = parId[v.mail_message_id[0]]; (chg[m.res_id] = chg[m.res_id] || []).push({ id: v.id, le: m.date, date: v.new_value_datetime }); });
-    return [];
+ONGLETS.DatesBL = ['bl', 'nom', 'cree', 'annonce', 'note_le'];
+function noterDates_(maintenant) {
+  var t0 = maintenant ? new Date(maintenant).getTime() : Date.now(), deja = {}, l = lire_('DatesBL');
+  l.forEach(function (x) { deja[x.bl] = true; });
+  // Au tout premier passage : seulement les BL du jour, les plus anciens ont pu être repoussés. Ensuite 10 jours, pour rattraper une panne.
+  var depuis = l.length ? t0 - 10 * 86400000 : new Date(jourTunis_(new Date(t0).toISOString()) + 'T00:00:00+01:00').getTime();
+  var neufs = odoo_('stock.picking', 'search_read', [domaineBL_().concat([['sale_id', '!=', false], ['create_date', '>=', utcOdoo_(depuis)]])], { fields: ['name', 'create_date', 'scheduled_date'], order: 'id asc' })
+    .filter(function (b) { return !deja[b.id] && b.scheduled_date; });
+  neufs.forEach(function (b) {
+    var cree = jourTunis_(b.create_date.slice(0, 19)), j = jourTunis_(b.scheduled_date);
+    ajouter_('DatesBL', { bl: b.id, nom: b.name, cree: cree, annonce: j < cree ? cree : j, note_le: new Date(t0).toISOString() });
   });
-  bls.forEach(function (b) {
-    var l = (chg[b.id] || []).sort(function (x, y) { return x.id - y.id; }), cree = jourTunis_(b.create_date.slice(0, 19)), fin = new Date(isoOdoo_(b.create_date.slice(0, 19))).getTime() + 600000;
-    var saisie = l.filter(function (c) { return new Date(isoOdoo_(c.le)).getTime() < fin; }), c = saisie.length ? saisie[saisie.length - 1] : l[0], j = c ? jourTunis_(c.date) : cree;
-    r[b.id] = j < cree ? cree : j;
-  });
-  return r;
+  return neufs.length;
 }
 
 /** Les 3 indicateurs Commercial d'EN-QUA-05 (Fares, 23/12/2026), depuis le 1er janvier. Une valeur illisible reste à null et l'erreur est notée. */
@@ -5670,21 +5669,25 @@ function kpiCommercial_(annee, maintenant) {
   var per = function (c) { return [[c, '>=', utcOdoo_(P.debut)], [c, '<', utcOdoo_(P.fin)]]; }, tk = null;
   try { tk = odoo_('helpdesk.ticket', 'search_read', [[['create_date', '<', utcOdoo_(P.fin)], '|', ['create_date', '>=', utcOdoo_(P.debut)], ['close_date', '=', false]]], { fields: ['create_date', 'close_date'] }); }
   catch (e) { erreurs.push('Réclamations clients : ' + e.message); }
-  // 1. Commandes du dépôt : livrées en un seul BL, au plus tard à la première date annoncée, moins les réclamations de l'année.
+  // 1. Commandes du dépôt : livrées en un seul BL, au plus tard à la date annoncée, moins les réclamations. Compte à partir du premier BL noté.
   // shortcut: un ticket n'est pas relié à sa commande dans Odoo, il est donc retiré du total ; à relier si le champ « Commande client » est un jour rempli.
   r.comConformes = vide();
   if (tk) try {
-    var bls = odoo_('stock.picking', 'search_read', [domaineBL_().concat([['state', '=', 'done'], ['sale_id', '!=', false]], per('date_done'))], { fields: ['sale_id', 'backorder_id', 'create_date', 'date_done'] });
-    var reste = odoo_('stock.picking', 'search_read', [domaineBL_().concat([['state', '!=', 'done'], ['sale_id', '!=', false], ['backorder_id', '!=', false]])], { fields: ['sale_id'] });
-    var suivis = bls.filter(function (b) { return jourTunis_(b.date_done) > jourTunis_(b.create_date.slice(0, 19)); }), prem = premieresDates_(suivis), cmd = {};
-    bls.forEach(function (b) {
-      var k = b.sale_id[0], bon = !b.backorder_id && cmd[k] === undefined && !(prem[b.id] && jourTunis_(b.date_done) > prem[b.id]);
-      cmd[k] = bon;
-    });
-    reste.forEach(function (b) { if (cmd[b.sale_id[0]] !== undefined) cmd[b.sale_id[0]] = false; });
-    var t = Object.keys(cmd).length, rec = tk.filter(function (x) { return x.create_date >= utcOdoo_(P.debut); }).length;
-    var n = Math.max(0, Object.keys(cmd).filter(function (k) { return cmd[k]; }).length - rec);
-    r.comConformes = { v: pct1_(n, t), n: n, t: t };
+    var ann = {}, debut = '';
+    lire_('DatesBL').forEach(function (x) { ann[x.bl] = x.annonce; if (!debut || x.cree < debut) debut = x.cree; });
+    if (debut) {
+      var dom = function (l) { return domaineBL_().concat([['sale_id', '!=', false]], l); }, cmd = {}, jour = function (d) { return jourTunis_(d.slice(0, 19)); };
+      odoo_('stock.picking', 'search_read', [dom([['state', '=', 'done']].concat(per('date_done')))], { fields: ['sale_id', 'backorder_id', 'create_date', 'date_done'] }).forEach(function (b) {
+        var k = b.sale_id[0], cree = jour(b.create_date);
+        if (cree < debut) { cmd[k] = null; return; }
+        if (cmd[k] === null) return;
+        cmd[k] = cmd[k] === undefined && !b.backorder_id && jour(b.date_done) <= (ann[b.id] || cree);
+      });
+      odoo_('stock.picking', 'search_read', [dom([['state', '!=', 'done'], ['backorder_id', '!=', false]])], { fields: ['sale_id'] }).forEach(function (b) { if (cmd[b.sale_id[0]]) cmd[b.sale_id[0]] = false; });
+      var ids = Object.keys(cmd).filter(function (k) { return cmd[k] !== null; }), rec = tk.filter(function (x) { return x.create_date >= utcOdoo_(P.debut) && jour(x.create_date) >= debut; }).length;
+      var n = Math.max(0, ids.filter(function (k) { return cmd[k]; }).length - rec);
+      r.comConformes = { v: pct1_(n, ids.length), n: n, t: ids.length };
+    }
   } catch (e) { erreurs.push('Commandes livrées conformes : ' + e.message); }
   // 2. Réclamations résolues : un ticket encore ouvert compte seulement après 30 jours.
   var lim = utcOdoo_(P.jusqua - 30 * 86400000), comptes = (tk || []).filter(function (x) { return x.close_date || x.create_date < lim; }), clos = comptes.filter(function (x) { return x.close_date; }).length;

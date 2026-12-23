@@ -132,7 +132,7 @@ function odooFictif() {
     }
     if (model === 'product.product') return args[0].filter((id) => o.produits[id]).map((id) => ({ id, uom_id: [1, 'Unité(s)'], product_tmpl_id: [id, 'T'], type: 'consu', ...o.produits[id] }));
     if (model === 'stock.picking' && method === 'search_count') return o.blAnnee === undefined ? 0 : o.blAnnee;
-    if (model === 'stock.picking' && dom.some((t) => t[0] === 'sale_id')) return (o.blCommandes || []).filter((x) => filtre(x, dom.filter((t) => ['state', 'date_done', 'backorder_id'].includes(t[0]))));
+    if (model === 'stock.picking' && dom.some((t) => t[0] === 'sale_id')) return (o.blCommandes || []).filter((x) => filtre(x, dom.filter((t) => ['state', 'date_done', 'backorder_id', 'create_date'].includes(t[0]))));
     if (model === 'stock.picking') {
       const co = dom.find((t) => t[1] === 'child_of' && Array.isArray(t[2]));
       return o.pickings.filter((p) => filtre(p, dom.filter((t) => !String(t[0]).includes('.') && t !== co)) &&
@@ -157,8 +157,6 @@ function odooFictif() {
     if (model === 'quality.reason') return (o.causesAlerte || []).filter((x) => dom[0][2].includes(x.name));
     if (model === 'quality.alert' && method === 'search_read' && dom[0][0] === 'create_date') { if (o.pasAlertes) throw new Error('Accès refusé'); return (o.alertesLog || []).filter((a) => filtre(a, dom)); }
     if (model === 'helpdesk.ticket' && dom.includes('|')) { if (o.pasTickets) throw new Error('Accès refusé'); const deb = dom[2][2]; return (o.tickets || []).filter((x) => x.create_date < dom[0][2] && (x.create_date >= deb || !x.close_date)); }
-    if (model === 'mail.message') return (o.messages || []).filter((x) => filtre(x, dom.filter((t) => t[0] === 'res_id')));
-    if (model === 'mail.tracking.value') return (o.suivis || []).filter((x) => dom[0][2].includes(x.mail_message_id[0]));
     if (model === 'rating.rating') return (o.notes || []).filter((x) => filtre(x, dom.filter((t) => t[0] === 'create_date')));
     if (model === 'helpdesk.ticket') return (o.tickets || []).filter((x) => filtre(x, dom.filter((t) => t[0] === 'create_date')) && x.tags.some((t) => dom.find((d) => d[0] === 'tag_ids.name')[2].includes(t)));
     if (model === 'quality.alert' && method === 'search_read') { if (o.pasAlertes) throw new Error('Accès refusé'); return (o.alertesQualite || []).filter((a) => dom[0][2].includes(a.reason_id)); }

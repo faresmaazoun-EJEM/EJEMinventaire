@@ -737,6 +737,8 @@ function haccpQuotidien(maintenant) {
   try { lacTourAccueil_(); } catch (e) { /* refait à la première ouverture */ }
   // Entretien : les connexions expirées sortent de l'onglet « Sessions », lu à chaque appel.
   try { purgerSessions_(); } catch (e) { /* refait demain */ }
+  // EJEM Qualité : date annoncée au client des nouveaux BL (Qualite.gs), aussi notée le soir par bilanSecours.
+  try { noterDates_(now); } catch (e) { /* rattrapé au prochain passage */ }
   return fait;
 }
 
