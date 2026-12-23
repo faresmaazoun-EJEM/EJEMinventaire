@@ -2100,6 +2100,8 @@ function alertesBilan_(r) {
 
 /* ===================== Mise en page ===================== */
 
+// Sans print-color-adjust, le PDF de Google supprime les couleurs de fond : les graphiques disparaissent.
+var CSS_PDF_BILAN_ = '*{-webkit-print-color-adjust:exact;print-color-adjust:exact}.bloc{page-break-inside:avoid}h2{page-break-after:avoid}.bl{white-space:nowrap}';
 function pcB_(n, t) { return t ? Math.round(n / t * 100) : null; }
 function txtPc_(x) { return x === null || x === undefined ? '–' : x + ' %'; }
 function tabB_(c, s) { return '<table cellpadding="0" cellspacing="0" style="width:100%;border-collapse:collapse;' + (s || '') + '">' + c + '</table>'; }
@@ -2169,26 +2171,26 @@ function htmlBilan_(b, pdf) {
       carteB_('Pointage manuel', part(p, 'main'), p.main + ' BL sans aucun scan', part(m, 'main'), -1) + '</tr>') +
     titreB_('Comment les BL ont été pointés') + barreB_('Aujourd\'hui', p) + barreB_(nomMois.charAt(0).toUpperCase() + nomMois.slice(1), m) +
     '<p style="margin:8px 0 0;font-size:13px;color:' + COUL_B_.doux + '">Automatique : tout est scanné. Mixte : scan et saisie à la main. Manuel : rien n\'est scanné.</p>' +
-    titreB_('Tendance mois par mois', 'Part de chaque mode sur les BL pointés. Le chiffre au-dessus est la part automatique.') +
+    '<div class="bloc">' + titreB_('Tendance mois par mois', 'Part de chaque mode sur les BL pointés. Le chiffre au-dessus est la part automatique.') +
     colonnesB_(c.mois.map(function (x) { return { nom: nomM(x), haut: txtPc_(part(x.v, 'scan')), parts: x.v.n ? MODES_BL_.map(function (k) { return [COUL_B_[k], x.v[k] / x.v.n * 100]; }) : null }; }), 100) + '<div style="height:14px"></div>' +
-    detailB_(cols, [['BL pointés', c.mois.map(function (x) { return txtPc_(pcB_(x.v.pointes, x.v.valides)); })], ['BL conformes', c.mois.map(function (x) { return txtPc_(pcB_(x.v.ok, x.v.n)); })]]) +
+    detailB_(cols, [['BL pointés', c.mois.map(function (x) { return txtPc_(pcB_(x.v.pointes, x.v.valides)); })], ['BL conformes', c.mois.map(function (x) { return txtPc_(pcB_(x.v.ok, x.v.n)); })]]) + '</div><div class="bloc">' +
     titreB_('Jour par jour', 'Nombre de BL sur les ' + BILAN_JOURS + ' derniers jours d\'activité') +
     colonnesB_(c.jours.map(function (x) { return { nom: x.jour.slice(8), haut: x.v.scan + x.v.mixte + x.v.main + x.v.sans, parts: ['sans'].concat(MODES_BL_).map(function (k) { return [COUL_B_[k], x.v[k]]; }) }; }), maxJ) +
-    '<p style="margin:8px 0 0;font-size:13px;color:' + COUL_B_.doux + '">' + [['sans', 'Pas pointé']].concat(MODES_BL_.map(function (k) { return [k, NOM_MODE_[k]]; })).map(function (x) { return '<span style="white-space:nowrap;margin-right:14px">' + carreB_(COUL_B_[x[0]]) + x[1] + '</span>'; }).join(' ') + '</p>' +
+    '<p style="margin:8px 0 0;font-size:13px;color:' + COUL_B_.doux + '">' + [['sans', 'Pas pointé']].concat(MODES_BL_.map(function (k) { return [k, NOM_MODE_[k]]; })).map(function (x) { return '<span style="white-space:nowrap;margin-right:14px">' + carreB_(COUL_B_[x[0]]) + x[1] + '</span>'; }).join(' ') + '</p></div>' +
     (c.sansCode.length ? titreB_('Codes carton à créer en premier', 'Articles les plus souvent pointés à la main en ' + nomMois + ', sans code carton dans Odoo') +
       detailB_([['Article', function (a) { return '<b style="word-break:break-word">' + esc_(a.ref) + '</b><br><span style="color:' + COUL_B_.doux + ';font-size:13px">' + esc_(String(a.nom).split(/ — | · /)[0]) + '</span>'; }], ['Fois', function (a) { return '<b>' + a.fois + '</b>'; }]], c.sansCode) : '');
   var nonConf = c.controles.some(function (l) { return l.statut !== 'conforme'; });
   var bas = '<div style="border-top:3px solid ' + COUL_B_.prune + ';margin-top:32px"></div>' +
     (c.sans.length ? titreB_('Détail : BL sans pointage (' + c.sans.length + ')') + detailB_([['BL', function (l) { return l.interne ? esc_(l.bl) : '<b>' + esc_(l.bl) + '</b>'; }], ['Client', function (l) { return esc_(l.client); }], ['Validé le', function (l) { return dateFr_(l.date); }]], c.sans) : '') +
     (c.controles.length ? titreB_('Détail : BL pointés (' + c.controles.length + ')', (nonConf ? '' : 'Tous conformes. ') + '« À la main » = lignes tapées sans scan') +
-      detailB_([['BL', function (l) { return esc_(l.bl) + '<br><span style="color:' + COUL_B_.doux + ';font-size:13px">' + dateFr_(l.fin).slice(-5) + '</span>'; }], ['Client', function (l) { return esc_(l.client); }], ['Par', function (l) { return esc_(String(l.nom).split(' ')[0]); }],
+      detailB_([['BL', function (l) { return '<span class="bl">' + esc_(l.bl) + '</span><br><span style="color:' + COUL_B_.doux + ';font-size:13px">' + dateFr_(l.fin).slice(-5) + '</span>'; }], ['Client', function (l) { return esc_(l.client); }], ['Par', function (l) { return esc_(String(l.nom).split(' ')[0]); }],
         ['Mode', function (l) { return '<span style="white-space:nowrap">' + carreB_(COUL_B_[l.m]) + NOM_MODE_[l.m] + '</span>'; }], ['À la main', function (l) { return l.nMain ? l.nMain + ' / ' + l.lignes.length : '–'; }]].concat(nonConf ? [['Résultat', function (l) { return l.statut === 'conforme' ? 'Conforme' : '<b style="color:' + COUL_B_.rouge + '">Non conforme</b><br>' + esc_(l.motif); }]] : []), c.controles) : '') +
     (c.controles.length || c.sans.length ? '' : '<p>Aucun BL validé ni contrôlé sur la période.</p>') +
     (b.stats.top.length ? titreB_('Articles les plus souvent en écart (30 jours)') + detailB_([['Article', function (a) { return '<b>' + esc_(a.ref) + '</b> ' + esc_(a.nom); }], ['Fois', function (a) { return a.fois; }]], b.stats.top) : '') +
     ((b.attente || []).length ? titreB_('Inventaires non terminés (' + b.attente.length + ')') + detailB_([['Emplacement', function (l) { return esc_(l.emp) + (l.mode === 'reel' ? '' : ' (essai)'); }], ['Commencé le', function (l) { return dateFr_(l.debut); }], ['Zones finies', function (l) { return l.finies + ' / ' + l.total; }],
       ['État', function (l) { return l.finies === l.total ? 'En attente d\'envoi (Terminer non fait)' : 'Comptage en cours'; }]], b.attente) : '') +
     htmlKpi_(b.kpi) + alerteCle_();
-  return '<html><head><meta charset="utf-8"><style>' + (pdf ? stylePdf_('bilan', '', essai_()) + 'body{color:' + COUL_B_.encre + '}' : '') + '</style></head><body>' +
+  return '<html><head><meta charset="utf-8"><style>' + (pdf ? stylePdf_('bilan', '', essai_()) + 'body{color:' + COUL_B_.encre + '}' + CSS_PDF_BILAN_ : '') + '</style></head><body>' +
     '<div style="' + (pdf ? '' : 'max-width:680px;margin:0 auto;') + 'font-family:Arial,sans-serif;line-height:1.45;color:' + COUL_B_.encre + '">' + (pdf ? bandeauEssai_(essai_()) : '') + haut + bas + '</div></body></html>';
 }
 
