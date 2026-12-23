@@ -108,6 +108,7 @@ function actionLac_(m, a, q) {
   if (a === 'accueil') return accueilDe_(m);
   if (a === 'verifier') return verifier_(m, q);
   if (a === 'photo') return photo_(q.pid);
+  if (a === 'photos') return photos_(q.pids);
   if (a === 'lac_ref') return lacRef_();
   if (a === 'lac_ouvrir') return lacOuvrir_(m, q);
   if (a === 'lac_sauver') return lacSauver_(m, q);
