@@ -697,6 +697,8 @@ test('KPI : 6 indicateurs du mois, cibles datées modifiables dans l\'admin', ()
   assert.equal(r.def.length, 7);
   assert.deepEqual([r.mois[0].k7.v, r.mois[0].k7.n], [100, 1], 'score moyen des fiches');
   assert.deepEqual([m.k1.n, m.k1.t, m.k1.v, m.k1.cible], [1, 2, 50, 50], '1 BL pointé sur 2 validés (le Lac exclu)');
+  g.odoo.pickings.push({ ...g.odoo.pickings.find((p) => p.id === 500), id: 599, name: 'SH-AVANT', date_done: new Date(Date.now() - 3 * 86400000).toISOString().replace('T', ' ').slice(0, 19) });
+  assert.equal(g.kpi_(2).mois.reduce((t, x) => t + x.k1.t, 0), 2, 'BL sorti avant le premier jour de pointage : pas compté');
   assert.deepEqual([m.k2.n, m.k2.t], [1, 1]);
   assert.equal(m.k3.v, Math.round(2400 / 3400 * 1000) / 10);
   assert.deepEqual([m.k4.n, m.k4.t, m.k4.v], [1, 2, 50]);

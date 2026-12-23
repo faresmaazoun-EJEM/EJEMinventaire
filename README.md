@@ -35,3 +35,5 @@ Réception fournisseur : fiche **FOR-LOG-02 v08** (20/12/2026) : fournisseur →
 ## Bilan du pointage BL (mail de 16 h 55, FOR-LOG-12)
 
 Code : `relais/Bilan.gs` (chiffres et mise en page), envoi dans `relais/Controle.gs` (`bilanSoir`). Alertes, indicateurs et graphiques en haut, détail en bas. Graphiques en tableaux HTML : Gmail n'affiche ni SVG ni script. Tests : `tests/relais.test.js`.
+
+Le taux de BL pointés (k1 : bilan, admin, scores, prime stock) ne compte que les BL validés depuis le tout premier jour de pointage (`kpi_` dans `relais/Kpi.gs`).

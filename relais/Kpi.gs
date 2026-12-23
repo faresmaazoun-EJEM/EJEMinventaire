@@ -19,15 +19,15 @@ function cibles_() { try { return JSON.parse(reglage_('kpi_cibles', '{}')) || {}
 function kpi_(n, maintenant) {
   var mois = derniersMois_(n || 6, maintenant), debut = utcOdoo_(new Date(mois[mois.length - 1] + '-01T00:00:00Z').getTime() - 86400000);
   var parMois = {}; mois.forEach(function (m) { parMois[m] = { bl: [], rec: 0, fiches: 0, scores: [] }; });
-  var erreurs = [];
+  // Les BL sortis avant le tout premier jour de pointage ne comptent pas : l'outil n'existait pas encore.
+  var erreurs = [], ctl = derniersControles_(), premier = debutPointage_(ctl);
   try {
     odoo_('stock.picking', 'search_read', [domaineBL_().concat([['state', '=', 'done'], ['date_done', '>=', debut]])], { fields: ['date_done'] })
-      .forEach(function (p) { var m = parMois[moisDe_(isoOdoo_(p.date_done))]; if (m) m.bl.push({ id: p.id }); });
+      .forEach(function (p) { var iso = isoOdoo_(p.date_done), m = parMois[moisDe_(iso)]; if (m && jourBilan_(iso) >= premier) m.bl.push({ id: p.id }); });
     odoo_('stock.picking', 'search_read', [[['picking_type_id', '=', TYPE_RECEPTION_DEPOT], ['state', '=', 'done'], ['date_done', '>=', debut]]], { fields: ['date_done'] })
       .forEach(function (p) { var m = parMois[moisDe_(isoOdoo_(p.date_done))]; if (m) m.rec++; });
   } catch (e) { erreurs.push('Odoo : ' + e.message); }
   lire_('Receptions').forEach(function (r) { var m = parMois[moisDe_(r.fin)]; if (m) { m.fiches++; if (r.score !== '' && r.score !== undefined) m.scores.push(Number(r.score)); } });
-  var ctl = derniersControles_();
   var controles = Object.keys(ctl).map(function (k) { var c = ctl[k]; return { bl_id: Number(c.bl_id), statut: c.statut, fin: c.fin, lignes: JSON.parse(c.lignes || '[]'), mois: moisDe_(c.fin) }; });
   var couverture = null;
   try { couverture = couvertureInventaire_(); } catch (e) { erreurs.push('Couverture inventaire : ' + e.message); }
