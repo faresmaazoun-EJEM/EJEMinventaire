@@ -2150,9 +2150,9 @@ function barreB_(titre, x) {
 function colonnesB_(l, max) {
   var H = 120;
   return tabB_('<tr>' + l.map(function (x) {
-    return '<td align="center" valign="bottom" style="border:0;border-bottom:1px solid #b9b2b8;padding:0 2px;height:' + (H + 22) + 'px;vertical-align:bottom">' + (x.parts ? '<div style="font-size:13px;font-weight:bold;padding-bottom:3px;white-space:nowrap">' + x.haut + '</div>' +
+    return '<td align="center" valign="bottom" style="text-align:center;border:0;border-bottom:1px solid #b9b2b8;padding:0 2px;height:' + (H + 22) + 'px;vertical-align:bottom">' + (x.parts ? '<div style="font-size:13px;font-weight:bold;padding-bottom:3px;white-space:nowrap">' + x.haut + '</div>' +
       x.parts.filter(function (p) { return p[1]; }).map(function (p) { return '<div style="height:' + Math.max(3, Math.round(p[1] / max * H)) + 'px;background:' + p[0] + ';border-top:2px solid #fff;max-width:46px;margin:0 auto;font-size:1px;line-height:1px">&nbsp;</div>'; }).join('') : '') + '</td>';
-  }).join('') + '</tr><tr>' + l.map(function (x) { return '<td align="center" style="border:0;padding:5px 0 0;font-size:13px;color:' + (x.parts ? COUL_B_.encre : '#8d868b') + '">' + x.nom + '</td>'; }).join('') + '</tr>', 'table-layout:fixed');
+  }).join('') + '</tr><tr>' + l.map(function (x) { return '<td align="center" style="text-align:center;border:0;padding:5px 0 0;font-size:13px;color:' + (x.parts ? COUL_B_.encre : '#8d868b') + '">' + x.nom + '</td>'; }).join('') + '</tr>', 'table-layout:fixed');
 }
 
 function htmlBilan_(b, pdf) {
