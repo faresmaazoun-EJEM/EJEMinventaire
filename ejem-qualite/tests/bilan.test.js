@@ -42,6 +42,12 @@ test('KPI Logistique : le bilan du 1er février demande les photos de janvier, e
   assert.match(a.c.notifications_([], k.liste, 0).map((n) => n.txt).join(), /au-dessus du maximum de 0,5 %/);
 });
 
+test('KPI Commercial : valeurs, note pour information et erreurs du relais arrivent à l\'écran', () => {
+  const a = appli('2027-02-01T07:00:00Z', () => ({ ok: true, achats: {}, com: { comConformes: { v: 96, n: 96, t: 100 }, comResolues: { v: 90, n: 9, t: 10 }, comSatisfaction: { v: null, n: 0, t: 0, note: 'Pour information : essai.' }, erreurs: ['Tickets : essai'] } }));
+  const k = a.c.kpis_(false), l = k.liste.filter((x) => x.p === 'com');
+  assert.deepEqual([...l.map((x) => x.etat)], ['atteint', 'sous', 'vide']); assert.equal(l[2].note, 'Pour information : essai.'); assert.deepEqual([...k.erreurs], ['Tickets : essai']);
+});
+
 test('l\'écran du 1er janvier reste sur la nouvelle année, sans reprendre le cache du bilan', () => {
   const a = appli('2027-01-01T07:00:00Z', stock); a.c.bilanMensuel();
   assert.equal(a.c.kpis_(false).liste.find((k) => k.k === 'conformite').v, null);

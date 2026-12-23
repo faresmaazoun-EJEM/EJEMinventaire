@@ -196,12 +196,12 @@ function kpis_(forcer, annee, moisVoulu) {
   PROCESSUS.forEach(function (P) {
     P.kpi.forEach(function (d) {
       var x = (s[P.id === 'ach' ? 'achats' : P.id] || {})[d.k] || {}, v = x.v === undefined ? null : x.v, a = avant_(hist, d.k, mois);
-      l.push({ p: P.id, processus: P.nom, k: d.k, nom: d.nom, cible: d.cible, max: !!d.max, u: d.u, src: d.src, v: v, n: x.n, t: x.t,
+      l.push({ p: P.id, processus: P.nom, k: d.k, nom: d.nom, cible: d.cible, max: !!d.max, u: d.u, src: d.src, v: v, n: x.n, t: x.t, note: x.note || '',
         etat: etatKpi_(v, d.cible, d.max), avant: a ? a.valeur : null, moisAvant: a ? a.mois : '', variation: variation_(v, a ? a.valeur : null) });
     });
   });
   var ach = s.achats || {};
-  return { liste: l, mois: mois, historique: hist, erreur: s.erreur || '', erreurs: (ach.erreurs || []).concat((s.log || {}).erreurs || []), alertesAnciennes: ach.alertesAnciennes || 0,
+  return { liste: l, mois: mois, historique: hist, erreur: s.erreur || '', erreurs: (ach.erreurs || []).concat((s.log || {}).erreurs || [], (s.com || {}).erreurs || []), alertesAnciennes: ach.alertesAnciennes || 0,
     mesure_le: ach.calcule_le ? Utilities.formatDate(new Date(ach.calcule_le), TZ, 'dd/MM/yyyy HH:mm') : '' };
 }
 
