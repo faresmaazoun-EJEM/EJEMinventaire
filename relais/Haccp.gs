@@ -732,6 +732,8 @@ function haccpQuotidien(maintenant) {
   try { if (rattacherNuit_().length) fait.push('rattachement'); } catch (e) { /* on réessaie demain */ }
   // Lac : la liste des produits à compter est prête avant l'ouverture du magasin.
   try { lacTourAccueil_(); } catch (e) { /* refait à la première ouverture */ }
+  // Entretien : les connexions expirées sortent de l'onglet « Sessions », lu à chaque appel.
+  try { purgerSessions_(); } catch (e) { /* refait demain */ }
   return fait;
 }
 

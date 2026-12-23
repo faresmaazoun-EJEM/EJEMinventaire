@@ -173,6 +173,7 @@ function odooFictif() {
 function google() {
   const feuilles = {}, props = { ODOO_URL: 'https://odoo.test', ODOO_DB: 'db', ODOO_LOGIN: 'depot', ODOO_KEY: 'k' }, mails = [], fichiers = {};
   const odoo = odooFictif();
+  const ecrits = [], compte = { props: 0 };   // écritures faites dans le classeur et lectures des propriétés : pour les tests de vitesse
   const feuille = (nom) => {
     const d = [];
     const f = {
@@ -181,8 +182,8 @@ function google() {
       getLastRow: () => d.length, getMaxRows: () => 1000, setFrozenRows() {}, deleteRow: (r) => { d.splice(r - 1, 1); },
       getRange: (r, c, nr = 1, nc = 1) => {
         const g = {
-          setValue: (v) => { while (d.length < r) d.push([]); d[r - 1][c - 1] = String(v); return g; },
-          setValues: (vals) => { vals.forEach((l, i) => l.forEach((v, j) => { while (d.length < r + i) d.push([]); d[r + i - 1][c + j - 1] = String(v); })); return g; },
+          setValue: (v) => { ecrits.push({ nom, r, c, n: 1 }); while (d.length < r) d.push([]); d[r - 1][c - 1] = String(v); return g; },
+          setValues: (vals) => { ecrits.push({ nom, r, c, n: (vals[0] || []).length }); vals.forEach((l, i) => l.forEach((v, j) => { while (d.length < r + i) d.push([]); d[r + i - 1][c + j - 1] = String(v); })); return g; },
           setNumberFormat: () => g, setFontWeight: () => g
         };
         return g;
@@ -200,13 +201,13 @@ function google() {
   const ctx = {
     console, JSON, Math, Date, String, Number, Object, Array, parseFloat, parseInt, isNaN, isFinite, Error,
     SpreadsheetApp: { create: () => ss, openById: () => ss },
-    PropertiesService: { getScriptProperties: () => ({ getProperty: (k) => props[k] || null, setProperty: (k, v) => { props[k] = v; }, deleteProperty: (k) => { delete props[k]; } }) },
+    PropertiesService: { getScriptProperties: () => ({ getProperty: (k) => { compte.props++; return props[k] || null; }, getProperties: () => { compte.props++; return { ...props }; }, setProperty: (k, v) => { props[k] = v; }, deleteProperty: (k) => { delete props[k]; } }) },
     DriveApp: {
       createFolder: () => dossier('D'),
       getFolderById: (id) => dossier(id),
       getFileById: (id) => ({ getBlob: () => fichiers[id], setTrashed: (t) => { if (fichiers[id]) fichiers[id].corbeille = t; } })
     },
-    CacheService: { getScriptCache: () => ({ get: (k) => cache[k] || null, put: (k, v) => { cache[k] = v; } }) },
+    CacheService: { getScriptCache: () => ({ get: (k) => cache[k] || null, put: (k, v) => { cache[k] = v; }, remove: (k) => { delete cache[k]; } }) },
     LockService: { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) },
     Utilities: {
       getUuid: () => crypto.randomUUID(), base64Encode: (b) => Buffer.from(b).toString('base64'), base64Decode: (s) => [...Buffer.from(s, 'base64')],
@@ -222,8 +223,13 @@ function google() {
         if (!u.endsWith('/jsonrpc')) return { getResponseCode: () => 404, getContent: () => [] };
         const p = JSON.parse(o.payload).params; let result, error;
         try {
-          if (p.service === 'common') result = 13;
-          else { const [db, uid, key, model, method, args, kw] = p.args; result = odoo.execute(model, method, args, kw); }
+          // Comme Odoo : la connexion rend l'identifiant du compte (faux si la clé est refusée) ; un appel avec un mauvais identifiant ou une clé refusée = « Access Denied ».
+          if (p.service === 'common') { odoo.connexions = (odoo.connexions || 0) + 1; result = odoo.cleRefusee ? false : (odoo.uid || 13); }
+          else {
+            const [db, uid, key, model, method, args, kw] = p.args;
+            if (odoo.cleRefusee || uid !== (odoo.uid || 13)) error = { message: 'Odoo Server Error', data: { name: 'odoo.exceptions.AccessDenied', message: 'Access Denied' } };
+            else result = odoo.execute(model, method, args, kw);
+          }
         } catch (e) { error = { message: e.message }; }
         return { getResponseCode: () => 200, getContentText: () => JSON.stringify(error ? { error } : { result }) };
       },
@@ -234,8 +240,10 @@ function google() {
   };
   vm.createContext(ctx);
   ['Metier.gs', 'Code.gs', 'Odoo.gs', 'Pdf.gs', 'Admin.gs', 'Controle.gs', 'Reception.gs', 'Kpi.gs', 'Rappel.gs', 'Verif.gs', 'Haccp.gs', 'Equipe.gs', 'Push.gs', 'Fournisseurs.gs', 'AlerteQualite.gs', 'Lac.gs', 'Ss3.gs', 'Personnel.gs', 'Qualite.gs'].forEach((f) => vm.runInContext(fs.readFileSync(__dirname + '/../relais/' + f, 'utf8'), ctx));
-  ctx.appel = (q) => (ctx.MEMO_ && Object.assign(ctx.MEMO_, { ss: null, f: {}, d: {} }), JSON.parse(ctx.doPost({ postData: { contents: JSON.stringify(q) } }).t));
-  Object.assign(ctx, { mails, feuilles, props, odoo, fichiers, dossiers, cache });
+  // Chaque appel est une exécution Apps Script neuve : la mémoire d'un appel (MEMO_) repart de zéro.
+  ctx.neuf = () => { if (ctx.MEMO_) Object.assign(ctx.MEMO_, ctx.memoNeuf_ ? ctx.memoNeuf_() : { ss: null, f: {}, d: {} }); if ('ODOO_UID_' in ctx) ctx.ODOO_UID_ = null; };
+  ctx.appel = (q) => (ctx.neuf(), JSON.parse(ctx.doPost({ postData: { contents: JSON.stringify(q) } }).t));
+  Object.assign(ctx, { mails, feuilles, props, odoo, fichiers, dossiers, cache, ecrits, compte });
   return ctx;
 }
 

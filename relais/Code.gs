@@ -596,7 +596,8 @@ function pinAdminChanger_(ancien, nouveau) {
  * Mémoire d'un seul appel : le classeur est ouvert une fois et chaque onglet lu une fois (l'accueil relisait « Reglages » 75 fois).
  * Toute écriture oublie l'onglet écrit ; prendre le verrou oublie tout, pour décider sur des données fraîches.
  */
-var MEMO_ = { ss: null, f: {}, d: {} };
+function memoNeuf_() { return { ss: null, f: {}, d: {}, cfg: null, uid: null, uidGarde: false }; }   // cfg, uid : réglages et identifiant Odoo (Odoo.gs)
+var MEMO_ = memoNeuf_();
 function oublier_(nom) { if (nom) delete MEMO_.d[nom]; else MEMO_.d = {}; }
 function verrou_() { var v = LockService.getScriptLock(); v.waitLock(20000); oublier_(); return v; }
 function valeurs_(nom) { return MEMO_.d[nom] || (MEMO_.d[nom] = feuille_(nom).getDataRange().getValues()); }
@@ -631,13 +632,37 @@ function majLigne_(nom, col, val, champs) {
   oublier_(nom);   // relu juste avant d'écrire, puis oublié : le prochain lecteur voit l'écriture
   var f = feuille_(nom), d = f.getDataRange().getValues(), t = d[0].map(String), ic = t.indexOf(col);
   for (var i = 1; i < d.length; i++) if (String(d[i][ic]) === String(val)) {
+    var parCol = {};
     Object.keys(champs).forEach(function (k) {
       if (t.indexOf(k) < 0) { t.push(k); f.getRange(1, t.length).setNumberFormat('@').setValue(k); }
-      f.getRange(i + 1, t.indexOf(k) + 1).setNumberFormat('@').setValue(champs[k] === undefined || champs[k] === null ? '' : String(champs[k]));
+      parCol[t.indexOf(k)] = champs[k] === undefined || champs[k] === null ? '' : String(champs[k]);
     });
+    // Une écriture par suite de colonnes voisines (avant : une par cellule, 15 pour finir un inventaire).
+    // Seules les cellules modifiées sont écrites : une autre écriture faite au même moment sur la même ligne n'est pas effacée.
+    var cols = Object.keys(parCol).map(Number).sort(function (a, b) { return a - b; });
+    for (var a = 0; a < cols.length; a = b + 1) {
+      var b = a;
+      while (b + 1 < cols.length && cols[b + 1] === cols[b] + 1) b++;
+      f.getRange(i + 1, cols[a] + 1, 1, b - a + 1).setNumberFormat('@').setValues([cols.slice(a, b + 1).map(function (c) { return parCol[c]; })]);
+    }
     return true;
   }
   return false;
+}
+
+/**
+ * Retire les connexions expirées de l'onglet « Sessions » : il est lu à chaque appel et ne faisait que grossir.
+ * Lancé chaque matin par haccpQuotidien. Une date illisible est gardée (session_ accepte encore cette connexion). 200 lignes au plus par passage.
+ */
+function purgerSessions_() {
+  var f = feuille_('Sessions'), v = verrou_(), n = 0;
+  try {
+    var d = f.getDataRange().getValues(), ie = (d[0] || []).map(String).indexOf('expire'), now = Date.now();
+    for (var i = d.length - 1; ie >= 0 && i >= 1 && n < 200; i--) {
+      if (new Date(String(d[i][ie])).getTime() < now) { f.deleteRow(i + 1); n++; }
+    }
+    return n;
+  } finally { oublier_('Sessions'); v.releaseLock(); }
 }
 
 /** Ajoute ou met à jour beaucoup de lignes en une seule écriture (630 articles au SS3 : une écriture par article dépasserait le temps permis). */
