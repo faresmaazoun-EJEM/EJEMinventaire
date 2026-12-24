@@ -18,7 +18,7 @@ function adminDonnees(cle) {
     return r;
   }).reverse();
   var controles = lire_('Controles').map(function (c) {
-    return { id: c.id, bl: c.bl, client: c.client, nom: c.nom, fin: c.fin, statut: c.statut, motif: libelleMotif_(c), manuel: Number(c.manuel || 0), mode: c.mode, pdf: !!c.pdf_id };
+    return { id: c.id, bl: c.bl, client: c.client, nom: c.nom, fin: c.fin, statut: c.statut, motif: libelleMotif_(c), manuel: Number(c.manuel || 0), mode: c.mode, pdf: true };
   }).reverse().slice(0, 300);
   return {
     inventaires: invs, controles: controles, receptions: receptionsListe_(),
@@ -192,7 +192,11 @@ function adminNonComptes(cle) {
 function adminPdfControle(cle, id) {
   admin_(cle);
   var c = trouver_('Controles', 'id', id);
-  if (!c || !c.pdf_id) throw new Error('Pas de PDF pour ce contrôle (seuls les BL non conformes en ont un)');
+  if (!c) throw new Error('Contrôle introuvable');
+  if (!c.pdf_id) {   // BL conforme : le PDF est fait à la demande, rien n'est enregistré
+    var l = JSON.parse(c.lignes || '[]'), p = pdfControle_(c, { conforme: c.statut === 'conforme', lignes: l, manuel: Number(c.manuel || 0) });
+    return { nom: p.getName(), base64: Utilities.base64Encode(p.getBytes()) };
+  }
   var b = DriveApp.getFileById(c.pdf_id).getBlob();
   return { nom: b.getName() || (c.bl + '.pdf'), base64: Utilities.base64Encode(b.getBytes()) };
 }

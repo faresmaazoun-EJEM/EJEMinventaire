@@ -42,6 +42,9 @@ const google = require('./google-simule');
   await scan('Sac de 25 F'); assert.equal(await val(), 2525); await dit('10 cartons de 250 + 25 = 2 525 unités'); await dit('1 sac, +25');
   await p.click('#lann'); assert.equal(await val(), 2500); await p.fill('#lqte', '30'); await p.press('#lqte', 'Enter'); await dit('Moins d\'un carton'); await p.click('[data-pm="-5"]'); assert.equal(await val(), 30, 'les unités à part restent');
   await p.fill('#lqte', '530'); await p.click('[data-pm="-5"]'); assert.equal(await val(), 30, 'seulement les 2 cartons entiers'); await p.fill('#lqte', '1000'); await p.press('#lqte', 'Enter');
+  // Deux cases liées : cartons tapés, unités à part gardées.
+  await p.fill('#lqte', '1030'); await p.press('#lqte', 'Enter'); assert.equal(await p.inputValue('#lqct'), '4'); await p.fill('#lqct', '12'); assert.equal(await val(), 3030); await p.press('#lqct', 'Enter'); await dit('12 cartons de 250 + 30 = 3 030 unités'); await dit('Total tapé : 12 cartons'); await shot('s01b-deux-cases');
+  await p.fill('#lqct', '3'); await p.click('[data-pm="1"]'); assert.equal(await val(), 1030); await p.click('#lann'); assert.equal(await val(), 780); await p.fill('#lqte', '1000'); await p.press('#lqte', 'Enter');
   // Suivant : la carte se vide, tout est gardé, Annuler y revient. Le scan enchaîne sans Suivant.
   await p.click('#lsuiv'); await dit('l\'article suivant'); assert.equal(await p.locator('#lqte').count(), 0); await shot('s02-suivant'); await p.click('#lann'); assert.equal(await val(), 1000); await p.click('#lsuiv');
   await scan('6191111111111'); await scan('6191111111111'); assert.equal(await val(), 2000); await p.click('[data-pm="5"]'); assert.equal(await val(), 7000); await dit('7 cartons de 1 000 = 7 000 unités'); await p.waitForTimeout(500); await shot('s03-carton-1000');

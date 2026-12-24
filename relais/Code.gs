@@ -39,6 +39,7 @@ var ONGLETS = {
   Receptions: ['id', 'fournisseur_id', 'fournisseur', 'magasinier_id', 'nom', 'mode', 'debut', 'fin', 'signalement', 'remarque', 'nc',
     'reponses', 'produits', 'docs', 'pdf_id', 'reception', 'reception_id', 'controle_id', 'rattache_le', 'odoo', 'score', 'points', 'detail', 'cartons', 'version'],
   Controles: ['id', 'bl_id', 'bl', 'client', 'magasinier_id', 'nom', 'mode', 'debut', 'fin', 'statut', 'motif', 'texte', 'lignes', 'manuel', 'pdf_id'],
+  BlocagesBL: ['bl_id', 'bl', 'client', 'magasinier_id', 'nom', 'date', 'manque'],
   AlertesQualite: ['id', 'date', 'magasinier_id', 'nom', 'source', 'lieu', 'reception_id', 'fournisseur_id', 'fournisseur', 'produit_id', 'produit',
     'defauts', 'precisions', 'quantite', 'emplacement', 'isole', 'photos', 'mode', 'odoo_id', 'odoo_nom', 'erreur'],
   LacComptages: ['id', 'zone', 'zone_nom', 'loc', 'tour', 'statut', 'par_id', 'par', 'noms', 'debut', 'maj', 'fin', 'mode', 'comptes', 'a_recompter', 'recomptes',
@@ -85,6 +86,7 @@ function doPost(e) {
       else if (a === 'bl_chercher') r = blChercher_(m, q);
       else if (a === 'bl_ouvrir') r = blOuvrir_(m, q);
       else if (a === 'bl_terminer') r = blTerminer_(m, q);
+      else if (a === 'bl_bloquer') r = blBloquer_(m, q);
       else if (a === 'rec_debut') r = recDebut_(m);
       else if (a === 'rec_photo') r = recPhoto_(m, q);
       else if (a === 'rec_produits') r = recProduits_(m, q);

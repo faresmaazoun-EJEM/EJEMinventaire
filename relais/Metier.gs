@@ -88,19 +88,20 @@ function zonesDominantes_(parts) {
 /**
  * Contrôle d'un BL : compare ce qui a été pointé à ce que dit Odoo.
  * lignes  : [{pid, ref, nom, qte (unités), upc (unités par carton)}]
- * pointes : {pid: {u (unités pointées), n (scans), man (unités pointées à la main)}}
+ * pointes : {pid: {u (unités pointées), n (scans), man (unités pointées à la main), tape (unités du nombre tapé après un scan)}}
+ * Le nombre tapé après un scan compte comme scanné (score, prime) ; il est montré à part (tapU).
  */
 function conformiteBL_(lignes, pointes) {
   pointes = pointes || {};
   var vus = {}, res = [], manuel = 0;
   lignes.forEach(function (l) {
     vus[l.pid] = true;
-    var p = pointes[l.pid] || {}, u = Number(p.u || 0), man = Number(p.man || 0);
+    var p = pointes[l.pid] || {}, u = Number(p.u || 0), man = Number(p.man || 0), tape = Math.max(0, Math.min(Number(p.tape || 0), Math.round((u - man) * 1000) / 1000));
     if (man) manuel++;
     var ecart = Math.round((u - l.qte) * 1000) / 1000;
     res.push({ pid: l.pid, ref: l.ref, nom: l.nom, attenduU: l.qte, pointeU: u, ecartU: ecart, upc: l.upc || 0,
       attenduC: l.upc ? Math.round(l.qte / l.upc * 100) / 100 : null, pointeC: l.upc ? Math.round(u / l.upc * 100) / 100 : null,
-      manU: man, statut: Math.abs(ecart) < 0.001 ? 'ok' : ecart < 0 ? 'manque' : 'trop' });
+      manU: man, tapU: tape, statut: Math.abs(ecart) < 0.001 ? 'ok' : ecart < 0 ? 'manque' : 'trop' });
   });
   Object.keys(pointes).forEach(function (k) {
     var pid = Number(k), p = pointes[k] || {};
@@ -353,7 +354,7 @@ var SEUIL_RECEPTION_CONFORME = 70;
 var KPI_DEF = [
   { k: 'k1', nom: 'Taux de BL pointés', calcul: 'BL contrôlés ÷ BL du dépôt validés dans Odoo depuis le premier jour de pointage', iso: 'Couverture du contrôle à la sortie (PCS-LOG-01)' },
   { k: 'k2', nom: 'Taux de BL conformes', calcul: 'BL conformes ÷ BL contrôlés', iso: 'Taux d\'erreur de préparation / livraison = 100 % − ce taux (EN-QUA-05, LOG)' },
-  { k: 'k3', nom: 'Taux de scan', calcul: 'Unités scannées ÷ unités pointées (scan + à la main)', iso: 'Avancement de la pose des codes-barres' },
+  { k: 'k3', nom: 'Taux de scan', calcul: 'Unités scannées, y compris un scan suivi du nombre total ÷ unités pointées (scan + à la main)', iso: 'Avancement de la pose des codes-barres' },
   { k: 'k4', nom: 'Taux de réceptions avec fiche', calcul: 'Fiches de réception ÷ réceptions du dépôt validées dans Odoo', iso: 'Couverture PRO-LOG-01' },
   { k: 'k5', nom: 'Taux de réceptions conformes', calcul: 'Fiches de réception FOR-LOG-02 avec un score ≥ 70 % ÷ fiches avec score (décision de la direction du 20/12/2026)', iso: 'Taux de conformité des réceptions (LOG) et des achats à la réception (ACH), EN-QUA-05' },
   { k: 'k6', nom: 'Couverture inventaire', calcul: 'Articles en stock comptés depuis moins de 90 jours ÷ articles en stock', iso: 'Exactitude du stock (PRO-LOG-03)' },
