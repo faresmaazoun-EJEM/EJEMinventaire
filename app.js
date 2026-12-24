@@ -295,6 +295,7 @@
     A.innerHTML = entete('Bonjour ' + d.magasinier.nom.split(' ')[0], 'Que veux-tu faire ?', cloche() + '<button id="sortir" class="q">Quitter</button>') +
       `<div class="scr">${d.essai ? '<div class="alert warn">MODE ESSAI : rien ne sera envoyé dans Odoo.</div>' : ''}
       <button class="btn grand choix" id="inv"><span>📦</span>Inventaire<small>${ec.length ? ec.map((z) => z.code).join(', ') + ' en cours' : ci ? ci.faites + ' zones sur ' + ci.total + ' comptées ce mois' : 'SS1, SS2, SS2 BIS, SS3'}</small>${echeance(ci)}</button>
+      ${d.cible ? SS3.boutonCible('cib') : ''}
       <button class="btn grand choix sec" id="bl"><span>🚚</span>Pointage BL<small>Contrôle d'une commande avant le départ</small></button>
       <button class="btn grand choix sec" id="rec"><span>📥</span>Réception<small>${stock.get('rec_courant') ? 'Une fiche est en cours' : 'Fiche de contrôle d\'une livraison fournisseur'}</small></button>
       <button class="btn grand choix sec" id="haccp"><span>🧹</span>HACCP dépôt<small>${cp ? cp.faites + ' photos sur ' + cp.total + ' prises ce mois' : 'Photos du mois, anomalies, hygiène'}</small>${echeance(cp)}</button>
@@ -305,6 +306,7 @@
       ${eq.scores ? scoresHtml(eq.scores) : ''}
       <button class="lien" id="maj">Actualiser</button></div>`;
     document.getElementById('inv').onclick = () => ecranInventaire();
+    if (document.getElementById('cib')) document.getElementById('cib').onclick = () => SS3.cible(d.cible);
     document.getElementById('bl').onclick = () => ecranBL();
     document.getElementById('rec').onclick = () => receptionDebut();
     document.getElementById('verif').onclick = () => ecranVerif();
@@ -2229,7 +2231,7 @@
   });
 
   const outils = { A, L, api, attendre, esc, nf, stock, vignette, confirmer, approuverEnvoi, activerSon, activite, bipOk, bipAlerte, fete, demarrerCamera, arreterCamera, memoriser };
-  const SS3 = window.Lac({ ...outils, ss3: true, retour: () => ecranInventaire(true), fini: finiSs3 });
+  const SS3 = window.Lac({ ...outils, ss3: true, retour: () => ecranInventaire(true), fini: finiSs3, menu: () => accueil() });
   const LAC = window.Lac({ ...outils,
     accueil: (recharger) => accueil(recharger), verificateur: () => ecranVerif(), quitter: () => { LAC.oublier(); jeton = null; stock.set('jeton', null); accueilData = null; pin = ''; err = ''; login(); } });
   const activer = () => { if (lireActivation(location.hash)) { history.replaceState(null, '', location.pathname); if (!jeton) login(); } };

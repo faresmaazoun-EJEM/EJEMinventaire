@@ -19,6 +19,23 @@ function filtre(o, dom) {
   });
 }
 
+/** Domaine Odoo évalué pour de vrai : notation préfixée (« | », « & »), « et » entre les termes. « move_id.is_inventory » lit le champ « inventaire ». */
+function domaine(o, dom) {
+  let i = 0;
+  const val = (k) => { const v = k === 'move_id.is_inventory' ? !!o.inventaire : o[k]; return Array.isArray(v) ? v[0] : v; };
+  const feuille = (t) => {
+    const v = val(t[0]);
+    switch (t[1]) {
+      case '=': return v === t[2]; case '!=': return v !== t[2]; case 'in': return t[2].includes(v);
+      case '>': return v > t[2]; case '>=': return v >= t[2]; case '<': return v < t[2]; case '<=': return v <= t[2];
+      default: throw new Error('opérateur non simulé : ' + t[1]);
+    }
+  };
+  const terme = () => { const t = dom[i++]; if (t === '|' || t === '&') { const a = terme(), b = terme(); return t === '|' ? a || b : a && b; } return feuille(t); };
+  let r = true; while (i < dom.length) r = terme() && r;
+  return r;
+}
+
 /** Petit Odoo de test : 2 emplacements remplis, quelques codes palettes. */
 function odooFictif() {
   const o = {
@@ -143,6 +160,13 @@ function odooFictif() {
         (!co || co[2].includes(p.partner_id[0]) || co[2].includes((o.fournisseurs.find((f) => f.id === p.partner_id[0]) || {}).parent)));
     }
     if (model === 'stock.move') return o.moves.filter((m) => filtre(m, dom.filter((t) => !String(t[0]).includes('.') && t[0] !== 'picking_code'))).map((m) => ({ product_qty: m.product_uom_qty, ...m }));
+    // Comptage ciblé : mouvements d'UN article (« = »), domaine évalué pour de vrai, tri et limite respectés.
+    if (model === 'stock.move.line' && dom.some((t) => Array.isArray(t) && t[0] === 'product_id' && t[1] === '=')) {
+      if (o.pasMouvements) throw new Error('Accès refusé');
+      const sens = /date desc/.test((kw && kw.order) || '') ? -1 : 1;
+      const l = (o.lignesCible || []).filter((x) => domaine(x, dom)).sort((x, y) => (x.date < y.date ? -sens : x.date > y.date ? sens : 0));
+      return (kw && kw.limit ? l.slice(0, kw.limit) : l).map((x, k) => ({ id: 41000 + k, ...x }));
+    }
     if (model === 'stock.move.line' && dom.some((t) => t[0] === 'move_id.is_inventory')) {
       const d = dom.find((t) => t[0] === 'date')[2], pids = dom.find((t) => t[0] === 'product_id')[2];
       return o.mouvementsLac.filter((x) => x.date >= d && pids.includes(x.product_id[0]));
@@ -251,7 +275,7 @@ function google() {
     Logger: { log() {} }
   };
   vm.createContext(ctx);
-  ['Metier.gs', 'Code.gs', 'Odoo.gs', 'Pdf.gs', 'Admin.gs', 'Controle.gs', 'Bilan.gs', 'Reception.gs', 'Kpi.gs', 'Rappel.gs', 'Verif.gs', 'Haccp.gs', 'Equipe.gs', 'Push.gs', 'Fournisseurs.gs', 'AlerteQualite.gs', 'Lac.gs', 'Ss3.gs', 'Personnel.gs', 'Qualite.gs'].forEach((f) => vm.runInContext(fs.readFileSync(__dirname + '/../relais/' + f, 'utf8'), ctx));
+  ['Metier.gs', 'Code.gs', 'Odoo.gs', 'Pdf.gs', 'Admin.gs', 'Controle.gs', 'Bilan.gs', 'Reception.gs', 'Kpi.gs', 'Rappel.gs', 'Verif.gs', 'Haccp.gs', 'Equipe.gs', 'Push.gs', 'Fournisseurs.gs', 'AlerteQualite.gs', 'Lac.gs', 'Ss3.gs', 'Personnel.gs', 'Qualite.gs', 'ComptageCible.gs'].forEach((f) => vm.runInContext(fs.readFileSync(__dirname + '/../relais/' + f, 'utf8'), ctx));
   // Chaque appel est une exécution Apps Script neuve : la mémoire d'un appel (MEMO_) repart de zéro.
   ctx.neuf = () => { if (ctx.MEMO_) Object.assign(ctx.MEMO_, ctx.memoNeuf_ ? ctx.memoNeuf_() : { ss: null, f: {}, d: {} }); if ('ODOO_UID_' in ctx) ctx.ODOO_UID_ = null; };
   ctx.appel = (q) => (ctx.neuf(), JSON.parse(ctx.doPost({ postData: { contents: JSON.stringify(q) } }).t));

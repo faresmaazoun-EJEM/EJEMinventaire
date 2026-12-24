@@ -47,6 +47,7 @@ var ONGLETS = {
   LacIntrouvables: ['id', 'date', 'par', 'tour', 'mode', 'pid', 'ref', 'nom', 'type', 'zone', 'q', 'odoo_q', 'valeur', 'odoo', 'erreur'],
   LacTournant: ['cle', 'periode', 'mode', 'pid', 'classe', 'q1', 'q', 'odoo_q', 'valeur', 'par', 'date', 'odoo', 'erreur'],
   Ss3Signaux: ['id', 'date', 'type', 'code', 'pid', 'ref', 'texte', 'zone', 'par', 'vu'],
+  ComptagesCibles: ['id', 'site', 'loc', 'lieu', 'pid', 'ref', 'nom', 'par_id', 'par', 'date1', 'q1', 'date', 'q', 'odoo_q', 'ecart', 'valeur', 'mode', 'statut', 'odoo', 'erreur', 'note', 'cle1', 'cle'],
   Reglages: ['cle', 'valeur'],
   Messages: ['id', 'envoye_le', 'par', 'type', 'texte', 'destinataires', 'nb', 'envoyes', 'recus', 'onesignal_id', 'erreur', 'version']
 };
@@ -77,6 +78,7 @@ function doPost(e) {
       else if (a === 'ss3_sauver') r = ss3Sauver_(m, q);
       else if (a === 'ss3_finir') r = ss3Finir_(m, q);
       else if (a === 'ss3_envoyer') r = ss3Envoyer_(m, q);
+      else if (a === 'cc_compter') r = ccCompter_(m, q);
       else if (a === 'pdf') r = pdfBase64_(rapportOuvert_(inventaireDe_(q.inventaire_id)));
       else if (a === 'photo') r = photo_(q.pid);
       else if (a === 'photos') r = photos_(q.pids);
@@ -188,6 +190,7 @@ function accueil_(m) {
   return {
     magasinier: { id: m.id, nom: m.nom, qualite: m.role === 'qualite' }, push: pushAccueil_(m), essai: essai_(), manuel: manuelAutorise_(), equipe: equipeAccueil_(),
     compteurInventaire: (function () { try { return compteurInventaire_(); } catch (e) { return null; } })(),
+    cible: ccAccueil_(m),
     emplacements: EMPLACEMENTS.map(function (z) {
       var enCours = invs.filter(function (i) { return Number(i.emplacement_id) === z.id && i.statut === 'en_cours' && i.zones; })[0];   // les comptages d'avant les zones (sans « zones ») sont ignorés
       var dernier = invs.filter(function (i) { return Number(i.emplacement_id) === z.id && i.statut === 'termine' && !essaiSs3_(i); }).pop();
@@ -538,7 +541,7 @@ function adminAppel_(q) {
     haccpPassagePdf: adminHaccpPassagePdf, equipe: adminEquipe, poids: adminPoids,
     messages: adminMessages, message: adminMessage, version: adminVersion, fournisseurs: adminFournisseurs,
     fournisseurDetail: adminFournisseurDetail, fournisseurPdf: adminFournisseurPdf,
-    lac: adminLac, lacReglages: adminLacReglages, lacAction: adminLacAction, lacDetail: adminLacDetail, lacPdf: adminLacPdf, ss3: adminSs3, ss3Action: adminSs3Action, personnel: adminPersonnel }[q.fn];
+    lac: adminLac, lacReglages: adminLacReglages, lacAction: adminLacAction, lacDetail: adminLacDetail, lacPdf: adminLacPdf, ss3: adminSs3, ss3Action: adminSs3Action, personnel: adminPersonnel, cc: adminCc, ccAction: adminCcAction }[q.fn];
   if (!f && ['pinEtat', 'pinEntrer', 'pinChanger'].indexOf(q.fn) < 0) throw new Error('Fonction admin inconnue');
   var cle = String(q.k || '');
   admin_(cle);

@@ -181,3 +181,5 @@ button.jauge{background:none;border:0;padding:4px;font:inherit;color:inherit}
 .choix .lnb{font-size:17px}.choix .lnb b{font-size:20px}
 .lprog{display:block;width:100%;height:14px;margin-top:8px;accent-color:var(--pri)}
 .ltail{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-weight:600;font-size:15px}
+/* Comptage ciblé : écran de résultat */
+.ok-rond.non{background:var(--bad)}.ccfin .big{font-size:26px}.ccfin .big.oui{color:var(--ok)}.ccfin .big.non{color:var(--bad)}.ccfin p{margin:12px 0 0}

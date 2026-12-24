@@ -14,7 +14,7 @@
   header h1 { font-size:18px; margin:0; font-weight:500; flex:1; }
   .mode { padding:4px 10px; border-radius:12px; font-weight:600; font-size:12px; }
   .mode.essai { background:var(--orange); color:#222; } .mode.reel { background:#2ecc71; color:#fff; }
-  nav { display:flex; gap:4px; padding:0 24px; background:#fff; border-bottom:1px solid var(--bord); }
+  nav { display:flex; flex-wrap:wrap; gap:4px; padding:0 24px; background:#fff; border-bottom:1px solid var(--bord); }
   nav button { border:0; background:none; padding:12px 16px; font-size:14px; cursor:pointer; color:var(--gris); border-bottom:3px solid transparent; }
   nav button.on { color:var(--prune); border-bottom-color:var(--prune); font-weight:600; }
   main { padding:20px 24px; max-width:1400px; }
@@ -62,6 +62,7 @@
   <button data-o="inv" class="on">Inventaires</button>
   <button data-o="lac">Magasin Lac</button>
   <button data-o="ss3">SS3</button>
+  <button data-o="cc">Comptage ciblé</button>
   <button data-o="bl">Pointage BL</button>
   <button data-o="rec">Réceptions</button>
   <button data-o="kpi">Indicateurs (KPI)</button>
@@ -151,6 +152,10 @@
 
   <section id="o-ss3" hidden>
     <div id="ss3-page"><p class="aide">Chargement…</p></div>
+  </section>
+
+  <section id="o-cc" hidden>
+    <div id="cc-page"><p class="aide">Chargement…</p></div>
   </section>
 
   <section id="o-nc" hidden>
@@ -253,7 +258,8 @@ var FN = { adminDonnees: 'donnees', adminDetail: 'detail', adminPdf: 'pdf', admi
   adminHaccpPassagePdf: 'haccpPassagePdf', adminHaccpRegistrePdf: 'haccpRegistrePdf', adminEquipe: 'equipe', adminPoids: 'poids',
   adminMessages: 'messages', adminMessage: 'message', adminVersion: 'version', adminFournisseurs: 'fournisseurs',
   adminFournisseurDetail: 'fournisseurDetail', adminFournisseurPdf: 'fournisseurPdf',
-  adminLac: 'lac', adminLacReglages: 'lacReglages', adminLacAction: 'lacAction', adminLacDetail: 'lacDetail', adminLacPdf: 'lacPdf', adminSs3: 'ss3', adminSs3Action: 'ss3Action', adminPersonnel: 'personnel' };
+  adminLac: 'lac', adminLacReglages: 'lacReglages', adminLacAction: 'lacAction', adminLacDetail: 'lacDetail', adminLacPdf: 'lacPdf', adminSs3: 'ss3', adminSs3Action: 'ss3Action', adminPersonnel: 'personnel',
+  adminCc: 'cc', adminCcAction: 'ccAction' };
 function appel(fn, args, suite) {
   if (!CLE) return msg('Lien d\'administration invalide : utiliser le bouton « Inventaire » dans Odoo.', false);
   fetch(window.RELAY_URL, { method: 'POST', body: JSON.stringify({ action: 'admin', fn: FN[fn], k: CLE, j: JET, args: args || [] }) })
@@ -300,9 +306,10 @@ function date(iso) { if (!iso) return ''; var d = new Date(iso); return d.toLoca
 document.querySelectorAll('nav button').forEach(function (b) {
   b.onclick = function () {
     document.querySelectorAll('nav button').forEach(function (x) { x.classList.toggle('on', x === b); });
-    ['inv', 'lac', 'ss3', 'bl', 'rec', 'kpi', 'nc', 'scores', 'haccp', 'aq', 'mag', 'msg', 'reg'].forEach(function (o) { $('o-' + o).hidden = o !== b.dataset.o; });
+    ['inv', 'lac', 'ss3', 'cc', 'bl', 'rec', 'kpi', 'nc', 'scores', 'haccp', 'aq', 'mag', 'msg', 'reg'].forEach(function (o) { $('o-' + o).hidden = o !== b.dataset.o; });
     if (b.dataset.o === 'lac') lac();
     if (b.dataset.o === 'ss3') ss3();
+    if (b.dataset.o === 'cc') cc();
     if (b.dataset.o === 'bl' && !J) journalBL();
     if (b.dataset.o === 'kpi' && !K) kpi();
     if (b.dataset.o === 'kpi' && !EF) evalFournisseurs(false);
@@ -751,6 +758,35 @@ function afficherSs3() {
     '<div class="panneau"><h3>Mode du SS3</h3><p>' + (S.mode === 'reel' ? 'RÉEL : à la fin du second comptage, les quantités vont dans la colonne « Compté » d\'Odoo.' + (S.depot === 'reel' ? '' : ' Tout le dépôt est en essai : le SS3 aussi.') : 'ESSAI : le PDF est marqué ESSAI, rien ne va dans Odoo, et les scores ne changent pas.') + '</p>' +
     (S.mode === 'reel' ? '<button class="btn sec" onclick="ss3Act(\'mode\', \'essai\')">Repasser le SS3 en ESSAI</button>' : '<button class="btn" onclick="ss3Act(\'mode\', \'reel\', \'Passer le SS3 en RÉEL ? Les prochains inventaires du SS3 rempliront la colonne « Compté » dans Odoo.\')">Passer le SS3 en RÉEL</button>') +
     '<p class="aide">S\'applique aux inventaires commencés après le changement. SS1, SS2 et SS2 BIS gardent le mode de l\'onglet Réglages.</p></div>';
+}
+
+/* ===================== Comptage ciblé ===================== */
+var CCD = null;
+function cc(d) {
+  if (d) { CCD = d; return afficherCc(); }
+  if (CCD) afficherCc();
+  appel('adminCc', [], function (v) { CCD = v; afficherCc(); });
+}
+function ccAct(quoi, x, question) { if (!question || confirm(question)) appel('adminCcAction', [quoi, x], function (v) { cc(v); msg('Fait.', true); }); }
+function afficherCc() {
+  var C = CCD, essai = C.mode !== 'reel', n = function (v) { return v === null || v === undefined ? '–' : qte(v); };
+  var res = { conforme: '<span class="pill p-termine">Stock confirmé</span>', ecart: '<span class="pill p-erreur">Écart confirmé</span>', attente: '<span class="pill p-en_cours" style="white-space:nowrap">Deuxième comptage pas fait</span>' };
+  var od = { essai: '<span class="pill p-essai">Essai</span>', envoye: '<span class="vert">Quantité envoyée</span>', rien: 'Rien à envoyer', anomalie: '<span class="pill p-erreur">Anomalie</span>' };
+  $('cc-page').innerHTML = '<div class="barre"><button class="btn sec" onclick="cc()">Actualiser</button><span class="pill ' + (essai ? 'p-essai">Comptage ciblé en ESSAI : rien n\'est envoyé dans Odoo' : 'p-reel">Comptage ciblé en RÉEL') + '</span></div>' +
+    '<div class="panneau"><h3>Derniers comptages</h3>' + (C.liste.length ? '<table><thead><tr><th>Date</th><th>Emplacement</th><th>Article</th><th>Compté par</th><th>Compté</th><th>Odoo</th><th>Écart</th><th>Résultat</th><th>Dans Odoo</th></tr></thead><tbody>' +
+      C.liste.map(function (x) {
+        var fini = x.statut !== 'attente', e = fini && x.ecart ? (x.ecart > 0 ? '+' : '−') + qte(Math.abs(x.ecart)) : fini ? '0' : '–';
+        return '<tr><td>' + date(x.date) + '</td><td>' + esc(x.lieu) + '</td><td><b>' + esc(x.ref) + '</b><div class="aide">' + esc(x.nom) + '</div></td><td>' + esc(x.par) + '</td>' +
+          '<td>' + (x.q1 !== null && fini ? n(x.q1) + ' puis ' : '') + n(fini ? x.q : x.q1) + '</td><td>' + n(x.odoo_q) + '</td>' +
+          '<td>' + (x.ecart ? '<span class="rouge">' + e + '</span><div class="aide">' + tnd(x.valeur) + '</div>' : e) + '</td>' +
+          '<td>' + (res[x.statut] || esc(x.statut)) + (x.note ? '<div class="aide">Note : ' + esc(x.note) + '</div>' : '') + '</td>' +
+          '<td>' + (fini ? od[x.odoo] || esc(x.odoo) : '') + (x.erreur ? '<div class="rouge">' + esc(x.erreur) + '</div>' : '') + '</td></tr>';
+      }).join('') + '</tbody></table>' : '<p>Aucun comptage ciblé pour l\'instant.</p>') +
+    '<p class="aide">Un seul article à la fois : SS3 Central au dépôt, magasin ou INSSPA au Lac. La colonne « Odoo » donne le stock d\'Odoo au moment du comptage. Le détail d\'un écart est dans le mail d\'alerte.</p></div>' +
+    '<div class="panneau"><h3>Mode du comptage ciblé</h3><p>' + (essai ? 'ESSAI : les mails sont marqués [ESSAI] et rien ne va dans Odoo.' : 'RÉEL : chaque comptage ciblé remplit la quantité comptée dans Odoo, et tu restes seul à cliquer « Appliquer ».') + '</p>' +
+    (essai ? '<button class="btn" onclick="ccAct(\'mode\', \'reel\', \'Passer le comptage ciblé en RÉEL ? Chaque comptage ciblé remplira la quantité comptée dans Odoo. Tu restes seul à cliquer « Appliquer ».\')">Passer le comptage ciblé en RÉEL</button>'
+      : '<button class="btn sec" onclick="ccAct(\'mode\', \'essai\')">Repasser le comptage ciblé en ESSAI</button>') +
+    '<p class="aide">S\'applique aux comptages ciblés faits après le changement. Les inventaires du dépôt, du SS3 et du Lac gardent leur propre mode.</p></div>';
 }
 
 /* ===================== Magasin Lac ===================== */

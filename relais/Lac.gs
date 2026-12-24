@@ -12,8 +12,8 @@
 var LAC_LOC = 21, LAC_INSSPA = 31;                       // emplacements Odoo LAC/SHOWROOM LAC et LAC/SHOWROOM LAC/INSSPA
 var LAC_EMPLOYES = [2, 4, 9, 10, 11, 15, 16];        // fiches employé Odoo de l'équipe Lac (liste nominative)
 var LAC_ZONES_DEFAUT = [
-  { k: 'AG', nom: 'Zone A gauche' }, { k: 'AD', nom: 'Zone A droite' }, { k: 'BG', nom: 'Zone B gauche' },
-  { k: 'BD', nom: 'Zone B droite' }, { k: 'CG', nom: 'Zone C gauche' }, { k: 'CD', nom: 'Zone C droite' }
+  { k: 'AG', nom: 'Zone A1' }, { k: 'AD', nom: 'Zone A2' }, { k: 'BG', nom: 'Zone B1' },
+  { k: 'BD', nom: 'Zone B2' }, { k: 'CG', nom: 'Zone C1' }, { k: 'CD', nom: 'Zone C2' }
 ];
 var LAC_DESTINATAIRES = 'emballages@ejem.tn';
 var LAC_CELLULE_MAX = 49000;                             // une cellule Google Sheet accepte 50 000 caractères
@@ -118,6 +118,7 @@ function actionLac_(m, a, q) {
   if (a === 'lac_introuvable') return lacIntrouvable_(m, q);
   if (a === 'lac_tour') return lacTourVue_();
   if (a === 'lac_tour_compter') return lacTourCompter_(m, q);
+  if (a === 'cc_compter') return ccCompter_(m, q);
   throw new Error('Action réservée au dépôt');
 }
 
@@ -194,6 +195,7 @@ function accueilLac_(m) {
   if (t.complet) { var x = reglage_('lac_introuvables', '').split(':'); if (x[0] === mode && Number(x[1]) === t.n) reste = Number(x[2]); }
   return {
     site: 'lac', magasinier: { id: m.id, nom: m.nom }, essai: mode === 'essai',
+    cible: ccAccueil_(m),
     introuvables: { ouvert: t.complet && reste !== 0, n: reste }, tournant: lacTourAccueil_(), totalAnnee: lacTotalAnnee_(l, mode), produits: lacNbProduits_(),
     zones: lacZones_().map(function (z) {
       var c = l.filter(function (x) { return x.zone === z.k && lacOuverte_(x); })[0], d = der[z.k];

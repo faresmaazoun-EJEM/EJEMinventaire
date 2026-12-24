@@ -46,7 +46,7 @@ const google = require('./google-simule');
   await p.evaluate(() => localStorage.removeItem('visages')); await p.reload(); await dit('Bonjour Houda'); await p.waitForFunction(() => JSON.parse(localStorage.getItem('visages') || '[]').length === 14, null, { timeout: 8000 });
   assert.ok(!(await p.innerText('#app')).includes('HACCP'));
   // Zones, puis comptage : scan ajoute, +/−, chiffre tapé, annuler.
-  await p.click('#linv'); await dit('INSSPA'); await shot('l03-zones'); await clic('Zone B gauche'); await p.waitForSelector('#lcher');
+  await p.click('#linv'); await dit('INSSPA'); await shot('l03-zones'); await clic('Zone B1'); await p.waitForSelector('#lcher');
   await scan('Carton de 200 F'); await dit('Scanné : +200'); await scan('Carton de 200 F'); assert.equal(await val(), '400');
   await p.click('[data-pm="-50"]'); assert.equal(await val(), '350'); await p.fill('#lqte', '1 100'); await p.press('#lqte', 'Enter'); await dit('Chiffre tapé'); assert.equal((await val()).replace(/\D/g, ''), '1100');
   await p.click('#lann'); assert.equal(await val(), '350');
@@ -73,12 +73,12 @@ const google = require('./google-simule');
   await p.click('#lenv'); await dit('Si tu approuves'); await shot('l10b-approuver'); await p.click('.modal .rougebtn'); await dit('La zone est partie dans Odoo'); await shot('l11-termine');
   assert.equal(g.odoo.comptes[950].inventory_quantity, 1000); assert.equal(g.odoo.comptes[951].inventory_quantity, 100); assert.equal(g.lire_('LacSignaux').length, 1);
   // Zone ouverte par erreur : libre à nouveau.
-  await p.click('#lsuite'); await clic('Zone A gauche'); await p.waitForSelector('#lcher'); await p.click('#ret'); await dit('Choisis ta zone'); assert.equal(await p.locator('.lz .pill').count(), 0);
+  await p.click('#lsuite'); await clic('Zone A1'); await p.waitForSelector('#lcher'); await p.click('#ret'); await dit('Choisis ta zone'); assert.equal(await p.locator('.lz .pill').count(), 0);
   // Autres zones terminées ailleurs, puis introuvables.
   const j = g.appel({ action: 'connexion_visage', tel: g.cleTel_(), id: 'M4', pin: '44444444' }).jeton;
   ['AG', 'AD', 'BD', 'CG', 'CD'].forEach((z) => { const o = g.appel({ action: 'lac_ouvrir', jeton: j, zone: z }), f = g.appel({ action: 'lac_finir', jeton: j, id: o.comptage.id, comptes: { 101: { q: 1 } } }); if (!f.fini) g.appel({ action: 'lac_envoyer', jeton: j, id: o.comptage.id, recomptes: { 101: { q: 1 } } }); });
   await p.click('#maj'); await p.click('#lint'); await dit('REF-D'); await shot('l12-introuvables');
-  await clic('Je l\'ai trouvé'); await clic('Zone C droite'); await p.fill('#lqt', '48'); await shot('l13-trouve'); await p.click('#lqok'); await dit('C\'est fini'); assert.equal(g.odoo.comptes[952].inventory_quantity, 48);
+  await clic('Je l\'ai trouvé'); await clic('Zone C2'); await p.fill('#lqt', '48'); await shot('l13-trouve'); await p.click('#lqok'); await dit('C\'est fini'); assert.equal(g.odoo.comptes[952].inventory_quantity, 48);
   // Vérificateur, quitter, puis le dépôt sur le même téléphone.
   await p.click('#ret'); await p.click('#ret'); await p.click('#lver'); await p.fill('#cv', 'Carton de 200 F'); await p.click('#go'); await dit('1 scan = 200 u'); await p.click('#ret'); await dit('Bonjour Houda');
   // Produits à compter : bouton avec compteur, liste, scan, comptage, écart recompté, 0 confirmé, pause d'août, décembre.
