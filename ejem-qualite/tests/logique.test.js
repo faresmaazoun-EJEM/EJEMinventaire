@@ -64,3 +64,29 @@ test('KPI RH : plan, efficacité et encadrement', () => {
   assert.equal(L.kpiRh_([], undefined, 2027).rhEncadrement.v, null, 'Odoo illisible : à mesurer');
   L.FORMATIONS.filter((f) => f.k).forEach((f) => assert.ok(L.ECHEANCES.some((e) => e.k === f.k), f.k));
 });
+
+test('plan d\'actions : lignes du classeur, une ligne incomplète est ignorée, un même k partage le « Fait »', () => {
+  const a = L.actions_([['rappel', 'Exercice', 'DO', '2027-03-31'], ['', 'x', 'y', '2027-03-31'], ['z', 'x', 'y', '31/03/2027'], ['a2', 'Autre', 'Achats', '2027-06-30']]);
+  assert.deepEqual([...a.map((x) => x.k)], ['rappel', 'a2']);
+  const e = L.echeances_({ rappel: 'x' }, '2027-02-10', a);
+  assert.deepEqual([...e.filter((x) => x.k === 'rappel').map((x) => [x.p, x.fait].join())], ['haccp,x', 'actions,x']);
+  assert.equal(L.notifications_([], [], 0, L.echeances_({}, '2027-02-10', a)).length, 5, 'exercice de rappel : une seule notification');
+});
+
+test('KPI Direction : à mesurer avant la date, retard compté, année suivante, présents sur 6', () => {
+  const act = L.actions_([['a1', 'A', 'DO', '2027-03-31'], ['a2', 'B', 'DO', '2027-06-30']]);
+  const kpi = (faits, pres, jour, annee) => { const e = L.echeances_(faits, jour, act), r = L.kpiDir_(e, L.formations_(e, {}, pres), annee || 2027); return ['dirRevue', 'dirActions', 'dirAudits', 'dirFormes'].map((k) => r[k].v); };
+  assert.deepEqual(kpi({}, {}, '2027-01-15'), [null, null, null, null]);
+  assert.deepEqual(kpi({}, {}, '2027-07-01'), [null, 0, 0, 0]);
+  assert.deepEqual(kpi({ a1: 'x', audit27rh: 'x', revue27: 'x', formation: 'x' }, {}, '2027-07-01'), [100, 50, 20, null], 'séance faite, présents pas notés');
+  assert.deepEqual(kpi({ formation: 'x' }, { formation: 5 }, '2027-03-20'), [null, null, null, 83.3]);
+  assert.deepEqual(kpi({ formation: 'x' }, { formation: 0 }, '2027-03-20')[3], 0);
+  assert.deepEqual(kpi({ a1: 'x' }, {}, '2028-01-10', 2028).slice(0, 3), [0, 0, 0], 'ce qui n\'a jamais été fait en 2027 compte encore');
+  assert.deepEqual(kpi({ a1: 'x' }, {}, '2026-12-24', 2026), [null, null, null, null]);
+});
+
+test('objectifs atteints : part des indicateurs mesurés, sans se compter lui-même', () => {
+  const o = (s) => ({ ...L.objectifs_(s) });
+  assert.deepEqual(o({}), { v: null, n: 0, t: 0 });
+  assert.deepEqual(o({ achats: { classesA: { v: 60 }, conformite: { v: 10 } }, log: { logNuisibles: { v: 0 }, logErreurs: { v: 2 } }, dir: { dirRevue: { v: 100 }, dirObjectifs: { v: 100 } } }), { v: 60, n: 3, t: 5 });
+});

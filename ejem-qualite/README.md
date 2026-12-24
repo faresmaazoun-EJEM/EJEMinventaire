@@ -19,7 +19,7 @@ Un PDF nommé `CODE_vNN_Titre.pdf` (ex. `PRO-ACH-01_v01_Selection des fournisseu
 
 ## KPI par mois
 
-Onglet des processus Achats et Logistique : 12 mois, la cible en tête, un bouton par année. Les valeurs viennent de l'onglet `Historique` du classeur, rempli par `bilanMensuel()` le 1er de chaque mois ; le mois en cours montre la valeur du jour.
+Onglet de chaque processus : 12 mois, la cible en tête, un bouton par année. Les valeurs viennent de l'onglet `Historique` du classeur, rempli par `bilanMensuel()` le 1er de chaque mois ; le mois en cours montre la valeur du jour.
 
 ## Indicateurs Logistique
 
@@ -28,3 +28,7 @@ Six indicateurs d'EN-QUA-05, calculés par `kpiLogistique_` du relais EJEM Stock
 ## Indicateurs Ressources humaines
 
 `FORMATIONS` (`Logique.gs`) = le plan de formation, affiché dans l'onglet Formations. Une ligne avec `k` reprend l'échéance du même `k` (date limite, rappels, bouton « Faite ») ; « Efficace ? » est gardé dans la propriété `FORMATIONS_EFFICACES`. Une formation pas encore faite ne compte qu'une fois sa date passée. Taux d'encadrement = employés actifs qui pilotent un processus (prénoms donnés par `kpiRh_` du relais, comparés aux pilotes de `PROCESSUS`). Le relais doit être mis en ligne avant EJEM Qualité.
+
+## Indicateurs Direction
+
+Cinq indicateurs calculés ici, sans changement du relais. Objectifs = indicateurs à la cible ÷ indicateurs mesurés. Revue et audits = échéances du menu Direction (`g` dans `ECHEANCES`). Personnel formé = « Présents » de l'onglet Formations ÷ `n` de la formation (propriété `FORMATIONS_PRESENTS`). Plan d'actions = onglet `Actions` du classeur, colonnes `k, action, responsable, date` (date en texte « aaaa-MM-jj ») : son contenu reste hors du dépôt, qui est public. Une action avec le `k` d'une échéance HACCP partage son bouton « Fait » et n'est rappelée qu'une fois.
