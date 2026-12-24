@@ -3,7 +3,7 @@
  * Structure du système qualité : un menu par processus, remplie au fur et à mesure.
  */
 var PROCESSUS = [
-  { id: 'dir', nom: 'Direction', code: 'PCS-DIR-01', pilote: 'Jamel Maazoun',
+  { id: 'dir', nom: 'Direction', code: 'PCS-DIR-01', pilote: 'Fares Maazoun',
     // Règles et dates 2027 : Fares, 24/12/2026.
     kpi: [
       { k: 'dirObjectifs', court: 'Objectifs', nom: 'Objectifs qualité atteints', cible: 90, src: 'EJEM Qualité, indicateurs à la cible ÷ indicateurs mesurés' },
