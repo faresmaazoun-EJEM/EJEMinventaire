@@ -13,8 +13,8 @@ const { chromium } = require('playwright'), path = require('path'), assert = req
     r.abort();
   });
   // Lecteur de codes simulé : « viser(code) » montre un papier à la caméra.
-  await p.addInitScript(() => { window.BarcodeDetector = class { static async getSupportedFormats() { return ['code_128', 'qr_code']; } async detect() { return window.papier ? [{ rawValue: window.papier }] : []; } }; });
-  const viser = async (c) => { await p.evaluate((x) => { window.papier = x; }, c); await p.waitForTimeout(900); await p.evaluate(() => { window.papier = ''; }); };
+  await p.addInitScript(() => { window.BarcodeDetector = class { static async getSupportedFormats() { return ['code_128', 'qr_code']; } async detect() { const c = window.papier; if (!c) return []; window.papier = ''; window.papierLu = true; return [{ rawValue: c }]; } }; });
+  const viser = async (c) => { await p.evaluate((x) => { window.papier = x; }, c); await p.waitForFunction(() => window.papierLu); await p.evaluate(() => { window.papier = ''; window.papierLu = false; }); await p.waitForTimeout(1500); };
   const shot = (n) => p.screenshot({ path: `${out}/${n}.png` });
   const scan = async (c) => { await p.keyboard.type(c, { delay: 5 }); await p.keyboard.press('Enter'); await p.waitForTimeout(1100); };
   await p.goto('https://app.test/');
