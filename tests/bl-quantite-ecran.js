@@ -23,43 +23,46 @@ const { chromium } = require('playwright'), path = require('path'), assert = req
   await p.goto('https://app.test/'); for (const k of '11111111') await p.click(`[data-k="${k}"]`);
   await p.click('#bl'); await ouvrir();
 
-  await scan(E); assert.equal(await p.inputValue('#nbt'), '', 'case vide'); assert.match(await p.textContent('#fnb'), /Nombre total de cartons chargés/); await shot('q1-scan');
+  const n = async (id) => (await p.inputValue('#' + id)).replace(/\s/g, ''), pm = (x) => p.click(`[data-pm="${x}"]`), der = () => p.textContent('#der');
+  const taper = async (id, v) => { await p.fill('#' + id, String(v)); await p.keyboard.press('Enter'); };
+  await scan(E); assert.deepEqual([await n('nbct'), await n('nbun')], ['1', '1000'], 'déjà compté affiché'); assert.match(await der(), /Le BL demande 48 cartons/); await shot('q1-scan');
   assert.equal(await p.evaluate(() => document.activeElement.id), '', 'pas de clavier ouvert tout seul');
-  await p.click('.saisie .btn'); assert.match(await p.textContent('#fnb'), /Tape le nombre de cartons/);
-  await p.fill('#nbt', '60'); await p.keyboard.press('Enter'); assert.match(await p.textContent('#fnb'), /Refusé : ce nombre dépasse le BL/); assert.match(await ligne(0), /1 carton \/ 48/); await shot('q2-refus');
-  await p.fill('#nbt', '4'); await viser(E); assert.match(await ligne(0), /1 carton \/ 48/, 'caméra ignorée pendant la frappe'); assert.equal(await p.inputValue('#nbt'), '4');
-  assert.ok(await p.isVisible('.pause')); await shot('q3-frappe');
-  await p.fill('#nbt', '40'); assert.match(await p.textContent('#eqt'), /40 cartons de 1.000 = 40.000 unités/);
-  await p.keyboard.press('Enter'); assert.match(await msg(), /Partiel.*40 cartons sur 48.*manque 8/); assert.match(await ligne(0), /scan \+ quantité : 40 cartons/); await shot('q4-partiel');
-  assert.equal(await p.locator('#nbt').count(), 0, 'nouveau nombre : nouveau scan');
+  await taper('nbct', 60); assert.match(await der(), /Refusé : 60 cartons, le BL demande 48 cartons.*reste à 1 carton/); assert.match(await ligne(0), /1 carton \/ 48/); assert.equal(await n('nbct'), '60'); await shot('q2-refus');
+  await scan(F); assert.match(await ligne(1), /0 carton \/ 2/, 'nombre refusé : le scan attend');
+  await p.fill('#nbct', '4'); await viser(E); assert.match(await ligne(0), /1 carton \/ 48/, 'caméra ignorée pendant la frappe'); assert.equal(await n('nbct'), '4'); assert.equal(await n('nbun'), '4000', 'cases liées');
+  assert.ok(await p.isVisible('#pause')); await shot('q3-frappe');
+  await p.fill('#nbct', '35'); await pm(5); assert.deepEqual([await n('nbct'), await n('nbun')], ['40', '40000'], 'bouton après un nombre tapé'); assert.match(await ligne(0), /scan \+ quantité : 39 cartons/); await shot('q4-partiel');
+  await pm(10); assert.match(await der(), /Pas ajouté : il manque seulement 8 cartons/); assert.equal(await n('nbct'), '40');
+  await pm(-10); await pm(10); assert.equal(await n('nbct'), '40');
+  await taper('nbun', 40500); assert.equal(await n('nbct'), '40'); assert.match(await p.textContent('#eqt'), /40 cartons de 1.000 \+ 500 = 40.500 unités/); await pm(1); assert.equal(await n('nbun'), '41500'); await p.click('#annuler'); await p.click('#annuler'); assert.equal(await n('nbun'), '40000');
 
   await p.click('#fin'); assert.match(await p.textContent('.boite'), /BL bloqué.*REF-E.*manque 8 cartons.*REF-F.*manque 2 cartons/s); assert.equal(await p.locator('.boite .btn').count(), 1); await shot('q5-bloque');
   await p.waitForTimeout(300); assert.equal(g.lire_('BlocagesBL').length, 1); assert.equal(g.lire_('Controles').length, 0);
   await p.click('.boite .btn');
 
-  await scan(E); await p.fill('#nbt', '44'); await p.keyboard.press('Enter'); assert.match(await ligne(0), /44 cartons \/ 48/, 'le total remplace');
-  await p.click('#annuler'); assert.match(await ligne(0), /40 cartons \/ 48/, 'annuler retire le nombre et son scan');
-  await scan(E); await p.fill('#nbt', '48'); await p.evaluate(() => document.activeElement.blur()); await scan(F);   // sans OK : validé au scan suivant
+  await scan(E); assert.equal(await n('nbct'), '41', 'un scan ajoute un carton'); await p.click('#annuler'); assert.equal(await n('nbct'), '40');
+  await p.fill('#nbct', '47'); await p.fill('#nbun', '48000'); await p.click('h3'); await p.waitForTimeout(400);   // sans OK : validé en quittant la case
+  assert.match(await msg(), /Ligne complète/); await scan(F);
   assert.match(await ligne(0), /48 cartons \/ 48.*✓/s); assert.match(await ligne(1), /1 carton \/ 2/);
   await scan(E); assert.match(await msg(), /EN TROP, pas compté/); assert.match(await ligne(0), /48 cartons \/ 48/);
-
-  await p.click('[data-man]'); assert.equal(await p.inputValue('#qm'), ''); await shot('q6-main'); await p.fill('#qm', '5'); await p.keyboard.press('Enter'); assert.match(await p.textContent('#errq'), /Refusé/);
-  await p.fill('#qm', '1'); await p.keyboard.press('Enter'); assert.match(await msg(), /Ligne complète/); assert.match(await ligne(1), /1 carton sans scan/); await shot('q7-complet');
+  await p.click('#lbl [data-man="105"]'); assert.equal(await n('nbct'), '1'); assert.ok(!/sans scan/.test(await der())); await pm(-1); assert.ok(await p.isDisabled('[data-pm="-1"]')); await p.click('#annuler'); await p.click('#annuler');
+  assert.match(await ligne(1), /0 carton \/ 2/); await p.click('#suivant'); await p.click('#lbl [data-man="105"]'); assert.match(await der(), /noté « sans scan »/); await pm(1); await shot('q6-main'); await scan(F);
+  assert.match(await msg(), /Ligne complète/); await p.click('#suivant'); assert.match(await ligne(1), /1 carton sans scan/); await shot('q7-complet');
 
   // Le bureau baisse la quantité dans Odoo pendant le pointage : la fin est refusée, les lignes sont relues, l’article est à recompter.
   g.odoo.moves.find((m) => m.id === 1).quantity = 45000;
   await p.click('#fin'); await p.click('.modal [data-r="1"]'); await p.waitForFunction(() => /a changé dans Odoo/.test(document.getElementById('msg')?.textContent || ''));
   assert.match(dialogues.join(), /BL incomplet/); assert.match(await msg(), /Recompte : REF-E/); assert.match(await ligne(0), /0 carton \/ 45/); assert.match(await ligne(1), /2 cartons \/ 2/);
-  await scan(E); await p.fill('#nbt', '45'); await p.click('.saisie .btn'); assert.match(await msg(), /Ligne complète/);
+  await scan(E); await taper('nbct', 45); assert.match(await msg(), /Ligne complète/);
   await p.click('#ret'); await ouvrir(); assert.match(await msg(), /Pointage repris/); assert.match(await ligne(0), /45 cartons \/ 45/);
   await p.click('#fin'); await shot('q8-fin'); await p.click('.modal [data-r="1"]'); await p.waitForSelector('.ok-rond'); await p.waitForTimeout(2800); assert.match(await p.textContent('body'), /CONFORME.*100 %/s); await shot('q9-conforme');
   const c = g.lire_('Controles'); assert.equal(c.length, 1);
-  assert.deepEqual(JSON.parse(c[0].lignes).map((l) => [l.ref, l.pointeU, l.tapU, l.manU]), [['REF-E', 45000, 45000, 0], ['REF-F', 400, 0, 200]]);
+  assert.deepEqual(JSON.parse(c[0].lignes).map((l) => [l.ref, l.pointeU, l.tapU, l.manU]), [['REF-E', 45000, 44000, 0], ['REF-F', 400, 0, 200]]);
   assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= 360)); assert.deepEqual(erreurs, []); assert.equal(dialogues.length, 1);
 
-  // Quantité hors carton entier : le nombre se tape en unités.
+  // Quantité hors carton entier : cartons, puis total en unités.
   g.odoo.moves.find((m) => m.id === 1).quantity = 1500;
   await p.click('#autre'); await p.waitForSelector('#ch'); await p.fill('#ch', '4305'); await p.click('#go'); await p.click('[data-bl="500"]'); await p.click('.modal [data-r="1"]'); await p.waitForSelector('#lbl .ligne');
-  await scan(E); assert.match(await p.textContent('#fnb'), /Nombre total d’unités chargées/); await p.fill('#nbt', '1500'); await p.keyboard.press('Enter'); assert.match(await msg(), /Ligne complète/);
+  await scan(E); assert.match(await der(), /1 carton \+ 500 unités/); await pm(1); assert.match(await der(), /il manque seulement 500 unités/); await taper('nbun', 1500); assert.match(await msg(), /Ligne complète/);
   console.log('OK'); await b.close();
 })().catch((e) => { console.error(e); process.exit(1); });

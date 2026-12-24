@@ -86,7 +86,7 @@ const google = require('./google-simule');
   console.log('BL pas dans le BL :', (await p.textContent('#msg')).trim());
   await scan('Carton de 200 F');
   await shot('12-bl-pointage');
-  await p.click('[data-man="105"]'); await p.fill('#qm', '1'); await p.keyboard.press('Enter');
+  await p.click('[data-pm="1"]');
   console.log('BL lignes :', (await p.textContent('#lbl')).replace(/\s+/g, ' ').trim());
   await p.click('#fin'); await p.waitForSelector('.blq'); await shot('13-bl-bloque'); await p.click('.blq .btn');
   await scan('6191111111111'); await p.click('#fin'); await oui();

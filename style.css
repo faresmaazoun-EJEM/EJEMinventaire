@@ -184,7 +184,6 @@ button.jauge{background:none;border:0;padding:4px;font:inherit;color:inherit}
 /* Comptage ciblé : écran de résultat */
 .ok-rond.non{background:var(--bad)}.ccfin .big{font-size:26px}.ccfin .big.oui{color:var(--ok)}.ccfin .big.non{color:var(--bad)}.ccfin p{margin:12px 0 0}
 /* Pointage BL : nombre total après un scan */
-.saisie{border-top:1px solid var(--line);margin-top:10px;padding-top:10px;display:grid;gap:8px}.saisie label{font-weight:700}
-.nbl{display:grid;grid-template-columns:minmax(0,1fr) 84px;gap:8px}.in.nb{font-size:32px;font-weight:800;text-align:center;padding:8px}
 .tape{color:var(--sec);font-weight:600}.boite.blq p{margin:0}
-.saisie .pause{display:none;font-size:14px;color:var(--warn);font-weight:600}.saisie:focus-within .pause{display:block}
+.ltot{display:grid;gap:8px;align-items:end}.ltot.deux{grid-template-columns:repeat(2,minmax(0,1fr))}.ltot.deux label{font-size:13.5px;letter-spacing:-.01em}.ltot.deux .lqte{font-size:27px;padding:0 4px}.lqte.faux{border-color:var(--bad);background:var(--badbg)}
+.cam .pause{position:absolute;inset:0;display:grid;place-items:center;padding:12px;background:#000c;color:#fff;font-weight:600;text-align:center}.cam .pause[hidden]{display:none}.lpm button:disabled{border-color:#b9bec6;color:#767d88}

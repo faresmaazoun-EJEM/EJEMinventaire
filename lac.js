@@ -241,12 +241,14 @@ window.Lac = (o) => {
       if (C.comptes[pid]) { C.cur = pid; C.der = ''; carte(); } else mettre(pid, 0, 'Mets la quantité');
     });
   }
-  /** Chiffre tapé dans la case : il remplace la quantité. */
+  /** SS3 : total en unités pour un nombre de cartons tapé. Les unités à part restent. */
+  const enUnites = (pid, n, t) => { const q = (table()[pid] || {}).q || 0; return arr(n * t + (q - Math.floor(q / t + 1e-9) * t)); };
+  /** Nombre tapé dans une case : il devient le total de l'article. */
   function poserSaisie() {
-    const i = $('lqte'); if (!i || i.dataset.touche !== '1') return true;
-    i.dataset.touche = ''; const n = lire(i.value), pid = Number(i.dataset.pid);
-    if (n === null || n > 9999999) { i.value = nf((table()[pid] || {}).q || 0, 3); toast('Tape un nombre, par exemple 140'); return false; }
-    if (n !== (table()[pid] || {}).q) mettre(pid, n, 'Chiffre tapé : ' + nf(n, 3)); else carte();
+    const i = [$('lqct'), $('lqte')].find((x) => x && x.dataset.touche === '1'); if (!i) return true;
+    i.dataset.touche = ''; const v = lire(i.value), pid = Number(i.dataset.pid), t = taille(pid), ct = i.id === 'lqct', n = v === null || (ct && v % 1) ? null : ct ? enUnites(pid, v, t) : v;
+    if (n === null || n > 9999999) { toast(ct ? 'Tape un nombre entier de cartons' : 'Tape un nombre, par exemple 140'); carte(); return false; }
+    if (n !== (table()[pid] || {}).q) mettre(pid, n, (ss3 ? 'Total' : 'Chiffre') + ' tapé : ' + (ct ? pluriel(v, 'carton', 'cartons') : nf(n, 3)), ct ? t : 0); else carte();
     return true;
   }
   function carte() {
@@ -256,19 +258,31 @@ window.Lac = (o) => {
     if (!x) { z.innerHTML = `<div class="c mut centre">Scanne un code ou cherche ${Object.keys(C.comptes).length ? 'l\'article suivant' : 'un article pour commencer'}.</div>${C.hist.length ? '<button class="btn sec" id="lann">↶ Annuler</button>' : ''}`; if ($('lann')) $('lann').onclick = annuler; return; }
     const u = un(pid), t = taille(pid), pas = t ? PAS_CARTON : PAS, tailles = (ss3 && R.c[pid]) || [];
     z.innerHTML = `<div class="c lcarte">${art(pid)}
-      <label for="lqte">${u ? 'Quantité comptée (' + esc(u) + ')' : 'Unités comptées'}</label>
-      <input class="lqte" id="lqte" data-pid="${pid}" inputmode="decimal" autocomplete="off" value="${nf(x.q, 3)}">
+      ${t ? `<div class="ltot deux"><div><label for="lqct">Total cartons comptés</label><input class="lqte" id="lqct" data-pid="${pid}" inputmode="numeric" enterkeyhint="done" autocomplete="off" value="${nf(Math.floor(x.q / t + 1e-9))}"></div><div>` : ''}<label for="lqte">${ss3 ? 'Total unités comptées' : u ? 'Quantité comptée (' + esc(u) + ')' : 'Unités comptées'}</label>
+      <input class="lqte" id="lqte" data-pid="${pid}" inputmode="decimal" enterkeyhint="done" autocomplete="off" value="${nf(x.q, 3)}">${t ? '</div></div>' : ''}
       ${t ? `<div class="lcart" id="lcart">${enCartons(x.q, t)}</div>` : ''}
-      <div class="row"><span class="mut">${esc(C.der)}</span>${C.hist.length ? '<button class="btn sec petit" id="lann">↶ Annuler</button>' : ''}</div>
+      <div class="row"><span class="mut">${esc(C.der)}</span>${C.hist.length && !ss3 ? '<button class="btn sec petit" id="lann">↶ Annuler</button>' : ''}</div>
       ${tailles.length > 1 ? `<div class="ltail"><span>Quel carton ?</span>${tailles.map((n) => `<button class="btn ${n === t ? '' : 'sec'} petit" data-tc="${n}" aria-pressed="${n === t}">${nf(n, 3)}</button>`).join('')}</div>` : ''}
       ${ss3 ? `<div class="lsur">${t ? 'Cartons de ' + nf(t, 3) : 'Unités'}</div>` : ''}
       <div class="lpm ${t ? 'trois' : ''}">${pas.map((n) => `<button class="p" data-pm="${n}">+${n}</button>`).join('')}${pas.map((n) => `<button data-pm="-${n}">−${n}</button>`).join('')}</div>
-      ${C.r ? '' : '<button class="btn" id="lsuiv">Suivant ›</button>'}
+      ${ss3 ? `<div class="${C.r ? '' : 'g2'}"><button class="btn sec" id="lann" ${C.hist.length ? '' : 'disabled'}>↶ Annuler</button>${C.r ? '' : '<button class="btn" id="lsuiv">Suivant ›</button>'}</div>` : C.r ? '' : '<button class="btn" id="lsuiv">Suivant ›</button>'}
       ${C.r && !C.cible ? '' : `${C.cible ? '' : '<div class="g2">'}<button class="btn sec" id="lnote">${x.n ? 'Changer la note' : 'Ajouter une note'}</button>${C.cible ? '' : '<button class="btn sec rougebord" id="lote">Enlever</button></div>'}${x.n ? `<div class="mut">Note : ${esc(x.n)}</div>` : ''}`}</div>`;
-    const i = $('lqte');
-    i.onfocus = () => i.select(); i.oninput = () => { i.dataset.touche = '1'; };
-    i.onkeydown = (e) => { if (e.key === 'Enter') i.blur(); };
-    i.onblur = (e) => { if (!(e.relatedTarget && e.relatedTarget.tagName === 'BUTTON')) poserSaisie(); };
+    const un1 = $('lqte'), ct1 = $('lqct');
+    [un1, ct1].forEach((i) => {
+      if (!i) return;
+      i.onfocus = () => i.select();
+      i.oninput = () => {
+        i.dataset.touche = '1'; if (!ct1) return;   // SS3 : l'autre case suit pendant la frappe
+        const o = i === ct1 ? un1 : ct1, v = lire(i.value), q = v === null ? x.q : i === ct1 ? enUnites(pid, v, t) : v;
+        o.dataset.touche = ''; o.value = nf(i === ct1 ? q : Math.floor(q / t + 1e-9), 3); $('lcart').textContent = enCartons(q, t);
+      };
+      i.onkeydown = (e) => { if (e.key === 'Enter') i.blur(); };
+      i.onblur = (e) => {
+        const vers = e.relatedTarget; if (vers && vers.tagName === 'BUTTON') return;
+        const autre = vers && ['lqte', 'lqct'].includes(vers.id) && i.dataset.touche === '1' ? vers.id : '';
+        poserSaisie(); if (autre) setTimeout(() => { if ($(autre)) $(autre).focus(); }, 0);
+      };
+    });
     A.querySelectorAll('[data-pm]').forEach((b) => b.onclick = () => { activite(); if (!poserSaisie()) return; const n = Number(b.dataset.pm), q = table()[pid].q; if (n < 0 && !q) return; if (t) return cartons(pid, n, t); mettre(pid, q + n, n > 0 ? 'Ajouté : +' + n : 'Enlevé : −' + Math.min(-n, q)); });
     A.querySelectorAll('[data-tc]').forEach((b) => b.onclick = () => { if (!poserSaisie()) return; memo(); table()[pid].c = Number(b.dataset.tc); if (!C.r) change(); carte(); });
     if ($('lsuiv')) $('lsuiv').onclick = suivant;

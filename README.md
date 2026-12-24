@@ -32,13 +32,13 @@ Commande Odoo de la réception (22/12/2026) : la réception trouvée est toujour
 
 Réception fournisseur : fiche **FOR-LOG-02 v08** (20/12/2026) : fournisseur → produits → contrôles → documents → vérification. Bloc transport (camion conforme par défaut), actions sur place à choix multiples (l'acheteur est toujours informé par le mail), NC corrigée sur place = moitié des points, état du carton et PCB au prorata des cartons, cartons du BL saisis par produit, attestation N/A d'office sans article alimentaire (n° attendu lu dans la description de vente Odoo), code-barres sleeve masqué si sleeve N/A. Pas de refus de marchandise : l'acheteuse évalue dans Odoo.
 
-## Pointage BL : un scan puis le nombre total (v6.3, FOR-LOG-11, PRO-LOG-03)
+## Pointage BL : un scan puis le total, en cartons et en unités (v6.3, FOR-LOG-11, PRO-LOG-03)
 
-Après un scan, une case vide demande le nombre TOTAL de cartons chargés pour l'article (en unités si le BL n'est pas en cartons entiers). Le nombre tapé remplace le compte de la ligne ; il est refusé s'il dépasse le BL. Un scan en trop n'est pas compté. La caméra ne compte pas pendant la frappe. « À la main » reste possible (réglage admin), case vide, noté « sans scan ».
+Même compteur qu'au SS3 : deux cases liées, « Total cartons » et « Total unités », qui montrent ce qui est déjà compté, et les boutons ±1, ±5, ±10 cartons. Le nombre tapé devient le total de l'article ; les unités à part (carton entamé) restent quand on change les cartons. Sans taille de carton dans Odoo : une seule case en unités et ±1, ±10, ±25, ±50, ±100. Au BL, tout ce qui dépasse est refusé (scan, nombre, bouton) et la caméra ne compte pas pendant la frappe. « À la main » (réglage admin) ouvre le même compteur ; tout ce qui est ajouté à un article jamais scanné est noté « sans scan ». Au SS3, aucune quantité Odoo n'est montrée.
 
 Un BL se termine seulement à 100 % (le relais le vérifie aussi). « Terminer » sur un BL incomplet montre ce qui manque et l'inscrit dans l'onglet `BlocagesBL` : le bilan du soir liste les BL bloqués (7 jours au plus). BL corrigé dans Odoo : le rescanner, les lignes au-dessus du nouveau BL sont à recompter. Les contrôles « non conforme » d'avant la 6.3 restent lisibles.
 
-Le nombre tapé (`tape` au téléphone, `tapU` dans la feuille Controles) compte comme scanné dans le score et la prime, et s'affiche à part dans le bilan, le PDF et l'admin. PDF d'un contrôle : fait à la demande dans l'admin. Parcours : `tests/bl-quantite-ecran.js`.
+Ce qui est ajouté après un scan, tapé ou au bouton (`tape` au téléphone, `tapU` dans la feuille Controles) compte comme scanné dans le score et la prime, et s'affiche à part dans le bilan, le PDF et l'admin. PDF d'un contrôle : fait à la demande dans l'admin. Parcours : `tests/bl-quantite-ecran.js`, `tests/ss3-ecran.js`.
 
 ## Bilan du pointage BL (mail de 16 h 55, FOR-LOG-12)
 

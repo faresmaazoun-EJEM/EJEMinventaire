@@ -838,7 +838,7 @@
     }
     const local = JSON.parse(stock.get('bl_' + id) || 'null');
     B = { bl: d.bl, lignes: d.lignes, codes: L.indexCodes(d.codes), manuel: d.manuel, essai: d.essai,
-      pointes: local ? local.pointes : {}, histo: local ? local.histo : [], debut: local ? local.debut : new Date().toISOString(), dernier: null, message: null, saisie: '', erreur: '' };
+      pointes: local ? local.pointes : {}, histo: local ? local.histo.filter((h) => 'av' in h) : [], debut: local ? local.debut : new Date().toISOString(), cur: null, der: '', pend: null, message: null, erreur: '' };
     const change = local ? alignerBL() : [];
     if (change.length) B.message = { type: 'warn', titre: 'Le BL a changé dans Odoo', texte: 'Recompte : ' + change.join(', ') + '.' };
     else if (local) B.message = { type: 'info', titre: 'Pointage repris', texte: 'Ce que tu avais déjà pointé sur ce BL est gardé.' };
@@ -859,60 +859,72 @@
   }
   function garderBL() { if (B) stock.set('bl_' + B.bl.id, JSON.stringify({ pointes: B.pointes, histo: B.histo.slice(-200), debut: B.debut })); }
   const ligneBL = (pid) => B.lignes.find((l) => l.pid === pid);
-  const cartons = (u, upc) => upc ? nf(u / upc, 2) + ' carton' + (u / upc > 1 ? 's' : '') : nf(u) + ' u';
-  const arr3 = (x) => Math.round(x * 1000) / 1000;
-  /** On compte en cartons si la quantité est un nombre entier de cartons, sinon en unités. Renvoie les unités d’une « pièce » comptée. */
-  const pasBL = (l, q) => l.upc > 0 && Math.abs(q / l.upc - Math.round(q / l.upc)) < 0.0001 ? l.upc : 1;
-  const nomPas = (pas, l) => pas === l.upc ? 'cartons' : 'unités';
-  /** Nombre tapé : entier, sauf pour un article vendu en quantité à virgule. 0 si illisible. */
-  const lireNombre = (t, pas, l) => (pas === 1 && l.qte % 1 ? /^\d+([.,]\d+)?$/ : /^\d+$/).test(t) ? Number(t.replace(',', '.')) : 0;
-  /** La case du nombre est ouverte tant que le dernier geste est un scan et que la ligne n’est pas complète. */
-  function saisieOuverte() {
-    const h = B && B.histo[B.histo.length - 1], l = h && ligneBL(h.pid);
-    return !!(l && B.dernier && B.dernier.pid === h.pid && !h.man && !h.tape && B.pointes[h.pid].u < l.qte - 0.0001);
+  const unites = (u) => nf(u, 3) + ' unité' + (u > 1 ? 's' : '');
+  const entiers = (u, upc) => upc ? Math.floor(u / upc + 1e-9) : 0;
+  /** « 48 cartons », « 2 cartons + 500 unités », « 5 unités » (pas de taille de carton). */
+  function cartons(u, upc) {
+    const n = entiers(u, upc), r = arr3(u - n * (upc || 0));
+    return !upc || (!n && r) ? unites(u) : n + ' carton' + (n > 1 ? 's' : '') + (r ? ' + ' + unites(r) : '');
   }
-  /** Nombre TOTAL tapé après un scan : il remplace le compte de la ligne. Faux si le nombre est refusé. */
-  function taperBL(t) {
-    const l = ligneBL(B.dernier.pid), p = B.pointes[l.pid], pas = pasBL(l, l.qte), v = lireNombre(t, pas, l), u = arr3(v * pas);
-    B.erreur = '';
-    if (!(v > 0)) B.erreur = 'Tape le nombre de ' + nomPas(pas, l) + '.';
-    else if (u > l.qte + 0.0001) B.erreur = 'Refusé : ce nombre dépasse le BL. Recompte les ' + nomPas(pas, l) + '.';
-    if (B.erreur) { B.saisie = ''; bipAlerte(); rafraichirBL(); return false; }
-    B.saisie = '';
-    if (Math.abs(u - p.u) > 0.0001) {
-      B.histo.push({ pid: l.pid, tape: true, av: { ...p } });
-      p.man = Math.min(p.man || 0, u); p.u = u; p.tape = arr3(u - p.man);
-    } else B.dernier = null;   // un seul carton, déjà compté par le scan
-    garderBL(); bipOk(); etatLigneBL(l, p);
+  const arr3 = (x) => Math.round(x * 1000) / 1000;
+  /** Change le total d’un article. La part scannée, la part tapée après un scan et la part sans scan sont gardées à part. */
+  function poserBL(l, u, scan) {
+    const av = B.pointes[l.pid] ? { ...B.pointes[l.pid] } : null, p = B.pointes[l.pid] || (B.pointes[l.pid] = { u: 0, n: 0, man: 0, tape: 0, ref: l.ref });
+    let d = arr3(u - p.u);
+    B.pend = null; B.erreur = ''; B.message = null; B.cur = l.pid;
+    if (!d) return rafraichirBL();
+    B.histo.push({ pid: l.pid, av }); if (scan) p.n++;
+    if (d > 0) { if (!scan) { const c = p.n ? 'tape' : 'man'; p[c] = arr3((p[c] || 0) + d); } }
+    else ['tape', 'man'].forEach((c) => { const x = Math.min(-d, p[c] || 0); p[c] = arr3((p[c] || 0) - x); d = arr3(d + x); });
+    p.u = arr3(u); garderBL();
+    if (Math.abs(p.u - l.qte) < 0.0001) return msgBL('ok', 'Ligne complète', l.ref + ' : ' + cartons(l.qte, l.upc) + ' ✓');
+    rafraichirBL();
+  }
+  const refusBL = (texte) => { B.erreur = texte; B.message = null; bipAlerte(); rafraichirBL(); return false; };
+  const totalBL = (l) => (B.pointes[l.pid] || {}).u || 0;
+  /** Nombre lu dans une case : entier, sauf les unités d’un article vendu en quantité à virgule. null si illisible. */
+  const lireNombre = (t, l, c) => (c === 'un' && l.qte % 1 ? /^\d+([.,]\d+)?$/ : /^\d+$/).test(t = t.replace(/\s/g, '')) ? Number(t.replace(',', '.')) : null;
+  /** Total en unités pour ce qui est tapé dans « cartons » (les unités à part restent) ou dans « unités ». */
+  const totalTape = (l, c, v) => arr3(c === 'ct' ? v * l.upc + (totalBL(l) - entiers(totalBL(l), l.upc) * l.upc) : v);
+  /** Nombre tapé et pas encore validé : il devient le total de l’article. Faux s’il est refusé. */
+  function attenteBL() {
+    const e = B.pend, l = e && ligneBL(B.cur); if (!l) return true;
+    if (!e.v.trim()) { B.pend = null; B.erreur = ''; rafraichirBL(); return true; }   // case vidée : l’ancien total revient
+    const v = lireNombre(e.v, l, e.c), u = v === null ? 0 : totalTape(l, e.c, v), reste = ' Le total reste à ' + cartons(totalBL(l), l.upc) + '.';
+    if (v === null) return refusBL('Tape un nombre entier.' + reste);
+    if (u > l.qte + 0.0001) return refusBL('Refusé : ' + cartons(u, l.upc) + ', le BL demande ' + cartons(l.qte, l.upc) + '. Recompte.' + reste);
+    B.der = 'Total tapé'; poserBL(l, u); bipOk();
     return true;
   }
-  /** Un nombre tapé sans toucher OK est validé avant le geste suivant. Faux s’il est refusé. */
-  const attenteBL = () => !B.saisie.trim() || !saisieOuverte() || taperBL(B.saisie.trim());
-  function etatLigneBL(l, p) {
-    const reste = arr3(l.qte - p.u);
-    if (reste < 0.0001) return msgBL('ok', 'Ligne complète', l.ref + ' : ' + cartons(l.qte, l.upc) + ' ✓');
-    msgBL('warn', 'Partiel', l.ref + ' : ' + cartons(p.u, l.upc) + ' sur ' + cartons(l.qte, l.upc) + '. Il manque ' + cartons(reste, l.upc) + '.');
+  /** Boutons + et − : des cartons entiers, ou des unités si Odoo ne connaît pas la taille du carton. */
+  function bougerBL(n) {
+    activite(); if (!attenteBL()) return;
+    const l = ligneBL(B.cur), u = totalBL(l), pas = l.upc || 1, manque = arr3(l.qte - u); B.erreur = '';
+    if (n < 0) n = -Math.min(-n, Math.floor(u / pas + 1e-9));
+    if (u + n * pas > l.qte + 0.0001) return refusBL(manque > 0.0001 ? 'Pas ajouté : il manque seulement ' + cartons(manque, l.upc) + '.' : 'Pas ajouté : la ligne est déjà complète.');
+    if (!n) return rafraichirBL();
+    B.der = (n > 0 ? 'Ajouté : +' : 'Enlevé : −') + (l.upc ? cartons(Math.abs(n) * pas, l.upc) : unites(Math.abs(n)));
+    poserBL(l, u + n * pas);
   }
+  /** Ouvre un article depuis la liste : le changer, ou le compter à la main s’il n’a jamais été scanné. */
+  function ouvrirLigneBL(pid) { activite(); if (!attenteBL()) return; B.cur = pid; B.der = ''; B.erreur = ''; B.message = null; rafraichirBL(); document.getElementById('der').scrollIntoView({ block: 'center' }); }
 
   function ecranPointage() {
     A.innerHTML = entete('BL ' + B.bl.name, B.bl.client + (B.essai ? ' · ESSAI' : ''), '<button id="ret">Quitter</button>') +
       `<div class="scr comptage">
-        <div class="c compteur"><div class="row"><span class="big" id="nbl"></span><span class="mut" id="attl"></span></div><div class="bar"><span id="barre"></span></div></div>
-        <div class="cam"><video id="video" playsinline muted></video><div class="viseur"></div><button id="torche" class="torche" hidden>🔦</button></div>
+        <div class="cam bas"><video id="video" playsinline muted></video><div class="viseur"></div><button id="torche" class="torche" hidden>🔦</button><div class="pause" id="pause" hidden>Caméra en pause : touche OK sur le clavier pour continuer.</div></div>
         <div id="msg"></div><div id="der"></div>
-        <div class="c"><h3>Lignes du BL</h3><div id="lbl"></div></div>
-        <button class="btn sec" id="annuler">↶ Annuler le dernier scan</button>
-        <button class="btn grand" id="fin">Terminer le contrôle</button>
-      </div>`;
+        <div class="c"><div class="row"><h3>Lignes du BL</h3><span class="mut"><span id="nbl"></span> <span id="attl"></span></span></div><div class="bar"><span id="barre"></span></div><div id="lbl"></div></div>
+      </div><div class="lpied"><button class="btn" id="fin">Terminer le contrôle</button></div>`;
     document.getElementById('ret').onclick = () => { if (!attenteBL()) return; garderBL(); ecranBL(); };
-    document.getElementById('annuler').onclick = annulerBL;
     document.getElementById('fin').onclick = terminerBL;
     demarrerCamera(document.getElementById('video'), luBL);
     rafraichirBL();
   }
 
+  const caseBL = () => { const a = document.activeElement; return a && ['nbct', 'nbun'].includes(a.id) ? a.id : ''; };
   function luBL(code, demandeConfirmation = true) {
-    if (!B || (document.activeElement && document.activeElement.id === 'nbt') || document.querySelector('.modal')) return;   // nombre en cours de saisie : la caméra ne compte pas
+    if (!B || caseBL() || document.querySelector('.modal')) return;   // nombre en cours de saisie : la caméra ne compte pas
     const t = Date.now(), etat = filtre.lire(code, t); activite();
     if (etat === 'present') return;
     if (etat === 'rapide' && demandeConfirmation) {
@@ -924,103 +936,88 @@
     if (!c) { bipAlerte(); return msgBL('bad', 'Code inconnu pour ce BL', code + ' : ce n\'est ni un carton ni une palette d\'un article du BL.'); }
     const l = ligneBL(c.p);
     if (!l) { bipAlerte(); return msgBL('bad', 'PAS DANS CE BL', 'Cet article n\'est pas commandé sur ' + B.bl.name + '. Ne le charge pas.'); }
-    const p = B.pointes[c.p] || (B.pointes[c.p] = { u: 0, n: 0, man: 0, tape: 0, ref: l.ref });
-    if (p.u + c.u > l.qte + 0.0001) {
-      filtre.compte(code, t); bipAlerte();
-      return msgBL('bad', 'EN TROP, pas compté', l.ref + ' : ' + cartons(p.u, l.upc) + ' déjà pointés sur ' + cartons(l.qte, l.upc) + '. Ne charge pas ' + (c.k === 'palette' ? 'cette palette entière.' : 'ce carton.'));
-    }
-    p.u = arr3(p.u + c.u); p.n++;
+    const u = totalBL(l);
     filtre.compte(code, t);
-    B.histo.push({ pid: c.p, u: c.u }); B.dernier = { pid: c.p, code, u: c.u, t, k: c.k }; B.erreur = '';
-    garderBL(); bipOk();
-    if (Math.abs(p.u - l.qte) < 0.0001) etatLigneBL(l, p);
-    else { B.message = null; rafraichirBL(); }
+    if (u + c.u > l.qte + 0.0001) {
+      B.cur = (B.pointes[c.p] || {}).n ? c.p : null; B.der = ''; B.erreur = ''; bipAlerte();
+      return msgBL('bad', 'EN TROP, pas compté', l.ref + ' : ' + cartons(u, l.upc) + ' déjà pointés sur ' + cartons(l.qte, l.upc) + '. Ne charge pas ' + (c.k === 'palette' ? 'cette palette entière.' : 'ce carton.'));
+    }
+    B.der = 'Scanné : ' + (c.k === 'palette' ? 'palette pleine, ' : '') + '+' + unites(c.u);
+    bipOk(); poserBL(l, u + c.u, true);
   }
   function msgBL(type, titre, texte) { if (!B) return; B.message = { type, titre, texte }; rafraichirBL(); }
 
   function annulerBL() {
-    B.saisie = ''; B.erreur = '';
+    B.pend = null; B.erreur = '';
     const h = B.histo.pop(); if (!h) return rafraichirBL();
-    const p = B.pointes[h.pid]; if (!p) return;
-    if (h.tape) {   // le nombre tapé et le scan qui l’a ouvert s’annulent ensemble
-      const s = B.histo.pop() || { u: 0 };
-      B.pointes[h.pid] = { ...h.av, u: Math.max(0, arr3(h.av.u - s.u)), n: Math.max(0, h.av.n - 1) };
-    } else {
-      p.u = Math.max(0, arr3(p.u - h.u));
-      if (h.man) p.man = Math.max(0, arr3(p.man - h.u)); else p.n = Math.max(0, p.n - 1);
-    }
-    filtre.oublier(); B.dernier = null; garderBL();
-    msgBL('info', 'Dernier pointage annulé', (ligneBL(h.pid) || {}).ref || '');
+    if (h.av) B.pointes[h.pid] = h.av; else delete B.pointes[h.pid];
+    filtre.oublier(); B.der = ''; garderBL();
+    const l = ligneBL(h.pid) || {}; B.cur = (h.av && h.av.n) || B.manuel ? h.pid : null;
+    msgBL('info', 'Dernier geste annulé', (l.ref || '') + ' : ' + cartons(h.av ? h.av.u : 0, l.upc));
   }
 
   function rafraichirBL() {
     if (!B || !document.getElementById('lbl')) return;
     const ok = B.lignes.filter((l) => Math.abs(((B.pointes[l.pid] || {}).u || 0) - l.qte) < 0.0001).length;
     document.getElementById('nbl').textContent = ok;
-    document.getElementById('attl').textContent = '/ ' + B.lignes.length + ' ligne' + (B.lignes.length > 1 ? 's' : '') + ' complète' + (ok > 1 ? 's' : '');
+    document.getElementById('attl').textContent = 'sur ' + B.lignes.length + ' complète' + (B.lignes.length > 1 ? 's' : '');
     document.getElementById('barre').style.width = B.lignes.length ? ok / B.lignes.length * 100 + '%' : '0';
     const m = document.getElementById('msg');
     m.innerHTML = B.message ? `<div class="alert ${B.message.type}"><b>${esc(B.message.titre)}</b><br>${esc(B.message.texte)}</div>` : '';
-    const d = document.getElementById('der'), frappe = document.activeElement && document.activeElement.id === 'nbt';
-    if (!B.dernier) d.innerHTML = '<div class="c mut centre">Scanne un carton. S’il y en a plusieurs du même article, tape ensuite le nombre total chargé.</div>';
-    else {
-      const l = ligneBL(B.dernier.pid) || {}, p = B.pointes[B.dernier.pid] || { u: 0 };
-      d.innerHTML = `<div class="c dernier"><div class="mut">Dernier scan · ${heure(B.dernier.t)}</div>
-        <div class="art">${vignette(B.dernier.pid, rafraichirBL)}<div><b class="ref">${esc(l.ref)}</b><div class="nom">${esc(l.nom)}</div></div></div>
-        <div class="scanne">Scanné : <b>${esc(B.dernier.code)}</b> = ${B.dernier.k === 'palette' ? 'palette pleine, ' : ''}${nf(B.dernier.u)} unités</div>
-        <div class="total">Pointé : <b>${cartons(p.u, l.upc)}</b> sur ${cartons(l.qte, l.upc)}</div>${saisieOuverte() ? formNombre(l) : p.u < l.qte - 0.0001 ? '<div class="mut">Il en reste ? Scanne un carton pour continuer.</div>' : ''}</div>`;
-      brancherNombre(l, frappe);
+    const d = document.getElementById('der'), frappe = caseBL(), l = B.cur && ligneBL(B.cur);
+    if (!(frappe && B.pend && !B.erreur)) {   // pendant la frappe, on ne redessine pas la case
+      d.innerHTML = l ? compteurBL(l) : `<div class="c mut centre">Scanne un carton, puis mets le total chargé.</div>${B.histo.length ? '<button class="btn sec" id="annuler">↶ Annuler</button>' : ''}`;
+      if (document.getElementById('annuler')) document.getElementById('annuler').onclick = annulerBL;
+      if (l) brancherCompteur(l, frappe);
     }
     document.getElementById('lbl').innerHTML = B.lignes.map((l) => {
-      const p = B.pointes[l.pid] || { u: 0, man: 0 }, diff = Math.round((p.u - l.qte) * 1000) / 1000;
+      const p = B.pointes[l.pid] || { u: 0, man: 0 }, diff = arr3(p.u - l.qte);
       const st = Math.abs(diff) < 0.0001 ? ['ok', '✓'] : diff > 0 ? ['bad', 'en trop'] : p.u ? ['warn', 'Partiel'] : ['info', 'à pointer'];
       return `<div class="ligne"><div><b>${esc(l.ref)}</b><div class="mut">${esc(l.nom)}</div>
-        <div class="mut">${cartons(p.u, l.upc)} / ${cartons(l.qte, l.upc)}${l.upc && l.qte % l.upc ? ' · <span class="corr">quantité hors carton entier</span>' : ''}${p.u && diff < -0.0001 ? ' · manque ' + cartons(-diff, l.upc) : ''}</div>
+        <div class="mut">${cartons(p.u, l.upc)} / ${cartons(l.qte, l.upc)}${p.u && diff < -0.0001 ? ' · manque ' + cartons(-diff, l.upc) : ''}</div>
+        ${l.upc ? `<div class="mut">${nf(p.u, 3)} / ${unites(l.qte)}</div>` : ''}
         ${p.tape ? `<div class="mut tape">scan + quantité : ${cartons(p.tape, l.upc)}</div>` : ''}${p.man ? `<div class="mut"><span class="corr">${cartons(p.man, l.upc)} sans scan</span></div>` : ''}</div>
-        <div class="actions"><span class="pill ${st[0]}">${st[1]}</span>${B.manuel && Math.abs(diff) >= 0.0001 ? `<button class="lien" data-man="${l.pid}">✍ à la main</button>` : ''}</div></div>`;
+        <div class="actions"><span class="pill ${st[0]}">${st[1]}</span>${l.pid === B.cur ? '' : p.n ? `<button class="lien" data-man="${l.pid}">Changer</button>` : B.manuel ? `<button class="lien" data-man="${l.pid}">✍ à la main</button>` : ''}</div></div>`;
     }).join('') || '<p class="mut">Aucune ligne.</p>';
-    document.querySelectorAll('[data-man]').forEach((b) => b.onclick = () => manuelBL(Number(b.dataset.man)));
+    document.querySelectorAll('[data-man]').forEach((b) => b.onclick = () => ouvrirLigneBL(Number(b.dataset.man)));
   }
 
-  const equivalent = (v, pas, l) => pas !== l.upc ? '' : v > 0 ? cartons(v * pas, l.upc) + ' de ' + nf(pas) + ' = ' + nf(v * pas) + ' unités' : '1 carton = ' + nf(pas) + ' unité' + (pas > 1 ? 's' : '');
-  const formNombre = (l) => `<form class="saisie" id="fnb"><label for="nbt">Nombre total ${pasBL(l, l.qte) === l.upc ? 'de cartons chargés' : 'd’unités chargées'}</label>
-    <div class="nbl"><input class="in nb" id="nbt" inputmode="${l.qte % 1 ? 'decimal' : 'numeric'}" enterkeyhint="done" autocomplete="off" value="${esc(B.saisie)}"><button class="btn">OK</button></div>
-    <div class="mut" id="eqt"></div><div class="pause">Caméra en pause : touche OK pour continuer.</div>${B.erreur ? `<div class="alert bad" role="alert"><b>${esc(B.erreur)}</b></div>` : ''}</form>`;
-  function brancherNombre(l, frappe) {
-    const f = document.getElementById('fnb'); if (!f) return;
-    const i = document.getElementById('nbt'), pas = pasBL(l, l.qte), eq = () => { document.getElementById('eqt').textContent = equivalent(parseInt(i.value, 10), pas, l); };
-    i.oninput = () => { B.saisie = i.value; B.erreur = ''; f.querySelector('.alert')?.remove(); eq(); };
-    f.onsubmit = (e) => { e.preventDefault(); const ok = taperBL(i.value.trim()); if (!ok) document.getElementById('nbt').focus(); };
-    eq(); if (frappe) i.focus();
+  const equivalent = (u, upc) => !upc ? 'Pas de taille de carton dans Odoo : compte en unités.' : !u ? '1 carton = ' + unites(upc) : u < upc ? 'Moins d’un carton (carton de ' + nf(upc, 3) + ')'
+    : cartons(entiers(u, upc) * upc, upc) + ' de ' + nf(upc, 3) + (arr3(u % upc) && arr3(u % upc) < upc ? ' + ' + nf(arr3(u % upc), 3) : '') + ' = ' + unites(u);
+  /** Compteur de l’article : total en cartons et en unités (les deux cases sont liées), boutons + et −. Même écran qu’au SS3 (lac.js). */
+  function compteurBL(l) {
+    const p = B.pointes[l.pid] || { u: 0 }, t = l.upc, e = B.pend, pas = t ? [1, 5, 10] : [1, 10, 25, 50, 100], vide = !Math.floor(p.u / (t || 1) + 1e-9);
+    const c = (k, nom) => `<div><label for="nb${k}">${nom}</label><input class="lqte${B.erreur && e && e.c === k ? ' faux' : ''}" id="nb${k}" data-c="${k}" inputmode="${k === 'un' && l.qte % 1 ? 'decimal' : 'numeric'}" enterkeyhint="done" autocomplete="off" value="${esc(e && e.c === k ? e.v : nf(k === 'ct' ? entiers(p.u, t) : p.u, 3))}"></div>`;
+    return `<div class="c lcarte"><div class="dernier"><div class="art">${vignette(l.pid, rafraichirBL)}<div><b class="ref">${esc(l.ref)}</b><div class="nom">${esc(l.nom)}</div></div></div>
+        <div>Le BL demande <b>${cartons(l.qte, t)}</b></div></div>
+      <div class="ltot ${t ? 'deux' : ''}">${t ? c('ct', 'Total cartons chargés') : ''}${c('un', 'Total unités chargées')}</div>
+      <div class="lcart" id="eqt" ${B.erreur && e ? 'hidden' : ''}>${equivalent(p.u, t)}</div>${B.erreur ? `<div class="alert bad" role="alert"><b>${esc(B.erreur)}</b></div>` : ''}
+      ${B.der ? `<div class="mut">${esc(B.der)}</div>` : ''}<div class="lsur">${t ? 'Cartons de ' + nf(t, 3) : 'Unités'}</div>
+      <div class="lpm ${t ? 'trois' : ''}">${pas.map((n) => `<button class="p" data-pm="${n}" aria-label="Ajouter ${n}">+${n}</button>`).join('')}${pas.map((n) => `<button data-pm="-${n}" aria-label="Enlever ${n}" ${vide ? 'disabled' : ''}>−${n}</button>`).join('')}</div>
+      ${p.n ? '' : '<div class="mut corr">Ce que tu ajoutes ici est noté « sans scan ».</div>'}
+      <div class="g2"><button class="btn sec" id="annuler" ${B.histo.length ? '' : 'disabled'}>↶ Annuler</button><button class="btn" id="suivant">Suivant ›</button></div></div>`;
   }
-
-  /** Pointage à la main (article sans code carton) : seulement ce qui n’est pas scanné, marqué « sans scan » dans le PDF et le bilan. */
-  function manuelBL(pid) {
-    if (!attenteBL()) return;
-    const l = ligneBL(pid), p = B.pointes[pid] || { u: 0 }, reste = arr3(l.qte - p.u), pas = pasBL(l, l.qte) === l.upc ? pasBL(l, reste) : 1, nom = nomPas(pas, l);
-    if (reste < 0.0001) return;   // le nombre en attente vient de compléter la ligne
-    const f = document.createElement('div'); f.className = 'modal';
-    f.innerHTML = `<form class="boite blq" novalidate><b>${esc(l.ref)}</b><p class="mut">${esc(l.nom)}</p>
-      <label for="qm"><b>Combien ${pas === l.upc ? 'de cartons chargés' : 'd’unités chargées'}, sans scan ?</b></label>
-      <input class="in nb" id="qm" inputmode="${l.qte % 1 ? 'decimal' : 'numeric'}" enterkeyhint="done" autocomplete="off">
-      <p class="mut" id="eqm"></p><div id="errq"></div>
-      <p class="mut">${p.u ? 'Déjà pointé : ' + cartons(p.u, l.upc) + '. Ton nombre s’ajoute. ' : ''}Ce sera noté « sans scan » dans le contrôle.</p>
-      <div class="g2"><button type="button" class="btn sec" data-r="0">Annuler</button><button class="btn">Valider</button></div></form>`;
-    document.body.append(f);
-    const i = f.querySelector('#qm'), eq = () => { f.querySelector('#eqm').textContent = equivalent(parseInt(i.value, 10), pas, l); };
-    i.oninput = eq; eq(); i.focus();
-    f.querySelector('[data-r]').onclick = () => f.remove();
-    f.querySelector('form').onsubmit = (e) => {
-      e.preventDefault();
-      const v = lireNombre(i.value.trim(), pas, l), q = arr3(v * pas);
-      const err = !(v > 0) ? 'Tape le nombre de ' + nom + '.' : q > reste + 0.0001 ? 'Refusé : ce nombre dépasse le BL. Recompte les ' + nom + '.' : '';
-      if (err) { bipAlerte(); i.value = ''; eq(); f.querySelector('#errq').innerHTML = `<div class="alert bad" role="alert"><b>${esc(err)}</b></div>`; return i.focus(); }
-      f.remove();
-      const x = B.pointes[pid] || (B.pointes[pid] = { u: 0, n: 0, man: 0, tape: 0, ref: l.ref });
-      x.u = arr3(x.u + q); x.man = arr3((x.man || 0) + q);
-      B.histo.push({ pid, u: q, man: true }); garderBL(); bipOk();
-      etatLigneBL(l, x);
-    };
+  function brancherCompteur(l, frappe) {
+    const $ = (id) => document.getElementById(id);
+    document.querySelectorAll('#der [data-c]').forEach((i) => {
+      const c = i.dataset.c;
+      i.onfocus = () => {
+        if (B.pend && B.pend.c !== c && !B.erreur) return void attenteBL();   // l’autre case est validée d’abord
+        i.select(); $('pause').hidden = false;
+      };
+      i.oninput = () => {
+        activite(); B.pend = { c, v: i.value }; B.erreur = ''; i.classList.remove('faux'); $('der').querySelector('.alert')?.remove();
+        const v = lireNombre(i.value, l, c), u = v === null ? totalBL(l) : totalTape(l, c, v), autre = $(c === 'ct' ? 'nbun' : 'nbct');
+        if (autre) autre.value = nf(c === 'ct' ? u : entiers(u, l.upc), 3);
+        $('eqt').hidden = false; $('eqt').textContent = equivalent(u, l.upc);
+      };
+      i.onkeydown = (e) => { if (e.key !== 'Enter') return; e.preventDefault(); i.blur(); if (B.pend && !attenteBL()) $('nb' + c).focus(); };
+      // Validé un peu après la sortie de la case, pour ne pas effacer le bouton que le doigt est en train de toucher.
+      i.onblur = () => { if ($('pause')) $('pause').hidden = true; const e = B && B.pend; if (e) setTimeout(() => { if (B && B.pend === e && !B.erreur && !caseBL()) attenteBL(); }, 250); };
+    });
+    document.querySelectorAll('#der [data-pm]').forEach((b) => b.onclick = () => bougerBL(Number(b.dataset.pm)));
+    $('suivant').onclick = () => { if (!attenteBL()) return; B.cur = null; B.der = ''; B.erreur = ''; B.message = null; rafraichirBL(); window.scrollTo(0, 0); };
+    if (frappe && $(frappe)) $(frappe).focus();
   }
 
   /** Fin du contrôle : seulement si le BL est chargé à 100 % (règle de Fares, 24/12/2026). */
