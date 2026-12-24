@@ -187,6 +187,8 @@ test('Prestataires : passage avec fiche photographiée, note sur 5, PDF FOR-LOG-
   const h = ok(g.appel({ action: 'haccp_historique', jeton: louay, type: 'extincteurs' }));
   assert.equal(h.passages.length, 0, 'historique par prestataire');
   assert.match(ok(g.appel({ action: 'haccp_registre_pdf', jeton: louay, type: 'nuisibles' })).nom, /FOR-LOG-14/);
+  const x = ok(g.appel({ ...base, type: 'extincteurs' }));
+  assert.match(x.prestataires.extincteurs.echeance, /^2027-06-08/, 'extincteurs : 6 mois (visites semestrielles de la convention)');
   // Contrat : une bande, tacite par défaut, verrouillé ; seul l'admin le remplace.
   assert.match(g.appel({ action: 'haccp_contrat', jeton: riadh, type: 'nuisibles', prestataire: 'Presta', debut: '2026-01-01' }).erreur, /Photographie le contrat/);
   let c = ok(g.appel({ action: 'haccp_contrat', jeton: riadh, type: 'nuisibles', prestataire: 'Presta', numero: 'N-07', debut: '2026-01-01', pages: [PHOTO] })).prestataires;
