@@ -118,6 +118,7 @@ function actionLac_(m, a, q) {
   if (a === 'lac_introuvable') return lacIntrouvable_(m, q);
   if (a === 'lac_tour') return lacTourVue_();
   if (a === 'lac_tour_compter') return lacTourCompter_(m, q);
+  if (a === 'cc_compter') return ccCompter_(m, q);
   throw new Error('Action réservée au dépôt');
 }
 
@@ -194,6 +195,7 @@ function accueilLac_(m) {
   if (t.complet) { var x = reglage_('lac_introuvables', '').split(':'); if (x[0] === mode && Number(x[1]) === t.n) reste = Number(x[2]); }
   return {
     site: 'lac', magasinier: { id: m.id, nom: m.nom }, essai: mode === 'essai',
+    cible: ccAccueil_(m),
     introuvables: { ouvert: t.complet && reste !== 0, n: reste }, tournant: lacTourAccueil_(), totalAnnee: lacTotalAnnee_(l, mode), produits: lacNbProduits_(),
     zones: lacZones_().map(function (z) {
       var c = l.filter(function (x) { return x.zone === z.k && lacOuverte_(x); })[0], d = der[z.k];
