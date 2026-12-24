@@ -48,7 +48,7 @@ var ONGLETS = {
   LacIntrouvables: ['id', 'date', 'par', 'tour', 'mode', 'pid', 'ref', 'nom', 'type', 'zone', 'q', 'odoo_q', 'valeur', 'odoo', 'erreur'],
   LacTournant: ['cle', 'periode', 'mode', 'pid', 'classe', 'q1', 'q', 'odoo_q', 'valeur', 'par', 'date', 'odoo', 'erreur'],
   Ss3Signaux: ['id', 'date', 'type', 'code', 'pid', 'ref', 'texte', 'zone', 'par', 'vu'],
-  ComptagesCibles: ['id', 'site', 'loc', 'lieu', 'pid', 'ref', 'nom', 'par_id', 'par', 'date1', 'q1', 'date', 'q', 'odoo_q', 'ecart', 'valeur', 'mode', 'statut', 'odoo', 'erreur', 'note'],
+  ComptagesCibles: ['id', 'site', 'loc', 'lieu', 'pid', 'ref', 'nom', 'par_id', 'par', 'date1', 'q1', 'date', 'q', 'odoo_q', 'ecart', 'valeur', 'mode', 'statut', 'odoo', 'erreur', 'note', 'cle1', 'cle'],
   Reglages: ['cle', 'valeur'],
   Messages: ['id', 'envoye_le', 'par', 'type', 'texte', 'destinataires', 'nb', 'envoyes', 'recus', 'onesignal_id', 'erreur', 'version']
 };
@@ -6064,11 +6064,12 @@ function ccEssai_() { return reglage_('cc_mode', 'essai') !== 'reel'; }
 /** Emplacements ouverts au comptage ciblé : le SS3 Central pour le dépôt, le magasin et INSSPA pour le Lac. */
 function ccLieux_(m) {
   return siteDe_(m) === 'lac'
-    ? [{ id: LAC_LOC, nom: 'Magasin Lac', ou: 'au magasin Lac', odoo: 'LAC/SHOWROOM LAC' }, { id: LAC_INSSPA, nom: 'INSSPA', ou: 'à INSSPA', odoo: 'LAC/SHOWROOM LAC/INSSPA' }]
-    : [{ id: ss3_().id, nom: 'SS3 Central', ou: 'au SS3 Central', odoo: 'SS/Stock/Stockage (SS3) CENTRAL' }];
+    ? [{ id: LAC_LOC, nom: 'Magasin Lac', ou: 'au magasin Lac', dans: 'le magasin Lac, sauf INSSPA', odoo: 'LAC/SHOWROOM LAC' },
+      { id: LAC_INSSPA, nom: 'INSSPA', ou: 'à INSSPA', dans: 'le stock INSSPA', odoo: 'LAC/SHOWROOM LAC/INSSPA' }]
+    : [{ id: ss3_().id, nom: 'SS3 Central', ou: 'au SS3 Central', dans: 'le SS3 Central', odoo: 'SS/Stock/Stockage (SS3) CENTRAL' }];
 }
-/** Pour l'accueil du téléphone : les emplacements proposés et le mode. */
-function ccAccueil_(m) { return { essai: ccEssai_(), lieux: ccLieux_(m).map(function (l) { return { id: l.id, nom: l.nom }; }) }; }
+/** Pour l'accueil du téléphone : les emplacements proposés (« dans » finit la consigne « Compte … dans … ») et le mode. */
+function ccAccueil_(m) { return { essai: ccEssai_(), lieux: ccLieux_(m).map(function (l) { return { id: l.id, nom: l.nom, dans: l.dans }; }) }; }
 /** contact@ et la boîte du site (choix de la direction du 24/12/2026), sans doublon. */
 function ccDestinataires_(m) {
   var site = siteDe_(m) === 'lac' ? reglage_('lac_destinataires', LAC_DESTINATAIRES) : reglage_('destinataires', DESTINATAIRES_DEFAUT), vus = {};
@@ -6091,8 +6092,9 @@ function ccAttente_(m, loc, pid, mode, now) {
 }
 
 /**
- * q : {loc, pid, q, zero, note}. Le serveur décide seul si c'est le premier ou le deuxième comptage, et ne donne jamais le stock d'Odoo.
- * Réponses : {recompter: true} (premier comptage différent d'Odoo), sinon {conforme, q, q1, essai, mail}.
+ * q : {loc, pid, q, zero, note, cle}. Le serveur décide seul si c'est le premier ou le deuxième comptage, et ne donne jamais le stock d'Odoo.
+ * Réponses : {recompter: true} (premier comptage différent d'Odoo), sinon {conforme, q, q1, essai, odoo, mail},
+ * où odoo dit où est la quantité comptée : 'essai', 'envoye', 'rien' (0 compté sans ligne de stock) ou 'anomalie'.
  */
 function ccCompter_(m, q) {
   var loc = Number(q.loc), lieu = ccLieux_(m).filter(function (l) { return l.id === loc; })[0];
@@ -6101,6 +6103,10 @@ function ccCompter_(m, q) {
   if (!(pid > 0)) throw new Error('Choisis un article');
   if (q.q === null || q.q === undefined || q.q === '' || !isFinite(n) || n < 0 || n > 9999999) throw new Error('Tape la quantité');
   if (!n && !q.zero) throw new Error('Confirme 0 avant d\'enregistrer');
+  // Même envoi reçu deux fois (le téléphone n'a pas eu la réponse) : même réponse, sans rien refaire. La clé change à chaque comptage.
+  var cle = q.cle ? 'k' + String(q.cle).replace(/[^A-Za-z0-9]/g, '').slice(0, 40) : '';
+  var deja = cle ? lire_('ComptagesCibles').filter(function (x) { return String(x.par_id) === String(m.id) && (String(x.cle) === cle || String(x.cle1) === cle); }).pop() : null;
+  if (deja) return String(deja.cle) === cle ? ccReponse_(deja) : { recompter: true };
   var arts, s;
   try { arts = lacArticles_([pid]); s = ccStock_(loc, pid); } catch (e) { throw new Error('Odoo ne répond pas : rien n\'est enregistré, réessaie (' + (e.message || e) + ')'); }
   var art = arts[pid];
@@ -6109,7 +6115,7 @@ function ccCompter_(m, q) {
   var att = ccAttente_(m, loc, pid, mode, now), note = String(q.note || '').trim().slice(0, 300);
   var qui = { site: siteDe_(m), loc: loc, lieu: lieu.nom, pid: pid, ref: art.ref, nom: art.nom, par_id: m.id, par: m.nom, mode: mode };
   if (ecart && !att) {
-    ajouter_('ComptagesCibles', Object.assign({ id: Utilities.getUuid(), date1: now, q1: n, statut: 'attente', note: note }, qui));
+    ajouter_('ComptagesCibles', Object.assign({ id: Utilities.getUuid(), date1: now, q1: n, statut: 'attente', note: note, cle1: cle }, qui));
     return { recompter: true };
   }
   // Comptage final. En RÉEL, Odoo d'abord : s'il refuse, rien n'est gardé et le premier comptage reste en attente.
@@ -6126,10 +6132,15 @@ function ccCompter_(m, q) {
     ecart: ecart, valeur: Math.round(ecart * (art.cout || 0) * 1000) / 1000, mode: mode, odoo: odoo, anomalies: anomalies, note: note || (att ? att.note : '') };
   var erreur = anomalies.join(' ; '), mail = true;
   try { ccMail_(m, c); } catch (e) { mail = false; erreur = (erreur ? erreur + ' ; ' : '') + 'mail non envoyé : ' + (e.message || e); }
-  var fin = { date: now, q: n, odoo_q: s.q, ecart: ecart, valeur: c.valeur, statut: ecart ? 'ecart' : 'conforme', odoo: odoo, erreur: erreur.slice(0, 2000), note: c.note };
+  var fin = { date: now, q: n, odoo_q: s.q, ecart: ecart, valeur: c.valeur, statut: ecart ? 'ecart' : 'conforme', odoo: odoo, erreur: erreur.slice(0, 2000), note: c.note, cle: cle };
   if (att) majLigne_('ComptagesCibles', 'id', att.id, fin);
   else ajouter_('ComptagesCibles', Object.assign({ id: Utilities.getUuid() }, qui, fin));
-  return { conforme: !ecart, q: n, q1: c.q1, essai: mode === 'essai', mail: mail };
+  return { conforme: !ecart, q: n, q1: c.q1, essai: mode === 'essai', odoo: odoo, mail: mail };
+}
+/** La réponse d'un comptage final déjà enregistré, relue dans l'historique. */
+function ccReponse_(x) {
+  return { conforme: x.statut === 'conforme', q: Number(x.q), q1: x.q1 === '' || x.q1 === undefined || x.q1 === null ? null : Number(x.q1), essai: x.mode === 'essai', odoo: String(x.odoo),
+    mail: String(x.erreur || '').indexOf('mail non envoyé') < 0 };
 }
 
 /* ===================== De quoi enquêter sur un écart ===================== */

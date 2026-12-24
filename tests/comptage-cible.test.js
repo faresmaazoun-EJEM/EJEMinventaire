@@ -274,8 +274,9 @@ const J = (x) => JSON.parse(JSON.stringify(x));
 
 test('accueil : chaque site reçoit ses emplacements de comptage ciblé et le mode', () => {
   const g = monter();
-  assert.deepEqual(J(ok(g.riadh('accueil')).cible), { essai: true, lieux: [{ id: 19, nom: 'SS3 Central' }] });
-  assert.deepEqual(J(ok(g.houda('accueil')).cible), { essai: true, lieux: [{ id: 21, nom: 'Magasin Lac' }, { id: 31, nom: 'INSSPA' }] });
+  // « dans » finit la consigne du téléphone : « Compte tout ce qu'il y a de cet article dans … ».
+  assert.deepEqual(J(ok(g.riadh('accueil')).cible), { essai: true, lieux: [{ id: 19, nom: 'SS3 Central', dans: 'le SS3 Central' }] });
+  assert.deepEqual(J(ok(g.houda('accueil')).cible), { essai: true, lieux: [{ id: 21, nom: 'Magasin Lac', dans: 'le magasin Lac, sauf INSSPA' }, { id: 31, nom: 'INSSPA', dans: 'le stock INSSPA' }] });
   g.setReglage_('cc_mode', 'reel');
   assert.equal(g.riadh('accueil').cible.essai, false); assert.equal(g.houda('accueil').cible.essai, false);
 });
@@ -310,4 +311,40 @@ test('passage en RÉEL : un premier comptage fait en ESSAI ne sert pas de premie
   g.setReglage_('cc_mode', 'reel');
   assert.equal(ok(g.riadh('cc_compter', { loc: 19, pid: 104, q: 4990 })).recompter, true);
   assert.equal(g.odoo.ecritures.length, 0);
+});
+
+test('le téléphone sait où est partie la quantité, sans rien apprendre du stock : essai, envoyée, rien à envoyer, anomalie', () => {
+  let g = monter();
+  assert.equal(ok(g.riadh('cc_compter', { loc: 19, pid: 104, q: 5000 })).odoo, 'essai');
+  g = monter('reel');
+  assert.equal(ok(g.riadh('cc_compter', { loc: 19, pid: 104, q: 5000 })).odoo, 'envoye');
+  assert.equal(ok(g.riadh('cc_compter', { loc: 19, pid: 101, q: 0, zero: true })).odoo, 'rien');
+  g.riadh('cc_compter', { loc: 19, pid: 105, q: 1990 });
+  const r = ok(g.riadh('cc_compter', { loc: 19, pid: 105, q: 1990 }));
+  assert.deepEqual([r.conforme, r.odoo], [false, 'envoye']);
+  g = monter('reel'); g.odoo.ignorerEcritures = true;
+  assert.equal(ok(g.riadh('cc_compter', { loc: 19, pid: 104, q: 5000 })).odoo, 'anomalie');
+  assert.deepEqual(Object.keys(ok(g.riadh('cc_compter', { loc: 19, pid: 105, q: 2000 }))).sort(), ['conforme', 'essai', 'mail', 'odoo', 'ok', 'q', 'q1']);
+});
+
+test('réponse perdue en route : le même envoi répété ne compte pas pour un deuxième comptage, et ne renvoie ni mail ni écriture', () => {
+  const g = monter('reel');
+  // Premier comptage en écart, envoyé deux fois (le téléphone n'a pas reçu la réponse) : toujours « recompte », un seul premier comptage gardé.
+  assert.deepEqual(ok(g.riadh('cc_compter', { loc: 19, pid: 104, q: 4990, cle: 'a1' })), { ok: true, recompter: true });
+  assert.deepEqual(ok(g.riadh('cc_compter', { loc: 19, pid: 104, q: 4990, cle: 'a1' })), { ok: true, recompter: true });
+  assert.deepEqual(g.lire_('ComptagesCibles').map((x) => x.statut), ['attente']); assert.equal(g.mails.length, 0); assert.equal(g.odoo.ecritures.length, 0);
+  // Deuxième comptage, envoyé deux fois : même réponse, un seul mail, une seule écriture dans Odoo.
+  const r = ok(g.riadh('cc_compter', { loc: 19, pid: 104, q: 4985, cle: 'a2' })), ecrit = g.odoo.ecritures.length;
+  assert.deepEqual([r.conforme, r.q1, r.q, r.odoo, r.mail], [false, 4990, 4985, 'envoye', true]); assert.ok(ecrit > 0);
+  assert.deepEqual(ok(g.riadh('cc_compter', { loc: 19, pid: 104, q: 4985, cle: 'a2' })), r);
+  assert.equal(g.mails.length, 1); assert.equal(g.odoo.ecritures.length, ecrit); assert.deepEqual(g.lire_('ComptagesCibles').map((x) => x.statut), ['ecart']);
+  // Comptage conforme répété : une seule ligne, un seul mail. Le mail en échec reste signalé au téléphone.
+  g.MailApp.sendEmail = () => { throw new Error('quota dépassé'); };
+  const c = ok(g.riadh('cc_compter', { loc: 19, pid: 105, q: 2000, cle: 'b1' }));
+  assert.deepEqual([c.conforme, c.q1, c.mail], [true, null, false]);
+  assert.deepEqual(ok(g.riadh('cc_compter', { loc: 19, pid: 105, q: 2000, cle: 'b1' })), c);
+  assert.equal(g.lire_('ComptagesCibles').length, 2);
+  // La clé d'un collègue ne sert à personne d'autre, et un nouvel envoi (autre clé) est un nouveau comptage.
+  assert.deepEqual(ok(g.louay('cc_compter', { loc: 19, pid: 105, q: 1990, cle: 'b1' })), { ok: true, recompter: true });
+  assert.equal(ok(g.riadh('cc_compter', { loc: 19, pid: 105, q: 2000, cle: 'b2' })).conforme, true); assert.equal(g.lire_('ComptagesCibles').length, 4);
 });

@@ -42,7 +42,7 @@ window.Lac = (o) => {
 
   /* ---------- Enregistrement : sur le téléphone tout de suite, sur le serveur toutes les 15 s ---------- */
   function garder() {
-    if (!C || C.tour) return;
+    if (!C || C.tour || C.cible) return;
     stock.set(cleC(C.id), JSON.stringify({ id: C.id, zone: C.zone, nom: C.nom, mode: C.mode, statut: C.statut, comptes: C.comptes, rec: C.rec, recomptes: C.recomptes, derniers: C.derniers, signaux: C.signaux, cur: C.cur, sale: C.sale, manquants: C.manquants, ou: C.ou }));
     if (ss3) stock.set('ss3_der', C.id);
   }
@@ -113,11 +113,13 @@ window.Lac = (o) => {
       ${miennes.map((z) => `<div class="c"><b>${esc(z.nom)}</b><div class="mut">${z.etat === 'a_recompter' ? 'Articles à recompter' : nArt(z.n) + (z.n > 1 ? ' comptés' : ' compté')}</div><button class="btn" data-z="${esc(z.k)}" style="margin-top:10px">Reprendre cette zone</button></div>`).join('')}
       ${boutonTournant(d.tournant)}
       <button class="btn grand choix sec" id="linv"><span>📋</span>Inventaire${d.produits ? `<small class="lnb"><b>${nf(d.produits)}</b> produits au total</small>` : ''}<small>${ta ? pluriel(ta.faites, 'zone comptée', 'zones comptées') + ' sur ' + ta.total : miennes.length ? 'Compter une autre zone' : 'Compter une zone'}</small>${ta ? echeance(ta) : ''}</button>
+      ${d.cible ? boutonCible('lcib') : ''}
       <button class="btn grand choix sec" id="lver"><span>🔍</span>Vérificateur de code-barres<small>Voir quel article correspond à un code</small></button></div>`,
     () => confirmer('Se déconnecter ?', 'Tu devras retoucher ton visage et retaper ton numéro.', 'Me déconnecter', 'Annuler', (oui) => { if (oui) o.quitter(); }));
     A.querySelectorAll('[data-z]').forEach((b) => b.onclick = () => ouvrir(b.dataset.z));
     if ($('ltour')) $('ltour').onclick = tournant;
     $('linv').onclick = () => zones();
+    if ($('lcib')) $('lcib').onclick = () => cible(d.cible);
     $('lver').onclick = () => o.verificateur();
     chargerRef().catch(() => { });
   }
@@ -187,12 +189,14 @@ window.Lac = (o) => {
   }
   function compter() {
     const rec = C.r;
-    page('compter', tete(C.tour && !C.second ? 'Compter ce produit' : rec ? 'Deuxième comptage' : C.nom, (ss3 && C.mode === 'essai' ? 'MODE ESSAI · ' : '') + (rec ? esc(C.nom) : '<span id="lvoy"></span>')) + `<div class="scr comptage">
+    const cc = C.cible;
+    page('compter', tete(cc && !C.second ? 'Comptage ciblé' : C.tour && !C.second ? 'Compter ce produit' : rec ? 'Deuxième comptage' : C.nom, cc ? sousCible() : (ss3 && C.mode === 'essai' ? 'MODE ESSAI · ' : '') + (rec ? esc(C.nom) : '<span id="lvoy"></span>')) + `<div class="scr comptage">
       <div class="cam bas"><video id="video" playsinline muted></video><div class="viseur"></div><button id="torche" class="torche" hidden aria-label="Lampe">🔦</button></div>
-      <div id="msg"></div>${C.tour ? '<div class="alert info">Compte-le dans toutes les zones du magasin, sauf INSSPA.</div>' : rec ? ouDe(rec.pid) : '<button class="in lrech" id="lcher">🔍 Ou cherche un article</button>'}<div id="der"></div></div>
-      <div class="lpied">${rec ? '<button class="btn" id="lval">' + (C.tour ? 'Valider ce produit' : 'Valider ce comptage') + '</button>' : '<button class="btn sec" id="llis"></button><button class="btn sec" id="lfin">Terminer la zone</button>'}</div>`,
+      <div id="msg"></div>${cc ? '<div class="alert info">Compte tout ce qu\'il y a de cet article dans ' + esc(K.lieu.dans) + '.</div>' : C.tour ? '<div class="alert info">Compte-le dans toutes les zones du magasin, sauf INSSPA.</div>' : rec ? ouDe(rec.pid) : '<button class="in lrech" id="lcher">🔍 Ou cherche un article</button>'}<div id="der"></div></div>
+      <div class="lpied">${rec ? '<button class="btn" id="lval">' + (cc ? 'Valider mon comptage' : C.tour ? 'Valider ce produit' : 'Valider ce comptage') + '</button>' : '<button class="btn sec" id="llis"></button><button class="btn sec" id="lfin">Terminer la zone</button>'}</div>`,
     () => {
-      if (rec) return confirmer('Quitter ce comptage ?', C.tour ? 'Ce produit restera à compter.' : 'Cet article restera à recompter.', 'Quitter', 'Rester', (oui) => { if (!oui) return; if (C.tour) return listeTournant(); C.r = null; aRecompter(); });
+      if (rec) return confirmer('Quitter ce comptage ?', cc ? (C.second ? 'Le deuxième comptage restera à faire.' : 'Rien n\'est enregistré tant que tu n\'as pas validé.') : C.tour ? 'Ce produit restera à compter.' : 'Cet article restera à recompter.', 'Quitter', 'Rester',
+        (oui) => { if (!oui) return; if (cc) return scanCible(); if (C.tour) return listeTournant(); C.r = null; aRecompter(); });
       quitterZone();
     });
     if (rec) $('lval').onclick = validerRec;
@@ -212,7 +216,10 @@ window.Lac = (o) => {
   /** Un code lu : son contenu s'ajoute. Le même code compte à nouveau quand il a quitté l'image. */
   function scan(code, douchette) {
     if (ecran === 'tour' || ecran === 'tourscan') return codeTournant(code, douchette);
+    if (ecran === 'ccscan') return codeCible(code, douchette);
     if (!C || ecran !== 'compter' || document.querySelector('.modal')) return;
+    // Comptage ciblé : le code qui a servi à trouver l'article est encore dans l'image de la caméra. Il ne compte pas.
+    if (C.vu) { const v = C.vu; C.vu = null; if (!douchette && v.code === code && Date.now() - v.t < 4000) { filtre.lire(code, Date.now()); return; } }
     if (!douchette) { if (!filtre || filtre.lire(code, Date.now()) === 'present') return; }
     activite(); poserSaisie();
     const x = R.code(code);
@@ -257,7 +264,7 @@ window.Lac = (o) => {
       ${ss3 ? `<div class="lsur">${t ? 'Cartons de ' + nf(t, 3) : 'Unités'}</div>` : ''}
       <div class="lpm ${t ? 'trois' : ''}">${pas.map((n) => `<button class="p" data-pm="${n}">+${n}</button>`).join('')}${pas.map((n) => `<button data-pm="-${n}">−${n}</button>`).join('')}</div>
       ${C.r ? '' : '<button class="btn" id="lsuiv">Suivant ›</button>'}
-      ${C.r ? '' : `<div class="g2"><button class="btn sec" id="lnote">${x.n ? 'Changer la note' : 'Ajouter une note'}</button><button class="btn sec rougebord" id="lote">Enlever</button></div>${x.n ? `<div class="mut">Note : ${esc(x.n)}</div>` : ''}`}</div>`;
+      ${C.r && !C.cible ? '' : `${C.cible ? '' : '<div class="g2">'}<button class="btn sec" id="lnote">${x.n ? 'Changer la note' : 'Ajouter une note'}</button>${C.cible ? '' : '<button class="btn sec rougebord" id="lote">Enlever</button></div>'}${x.n ? `<div class="mut">Note : ${esc(x.n)}</div>` : ''}`}</div>`;
     const i = $('lqte');
     i.onfocus = () => i.select(); i.oninput = () => { i.dataset.touche = '1'; };
     i.onkeydown = (e) => { if (e.key === 'Enter') i.blur(); };
@@ -286,8 +293,8 @@ window.Lac = (o) => {
     change(); toast(ref(pid) + ' enlevé'); carte();
   }
   function note(pid) {
-    const f = feuille(`<b>Note sur l'article</b><label for="lnt">Par exemple : 2 abîmés. Le bureau la verra.</label><textarea class="in" id="lnt" rows="3" maxlength="140">${esc(C.comptes[pid].n || '')}</textarea><button class="btn" id="lnok">Enregistrer la note</button>`);
-    $('lnok').onclick = () => { const t = $('lnt').value.trim(); if (t) C.comptes[pid].n = t; else delete C.comptes[pid].n; f.remove(); change(); carte(); };
+    const f = feuille(`<b>Note sur l'article</b><label for="lnt">Par exemple : 2 abîmés. Le bureau la verra.</label><textarea class="in" id="lnt" rows="3" maxlength="140">${esc(table()[pid].n || '')}</textarea><button class="btn" id="lnok">Enregistrer la note</button>`);
+    $('lnok').onclick = () => { const t = $('lnt').value.trim(), x = table()[pid]; if (t) x.n = t; else delete x.n; f.remove(); if (!C.r) change(); carte(); };
   }
 
   /* ---------- Recherche et liste ---------- */
@@ -295,7 +302,7 @@ window.Lac = (o) => {
     const i = $(idIn), d = $(idRes);
     const voir = () => {
       const l = chercher(i.value);
-      d.innerHTML = !mots(i.value).length ? '' : l.length ? l.map((p) => `<button class="lres" data-p="${p}">${art(p, C.comptes[p] ? `<span class="pill ok">${nf(C.comptes[p].q, 3)} déjà comptées</span>` : '')}</button>`).join('') + (l.length === 40 ? '<p class="mut">Tape un mot de plus pour réduire la liste.</p>' : '') : '<p class="mut">Aucun article trouvé. Essaie un autre mot.</p>';
+      d.innerHTML = !mots(i.value).length ? '' : l.length ? l.map((p) => `<button class="lres" data-p="${p}">${art(p, C && C.comptes[p] ? `<span class="pill ok">${nf(C.comptes[p].q, 3)} déjà comptées</span>` : '')}</button>`).join('') + (l.length === 40 ? '<p class="mut">Tape un mot de plus pour réduire la liste.</p>' : '') : '<p class="mut">Aucun article trouvé. Essaie un autre mot.</p>';
       d.querySelectorAll('[data-p]').forEach((b) => b.onclick = () => choix(Number(b.dataset.p)));
     };
     i.oninput = voir; i.focus(); voir();
@@ -377,6 +384,76 @@ window.Lac = (o) => {
   }
   const texteErreurTour = (e) => /fetch|network|load failed/i.test(e.message || '') ? 'Pas de réseau : reste sur cet écran et réessaie dans un moment.' : e.message;
 
+  /* ---------- Comptage ciblé : la direction appelle, l'employé compte UN article tout de suite, sans voir le stock d'Odoo ---------- */
+  let K = null;            // { essai, lieux: [{id, nom, dans}], lieu }
+  const boutonCible = (id) => `<button class="btn grand choix sec" id="${id}"><span>🎯</span>Comptage ciblé<small>Compter un seul article, tout de suite</small></button>`;
+  const sousCible = () => K.essai ? 'MODE ESSAI · ' + esc(K.lieu.nom) : esc(K.lieu.nom) + ' · un seul article';
+  const menuCible = () => { C = null; K = null; ecran = ''; fermerFeuille(); (o.menu || o.accueil)(); };
+  async function cible(c) {
+    activerSon(); activite();
+    try { await attendre('Liste des articles…', () => chargerRef()); } catch (e) { return info('Liste des articles non chargée', texteErreur(e)); }
+    K = { essai: !!c.essai, lieux: c.lieux, lieu: null };
+    if (c.lieux.length === 1) { K.lieu = c.lieux[0]; scanCible(); } else lieuCible();
+  }
+  function lieuCible() {
+    C = null; K.lieu = null;
+    page('cclieu', tete('Comptage ciblé', 'Choisis l\'emplacement') + `<div class="scr">${K.essai ? '<div class="alert warn">MODE ESSAI : rien ne sera envoyé dans Odoo.</div>' : ''}
+      ${K.lieux.map((l) => `<button class="c lz" data-l="${l.id}"><span><b>${esc(l.nom)}</b><small>Compter un article dans ${esc(l.dans)}</small></span></button>`).join('')}</div>`, menuCible);
+    A.querySelectorAll('[data-l]').forEach((b) => b.onclick = () => { K.lieu = K.lieux.find((l) => String(l.id) === b.dataset.l); scanCible(); });
+  }
+  /** Trouver l'article demandé : scan ou recherche. Ce scan ne compte rien. */
+  function scanCible() {
+    C = null;
+    page('ccscan', tete('Comptage ciblé', sousCible()) + `<div class="scr comptage">
+      <div class="cam bas"><video id="video" playsinline muted></video><div class="viseur"></div><button id="torche" class="torche" hidden aria-label="Lampe">🔦</button></div>
+      <div id="msg"></div><button class="in lrech" id="lcher">🔍 Ou cherche un article</button>
+      <div class="c mut centre">Scanne le code de l'article demandé, ou cherche-le par son nom.</div></div>`, () => K.lieux.length > 1 ? lieuCible() : menuCible());
+    $('lcher').onclick = rechercheCible;
+    filtre = L.filtreLecture({ absentMs: 1800, rapideMs: 0 }); demarrerCamera($('video'), scan);
+  }
+  function codeCible(code, douchette) {
+    if (document.querySelector('.modal') || (!douchette && (!filtre || filtre.lire(code, Date.now()) === 'present'))) return;
+    activite();
+    const x = R.code(code);
+    if (!x) { bipAlerte(); return dire('warn', 'Code inconnu : ' + code, 'Scanne un autre code, ou cherche l\'article par son nom.'); }
+    bipOk(); ficheCible(x.p, false, code, douchette);
+  }
+  function rechercheCible() {
+    page('ccrech', tete('Chercher un article', sousCible()) + '<div class="scr"><label for="lq">Référence ou nom</label><input class="in" id="lq" autocomplete="off" placeholder="Exemple : jarre 350"><div id="lres"></div></div>', scanCible);
+    brancherRecherche(A, 'lq', 'lres', (pid) => ficheCible(pid));
+  }
+  /** Même écran que le recomptage d'une zone : un seul article, départ de zéro. code = celui qui a servi à trouver l'article.
+   *  cle : propre à ce comptage. Si la réponse du relais se perd, le même envoi repart avec la même clé et n'est pas pris pour un deuxième comptage. */
+  function ficheCible(pid, second, code, douchette) {
+    activerSon();
+    C = { cible: true, second: !!second, cle: Date.now().toString(36) + Math.random().toString(36).slice(2, 10), id: '', nom: K.lieu.nom, mode: K.essai ? 'essai' : 'reel', comptes: {}, rec: [], recomptes: {}, derniers: [], signaux: [], manquants: [], ou: {}, hist: [], sale: false, v: 0, cur: pid,
+      der: second ? 'Repars de zéro' : code ? 'Rien n\'est encore compté' : '', vu: code && !douchette ? { code, t: Date.now() } : null, r: { pid, t: { [pid]: { q: 0 } } } };
+    compter();
+  }
+  /** Le serveur compare à Odoo et décide : confirmé, deuxième comptage, ou écart confirmé. Il ne donne jamais le stock. */
+  async function validerCible() {
+    const { pid, t } = C.r, q = t[pid].q;
+    const ok = async () => {
+      let r; try { r = await attendre('Enregistrement…', () => api('cc_compter', { loc: K.lieu.id, pid, q, zero: !q, note: t[pid].n || '', cle: C.cle })); } catch (e) { return info('Pas encore enregistré', texteErreurTour(e)); }
+      if (r.recompter) return info('Compte une deuxième fois', 'Recompte cet article depuis zéro, dans tout ' + K.lieu.dans + '.', () => ficheCible(pid, true));
+      resultatCible(pid, r);
+    };
+    if (q > 0) return ok();
+    confirmer('Confirmer 0 ?', ref(pid) + ' : tu l\'as cherché partout et il n\'y en a pas. Emplacement : ' + K.lieu.nom + '.', 'Confirmer 0', 'Continuer', (oui) => { if (oui) ok(); });
+  }
+  function resultatCible(pid, r) {
+    C = null; K.essai = !!r.essai;
+    const u = (n) => nf(n, 3) + (n >= 2 ? ' unités' : ' unité'), deux = r.q1 !== null && r.q1 !== undefined;
+    page('ccfin', tete('Comptage ciblé', sousCible()) + `<div class="scr"><div class="c centre ccfin">
+      <div class="ok-rond ${r.conforme ? '' : 'non'}">${r.conforme ? '✓' : '!'}</div><div class="big ${r.conforme ? 'oui' : 'non'}">${r.conforme ? 'Stock confirmé' : 'Écart confirmé'}</div>
+      <p><b>${esc(ref(pid))}</b><br><span class="mut">${esc(nomA(pid))}</span></p>
+      <p>${deux ? `Tes deux comptages : <b>${nf(r.q1, 3)}</b> puis <b>${u(r.q)}</b>.` : `Ton comptage : <b>${u(r.q)}</b>.`}${r.conforme ? '<br>' + (deux ? 'Le deuxième est le chiffre d\'Odoo.' : 'C\'est le chiffre d\'Odoo.') : ''}</p>
+      <p class="mut">${r.essai ? 'Mode essai : rien n\'est parti dans Odoo.' : r.odoo === 'rien' ? 'Rien à envoyer dans Odoo.' : 'La quantité est envoyée dans Odoo.'}${r.mail === false ? '' : '<br>Un mail ' + (r.conforme ? 'de confirmation' : 'd\'alerte') + ' est parti.'}</p></div>
+      ${r.mail === false ? '<div class="alert bad"><b>Le mail n\'est pas parti.</b> Ton comptage est enregistré : préviens la direction.</div>' : ''}
+      <button class="btn grand" id="ccautre">Compter un autre article</button><button class="btn grand sec" id="ccmenu">Retour au menu</button></div>`, menuCible);
+    $('ccautre').onclick = scanCible; $('ccmenu').onclick = menuCible;
+  }
+
   /* ---------- Fin de zone ---------- */
   function verifier() {
     if (!poserSaisie()) return;
@@ -426,6 +503,7 @@ window.Lac = (o) => {
   }
   function validerRec() {
     if (!poserSaisie()) return;
+    if (C.cible) return validerCible();
     if (C.tour) return validerTournant();
     const { pid, t } = C.r, q = t[pid].q;
     const ok = () => { C.recomptes[pid] = ss3 ? { q, t: Date.now() } : { q }; C.r = null; C.hist = []; change(); sync(); aRecompter(); };
@@ -476,7 +554,7 @@ window.Lac = (o) => {
   return {
     /** SS3 : zone ou second comptage ouvert par app.js. */
     async commencer(d) { try { await attendre('Liste des articles…', () => chargerRef()); } catch (e) { return info('Liste des articles non chargée', texteErreur(e), o.retour); } poser(d.comptage, d.derniers); },
-    accueil, scan, scanActif: () => ecran === 'tour' || ecran === 'tourscan' || (ecran === 'compter' && !!C),
+    accueil, scan, cible, boutonCible, scanActif: () => ecran === 'tour' || ecran === 'tourscan' || ecran === 'ccscan' || (ecran === 'compter' && !!C),
     /** Comptage gardé sur le téléphone quand l'accueil ne se charge pas (pas de réseau). */
     horsLigne() { const l = local(stock.get('ss3_der')); return l && stock.get(P + 'ref') ? { nom: l.nom, reprendre() { if (!R) poserRef(JSON.parse(stock.get(P + 'ref'))); poser({ ...l, aRecompter: l.rec }, l.derniers); C.sale = true; } } : null; },
     async fermer() { if (C && !C.r) poserSaisie(); garder(); try { await sync(); } catch { } C = null; ecran = ''; fermerFeuille(); },
