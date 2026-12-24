@@ -357,8 +357,9 @@ test('pointage BL : recherche par code ou derniers chiffres, BL du dépôt seule
   assert.deepEqual(c.bls.map((b) => [b.id, b.client]), [[500, 'CLIENT X']]);
   const ch = g.appel({ action: 'bl_chercher', jeton: riadh, chiffres: '4306' });
   assert.deepEqual(ch.bls.map((b) => b.name), ['SH2612-04306']);
-  const dom = g.odoo.appels.filter((a) => a.model === 'stock.picking').pop().args[0];
-  assert.ok(dom.some((t) => t[0] === 'picking_type_id' && t[2] === 2) && dom.some((t) => t[1] === 'child_of'), 'BL du dépôt seulement');
+  const doms = g.odoo.appels.filter((a) => a.model === 'stock.picking').slice(-2).map((a) => a.args[0]), type = (d) => d.find((t) => t[0] === 'picking_type_id')[2];
+  assert.deepEqual(doms.map(type), [2, 7], 'BL du dépôt, puis transferts internes du dépôt');
+  assert.ok(doms.every((d) => d.some((t) => t[1] === 'child_of')) && doms[1].some((t) => t[0] === 'location_dest_id' && t[2] === 21), 'dépôt seulement, et vers le Lac');
   assert.match(g.appel({ action: 'bl_chercher', jeton: riadh, chiffres: '12' }).erreur, /au moins 3 chiffres/);
 });
 
@@ -417,6 +418,33 @@ test('bilan du soir : taux, BL sans contrôle, top articles ; déclencheur 16 h 
   const n = g.mails.length; assert.equal(g.bilanSecours(lundi), null); assert.equal(g.mails.length, n);
   g.setReglage_('bilan_dernier', '2026-12-19T15:55:00.000Z');
   assert.ok(g.bilanSecours(lundi)); assert.equal(g.mails.length, n + 1);
+});
+
+test('pointage d’un transfert vers le Lac (#…) : accepté, hors taux BL, scores et prime, montré à part dans le bilan', () => {
+  const { g, riadh } = pret();
+  const appel = (action, x) => g.appel({ action, jeton: riadh, ...x });
+  assert.deepEqual(appel('bl_chercher', { code: '#02304' }).bls.map((b) => [b.id, b.client]), [[700, 'Transfert vers le Lac']]);
+  assert.deepEqual(appel('bl_chercher', { chiffres: '2304' }).bls.map((b) => b.name), ['#02304']);
+  assert.equal(appel('bl_chercher', { code: '#02306' }).bls.length, 0, 'mouvement entre emplacements du dépôt : refusé');
+  assert.match(appel('bl_ouvrir', { bl_id: 701 }).erreur, /introuvable/);
+  assert.equal(appel('bl_ouvrir', { bl_id: 700 }).lignes[0].qte, 400);
+  // Un vrai BL pointé, puis les chiffres AVANT et APRÈS le pointage du transfert : identiques.
+  g.odoo.pickings.forEach((p) => { if (p.state === 'done') p.date_done = g.utcOdoo_(new Date(Date.now() - 60000)); });
+  assert.ok(appel('bl_terminer', { bl_id: 500, pointes: { 104: { u: 3000, n: 3 }, 105: { u: 400, n: 2 } } }).ok);
+  const mois = g.moisDe_(new Date().toISOString());
+  const chiffres = () => { const k = g.kpi_(1); return JSON.stringify([k.mois, { ...g.scoresEquipe_(mois), calcule_le: '' }]); };
+  const avant = chiffres();
+  assert.equal(appel('bl_terminer', { bl_id: 700, pointes: { 105: { u: 200, n: 1 } } }).erreur, 'MOTIF');
+  assert.equal(appel('bl_terminer', { bl_id: 700, pointes: { 105: { u: 200, n: 1 } }, motif: 'rupture' }).statut, 'non_conforme');
+  assert.match(g.mails.pop().htmlBody, /Avant de valider ce transfert dans Odoo/);
+  assert.equal(chiffres(), avant);
+  assert.equal(appel('bl_ouvrir', { bl_id: 700 }).deja.statut, 'non_conforme', 'déjà contrôlé : signalé');
+  g.setReglage_('bilan_dernier', new Date(Date.now() - 3600000).toISOString());
+  let j = new Date(Date.now() + 60000); if (j.getUTCDay() === 0) j = new Date(j.getTime() + 86400000);
+  const b = g.bilanSoir(j);
+  assert.deepEqual(JSON.parse(JSON.stringify(b.controles.map((c) => c.bl))), ['SH2612-04305']);
+  assert.deepEqual(JSON.parse(JSON.stringify(b.transferts.map((t) => [t.bl, t.statut]))), [['#02304', 'non_conforme']]);
+  assert.match(g.mails.pop().htmlBody, /Transferts vers le Lac \(1\)/);
 });
 
 test('bilan BL : modes, tendance par mois, alertes (code carton, client, interne)', () => {

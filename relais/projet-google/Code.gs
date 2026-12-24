@@ -1757,21 +1757,32 @@ var MOTIFS = { rupture: 'Rupture de stock', abime: 'Article abîmé', client: 'C
 var BILAN_HEURE = 16, BILAN_MINUTE = 55;
 
 function domaineBL_() { return [['picking_type_id', '=', TYPE_BL_DEPOT], ['location_id', 'child_of', STOCK_DEPOT], ['state', '!=', 'cancel']]; }
+/**
+ * Transferts internes du dépôt vers le Lac (#02…, robot ou manuels), pointables comme un BL avant le départ.
+ * Ils ne comptent NI dans le taux de BL pointés, NI dans les scores, NI dans la prime (choix de Fares, 24/12/2026) :
+ * derniersControles_() les ignore, le bilan les montre à part. Dans la feuille Controles, on les reconnaît à leur numéro (#…).
+ */
+var TYPE_TRANSFERT_DEPOT = 7;   // « Dépôt principal Sidi sofiène: Transferts internes »
+function domaineTransfert_() { return [['picking_type_id', '=', TYPE_TRANSFERT_DEPOT], ['location_id', 'child_of', STOCK_DEPOT], ['location_dest_id', 'child_of', LAC_LOC], ['state', 'not in', ['draft', 'cancel']]]; }
+function estTransfert_(nom) { return String(nom || '').charAt(0) === '#'; }
+function clientBL_(p) { return estTransfert_(p.name) ? 'Transfert vers le Lac' : Array.isArray(p.partner_id) ? p.partner_id[1] : ''; }
 function utcOdoo_(d) { return new Date(d).toISOString().replace('T', ' ').slice(0, 19); }
 function isoOdoo_(s) { return s ? String(s).replace(' ', 'T') + 'Z' : ''; }
 
 /** Trouve un BL par son code-barres (numéro complet) ou par les derniers chiffres tapés. */
 function blChercher_(m, q) {
-  var dom = domaineBL_(), code = String(q.code || '').trim().toUpperCase(), ch = String(q.chiffres || '').replace(/\D/g, '');
-  if (code) dom.push(['name', '=', code]);
-  else if (ch.length >= 3) dom.push(['name', 'ilike', ch], ['date', '>=', utcOdoo_(Date.now() - 15 * 86400000)]);
+  var filtre = [], code = String(q.code || '').trim().toUpperCase(), ch = String(q.chiffres || '').replace(/\D/g, '');
+  if (code) filtre.push(['name', '=', code]);
+  else if (ch.length >= 3) filtre.push(['name', 'ilike', ch], ['date', '>=', utcOdoo_(Date.now() - 15 * 86400000)]);
   else throw new Error('Scanne le BL ou tape au moins 3 chiffres');
-  var l = odoo_('stock.picking', 'search_read', [dom], { fields: ['name', 'partner_id', 'date_done', 'state'], order: 'id desc', limit: 20 });
+  var lire = function (dom) { return odoo_('stock.picking', 'search_read', [dom.concat(filtre)], { fields: ['name', 'partner_id', 'date_done', 'state'], order: 'id desc', limit: 20 }); };
+  var l = code && estTransfert_(code) ? [] : lire(domaineBL_());
+  if (!code || estTransfert_(code)) l = l.concat(lire(domaineTransfert_()));
   if (ch && !code) l = l.filter(function (p) { return String(p.name).replace(/\D/g, '').slice(-ch.length) === ch; });
-  var ctl = derniersControles_();
+  var ctl = derniersControles_(true);
   return { bls: l.map(function (p) {
     var c = ctl[p.id];
-    return { id: p.id, name: p.name, client: Array.isArray(p.partner_id) ? p.partner_id[1] : '', date: isoOdoo_(p.date_done), etat: p.state,
+    return { id: p.id, name: p.name, client: clientBL_(p), date: isoOdoo_(p.date_done), etat: p.state,
       controle: c ? { nom: c.nom, fin: c.fin, statut: c.statut } : null };
   }) };
 }
@@ -1800,15 +1811,16 @@ function lignesBL_(blId) {
 
 function blOuvrir_(m, q) {
   var id = parseInt(q.bl_id, 10);
-  var p = odoo_('stock.picking', 'search_read', [domaineBL_().concat([['id', '=', id]])], { fields: ['name', 'partner_id', 'date_done', 'state'] })[0];
-  if (!p) throw new Error('BL introuvable (ou pas un BL du dépôt)');
+  var lire = function (dom) { return odoo_('stock.picking', 'search_read', [dom.concat([['id', '=', id]])], { fields: ['name', 'partner_id', 'date_done', 'state'] })[0]; };
+  var p = lire(domaineBL_()) || lire(domaineTransfert_());
+  if (!p) throw new Error('BL introuvable (ni un BL du dépôt, ni un transfert vers le Lac)');
   var lignes = lignesBL_(id), codes = lignes.length ? conditionnements_(lignes.map(function (l) { return l.pid; })) : {};
   // Carton = PCB de la fiche article ; sinon le plus GRAND conditionnement hors palette (un sac ou un pack n'est pas un carton).
   var carton = {};
   Object.keys(codes).forEach(function (k) { var c = codes[k]; if (c.k === 'carton' && (!carton[c.p] || c.u > carton[c.p])) carton[c.p] = c.u; });
   lignes.forEach(function (l) { if (!(l.upc > 0) && carton[l.pid]) l.upc = carton[l.pid]; });
-  var c = derniersControles_()[id];
-  return { bl: { id: id, name: p.name, client: Array.isArray(p.partner_id) ? p.partner_id[1] : '', date: isoOdoo_(p.date_done), etat: p.state },
+  var c = derniersControles_(true)[id];
+  return { bl: { id: id, name: p.name, client: clientBL_(p), date: isoOdoo_(p.date_done), etat: p.state },
     lignes: lignes, codes: codes, manuel: manuelAutorise_(), essai: essai_(),
     deja: c ? { nom: c.nom, fin: c.fin, statut: c.statut } : null };
 }
@@ -1849,10 +1861,10 @@ function blTerminer_(m, q) {
   return { statut: c.statut, ecarts: r.ecarts.length, manuel: r.manuel, erreur: erreur };
 }
 
-/** Dernier contrôle de chaque BL : {bl_id: ligne} */
-function derniersControles_() {
+/** Dernier contrôle de chaque BL : {bl_id: ligne}. Les transferts vers le Lac n'y sont que si on les demande. */
+function derniersControles_(avecTransferts) {
   var r = {};
-  lire_('Controles').forEach(function (c) { if (!r[c.bl_id] || c.fin > r[c.bl_id].fin) r[c.bl_id] = c; });
+  lire_('Controles').forEach(function (c) { if (!avecTransferts && estTransfert_(c.bl)) return; if (!r[c.bl_id] || c.fin > r[c.bl_id].fin) r[c.bl_id] = c; });
   return r;
 }
 
@@ -1865,7 +1877,7 @@ function pdfControle_(c, r) {
     ['Écart (u)', function (l) { return nb_(l.ecartU); }], ['Cartons att./pointés', function (l) { return l.upc ? nb_(l.attenduC) + ' / ' + nb_(l.pointeC) : '–'; }],
     ['État', function (l) { return { ok: 'OK', manque: 'MANQUE', trop: 'EN TROP', pas_dans_bl: 'PAS DANS LE BL' }[l.statut] + (l.manU ? ' (dont ' + nb_(l.manU) + ' u sans scan)' : ''); }]];
   var html = '<html><head><meta charset="utf-8"><style>' + stylePdf_('pointage', c.nom, essai) + '</style></head><body>' + bandeauEssai_(essai) +
-    '<h1>Bon de livraison ' + esc_(c.bl) + '</h1><p>Client : ' + esc_(c.client) + '</p>' +
+    '<h1>Bon de livraison ' + esc_(c.bl) + '</h1><p>' + (estTransfert_(c.bl) ? '' : 'Client : ') + esc_(c.client) + '</p>' +
     '<p><span class="k"><b>Magasinier :</b> ' + esc_(c.nom) + '</span><span class="k"><b>Contrôlé le :</b> ' + dateFr_(c.fin) + '</span></p>' +
     '<p style="font-size:13pt;color:' + (r.conforme ? '#017E84' : '#c0392b') + '"><b>' + (r.conforme ? 'CONFORME' : 'NON CONFORME') + '</b>' +
     (c.motif ? ' – motif : ' + esc_(libelleMotif_(c)) : '') + '</p>' +
@@ -1887,7 +1899,8 @@ function mailControle_(c, r, pdf) {
         return '<li>' + esc_(l.ref) + ' : attendu ' + nb_(l.attenduU) + ' u, pointé ' + nb_(l.pointeU) + ' u (' +
           { manque: 'manque', trop: 'en trop', pas_dans_bl: 'pas dans le BL' }[l.statut] + ' ' + nb_(Math.abs(l.ecartU)) + ' u)</li>';
       }).join('') + '</ul>' +
-      '<p>Le BL est déjà validé dans Odoo : si la marchandise sortie est différente, le stock Odoo est faux et doit être corrigé (retour ou ajustement).</p>' +
+      (estTransfert_(c.bl) ? '<p>Avant de valider ce transfert dans Odoo, corriger les quantités selon ce qui a vraiment été chargé, sinon le stock du dépôt et celui du Lac seront faux.</p>' :
+        '<p>Le BL est déjà validé dans Odoo : si la marchandise sortie est différente, le stock Odoo est faux et doit être corrigé (retour ou ajustement).</p>') +
       '<p>Le détail est en pièce jointe.</p>' + alerteCle_(),
     attachments: [pdf], name: 'EJEM Pointage BL'
   });
@@ -1973,6 +1986,7 @@ function bilanSoir(maintenant) {
       return { emp: i.emplacement, debut: i.debut, finies: finies, total: ez.length, nom: i.nom, mode: i.mode };
     });
   } catch (e) { b.attente = []; }
+  try { b.transferts = transfertsBilan_(depuis, now); } catch (e) { b.transferts = null; Logger.log('Transferts du bilan : ' + e); }
   var dest = reglage_('destinataires', DESTINATAIRES_DEFAUT), essai = essai_();
   if (dest) MailApp.sendEmail({
     to: dest,
@@ -1983,6 +1997,17 @@ function bilanSoir(maintenant) {
   });
   setReglage_('bilan_dernier', now.toISOString());
   return b;
+}
+
+/** Transferts dépôt → Lac de la période, pour le bilan : pointés, et validés dans Odoo sans pointage. Informatif, hors KPI. */
+function transfertsBilan_(depuis, now) {
+  var ctl = derniersControles_(true);
+  var faits = Object.keys(ctl).map(function (k) { return ctl[k]; }).filter(function (c) { return estTransfert_(c.bl) && c.fin >= depuis; })
+    .map(function (c) { return { bl: c.bl, date: c.fin, nom: c.nom, statut: c.statut, motif: libelleMotif_(c) }; });
+  var sans = odoo_('stock.picking', 'search_read', [domaineTransfert_().concat([['state', '=', 'done'], ['date_done', '>=', utcOdoo_(depuis)], ['date_done', '<', utcOdoo_(now)]])],
+    { fields: ['name', 'date_done'], order: 'date_done asc' }).filter(function (p) { return !ctl[p.id]; })
+    .map(function (p) { return { bl: p.name, date: isoOdoo_(p.date_done), nom: '', statut: '', motif: '' }; });
+  return faits.concat(sans);
 }
 
 /* ===== Bilan.gs ===== */
@@ -2182,6 +2207,9 @@ function htmlBilan_(b, pdf) {
     (c.controles.length ? titreB_('Détail : BL pointés (' + c.controles.length + ')', (nonConf ? '' : 'Tous conformes. ') + '« À la main » = lignes tapées sans scan') +
       detailB_([['BL', function (l) { return '<span class="bl">' + esc_(l.bl) + '</span><br><span style="color:' + COUL_B_.doux + ';font-size:13px">' + dateFr_(l.fin).slice(-5) + '</span>'; }], ['Client', function (l) { return esc_(l.client); }], ['Par', function (l) { return esc_(String(l.nom).split(' ')[0]); }],
         ['Mode', function (l) { return '<span style="white-space:nowrap">' + carreB_(COUL_B_[l.m]) + NOM_MODE_[l.m] + '</span>'; }], ['À la main', function (l) { return l.nMain ? l.nMain + ' / ' + l.lignes.length : '–'; }]].concat(nonConf ? [['Résultat', function (l) { return l.statut === 'conforme' ? 'Conforme' : '<b style="color:' + COUL_B_.rouge + '">Non conforme</b><br>' + esc_(l.motif); }]] : []), c.controles) : '') +
+    ((b.transferts || []).length ? titreB_('Transferts vers le Lac (' + b.transferts.length + ')', 'À part : ils ne comptent ni dans les indicateurs, ni dans les scores, ni dans la prime') +
+      detailB_([['Transfert', function (l) { return '<span class="bl">' + esc_(l.bl) + '</span>'; }], ['Date', function (l) { return dateFr_(l.date); }], ['Par', function (l) { return esc_(String(l.nom).split(' ')[0] || '–'); }],
+        ['Pointage', function (l) { return l.statut === 'conforme' ? 'Conforme' : l.statut ? '<b style="color:' + COUL_B_.rouge + '">Non conforme</b><br>' + esc_(l.motif) : 'Pas pointé'; }]], b.transferts) : '') +
     (c.controles.length || c.sans.length ? '' : '<p>Aucun BL validé ni contrôlé sur la période.</p>') +
     (b.stats.top.length ? titreB_('Articles les plus souvent en écart (30 jours)') + detailB_([['Article', function (a) { return '<b>' + esc_(a.ref) + '</b> ' + esc_(a.nom); }], ['Fois', function (a) { return a.fois; }]], b.stats.top) : '') +
     ((b.attente || []).length ? titreB_('Inventaires non terminés (' + b.attente.length + ')') + detailB_([['Emplacement', function (l) { return esc_(l.emp) + (l.mode === 'reel' ? '' : ' (essai)'); }], ['Commencé le', function (l) { return dateFr_(l.debut); }], ['Zones finies', function (l) { return l.finies + ' / ' + l.total; }],
@@ -3924,7 +3952,7 @@ function pdfJournal_(mois, s, sc, par) {
   var crit = function (m) { return m.criteres.length ? tab(['Critère', 'Poids', 'Ce mois'], m.criteres.map(function (c) { return [esc_(c.lib), c.poids, (c.v === null ? '–' : nb_(c.v) + ' %') + (c.n ? ' (' + esc_(c.n) + ')' : '')]; })) : ''; };
   var m_ = function (k) { return metiers.filter(function (x) { return x.k === k; })[0]; };
   // Pointage BL : par magasinier.
-  var ctl = lire_('Controles').filter(function (c) { return c.fin && moisDe_(c.fin) === mois; }), parMag = {};
+  var ctl = lire_('Controles').filter(function (c) { return c.fin && !estTransfert_(c.bl) && moisDe_(c.fin) === mois; }), parMag = {};
   ctl.forEach(function (c) { var x = parMag[c.nom] = parMag[c.nom] || [0, 0]; x[0]++; if (c.statut !== 'conforme') x[1]++; });
   var recs = lire_('Receptions').filter(function (r) { return r.fin && moisDe_(r.fin) === mois; }).sort(function (a, b) { return a.fin < b.fin ? -1 : 1; });
   var ci = compteurInventaire_(mois);
