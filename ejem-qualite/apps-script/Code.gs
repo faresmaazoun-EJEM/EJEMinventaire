@@ -22,6 +22,7 @@ function installer() {
     ss.getSheets()[0].setName('Documents').appendRow(COLONNES);
     ss.getSheets()[0].getRange('A:L').setNumberFormat('@');   // tout en texte : la version « 01 » garde son zéro
     var hi = ss.insertSheet('Historique'); hi.appendRow(['mois', 'kpi', 'valeur', 'n', 't', 'releve_le']); hi.getRange('A:A').setNumberFormat('@');
+    var ac = ss.insertSheet('Actions'); ac.getRange('A:D').setNumberFormat('@'); ac.appendRow(['k', 'action', 'responsable', 'date']);   // plan d'actions, date « aaaa-MM-jj »
     p.setProperty('SHEET_ID', ss.getId());
   }
   if (!p.getProperty('DOSSIER_ID')) {
@@ -194,10 +195,13 @@ function avant_(hist, k, mois) {
 function kpis_(forcer, annee, moisVoulu) {
   var s = kpiStock_(forcer, annee, moisVoulu), hist = historique_(), mois = Utilities.formatDate(new Date(), TZ, 'yyyy-MM'), l = [];
   var rhErr = (s.rh || {}).erreurs || [];
-  s.rh = kpiRh_(formationsDuJour_(), (s.rh || {}).prenoms, annee || Number(mois.slice(0, 4)));
+  var an = annee || Number(mois.slice(0, 4)), ech = echeancesDuJour_(), form = formationsDuJour_(ech);
+  s.rh = kpiRh_(form, (s.rh || {}).prenoms, an);
+  s.dir = kpiDir_(ech, form, an);
+  if (!s.erreur) s.dir.dirObjectifs = objectifs_(s);   // EJEM Stock injoignable : à mesurer, pas une part calculée sur trois indicateurs
   PROCESSUS.forEach(function (P) {
     P.kpi.forEach(function (d) {
-      var x = (s[P.id === 'ach' ? 'achats' : P.id] || {})[d.k] || {}, v = x.v === undefined ? null : x.v, a = avant_(hist, d.k, mois);
+      var x = valeurKpi_(s, P, d), v = x.v === undefined ? null : x.v, a = avant_(hist, d.k, mois);
       l.push({ p: P.id, processus: P.nom, k: d.k, nom: d.nom, cible: d.cible, max: !!d.max, u: d.u, src: d.src, v: v, n: x.n, t: x.t, note: x.note || '',
         etat: etatKpi_(v, d.cible, d.max), avant: a ? a.valeur : null, moisAvant: a ? a.mois : '', variation: variation_(v, a ? a.valeur : null) });
     });
@@ -209,16 +213,23 @@ function kpis_(forcer, annee, moisVoulu) {
 
 /* ---------- Échéances ---------- */
 function lireJson_(cle) { return JSON.parse(props_().getProperty(cle) || '{}'); }
-function echeancesDuJour_() { return echeances_(lireJson_('ECHEANCES_FAITES'), Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd')); }
+var ACTIONS_LUES = null;   // une seule lecture du classeur par exécution
+/** Plan d'actions : onglet « Actions » du registre, hors du code car le dépôt GitHub est public. */
+function lireActions_() {
+  if (ACTIONS_LUES) return ACTIONS_LUES;
+  var f = classeur_().getSheetByName('Actions'), v = f ? f.getDataRange().getValues().slice(1) : [];
+  return ACTIONS_LUES = actions_(v.map(function (l) { return [l[0], l[1], l[2], l[3] && l[3].getTime ? Utilities.formatDate(l[3], TZ, 'yyyy-MM-dd') : String(l[3])]; }));
+}
+function echeancesDuJour_() { return echeances_(lireJson_('ECHEANCES_FAITES'), Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd'), lireActions_()); }
 
-function formationsDuJour_() { return formations_(echeancesDuJour_(), lireJson_('FORMATIONS_EFFICACES')); }
+function formationsDuJour_(ech) { return formations_(ech || echeancesDuJour_(), lireJson_('FORMATIONS_EFFICACES'), lireJson_('FORMATIONS_PRESENTS')); }
 
 /** Bouton « Fait » (fait = true) ou « Annuler » (false) d'une échéance : une action faite n'a plus de rappel. */
 function marquerEcheance(k, fait) {
-  if (!ECHEANCES.some(function (e) { return e.k === k; })) throw new Error('Échéance introuvable');
+  if (!ECHEANCES.concat(lireActions_()).some(function (e) { return e.k === k; })) throw new Error('Échéance introuvable');
   var f = lireJson_('ECHEANCES_FAITES');
   if (fait) f[k] = maintenant_();
-  else { delete f[k]; var x = lireJson_('FORMATIONS_EFFICACES'); delete x[k]; props_().setProperty('FORMATIONS_EFFICACES', JSON.stringify(x)); }
+  else { delete f[k]; ['FORMATIONS_EFFICACES', 'FORMATIONS_PRESENTS'].forEach(function (c) { var x = lireJson_(c); delete x[k]; props_().setProperty(c, JSON.stringify(x)); }); }
   props_().setProperty('ECHEANCES_FAITES', JSON.stringify(f));
   return etat();
 }
@@ -232,17 +243,29 @@ function noterEfficacite(k, v) {
   return etat();
 }
 
+/** « Présents : n sur 6 » d'une formation faite ; vide = pas encore noté. */
+function noterPresents(k, n) {
+  var fo = formationsDuJour_().filter(function (f) { return f.k && f.k === k && f.fait && f.n; })[0];
+  if (!fo) throw new Error('Formation introuvable ou pas encore faite');
+  var t = String(n).trim();
+  if (t && (!/^\d+$/.test(t) || Number(t) > fo.n)) throw new Error('Nombre de présents : entre 0 et ' + fo.n);
+  var p = lireJson_('FORMATIONS_PRESENTS');
+  if (t) p[k] = Number(t); else delete p[k];
+  props_().setProperty('FORMATIONS_PRESENTS', JSON.stringify(p));
+  return etat();
+}
+
 /** Chaque jour à 8 h : un seul e-mail pour les actions qui atteignent J-60, J-30 ou J-15 et ne sont pas faites. */
 function rappelsEcheances() {
   var envoyes = lireJson_('RAPPELS_ENVOYES'), cle = function (e) { return e.k + '|' + e.date + '|' + palier_(e.j); };
-  var l = echeancesDuJour_().filter(function (e) { return !e.fait && palier_(e.j) && !envoyes[cle(e)]; });
+  var l = sansDoublon_(echeancesDuJour_()).filter(function (e) { return !e.fait && palier_(e.j) && !envoyes[cle(e)]; });
   if (!l.length) return 0;
   var proche = Math.min.apply(null, l.map(function (e) { return e.j; }));
   MailApp.sendEmail({ to: emails_(), subject: 'EJEM Qualité – rappel ' + compteur_(proche) + ' : ' + l.length + ' action' + (l.length > 1 ? 's' : '') + ' à faire',
     htmlBody: '<p>Bonjour,</p><p>Ces actions ne sont pas encore faites :</p>' +
       '<table border="1" cellpadding="6" style="border-collapse:collapse;font-family:Arial;font-size:13px"><tr><th>Compteur</th><th>Action</th><th>Responsable</th><th>Date limite</th></tr>' +
       l.map(function (e) { return '<tr><td><b>' + compteur_(e.j) + '</b></td><td>' + e.txt + '</td><td>' + e.qui + '</td><td>' + e.date + '</td></tr>'; }).join('') + '</table>' +
-      '<p>Quand une action est terminée, touche « Fait » dans EJEM Qualité, menu HACCP, onglet Échéances : les rappels s\'arrêtent.</p>' +
+      '<p>Quand une action est terminée, touche « Fait » dans EJEM Qualité (menu HACCP ou menu Direction) : les rappels s\'arrêtent.</p>' +
       '<p><a href="' + (props_().getProperty('APP_URL') || '') + '">Ouvrir EJEM Qualité</a></p>' });
   l.forEach(function (e) { envoyes[cle(e)] = maintenant_(); });
   props_().setProperty('RAPPELS_ENVOYES', JSON.stringify(envoyes));
@@ -252,7 +275,7 @@ function rappelsEcheances() {
 /** Tout ce que l'écran affiche. */
 function etat(forcer) {
   var docs = lireDocs_().filter(function (d) { return d.statut !== 'remplace'; }), K = kpis_(forcer), ech = echeancesDuJour_();
-  return { processus: PROCESSUS, docs: docs, kpis: K, echeances: ech, formations: formationsDuJour_(), notifs: notifications_(docs, K.liste, K.alertesAnciennes, ech), approbateur: APPROBATEUR };
+  return { processus: PROCESSUS, docs: docs, kpis: K, echeances: ech, formations: formationsDuJour_(ech), notifs: notifications_(docs, K.liste, K.alertesAnciennes, ech), approbateur: APPROBATEUR };
 }
 
 /** Le 1er du mois à 8 h : relève les valeurs du mois écoulé, puis envoie le bilan avec la variation. */

@@ -3,9 +3,16 @@
  * Structure du système qualité : un menu par processus, remplie au fur et à mesure.
  */
 var PROCESSUS = [
-  { id: 'dir', nom: 'Direction', code: 'PCS-DIR-01', pilote: 'Jamel Maazoun', kpi: [],
+  { id: 'dir', nom: 'Direction', code: 'PCS-DIR-01', pilote: 'Jamel Maazoun',
+    // Règles et dates 2027 : Fares, 24/12/2026.
+    kpi: [
+      { k: 'dirObjectifs', court: 'Objectifs', nom: 'Objectifs qualité atteints', cible: 90, src: 'EJEM Qualité, indicateurs à la cible ÷ indicateurs mesurés' },
+      { k: 'dirRevue', court: 'Revue', nom: 'Revue de direction faite', cible: 100, src: 'EJEM Qualité, onglet Échéances' },
+      { k: 'dirActions', court: 'Actions', nom: 'Plan d\'actions tenu', cible: 85, src: 'EJEM Qualité, onglet Plan d\'actions' },
+      { k: 'dirAudits', court: 'Audits', nom: 'Audits internes faits', cible: 100, src: 'EJEM Qualité, onglet Échéances' },
+      { k: 'dirFormes', court: 'Formés', nom: 'Personnel formé à l\'hygiène et au HACCP', cible: 100, src: 'EJEM Qualité, menu Ressources humaines, onglet Formations' }],
     docs: ['MAN-01', 'PCS-DIR-01', 'PRO-MAN-01', 'PRO-MAN-02', 'PRO-MAN-03', 'PRO-MAN-04', 'PRO-MAN-05', 'FOR-MAN-02', 'EN-QUA-03', 'EN-QUA-05', 'EN-QUA-06'],
-    enr: [['Revue de direction', 'Compte rendu annuel', 'à faire'], ['Audit interne', 'Rapport', 'à faire']] },
+    enr: [['Plan d\'actions du registre des risques', 'EJEM Qualité, onglet Plan d\'actions', 'en service'], ['Revue de direction', 'Compte rendu annuel', 'à faire'], ['Audit interne', 'Rapport', 'à faire']] },
   { id: 'ach', nom: 'Achats', code: 'PCS-ACH-01', pilote: 'Mariem et Houda',
     kpi: [
       { k: 'classesA', court: 'Fournisseurs A', nom: 'Réceptions de fournisseurs classés A', cible: 51, src: 'EJEM Stock, Évaluation des fournisseurs' },
@@ -46,38 +53,51 @@ var PROCESSUS = [
     docs: ['FOR-MAN-01'], enr: [['Alertes qualité', 'Odoo Qualité', 'en service']] }
 ];
 
-/** Actions à date limite (MAN-HACCP-01, chapitre 9). Changer une date ici relance ses rappels. */
+/** Actions à date limite : MAN-HACCP-01 (chapitre 9), puis audits et revue (g = indicateur Direction). Changer une date ici relance ses rappels. Nouvelle année = nouvelles lignes avec un nouveau k. */
 var ECHEANCES = [
   { k: 'diagramme', p: 'haccp', txt: 'Vérifier le diagramme sur place et valider les notes de l\'analyse des dangers', qui: 'Équipe HACCP', date: '2027-03-31' },
   { k: 'contrats', p: 'haccp', txt: 'Enregistrer dans EJEM Stock les contrats des prestataires nuisibles et extincteurs', qui: 'Riadh Sassi', date: '2027-03-31' },
   { k: 'pieges', p: 'haccp', txt: 'Obtenir du prestataire le plan numéroté des pièges et les fiches de sécurité', qui: 'Riadh Sassi', date: '2027-03-31' },
   { k: 'rappel', p: 'haccp', txt: 'Faire le premier exercice de rappel de produit', qui: 'Fares Maazoun', date: '2027-03-31' },
-  { k: 'formation', p: 'haccp', txt: 'Faire la formation annuelle hygiène et HACCP et garder la feuille de présence', qui: 'Houda Tezi', date: '2027-03-31' }
+  { k: 'formation', p: 'haccp', txt: 'Faire la formation annuelle hygiène et HACCP et garder la feuille de présence', qui: 'Houda Tezi', date: '2027-03-31' },
+  { k: 'audit27log', p: 'dir', g: 'dirAudits', txt: 'Audit interne Logistique et HACCP', qui: 'Belkis Ibn Fraj', date: '2027-06-30' },
+  { k: 'audit27rh', p: 'dir', g: 'dirAudits', txt: 'Audit interne Ressources humaines', qui: 'Belkis Ibn Fraj', date: '2027-06-30' },
+  { k: 'audit27dir', p: 'dir', g: 'dirAudits', txt: 'Audit interne Direction', qui: 'Belkis Ibn Fraj', date: '2027-06-30' },
+  { k: 'audit27ach', p: 'dir', g: 'dirAudits', txt: 'Audit interne Achats', qui: 'Fares Maazoun', date: '2027-06-30' },
+  { k: 'audit27com', p: 'dir', g: 'dirAudits', txt: 'Audit interne Commercial', qui: 'Fares Maazoun', date: '2027-06-30' },
+  { k: 'revue27', p: 'dir', g: 'dirRevue', txt: 'Revue de direction 2027', qui: 'Jamel Maazoun', date: '2027-09-15' }
 ];
 /**
  * Plan de formation (Fares, 23/12/2026). k = celui de l'échéance : « Faite » ici et « Fait » dans le menu HACCP sont le même bouton.
- * Sans k : formation faite avant l'appli, hors calcul. Une nouvelle année = une nouvelle ligne avec un nouveau k.
+ * n = personnes attendues (indicateur « Personnel formé »). Sans k : formation faite avant l'appli, hors calcul. Une nouvelle année = une nouvelle ligne avec un nouveau k.
  */
 var FORMATIONS = [
-  { k: 'formation', txt: 'Rappel hygiène et HACCP, et consignes incendie', pers: 'Équipe du dépôt (6 personnes) ; incendie pour les 3 arrivés après 2024', qui: 'Houda Tezi' },
+  { k: 'formation', n: 6, txt: 'Rappel hygiène et HACCP, et consignes incendie', pers: 'Équipe du dépôt (6 personnes) ; incendie pour les 3 arrivés après 2024', qui: 'Houda Tezi' },
   { txt: 'Méthode HACCP', pers: 'Belkis Ibn Fraj', fait: '28/06/2025' },
   { txt: 'Exigences de la norme ISO 9001', pers: 'Belkis Ibn Fraj', fait: '31/05/2025' },
   { txt: 'Lutte contre l\'incendie', pers: 'Prévention Plus · 11 personnes', fait: '21/04/2024' }
 ];
 var PALIERS = [15, 30, 60];   // e-mails de rappel à J-60, J-30 et J-15 (Fares, 22/12/2026)
 
-/** Échéances avec leur compteur. faits = { k: date du « Fait » } ; jour = « aaaa-MM-jj » à Tunis. */
-function echeances_(faits, jour) {
-  return ECHEANCES.map(function (e) {
+/** Échéances avec leur compteur. faits = { k: date du « Fait » } ; jour = « aaaa-MM-jj » à Tunis ; actions = lignes de l'onglet « Actions » du registre. */
+function echeances_(faits, jour, actions) {
+  return ECHEANCES.concat(actions || []).map(function (e) {
     var j = Math.round((Date.parse(e.date) - Date.parse(jour)) / 86400000);
-    return { k: e.k, p: e.p, txt: e.txt, qui: e.qui, date: e.date.split('-').reverse().join('/'), j: j, fait: faits[e.k] || '' };
+    return { k: e.k, p: e.p, g: e.g || '', txt: e.txt, qui: e.qui, date: e.date.split('-').reverse().join('/'), j: j, fait: faits[e.k] || '' };
   });
 }
-/** Plan de formation avec date limite, compteur et « Faite » pris dans les échéances ; efficaces = { k: 'oui' ou 'non' }. */
-function formations_(echeances, efficaces) {
+/** Onglet « Actions » (k, action, responsable, date) → échéances du plan d'actions. Un k déjà dans ECHEANCES partage le même « Fait ». Ligne incomplète ignorée. */
+function actions_(lignes) {
+  return lignes.filter(function (l) { return l[0] && l[1] && /^\d{4}-\d{2}-\d{2}$/.test(l[3]); })
+    .map(function (l) { return { k: String(l[0]), p: 'actions', g: 'dirActions', txt: String(l[1]), qui: String(l[2]), date: l[3] }; });
+}
+/** Une action qui est aussi une échéance HACCP n'est rappelée qu'une fois. */
+function sansDoublon_(echeances) { var vus = {}; return echeances.filter(function (e) { var neuf = !vus[e.k]; vus[e.k] = 1; return neuf; }); }
+/** Plan de formation avec date limite, compteur et « Faite » pris dans les échéances ; efficaces = { k: 'oui' ou 'non' } ; presents = { k: nombre }. */
+function formations_(echeances, efficaces, presents) {
   return FORMATIONS.map(function (f) {
     var e = echeances.filter(function (x) { return x.k === f.k; })[0] || {};
-    return { k: f.k || '', txt: f.txt, pers: f.pers, qui: f.qui || '', date: e.date || '', j: e.j, fait: f.fait || e.fait || '', efficace: (f.k && efficaces[f.k]) || '' };
+    return { k: f.k || '', txt: f.txt, pers: f.pers, qui: f.qui || '', date: e.date || '', j: e.j, fait: f.fait || e.fait || '', efficace: (f.k && efficaces[f.k]) || '', n: f.n || 0, presents: f.k && presents && presents[f.k] !== undefined ? presents[f.k] : null };
   });
 }
 function part_(n, t) { return { v: t ? Math.round(n / t * 1000) / 10 : null, n: n, t: t }; }
@@ -89,6 +109,28 @@ function kpiRh_(formations, prenoms, annee) {
   return { rhPlan: part_(faites.length, plan.filter(function (f) { return f.fait || f.j < 0; }).length),
     rhEfficacite: part_(jugees.filter(function (f) { return f.efficace === 'oui'; }).length, jugees.length),
     rhEncadrement: part_(noms.filter(function (n) { return pilotes[n]; }).length, noms.length) };
+}
+/**
+ * KPI Direction de l'année, sauf « Objectifs ». Comme pour les formations : une ligne pas encore faite ne compte qu'une fois sa date passée ;
+ * une ligne d'une année précédente jamais faite compte toujours. Séance faite sans nombre de présents : à mesurer.
+ */
+function kpiDir_(echeances, formations, annee) {
+  var an = function (d) { return Number(d.slice(-4)); }, r = {};
+  ['dirRevue', 'dirActions', 'dirAudits'].forEach(function (g) {
+    var l = echeances.filter(function (e) { return e.g === g && (an(e.date) === annee || an(e.date) < annee && !e.fait) && (e.fait || e.j < 0); });
+    r[g] = part_(l.filter(function (e) { return e.fait; }).length, l.length);
+  });
+  var f = formations.filter(function (x) { return x.k && x.n && an(x.date) === annee && (x.fait ? x.presents !== null : x.j < 0); });
+  r.dirFormes = part_(f.reduce(function (s, x) { return s + (x.fait ? x.presents : 0); }, 0), f.reduce(function (s, x) { return s + x.n; }, 0));
+  return r;
+}
+/** Valeur d'un indicateur dans la réponse d'EJEM Stock complétée ({ achats, log, com, rh, dir }). */
+function valeurKpi_(s, P, d) { return (s[P.id === 'ach' ? 'achats' : P.id] || {})[d.k] || {}; }
+/** « Objectifs qualité atteints » : indicateurs à la cible ÷ indicateurs mesurés, sans se compter lui-même. */
+function objectifs_(s) {
+  var e = [];
+  PROCESSUS.forEach(function (P) { P.kpi.forEach(function (d) { if (d.k !== 'dirObjectifs') e.push(etatKpi_(valeurKpi_(s, P, d).v, d.cible, d.max)); }); });
+  return part_(e.filter(function (x) { return x === 'atteint'; }).length, e.filter(function (x) { return x !== 'vide'; }).length);
 }
 function compteur_(j) { return j < 0 ? 'Retard de ' + -j + ' j' : j === 0 ? 'Aujourd\'hui' : 'J-' + j; }
 /** Palier de rappel atteint (60, 30 ou 15), 0 si trop tôt ou si la date est passée. Un jour manqué est rattrapé le lendemain. */
@@ -123,7 +165,7 @@ function notifications_(docs, kpis, alertesAnciennes, echeances) {
     if (etatKpi_(k.v, k.cible, k.max) === 'sous') n.push({ t: 'kpi', txt: k.processus + ' : ' + k.nom + ' à ' + unite_(k, k.v) + (k.max ? ', au-dessus du maximum de ' : ', sous la cible de ') + unite_(k, k.cible) + '.' });
   });
   if (alertesAnciennes > 0) n.push({ t: 'nc', txt: 'Non-conformités : ' + alertesAnciennes + ' alerte' + (alertesAnciennes > 1 ? 's' : '') + ' qualité ouverte' + (alertesAnciennes > 1 ? 's' : '') + ' depuis plus de 30 jours.' });
-  (echeances || []).forEach(function (e) { if (!e.fait && e.j <= 60) n.push({ t: 'ech', txt: compteur_(e.j) + ' : ' + e.txt + ' (' + e.qui + ', ' + e.date + ').' }); });
+  sansDoublon_(echeances || []).forEach(function (e) { if (!e.fait && e.j <= 60) n.push({ t: 'ech', txt: compteur_(e.j) + ' : ' + e.txt + ' (' + e.qui + ', ' + e.date + ').' }); });
   return n;
 }
 

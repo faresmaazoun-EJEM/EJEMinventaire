@@ -41,6 +41,7 @@ h1{margin:0;font-size:22px}.sous{font-size:13px;color:#5d5864}
 .erreur{background:#fdeedd;color:#7a3800;border-radius:8px;padding:10px;font-size:13px}
 iframe{width:100%;height:70vh;border:1px solid #d9d3dc;border-radius:8px;background:#fff}
 @media(max-width:700px){nav{flex-direction:row;overflow-x:auto;border-right:0;border-bottom:1px solid #e4dfe6;padding:8px}nav h2{display:none}nav button{flex:0 0 auto}main{padding:16px 14px}.ligne .c{width:auto}}
+.presents{font:inherit;font-size:16px;text-align:center;width:52px;min-height:44px;border:1px solid #5d5864;border-radius:8px}
 input[type=checkbox]{width:22px;height:22px;accent-color:#714B67}
 .defile{overflow-x:auto;background:#fff;border:1px solid #e4dfe6;border-radius:12px}
 .mois{width:100%;border-collapse:collapse;font-size:14px}.mois th,.mois td{padding:10px 12px;border-bottom:1px solid #f0ecf1;text-align:center;min-width:74px}
@@ -88,10 +89,10 @@ function dessiner() {
   m += '<div><h1>' + h(P.nom) + '</h1><span class="sous">Pilote : ' + h(P.pilote) + (P.code ? ' · ' + h(P.code) : '') + '</span></div>';
   if (V.p === 'appro') m += ecranAppro();
   else {
-    var og = (P.transverse ? [] : [['kpi', 'Indicateurs']].concat(P.kpi.length ? [['mois', 'KPI par mois']] : [])).concat(P.id === 'rh' ? [['form', 'Formations']] : []).concat(echeances(P.id).length ? [['ech', 'Échéances']] : []).concat([['docs', 'Documents'], ['enr', 'Enregistrements']]);
+    var og = (P.transverse ? [] : [['kpi', 'Indicateurs']].concat(P.kpi.length ? [['mois', 'KPI par mois']] : [])).concat(P.id === 'rh' ? [['form', 'Formations']] : P.id === 'dir' ? [['act', 'Plan d\'actions']] : []).concat(echeances(P.id).length ? [['ech', 'Échéances']] : []).concat([['docs', 'Documents'], ['enr', 'Enregistrements']]);
     if (!og.some(function (o) { return o[0] === V.o; })) V.o = og[0][0];
     m += '<div class="onglets">' + og.map(function (o) { return '<button data-o="' + o[0] + '" class="' + (V.o === o[0] ? 'on' : '') + '">' + o[1] + '</button>'; }).join('') + '</div>';
-    m += V.o === 'kpi' ? ecranKpi(P) : V.o === 'mois' ? ecranMois(P) : V.o === 'ech' ? ecranEch(P) : V.o === 'form' ? ecranForm() : V.o === 'docs' ? ecranDocs(P) : ecranEnr(P);
+    m += V.o === 'kpi' ? ecranKpi(P) : V.o === 'mois' ? ecranMois(P) : V.o === 'ech' ? ecranEch(P.id) : V.o === 'act' ? ecranEch('actions') : V.o === 'form' ? ecranForm() : V.o === 'docs' ? ecranDocs(P) : ecranEnr(P);
   }
   document.getElementById('main').innerHTML = m;
 }
@@ -138,7 +139,7 @@ function ecranMois(P) {
         var ok = l[j].max ? Number(v) <= l[j].cible : Number(v) >= l[j].cible;
         return '<td><span class="pastille ' + (ok ? 'atteint' : 'sous-cible') + '" style="font-size:13px" title="' + (ok ? 'cible atteinte' : 'cible pas atteinte') + '">' + (ok ? '✓ ' : l[j].max ? '↑ ' : '↓ ') + val(l[j], v) + '</span></td>';
       }).join('') + '</tr>'; }).join('') + '</tbody></table></div>' +
-    '<p class="petit">✓ cible atteinte · ↓ ou ↑ cible pas atteinte · — pas de relevé. ' + (P.id === 'log' ? 'Contrôles et hygiène : photos du mois. Les autres valeurs comptent depuis le 1er janvier.' : P.id === 'com' ? 'Chaque valeur compte depuis le 1er janvier.' : P.id === 'rh' ? 'Formations : depuis le 1er janvier. Encadrement : équipe du jour.' : 'Chaque valeur compte depuis le 1er janvier, sauf les attestations (stock du jour).') + ' Le relevé d\'un mois est gardé le 1er du mois suivant, à 8 h ; le premier sera celui de décembre 2026.</p>';
+    '<p class="petit">✓ cible atteinte · ↓ ou ↑ cible pas atteinte · — pas de relevé. ' + (P.id === 'log' ? 'Contrôles et hygiène : photos du mois. Les autres valeurs comptent depuis le 1er janvier.' : P.id === 'com' ? 'Chaque valeur compte depuis le 1er janvier.' : P.id === 'rh' ? 'Formations : depuis le 1er janvier. Encadrement : équipe du jour.' : P.id === 'dir' ? 'Objectifs : indicateurs du jour. Les autres valeurs comptent ce qui est fait ou dont la date est passée.' : 'Chaque valeur compte depuis le 1er janvier, sauf les attestations (stock du jour).') + ' Le relevé d\'un mois est gardé le 1er du mois suivant, à 8 h ; le premier sera celui de décembre 2026.</p>';
 }
 function etiquette(d) { return d ? (d.statut === 'attente' ? '<span class="pastille attente">en attente d\'approbation</span>' : '<span class="pastille atteint">approuvé le ' + h(d.approuve_le) + '</span>') : '<span class="pastille vide">pas encore déposé</span>'; }
 function ecranDocs(P) {
@@ -146,8 +147,9 @@ function ecranDocs(P) {
   return '<div class="liste">' + P.docs.map(function (c) { var d = par[c];
     return '<div class="ligne"><span class="c">' + h(c) + (d ? ' · v' + h(d.version) : '') + '</span><span class="n">' + h(d ? d.titre : '') + '</span>' + etiquette(d) + (d ? '<button class="btn" data-doc="' + d.id + '">Voir</button><button class="btn" data-dl="' + d.id + '">Télécharger</button>' : '') + '</div>'; }).join('') + '</div>';
 }
-function ecranEch(P) {
-  return '<div class="liste">' + echeances(P.id).map(function (e) {
+function ecranEch(id) {
+  if (!echeances(id).length) return '<div class="vide-bloc">Plan d\'actions vide : le remplir dans l\'onglet « Actions » du classeur.</div>';
+  return '<div class="liste">' + echeances(id).map(function (e) {
     return '<div class="ligne"><span class="n"><b>' + h(e.txt) + '</b><br><span class="petit">' + h(e.qui) + ' · au plus tard le ' + h(e.date) + '</span></span>' +
       (e.fait ? '<span class="pastille atteint">fait le ' + h(e.fait) + '</span>' : '<span class="pastille ' + (e.j <= 15 ? 'retard' : e.j <= 30 ? 'sous-cible' : 'attente') + '" style="font-size:15px;align-self:center">' + compteur(e.j) + '</span>') +
       '<button class="btn" data-ech="' + h(e.k) + '" data-fait="' + (e.fait ? '' : '1') + '">' + (e.fait ? 'Annuler' : 'Fait') + '</button></div>'; }).join('') +
@@ -159,7 +161,7 @@ function ecranForm() {
     var actif = function (v) { return '<button class="btn' + (f.efficace === v ? ' plein' : '') + '" aria-pressed="' + (f.efficace === v) + '" data-eff="' + (f.efficace === v ? '' : v) + '" data-k="' + h(f.k) + '">' + (v === 'oui' ? 'Oui' : 'Non') + '</button>'; };
     return '<div class="ligne"><span class="n"><b>' + h(f.txt) + '</b><br><span class="petit">' + h(f.pers) + (f.qui ? ' · ' + h(f.qui) : '') + (f.fait || !f.date ? '' : ' · au plus tard le ' + h(f.date)) + '</span></span>' +
       (f.fait ? '<span class="pastille atteint" style="align-self:center">faite le ' + h(f.fait) + '</span>' : '<span class="pastille ' + (f.j <= 15 ? 'retard' : f.j <= 30 ? 'sous-cible' : 'attente') + '" style="font-size:15px;align-self:center">' + compteur(f.j) + '</span>') +
-      (!f.k ? '' : (f.fait ? '<span class="sous">Efficace ?</span>' + actif('oui') + actif('non') : '') + '<button class="btn" data-ech="' + h(f.k) + '" data-fait="' + (f.fait ? '' : '1') + '">' + (f.fait ? 'Annuler' : 'Faite') + '</button>') + '</div>'; };
+      (!f.k ? '' : (f.fait ? '<label class="sous" style="align-self:center">Présents : <input class="presents" inputmode="numeric" size="2" data-pres="' + h(f.k) + '" value="' + (f.presents === null ? '' : f.presents) + '"> sur ' + f.n + '</label><span class="sous">Efficace ?</span>' + actif('oui') + actif('non') : '') + '<button class="btn" data-ech="' + h(f.k) + '" data-fait="' + (f.fait ? '' : '1') + '">' + (f.fait ? 'Annuler' : 'Faite') + '</button>') + '</div>'; };
   var bloc = function (titre, l) { return '<h2 style="margin:8px 0 0;font-size:17px">' + titre + '</h2><div class="liste">' + l.map(ligne).join('') + '</div>'; }, plan = E.formations.filter(function (f) { return f.k; });
   return bloc('Plan ' + h(plan[0].date.slice(-4)), plan) + '<p class="petit">Garder la feuille de présence signée. « Efficace » : l\'équipe applique ce qu\'elle a appris, vérifié au poste quelques semaines après.</p>' +
     bloc('Déjà faites', E.formations.filter(function (f) { return !f.k; }));
@@ -254,6 +256,7 @@ document.addEventListener('click', function (e) {
 });
 document.addEventListener('change', function (e) {
   if (e.target.dataset.sel) { V.sel[e.target.dataset.sel] = e.target.checked; dessiner(); }
+  if (e.target.dataset.pres) { appel('noterPresents', [e.target.dataset.pres, e.target.value]); }
   if (e.target.id === 'fichier' && e.target.files[0]) {
     var f = e.target.files[0], r = new FileReader();
     r.onload = function () { appel('deposer', [f.name, String(r.result).split(',')[1]]); }; r.readAsDataURL(f);

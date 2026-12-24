@@ -2,7 +2,7 @@
 const test = require('node:test'), assert = require('node:assert'), fs = require('fs'), vm = require('vm');
 const lire = (f) => fs.readFileSync(__dirname + '/../apps-script/' + f, 'utf8');
 
-function appli(depart, reponse) {
+function appli(depart, reponse, actions) {
   let maintenant = depart;
   const demandes = [], mails = [], cache = {}, histo = [['mois', 'kpi', 'valeur', 'n', 't', 'releve_le']];
   const props = { STOCK_URL: 'https://stock.test', QUALITE_KEY: 'x', SHEET_ID: 's' };
@@ -11,7 +11,7 @@ function appli(depart, reponse) {
   const c = {
     Date: D,
     PropertiesService: { getScriptProperties: () => ({ getProperty: (k) => props[k] || null, setProperty: (k, v) => { props[k] = v; } }) },
-    SpreadsheetApp: { openById: () => ({ getSheetByName: (n) => feuille(n === 'Historique' ? histo : [['id', 'code', 'version', 'statut']]) }) },
+    SpreadsheetApp: { openById: () => ({ getSheetByName: (n) => n === 'Actions' ? (actions ? feuille([['k', 'action', 'responsable', 'date']].concat(actions)) : null) : feuille(n === 'Historique' ? histo : [['id', 'code', 'version', 'statut']]) }) },
     CacheService: { getScriptCache: () => ({ get: (k) => cache[k] || null, put: (k, v) => { cache[k] = v; } }) },
     Utilities: { formatDate: (d, tz, f) => { const s = new Date(d.getTime() + 3600000).toISOString(); return f === 'yyyy-MM' ? s.slice(0, 7) : f === 'yyyy-MM-dd' ? s.slice(0, 10) : s; } },
     MailApp: { sendEmail: (m) => mails.push(m) },
@@ -95,4 +95,23 @@ test('formations : « Faite », « Efficace ? », « Annuler », et KPI RH avec 
   assert.throws(() => a.c.noterEfficacite('formation', 'peut-être'));
   a.c.noterEfficacite('formation', 'oui'); assert.deepEqual(v(), [100, 100, 50]);
   a.c.marquerEcheance('formation', false); a.c.marquerEcheance('formation', true); assert.deepEqual(v(), [100, null, 50], '« Annuler » efface aussi le jugement');
+});
+
+test('Direction : actions du classeur, présents, rappel unique, EJEM Stock injoignable', () => {
+  let panne = false;
+  const a = appli('2027-03-10T07:30:00Z', () => panne ? { ok: false, erreur: 'panne' } : { ok: true, achats: { conformite: { v: 90, n: 9, t: 10 } } }, [['rappel', 'Exercice', 'DO', '2027-03-31'], ['a2', 'Autre', 'Achats', new Date('2027-06-30T10:00:00Z')]]);
+  const v = () => [...a.c.kpis_(true).liste.filter((k) => k.p === 'dir').map((k) => k.v)];
+  assert.deepEqual(v(), [100, null, null, null, null]);
+  a.c.marquerEcheance('a2', true); a.c.marquerEcheance('formation', true);
+  assert.throws(() => a.c.noterPresents('formation', '7'), /entre 0 et 6/); assert.throws(() => a.c.noterPresents('formation', '-1')); assert.throws(() => a.c.noterPresents('a2', '1'), /introuvable/);
+  a.c.noterPresents('formation', '6'); assert.deepEqual(v(), [100, null, 100, null, 100]);
+  panne = true; assert.equal(v()[0], null); panne = false;
+  a.c.noterPresents('formation', ''); assert.equal(v()[4], null); a.c.noterPresents('formation', '6');
+  a.c.marquerEcheance('formation', false); a.c.marquerEcheance('formation', true); assert.equal(v()[4], null, '« Annuler » efface aussi les présents');
+  a.c.rappelsEcheances(); assert.match(a.mails[0].subject, /: 4 actions/); assert.match(a.mails[0].htmlBody, /exercice de rappel/);
+});
+
+test('onglet Actions absent : l\'appli marche, plan vide', () => {
+  const a = appli('2027-07-01T07:30:00Z', stock);
+  assert.equal(a.c.kpis_(false).liste.find((k) => k.k === 'dirActions').v, null);
 });
