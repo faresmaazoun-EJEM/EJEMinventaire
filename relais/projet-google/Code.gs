@@ -3670,6 +3670,8 @@ function haccpQuotidien(maintenant) {
   try { if (rattacherNuit_().length) fait.push('rattachement'); } catch (e) { /* on réessaie demain */ }
   // Lac : la liste des produits à compter est prête avant l'ouverture du magasin.
   try { lacTourAccueil_(); } catch (e) { /* refait à la première ouverture */ }
+  // Lac : rappels et bilans des dates d'inventaire, par mail à contact@ (Lac.gs).
+  try { if (lacDatesMail_(now).length) fait.push('lac-dates'); } catch (e) { /* nouvel essai demain */ }
   // Entretien : les connexions expirées sortent de l'onglet « Sessions », lu à chaque appel.
   try { purgerSessions_(); } catch (e) { /* refait demain */ }
   // EJEM Qualité : date annoncée au client des nouveaux BL (Qualite.gs), aussi notée le soir par bilanSecours.
@@ -4873,7 +4875,7 @@ function accueilLac_(m) {
   if (t.complet) { var x = reglage_('lac_introuvables', '').split(':'); if (x[0] === mode && Number(x[1]) === t.n) reste = Number(x[2]); }
   return {
     site: 'lac', magasinier: { id: m.id, nom: m.nom }, essai: mode === 'essai',
-    introuvables: { ouvert: t.complet && reste !== 0, n: reste }, tournant: lacTourAccueil_(), totalAnnee: lacTotalAnnee_(der), produits: lacNbProduits_(),
+    introuvables: { ouvert: t.complet && reste !== 0, n: reste }, tournant: lacTourAccueil_(), totalAnnee: lacTotalAnnee_(l, mode), produits: lacNbProduits_(),
     zones: lacZones_().map(function (z) {
       var c = l.filter(function (x) { return x.zone === z.k && lacOuverte_(x); })[0], d = der[z.k];
       return { k: z.k, nom: z.nom, apart: z.loc !== LAC_LOC, dernier: d ? String(d.fin).slice(0, 10) : '',
@@ -5189,7 +5191,7 @@ function lacIntrouvable_(m, q) {
 
 /* ===================== Inventaire tournant : « Produits à compter » ===================== */
 
-// Choix de Fares (22/12/2026) : 4 listes par an, selon les ventes du Lac ; pas de liste en août (séance unique) ni en décembre (inventaire total les 30 et 31).
+// Choix de Fares (22/12/2026) : 4 listes par an à partir de janvier 2027, selon les ventes du Lac ; pas de liste en août (séance unique) ni en décembre (inventaire total les 30 et 31, dès 2026).
 var LAC_TOUR_DEBUT = '2027-01-01', LAC_TOUR_MOIS = 3, LAC_TOTAL = ['-12-30', '-12-31'];
 var LAC_TOUR_PERIODES = [['01-01', '03-31'], ['04-01', '05-31'], ['06-01', '09-30'], ['10-01', '11-30']];
 
@@ -5260,11 +5262,103 @@ function lacNbProduits_() {
     return n || null;
   } catch (e) { return null; }
 }
-/** Décembre : inventaire total, toutes les zones les 30 et 31. Une zone comptée plus tôt dans le mois ne compte pas. */
-function lacTotalAnnee_(der) {
-  var j = Utilities.formatDate(hNow_(), TZ, 'yyyy-MM-dd'), an = j.slice(0, 4), z = lacZones_();
-  if (j < LAC_TOUR_DEBUT || j.slice(5, 7) !== '12') return null;
-  return { faites: z.filter(function (x) { return der[x.k] && Utilities.formatDate(new Date(der[x.k].fin), TZ, 'yyyy-MM-dd') >= an + LAC_TOTAL[0]; }).length, total: z.length, debut: an + LAC_TOTAL[0], limite: an + LAC_TOTAL[1], reste: joursEntre_(j, an + LAC_TOTAL[1]) };
+/** Zones de l'inventaire total d'une année : comptée = un comptage terminé le 30 ou le 31 décembre, dans le mode donné. */
+function lacTotalZones_(lignes, mode, an) {
+  var d = an + LAC_TOTAL[0], f = an + LAC_TOTAL[1], vu = {};
+  lignes.forEach(function (c) {
+    if (c.statut !== 'termine' || c.mode !== mode || !c.fin) return;
+    var j = Utilities.formatDate(new Date(c.fin), TZ, 'yyyy-MM-dd');
+    if (j >= d && j <= f) vu[c.zone] = c;
+  });
+  return lacZones_().map(function (z) { return { k: z.k, nom: z.nom, fait: !!vu[z.k], par: vu[z.k] ? String(vu[z.k].noms || vu[z.k].par || '') : '' }; });
+}
+/** Décembre : inventaire total, toutes les zones les 30 et 31. Une zone comptée plus tôt dans le mois ne compte pas. Dès décembre 2026 (Fares, 24/12/2026). */
+function lacTotalAnnee_(lignes, mode) {
+  var j = Utilities.formatDate(hNow_(), TZ, 'yyyy-MM-dd'), an = j.slice(0, 4);
+  if (j.slice(5, 7) !== '12') return null;
+  var z = lacTotalZones_(lignes, mode, an);
+  return { faites: z.filter(function (x) { return x.fait; }).length, total: z.length, debut: an + LAC_TOTAL[0], limite: an + LAC_TOTAL[1], reste: joursEntre_(j, an + LAC_TOTAL[1]) };
+}
+
+/* ===================== Dates du Lac par mail (Fares, 24/12/2026) ===================== */
+
+// À 7 h (haccpQuotidien) : rappel avant chaque date, bilan le lendemain de la limite. Boîte partagée : jamais le lien de la page admin.
+var LAC_DATES_A = 'contact@ejem.tn';
+var LAC_DATES_TOTAL = [3, 1];    // inventaire total : jours avant le 30 décembre
+var LAC_DATES_LISTE = [14, 3];   // « Produits à compter » : jours avant la date limite, si la liste n'est pas finie
+var LAC_DATES_BILAN = 7;         // un bilan manqué (déclencheur en panne) est rattrapé jusqu'à 7 jours après la limite
+var LAC_DATES_NOMS = 40;         // produits en retard nommés dans le bilan d'une liste
+
+function lacJourMois_(j) { var d = Number(j.slice(8, 10)); return (d === 1 ? '1er' : d) + ' ' + MOIS_FR[Number(j.slice(5, 7)) - 1]; }
+function lacDansJours_(n) { return n === 1 ? 'demain' : 'dans ' + n + ' jours'; }
+/** Étape de rappel du jour : le plus petit seuil pas encore dépassé, donc un matin manqué est rattrapé le lendemain ; 0 hors rappel. */
+function lacEtape_(avant, seuils) { var k = 0; seuils.forEach(function (x) { if (avant >= 1 && avant <= x && (!k || x < k)) k = x; }); return k; }
+/** Un mail par date et par étape : les mails partis sont notés dans le réglage « lac_dates_faits » (24 derniers). */
+function lacDatesEnvoyer_(id, sujet, corps) {
+  var faits = String(reglage_('lac_dates_faits', '')).split(',').filter(Boolean), essai = lacEssai_();
+  if (faits.indexOf(id) >= 0) return false;
+  MailApp.sendEmail({ to: LAC_DATES_A, name: 'EJEM Inventaire Lac', subject: (essai ? '[ESSAI] ' : '') + 'Magasin Lac – ' + sujet,
+    htmlBody: '<div style="font-family:Arial,sans-serif;font-size:14px;color:#222;max-width:720px">' + corps + '</div>' });
+  faits.push(id); setReglage_('lac_dates_faits', faits.slice(-24).join(','));
+  return true;
+}
+/** Inventaire total de l'année a : rappels avant le 30 décembre, bilan à partir du 1er janvier. */
+function lacDatesTotal_(j, a) {
+  var avant = joursEntre_(j, a + LAC_TOTAL[0]), apres = joursEntre_(a + LAC_TOTAL[1], j), k = lacEtape_(avant, LAC_DATES_TOTAL), mode = lacMode_(), essai = mode === 'essai';
+  if (k) {
+    var z = lacZones_(), n = lacNbProduits_();
+    return lacDatesEnvoyer_('total-' + a + '-r' + k, 'inventaire total les 30 et 31 décembre : ' + lacDansJours_(avant),
+      '<p>L\'inventaire total du magasin Lac a lieu les <b>30 et 31 décembre ' + a + '</b>, ' + lacDansJours_(avant) + '.</p>' +
+      '<p>À compter : les <b>' + z.length + ' zones</b>' + (n ? ', soit ' + n + ' produits en stock' : '') + '.</p><ul>' + z.map(function (x) { return '<li>' + esc_(x.nom) + '</li>'; }).join('') + '</ul>' +
+      '<p>Dans l\'appli EJEM Stock, le bouton « Inventaire » du Lac affiche le compteur. Une zone comptée avant le 30 ne compte pas : elle est à recompter le 30 ou le 31.</p>' +
+      (essai ? '<p><b style="color:#c0392b">Le Lac est en mode ESSAI</b> : les quantités comptées ne seront pas envoyées dans Odoo. Pour qu\'elles y soient remplies, passer en RÉEL avant le 30 : page admin › Magasin Lac › Zones et accès › Mode du Lac.</p>' :
+        '<p>Le Lac est en mode RÉEL : chaque zone terminée remplit la quantité comptée dans Odoo, à vérifier puis « Appliquer ».</p>') +
+      '<p>Le bilan arrivera ici le 1er janvier à 7 h : zones comptées et zones en retard.</p>');
+  }
+  if (apres < 1 || apres > LAC_DATES_BILAN) return false;
+  var zs = lacTotalZones_(lire_('LacComptages'), mode, a), ok = zs.filter(function (x) { return x.fait; }).length, retard = zs.length - ok;
+  var compte = ok + (ok > 1 ? ' zones comptées' : ' zone comptée') + ' sur ' + zs.length, td = '<td style="border:1px solid #ccc;padding:4px 8px">', rouge = '<td style="border:1px solid #ccc;padding:4px 8px;color:#c0392b">';
+  return lacDatesEnvoyer_('total-' + a + '-bilan', 'bilan de l\'inventaire total des 30 et 31 décembre : ' + compte + (retard ? ', ' + retard + ' en retard' : ''),
+    '<p>Inventaire total du magasin Lac des 30 et 31 décembre ' + a + ' : <b>' + compte + '</b>.</p>' +
+    '<table style="border-collapse:collapse">' + zs.map(function (x) { return '<tr>' + td + esc_(x.nom) + '</td>' + (x.fait ? td + 'Comptée' : rouge + 'En retard') + '</td>' + td + esc_(x.par) + '</td></tr>'; }).join('') + '</table>' +
+    (retard ? '<p>Les zones en rouge restent à compter : dans l\'appli EJEM Stock, bouton « Inventaire » du Lac.</p>' : '') +
+    (essai ? '<p>Mode ESSAI : rien n\'a été envoyé dans Odoo.</p>' : '<p>Les quantités sont dans Odoo : Inventaire > Opérations > Ajustements > Inventaire physique, à vérifier puis « Appliquer ».</p>'));
+}
+/** Liste « Produits à compter » i de l'année an : rappels avant sa limite si elle n'est pas finie, bilan le lendemain. */
+function lacDatesListe_(now, j, an, i) {
+  var limite = an + '-' + LAC_TOUR_PERIODES[i][1], cle = an + '-' + (i + 1), nom = lacJourMois_(limite), avant = joursEntre_(j, limite), k = lacEtape_(avant, LAC_DATES_LISTE), essai = lacEssai_();
+  if (limite < LAC_TOUR_DEBUT) return false;
+  if (k) {
+    var p = lacPeriode_(now), e;
+    if (!p || p.cle !== cle || p.pause) return false;
+    try { e = lacTourEtat_(p, lacTourListe_(p)); } catch (x) { return false; }   // Odoo ne répond pas : nouvel essai demain
+    if (!e.total || e.faites >= e.total) return false;
+    return lacDatesEnvoyer_('liste-' + cle + '-r' + k, 'produits à compter avant le ' + nom + ' : reste ' + (e.total - e.faites) + ' sur ' + e.total + ', ' + lacDansJours_(avant),
+      '<p>La liste « Produits à compter » du magasin Lac est à finir avant le <b>' + nom + ' ' + an + '</b>, ' + lacDansJours_(avant) + '.</p>' +
+      '<p><b>Reste ' + (e.total - e.faites) + ' sur ' + e.total + '</b> (' + e.faites + ' déjà comptés).</p>' +
+      '<p>Dans l\'appli EJEM Stock : bouton « Produits à compter » du Lac, qui affiche le compteur.</p>' + (essai ? '<p>Mode ESSAI : rien n\'est envoyé dans Odoo.</p>' : '') +
+      '<p>Le bilan arrivera ici le lendemain de la date limite, à 7 h.</p>');
+  }
+  if (avant > -1 || avant < -LAC_DATES_BILAN) return false;
+  var l = lacTourLignes_({ cle: cle }, lacMode_()), rang = { fort: 0, moyen: 1 };
+  if (!l.length) return false;
+  var manque = l.filter(function (x) { return !x.date; }).sort(function (x, y) { return (rang[x.classe] === undefined ? 2 : rang[x.classe]) - (rang[y.classe] === undefined ? 2 : rang[y.classe]); });
+  var ok = l.length - manque.length, noms = {}, vus = manque.slice(0, LAC_DATES_NOMS);
+  try { noms = lacArticles_(vus.map(function (x) { return Number(x.pid); })); } catch (x) { /* Odoo ne répond pas : bilan sans les noms */ }
+  var liste = vus.map(function (x) { var a = noms[x.pid]; return a ? '<li>' + esc_((a.ref ? a.ref + ' – ' : '') + a.nom) + '</li>' : ''; }).join('');
+  return lacDatesEnvoyer_('liste-' + cle + '-bilan', 'bilan des produits à compter avant le ' + nom + ' : ' + ok + (ok > 1 ? ' comptés' : ' compté') + ' sur ' + l.length + (manque.length ? ', ' + manque.length + ' en retard' : ''),
+    '<p>Liste « Produits à compter » du magasin Lac, à finir avant le ' + nom + ' ' + an + ' : <b>' + ok + (ok > 1 ? ' produits comptés' : ' produit compté') + ' sur ' + l.length + '</b>.</p>' +
+    (manque.length ? '<p><b style="color:#c0392b">' + manque.length + (manque.length > 1 ? ' produits n\'ont pas été comptés' : ' produit n\'a pas été compté') + '</b> avant la date limite' +
+      (liste ? ', les meilleures ventes d\'abord :</p><ul>' + liste + '</ul>' + (manque.length > vus.length ? '<p>… et ' + (manque.length - vus.length) + ' autres.</p>' : '') : '. Leurs noms n\'ont pas pu être lus dans Odoo ce matin.</p>') : '') +
+    (i < 3 ? '<p>La liste suivante a démarré : elle est à finir avant le ' + lacJourMois_(an + '-' + LAC_TOUR_PERIODES[i + 1][1]) + '.</p>' : '<p>Pas de liste en décembre : inventaire total les 30 et 31 décembre.</p>') +
+    (essai ? '<p>Mode ESSAI : rien n\'a été envoyé dans Odoo.</p>' : ''));
+}
+/** Lancé chaque matin : renvoie les mails partis, [] le plus souvent. */
+function lacDatesMail_(now) {
+  var j = Utilities.formatDate(now, TZ, 'yyyy-MM-dd'), an = Number(j.slice(0, 4)), fait = [];
+  [an, an - 1].forEach(function (a) { if (lacDatesTotal_(j, a)) fait.push('total-' + a); });
+  LAC_TOUR_PERIODES.forEach(function (p, i) { if (lacDatesListe_(now, j, an, i)) fait.push('liste-' + an + '-' + (i + 1)); });
+  return fait;
 }
 function lacTourOuverte_() {
   var p = lacPeriode_(hNow_());
