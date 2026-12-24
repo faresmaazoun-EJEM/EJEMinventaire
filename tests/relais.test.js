@@ -363,7 +363,7 @@ test('pointage BL : recherche par code ou derniers chiffres, BL du dépôt seule
   assert.match(g.appel({ action: 'bl_chercher', jeton: riadh, chiffres: '12' }).erreur, /au moins 3 chiffres/);
 });
 
-test('pointage BL : conforme sans mail ; non conforme = motif obligatoire, mail immédiat avec PDF', () => {
+test('pointage BL : terminé seulement à 100 % ; incomplet ou en trop = refusé ; PDF à la demande', () => {
   const { g, riadh } = pret();
   const o = g.appel({ action: 'bl_ouvrir', jeton: riadh, bl_id: 500 });
   assert.ok(o.ok, o.erreur);
@@ -375,18 +375,55 @@ test('pointage BL : conforme sans mail ; non conforme = motif obligatoire, mail 
   assert.equal(ok.statut, 'conforme');
   assert.equal(g.mails.length, 0);
   assert.equal(g.appel({ action: 'bl_ouvrir', jeton: riadh, bl_id: 500 }).deja.statut, 'conforme');
+  const n = g.lire_('Controles').length;
   const ko = { action: 'bl_terminer', jeton: riadh, bl_id: 500, pointes: { 104: { u: 2000, n: 2 }, 105: { u: 400, n: 1, man: 400 } } };
-  assert.equal(g.appel(ko).erreur, 'MOTIF');
-  assert.match(g.appel({ ...ko, motif: 'autre' }).erreur, /Précise/);
-  const r = g.appel({ ...ko, motif: 'rupture' });
-  assert.equal(r.statut, 'non_conforme'); assert.equal(r.ecarts, 1); assert.equal(r.manuel, 1);
-  assert.equal(g.mails.length, 1);
-  assert.match(g.mails[0].subject, /^\[ESSAI\] BL NON CONFORME SH2612-04305 – CLIENT X – Rupture de stock/);
-  assert.match(g.mails[0].htmlBody, /REF-E : attendu 3000 u, pointé 2000 u \(manque 1000 u\)/);
-  assert.match(String(g.mails[0].attachments[0].bytes), /sans scan/);
+  assert.match(g.appel(ko).erreur, /^BL incomplet .*REF-E/);
+  assert.match(g.appel({ ...ko, motif: 'rupture' }).erreur, /^BL incomplet/, 'ancien téléphone avec motif : refusé aussi');
+  assert.match(g.appel({ ...ko, pointes: { 104: { u: 4000, n: 4 }, 105: { u: 400, n: 2 } } }).erreur, /^BL incomplet/, 'en trop');
+  assert.match(g.appel({ ...ko, pointes: { 104: { u: 3000, n: 3 }, 105: { u: 400, n: 2 }, 100: { u: 5, n: 1 } } }).erreur, /^BL incomplet/, 'article hors BL');
+  assert.equal(g.lire_('Controles').length, n); assert.equal(g.mails.length, 0);
+  const pdf = g.adminPdfControle(g.props.ADMIN_KEY, g.lire_('Controles')[0].id);
+  assert.match(pdf.nom, /^SH2612-04305/); assert.ok(pdf.base64);
   g.adminReglages(g.props.ADMIN_KEY, { manuel: false });
-  assert.match(g.appel({ ...ko, motif: 'rupture' }).erreur, /interdit/);
+  assert.match(g.appel(ko).erreur, /interdit/);
   assert.match(g.appel({ action: 'bl_ouvrir', jeton: riadh, bl_id: 502 }).erreur, /introuvable/);
+});
+
+test('scan + quantité : compté comme scanné (score, prime), montré à part dans le bilan, le PDF et l’admin', () => {
+  const { g, riadh } = pret(), k = g.props.ADMIN_KEY;
+  g.odoo.pickings.forEach((p) => { if (p.state === 'done') p.date_done = g.utcOdoo_(new Date(Date.now() - 60000)); });
+  const t = g.appel({ action: 'bl_terminer', jeton: riadh, bl_id: 500, pointes: { 104: { u: 3000, n: 1, man: 0, tape: 3000 }, 105: { u: 400, n: 1, man: 200, tape: 9999 } } });
+  assert.ok(t.ok, t.erreur);
+  const l = JSON.parse(g.lire_('Controles')[0].lignes);
+  assert.deepEqual(l.map((x) => [x.ref, x.tapU, x.manU]), [['REF-E', 3000, 0], ['REF-F', 200, 200]], 'jamais plus que le pointé hors main');
+  assert.deepEqual([g.kpi_(1).mois[0].k3.n, g.kpi_(1).mois[0].k3.t], [3200, 3400]);
+  assert.equal(g.modeScan_([l[0]]), 'scanne');
+  assert.equal(g.adminJournalBL(k, 7).lignes.find((x) => x.bl === 'SH2612-04305').tape, 2);
+  assert.match(String(g.pdfControle_({ bl: 'X', client: 'C', nom: 'R', fin: new Date().toISOString(), mode: 'reel' }, { conforme: true, lignes: l, manuel: 1 }).bytes), /scan \+ quantité : 3.?000 u/);
+  g.setReglage_('bilan_dernier', new Date(Date.now() - 3600000).toISOString());
+  let j = new Date(Date.now() + 60000); if (j.getUTCDay() === 0) j = new Date(j.getTime() + 86400000);
+  const b = g.bilanSoir(j), h = g.mails.pop().htmlBody;
+  assert.deepEqual([b.chiffres.periode.tapL, b.chiffres.periode.tapC, b.chiffres.periode.cartons], [2, 4, 5]);
+  assert.match(h, /Scan \+ quantité tapée \(compté comme scanné\)/); assert.match(h, /2 lignes<br>4 cartons/);
+});
+
+test('BL bloqué (terminer refusé) : noté une fois, alerte du bilan avec ce qui manque, disparaît quand le BL est fini', () => {
+  const { g, riadh } = pret(), appel = (action, x) => g.appel({ action, jeton: riadh, ...x });
+  g.odoo.pickings.forEach((p) => { if (p.state === 'done') p.date_done = g.utcOdoo_(new Date(Date.now() - 60000)); });
+  assert.equal(appel('bl_bloquer', { bl_id: 500, pointes: { 104: { u: 3000, n: 3 }, 105: { u: 400, n: 2 } } }).bloque, false);
+  appel('bl_bloquer', { bl_id: 500, pointes: {} });
+  assert.equal(appel('bl_bloquer', { bl_id: 500, pointes: { 104: { u: 1000, n: 1 }, 105: { u: 400, n: 2 } } }).bloque, true);
+  appel('bl_bloquer', { bl_id: 700, pointes: { 105: { u: 200, n: 1 } } });
+  assert.equal(g.lire_('BlocagesBL').length, 2);
+  assert.equal(g.lire_('Controles').length, 0, 'un blocage n’est pas un contrôle');
+  assert.equal(appel('bl_ouvrir', { bl_id: 500 }).deja, null);
+  const bilan = () => { g.setReglage_('bilan_dernier', new Date(Date.now() - 3600000).toISOString()); let j = new Date(Date.now() + 60000); if (j.getUTCDay() === 0) j = new Date(j.getTime() + 86400000); return g.bilanSoir(j); };
+  const b = bilan(), h = g.mails.pop().htmlBody;
+  assert.match(b.chiffres.alertes[0].titre, /^1 BL bloqué, chargement incomplet/);
+  assert.match(h, /REF-E : manque 2 cartons/); assert.match(h, /REF-F : manque 1 carton\b/, 'transfert, à part');
+  assert.ok(!b.chiffres.alertes.some((a) => /sans pointage/.test(a.titre) && /04305/.test(a.detail)), 'pas compté deux fois dans les alertes');
+  assert.ok(appel('bl_terminer', { bl_id: 500, pointes: { 104: { u: 3000, n: 3 }, 105: { u: 400, n: 2 } } }).ok);
+  assert.equal(bilan().chiffres.bloques.length, 0);
 });
 
 test('bilan du soir : taux, BL sans contrôle, top articles ; déclencheur 16 h 55 exactes ; rien le dimanche', () => {
@@ -395,7 +432,9 @@ test('bilan du soir : taux, BL sans contrôle, top articles ; déclencheur 16 h 
   // samedi 19/12/2026 17 h (Tunis) -> lundi 21/12 16 h 55 ; avant 16 h 55 -> le jour même
   assert.equal(g.prochainBilan_(new Date('2026-12-19T16:00:00Z')).toISOString(), '2026-12-21T15:55:00.000Z');
   assert.equal(g.prochainBilan_(new Date('2026-12-18T10:00:00Z')).toISOString(), '2026-12-18T15:55:00.000Z');
-  g.appel({ action: 'bl_terminer', jeton: riadh, bl_id: 500, pointes: { 104: { u: 2000, n: 2 }, 105: { u: 400, n: 2 } }, motif: 'abime' });
+  // contrôle non conforme fait avant la version 6.3 : l’historique reste lisible
+  g.ajouter_('Controles', { id: 'CTL-ancien', bl_id: 500, bl: 'SH2612-04305', client: 'CLIENT X', nom: 'Riadh', mode: 'essai', fin: new Date().toISOString(), statut: 'non_conforme', motif: 'abime',
+    lignes: JSON.stringify(g.conformiteBL_([{ pid: 104, ref: 'REF-E', nom: 'Article E', qte: 3000, upc: 1000 }], { 104: { u: 2000, n: 2 } }).lignes) });
   g.setReglage_('bilan_dernier', '2026-12-12T00:00:00.000Z');
   // un samedi après le contrôle (indépendant du jour où les tests tournent)
   let samedi = new Date(Date.now() + 86400000); while (samedi.getUTCDay() !== 6) samedi = new Date(samedi.getTime() + 86400000);
@@ -434,16 +473,15 @@ test('pointage d’un transfert vers le Lac (#…) : accepté, hors taux BL, sco
   const mois = g.moisDe_(new Date().toISOString());
   const chiffres = () => { const k = g.kpi_(1); return JSON.stringify([k.mois, { ...g.scoresEquipe_(mois), calcule_le: '' }]); };
   const avant = chiffres();
-  assert.equal(appel('bl_terminer', { bl_id: 700, pointes: { 105: { u: 200, n: 1 } } }).erreur, 'MOTIF');
-  assert.equal(appel('bl_terminer', { bl_id: 700, pointes: { 105: { u: 200, n: 1 } }, motif: 'rupture' }).statut, 'non_conforme');
-  assert.match(g.mails.pop().htmlBody, /Avant de valider ce transfert dans Odoo/);
+  assert.match(appel('bl_terminer', { bl_id: 700, pointes: { 105: { u: 200, n: 1 } } }).erreur, /^BL incomplet/);
+  assert.equal(appel('bl_terminer', { bl_id: 700, pointes: { 105: { u: 400, n: 2 } } }).statut, 'conforme');
   assert.equal(chiffres(), avant);
-  assert.equal(appel('bl_ouvrir', { bl_id: 700 }).deja.statut, 'non_conforme', 'déjà contrôlé : signalé');
+  assert.equal(appel('bl_ouvrir', { bl_id: 700 }).deja.statut, 'conforme', 'déjà contrôlé : signalé');
   g.setReglage_('bilan_dernier', new Date(Date.now() - 3600000).toISOString());
   let j = new Date(Date.now() + 60000); if (j.getUTCDay() === 0) j = new Date(j.getTime() + 86400000);
   const b = g.bilanSoir(j);
   assert.deepEqual(JSON.parse(JSON.stringify(b.controles.map((c) => c.bl))), ['SH2612-04305']);
-  assert.deepEqual(JSON.parse(JSON.stringify(b.transferts.map((t) => [t.bl, t.statut]))), [['#02304', 'non_conforme']]);
+  assert.deepEqual(JSON.parse(JSON.stringify(b.transferts.map((t) => [t.bl, t.statut]))), [['#02304', 'conforme']]);
   assert.match(g.mails.pop().htmlBody, /Transferts vers le Lac \(1\)/);
 });
 

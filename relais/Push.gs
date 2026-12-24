@@ -10,7 +10,7 @@
  *    à tous les magasiniers (date limite le 27). Les e-mails au bureau continuent.
  */
 
-var VERSION_APPLI = '6.2';
+var VERSION_APPLI = '6.3';
 var VERSION_NOTES = 'Nouveau bouton « Comptage ciblé » : quand la direction te le demande, compte un seul article, tout de suite. Scanne-le ou cherche-le, compte tout ce qu\'il y a, puis « Valider mon comptage ». Si l\'appli demande un deuxième comptage, recompte depuis zéro.';
 var PUSH_MAX = 200, VERSION_MAX = 300, NOTIFS_JOURS = 90;
 var PUSH_API = 'https://api.onesignal.com/notifications';

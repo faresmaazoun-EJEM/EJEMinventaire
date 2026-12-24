@@ -798,7 +798,6 @@
   }
 
   /* ---------- Pointage BL : scan du BL, puis carton par carton ---------- */
-  const MOTIFS = [['rupture', 'Rupture de stock'], ['abime', 'Article abîmé'], ['client', 'Client prévenu'], ['autre', 'Autre (préciser)']];
   const dateHeure = (d) => d ? new Date(d).toLocaleString('fr-FR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '';
 
   function ecranBL(msg) {
@@ -839,14 +838,61 @@
     }
     const local = JSON.parse(stock.get('bl_' + id) || 'null');
     B = { bl: d.bl, lignes: d.lignes, codes: L.indexCodes(d.codes), manuel: d.manuel, essai: d.essai,
-      pointes: local ? local.pointes : {}, histo: local ? local.histo : [], debut: local ? local.debut : new Date().toISOString(), dernier: null, message: null };
-    if (local) B.message = { type: 'info', titre: 'Pointage repris', texte: 'Ce que tu avais déjà pointé sur ce BL est gardé.' };
+      pointes: local ? local.pointes : {}, histo: local ? local.histo : [], debut: local ? local.debut : new Date().toISOString(), dernier: null, message: null, saisie: '', erreur: '' };
+    const change = local ? alignerBL() : [];
+    if (change.length) B.message = { type: 'warn', titre: 'Le BL a changé dans Odoo', texte: 'Recompte : ' + change.join(', ') + '.' };
+    else if (local) B.message = { type: 'info', titre: 'Pointage repris', texte: 'Ce que tu avais déjà pointé sur ce BL est gardé.' };
     if (!d.lignes.length) B.message = { type: 'warn', titre: 'BL vide', texte: 'Aucune ligne à contrôler dans ce BL.' };
     ecranPointage();
+  }
+  /** BL corrigé dans Odoo depuis le dernier passage : une ligne pointée au-dessus du BL, ou qui n’y est plus, est à recompter. */
+  function alignerBL() {
+    const l = [];
+    Object.keys(B.pointes).forEach((k) => {
+      const pid = Number(k), x = ligneBL(pid), p = B.pointes[k];
+      if (!p.u || (x && p.u <= x.qte + 0.0001)) return;
+      l.push(x ? x.ref : (p.ref || 'un article') + ' (retiré du BL)');
+      delete B.pointes[k]; B.histo = B.histo.filter((h) => h.pid !== pid);
+    });
+    if (l.length) garderBL();
+    return l;
   }
   function garderBL() { if (B) stock.set('bl_' + B.bl.id, JSON.stringify({ pointes: B.pointes, histo: B.histo.slice(-200), debut: B.debut })); }
   const ligneBL = (pid) => B.lignes.find((l) => l.pid === pid);
   const cartons = (u, upc) => upc ? nf(u / upc, 2) + ' carton' + (u / upc > 1 ? 's' : '') : nf(u) + ' u';
+  const arr3 = (x) => Math.round(x * 1000) / 1000;
+  /** On compte en cartons si la quantité est un nombre entier de cartons, sinon en unités. Renvoie les unités d’une « pièce » comptée. */
+  const pasBL = (l, q) => l.upc > 0 && Math.abs(q / l.upc - Math.round(q / l.upc)) < 0.0001 ? l.upc : 1;
+  const nomPas = (pas, l) => pas === l.upc ? 'cartons' : 'unités';
+  /** Nombre tapé : entier, sauf pour un article vendu en quantité à virgule. 0 si illisible. */
+  const lireNombre = (t, pas, l) => (pas === 1 && l.qte % 1 ? /^\d+([.,]\d+)?$/ : /^\d+$/).test(t) ? Number(t.replace(',', '.')) : 0;
+  /** La case du nombre est ouverte tant que le dernier geste est un scan et que la ligne n’est pas complète. */
+  function saisieOuverte() {
+    const h = B && B.histo[B.histo.length - 1], l = h && ligneBL(h.pid);
+    return !!(l && B.dernier && B.dernier.pid === h.pid && !h.man && !h.tape && B.pointes[h.pid].u < l.qte - 0.0001);
+  }
+  /** Nombre TOTAL tapé après un scan : il remplace le compte de la ligne. Faux si le nombre est refusé. */
+  function taperBL(t) {
+    const l = ligneBL(B.dernier.pid), p = B.pointes[l.pid], pas = pasBL(l, l.qte), v = lireNombre(t, pas, l), u = arr3(v * pas);
+    B.erreur = '';
+    if (!(v > 0)) B.erreur = 'Tape le nombre de ' + nomPas(pas, l) + '.';
+    else if (u > l.qte + 0.0001) B.erreur = 'Refusé : ce nombre dépasse le BL. Recompte les ' + nomPas(pas, l) + '.';
+    if (B.erreur) { B.saisie = ''; bipAlerte(); rafraichirBL(); return false; }
+    B.saisie = '';
+    if (Math.abs(u - p.u) > 0.0001) {
+      B.histo.push({ pid: l.pid, tape: true, av: { ...p } });
+      p.man = Math.min(p.man || 0, u); p.u = u; p.tape = arr3(u - p.man);
+    } else B.dernier = null;   // un seul carton, déjà compté par le scan
+    garderBL(); bipOk(); etatLigneBL(l, p);
+    return true;
+  }
+  /** Un nombre tapé sans toucher OK est validé avant le geste suivant. Faux s’il est refusé. */
+  const attenteBL = () => !B.saisie.trim() || !saisieOuverte() || taperBL(B.saisie.trim());
+  function etatLigneBL(l, p) {
+    const reste = arr3(l.qte - p.u);
+    if (reste < 0.0001) return msgBL('ok', 'Ligne complète', l.ref + ' : ' + cartons(l.qte, l.upc) + ' ✓');
+    msgBL('warn', 'Partiel', l.ref + ' : ' + cartons(p.u, l.upc) + ' sur ' + cartons(l.qte, l.upc) + '. Il manque ' + cartons(reste, l.upc) + '.');
+  }
 
   function ecranPointage() {
     A.innerHTML = entete('BL ' + B.bl.name, B.bl.client + (B.essai ? ' · ESSAI' : ''), '<button id="ret">Quitter</button>') +
@@ -858,7 +904,7 @@
         <button class="btn sec" id="annuler">↶ Annuler le dernier scan</button>
         <button class="btn grand" id="fin">Terminer le contrôle</button>
       </div>`;
-    document.getElementById('ret').onclick = () => { garderBL(); ecranBL(); };
+    document.getElementById('ret').onclick = () => { if (!attenteBL()) return; garderBL(); ecranBL(); };
     document.getElementById('annuler').onclick = annulerBL;
     document.getElementById('fin').onclick = terminerBL;
     demarrerCamera(document.getElementById('video'), luBL);
@@ -866,33 +912,43 @@
   }
 
   function luBL(code, demandeConfirmation = true) {
-    if (!B) return;
+    if (!B || (document.activeElement && document.activeElement.id === 'nbt') || document.querySelector('.modal')) return;   // nombre en cours de saisie : la caméra ne compte pas
     const t = Date.now(), etat = filtre.lire(code, t); activite();
     if (etat === 'present') return;
     if (etat === 'rapide' && demandeConfirmation) {
       bipAlerte();
       return confirmer('Même code scanné il y a moins d’1 seconde.', 'Est-ce un AUTRE carton du même article ?', 'Oui, compter', 'Non, ignorer', (oui) => { if (oui) { filtre.oublier(); luBL(code, false); } });
     }
+    if (!attenteBL()) return;
     const c = B.codes(code);
     if (!c) { bipAlerte(); return msgBL('bad', 'Code inconnu pour ce BL', code + ' : ce n\'est ni un carton ni une palette d\'un article du BL.'); }
     const l = ligneBL(c.p);
     if (!l) { bipAlerte(); return msgBL('bad', 'PAS DANS CE BL', 'Cet article n\'est pas commandé sur ' + B.bl.name + '. Ne le charge pas.'); }
-    const p = B.pointes[c.p] || (B.pointes[c.p] = { u: 0, n: 0, man: 0 });
-    p.u = Math.round((p.u + c.u) * 1000) / 1000; p.n++;
+    const p = B.pointes[c.p] || (B.pointes[c.p] = { u: 0, n: 0, man: 0, tape: 0, ref: l.ref });
+    if (p.u + c.u > l.qte + 0.0001) {
+      filtre.compte(code, t); bipAlerte();
+      return msgBL('bad', 'EN TROP, pas compté', l.ref + ' : ' + cartons(p.u, l.upc) + ' déjà pointés sur ' + cartons(l.qte, l.upc) + '. Ne charge pas ' + (c.k === 'palette' ? 'cette palette entière.' : 'ce carton.'));
+    }
+    p.u = arr3(p.u + c.u); p.n++;
     filtre.compte(code, t);
-    B.histo.push({ pid: c.p, u: c.u }); B.dernier = { pid: c.p, code, u: c.u, t, k: c.k };
-    garderBL();
-    if (p.u > l.qte + 0.0001) { bipAlerte(); msgBL('bad', 'EN TROP', l.ref + ' : ' + cartons(p.u, l.upc) + ' pointés pour ' + cartons(l.qte, l.upc) + ' commandés.'); }
-    else if (Math.abs(p.u - l.qte) < 0.0001) { bipOk(); msgBL('ok', 'Ligne complète', l.ref + ' : ' + cartons(l.qte, l.upc) + ' ✓'); }
-    else { bipOk(); B.message = null; rafraichirBL(); }
+    B.histo.push({ pid: c.p, u: c.u }); B.dernier = { pid: c.p, code, u: c.u, t, k: c.k }; B.erreur = '';
+    garderBL(); bipOk();
+    if (Math.abs(p.u - l.qte) < 0.0001) etatLigneBL(l, p);
+    else { B.message = null; rafraichirBL(); }
   }
   function msgBL(type, titre, texte) { if (!B) return; B.message = { type, titre, texte }; rafraichirBL(); }
 
   function annulerBL() {
-    const h = B.histo.pop(); if (!h) return;
+    B.saisie = ''; B.erreur = '';
+    const h = B.histo.pop(); if (!h) return rafraichirBL();
     const p = B.pointes[h.pid]; if (!p) return;
-    p.u = Math.max(0, Math.round((p.u - h.u) * 1000) / 1000);
-    if (h.man) p.man = Math.max(0, Math.round((p.man - h.u) * 1000) / 1000); else p.n = Math.max(0, p.n - 1);
+    if (h.tape) {   // le nombre tapé et le scan qui l’a ouvert s’annulent ensemble
+      const s = B.histo.pop() || { u: 0 };
+      B.pointes[h.pid] = { ...h.av, u: Math.max(0, arr3(h.av.u - s.u)), n: Math.max(0, h.av.n - 1) };
+    } else {
+      p.u = Math.max(0, arr3(p.u - h.u));
+      if (h.man) p.man = Math.max(0, arr3(p.man - h.u)); else p.n = Math.max(0, p.n - 1);
+    }
     filtre.oublier(); B.dernier = null; garderBL();
     msgBL('info', 'Dernier pointage annulé', (ligneBL(h.pid) || {}).ref || '');
   }
@@ -905,80 +961,99 @@
     document.getElementById('barre').style.width = B.lignes.length ? ok / B.lignes.length * 100 + '%' : '0';
     const m = document.getElementById('msg');
     m.innerHTML = B.message ? `<div class="alert ${B.message.type}"><b>${esc(B.message.titre)}</b><br>${esc(B.message.texte)}</div>` : '';
-    const d = document.getElementById('der');
-    if (!B.dernier) d.innerHTML = '<div class="c mut centre">Vise le code-barres de chaque carton (ou l\'étiquette d\'une palette pleine). Le bip confirme.</div>';
+    const d = document.getElementById('der'), frappe = document.activeElement && document.activeElement.id === 'nbt';
+    if (!B.dernier) d.innerHTML = '<div class="c mut centre">Scanne un carton. S’il y en a plusieurs du même article, tape ensuite le nombre total chargé.</div>';
     else {
       const l = ligneBL(B.dernier.pid) || {}, p = B.pointes[B.dernier.pid] || { u: 0 };
       d.innerHTML = `<div class="c dernier"><div class="mut">Dernier scan · ${heure(B.dernier.t)}</div>
         <div class="art">${vignette(B.dernier.pid, rafraichirBL)}<div><b class="ref">${esc(l.ref)}</b><div class="nom">${esc(l.nom)}</div></div></div>
         <div class="scanne">Scanné : <b>${esc(B.dernier.code)}</b> = ${B.dernier.k === 'palette' ? 'palette pleine, ' : ''}${nf(B.dernier.u)} unités</div>
-        <div class="total">Pointé : <b>${cartons(p.u, l.upc)}</b> sur ${cartons(l.qte, l.upc)}</div></div>`;
+        <div class="total">Pointé : <b>${cartons(p.u, l.upc)}</b> sur ${cartons(l.qte, l.upc)}</div>${saisieOuverte() ? formNombre(l) : p.u < l.qte - 0.0001 ? '<div class="mut">Il en reste ? Scanne un carton pour continuer.</div>' : ''}</div>`;
+      brancherNombre(l, frappe);
     }
     document.getElementById('lbl').innerHTML = B.lignes.map((l) => {
       const p = B.pointes[l.pid] || { u: 0, man: 0 }, diff = Math.round((p.u - l.qte) * 1000) / 1000;
-      const st = Math.abs(diff) < 0.0001 ? ['ok', '✓'] : diff > 0 ? ['bad', 'en trop'] : p.u ? ['warn', 'manque ' + cartons(-diff, l.upc)] : ['info', 'à pointer'];
+      const st = Math.abs(diff) < 0.0001 ? ['ok', '✓'] : diff > 0 ? ['bad', 'en trop'] : p.u ? ['warn', 'Partiel'] : ['info', 'à pointer'];
       return `<div class="ligne"><div><b>${esc(l.ref)}</b><div class="mut">${esc(l.nom)}</div>
-        <div class="mut">${cartons(p.u, l.upc)} / ${cartons(l.qte, l.upc)}${l.upc && l.qte % l.upc ? ' · <span class="corr">quantité hors carton entier</span>' : ''}${p.man ? ' · <span class="corr">' + nf(p.man) + ' u sans scan</span>' : ''}</div></div>
+        <div class="mut">${cartons(p.u, l.upc)} / ${cartons(l.qte, l.upc)}${l.upc && l.qte % l.upc ? ' · <span class="corr">quantité hors carton entier</span>' : ''}${p.u && diff < -0.0001 ? ' · manque ' + cartons(-diff, l.upc) : ''}</div>
+        ${p.tape ? `<div class="mut tape">scan + quantité : ${cartons(p.tape, l.upc)}</div>` : ''}${p.man ? `<div class="mut"><span class="corr">${cartons(p.man, l.upc)} sans scan</span></div>` : ''}</div>
         <div class="actions"><span class="pill ${st[0]}">${st[1]}</span>${B.manuel && Math.abs(diff) >= 0.0001 ? `<button class="lien" data-man="${l.pid}">✍ à la main</button>` : ''}</div></div>`;
     }).join('') || '<p class="mut">Aucune ligne.</p>';
     document.querySelectorAll('[data-man]').forEach((b) => b.onclick = () => manuelBL(Number(b.dataset.man)));
   }
 
-  /** Pointage à la main (article sans code carton) : marqué « sans scan » dans le PDF et le bilan. */
+  const equivalent = (v, pas, l) => pas !== l.upc ? '' : v > 0 ? cartons(v * pas, l.upc) + ' de ' + nf(pas) + ' = ' + nf(v * pas) + ' unités' : '1 carton = ' + nf(pas) + ' unité' + (pas > 1 ? 's' : '');
+  const formNombre = (l) => `<form class="saisie" id="fnb"><label for="nbt">Nombre total ${pasBL(l, l.qte) === l.upc ? 'de cartons chargés' : 'd’unités chargées'}</label>
+    <div class="nbl"><input class="in nb" id="nbt" inputmode="${l.qte % 1 ? 'decimal' : 'numeric'}" enterkeyhint="done" autocomplete="off" value="${esc(B.saisie)}"><button class="btn">OK</button></div>
+    <div class="mut" id="eqt"></div><div class="pause">Caméra en pause : touche OK pour continuer.</div>${B.erreur ? `<div class="alert bad" role="alert"><b>${esc(B.erreur)}</b></div>` : ''}</form>`;
+  function brancherNombre(l, frappe) {
+    const f = document.getElementById('fnb'); if (!f) return;
+    const i = document.getElementById('nbt'), pas = pasBL(l, l.qte), eq = () => { document.getElementById('eqt').textContent = equivalent(parseInt(i.value, 10), pas, l); };
+    i.oninput = () => { B.saisie = i.value; B.erreur = ''; f.querySelector('.alert')?.remove(); eq(); };
+    f.onsubmit = (e) => { e.preventDefault(); const ok = taperBL(i.value.trim()); if (!ok) document.getElementById('nbt').focus(); };
+    eq(); if (frappe) i.focus();
+  }
+
+  /** Pointage à la main (article sans code carton) : seulement ce qui n’est pas scanné, marqué « sans scan » dans le PDF et le bilan. */
   function manuelBL(pid) {
-    const l = ligneBL(pid), p = B.pointes[pid] || { u: 0, n: 0, man: 0 }, reste = Math.max(0, Math.round((l.qte - p.u) * 1000) / 1000);
+    if (!attenteBL()) return;
+    const l = ligneBL(pid), p = B.pointes[pid] || { u: 0 }, reste = arr3(l.qte - p.u), pas = pasBL(l, l.qte) === l.upc ? pasBL(l, reste) : 1, nom = nomPas(pas, l);
+    if (reste < 0.0001) return;   // le nombre en attente vient de compléter la ligne
     const f = document.createElement('div'); f.className = 'modal';
-    f.innerHTML = `<div class="boite"><b>Pointer à la main : ${esc(l.ref)}</b><p class="mut">${esc(l.nom)}</p>
-      <label class="mut" for="qm">Unités chargées sans scan${l.upc ? ' (1 carton = ' + nf(l.upc) + ' u)' : ''}</label>
-      <input class="in" id="qm" type="number" inputmode="decimal" min="0" value="${reste}">
-      <p class="mut">Ce sera noté « sans scan » dans le contrôle.</p>
-      <div class="g2"><button class="btn sec" data-r="0">Annuler</button><button class="btn" data-r="1">Pointer</button></div></div>`;
+    f.innerHTML = `<form class="boite blq" novalidate><b>${esc(l.ref)}</b><p class="mut">${esc(l.nom)}</p>
+      <label for="qm"><b>Combien ${pas === l.upc ? 'de cartons chargés' : 'd’unités chargées'}, sans scan ?</b></label>
+      <input class="in nb" id="qm" inputmode="${l.qte % 1 ? 'decimal' : 'numeric'}" enterkeyhint="done" autocomplete="off">
+      <p class="mut" id="eqm"></p><div id="errq"></div>
+      <p class="mut">${p.u ? 'Déjà pointé : ' + cartons(p.u, l.upc) + '. Ton nombre s’ajoute. ' : ''}Ce sera noté « sans scan » dans le contrôle.</p>
+      <div class="g2"><button type="button" class="btn sec" data-r="0">Annuler</button><button class="btn">Valider</button></div></form>`;
     document.body.append(f);
-    f.querySelectorAll('[data-r]').forEach((b) => b.onclick = () => {
-      const q = Number(f.querySelector('#qm').value);
+    const i = f.querySelector('#qm'), eq = () => { f.querySelector('#eqm').textContent = equivalent(parseInt(i.value, 10), pas, l); };
+    i.oninput = eq; eq(); i.focus();
+    f.querySelector('[data-r]').onclick = () => f.remove();
+    f.querySelector('form').onsubmit = (e) => {
+      e.preventDefault();
+      const v = lireNombre(i.value.trim(), pas, l), q = arr3(v * pas);
+      const err = !(v > 0) ? 'Tape le nombre de ' + nom + '.' : q > reste + 0.0001 ? 'Refusé : ce nombre dépasse le BL. Recompte les ' + nom + '.' : '';
+      if (err) { bipAlerte(); i.value = ''; eq(); f.querySelector('#errq').innerHTML = `<div class="alert bad" role="alert"><b>${esc(err)}</b></div>`; return i.focus(); }
       f.remove();
-      if (b.dataset.r !== '1' || !(q > 0)) return;
-      const x = B.pointes[pid] || (B.pointes[pid] = { u: 0, n: 0, man: 0 });
-      x.u = Math.round((x.u + q) * 1000) / 1000; x.man = Math.round((x.man + q) * 1000) / 1000;
-      B.histo.push({ pid, u: q, man: true }); garderBL();
-      msgBL('warn', 'Pointé à la main', l.ref + ' : ' + nf(q) + ' unités sans scan.');
-    });
+      const x = B.pointes[pid] || (B.pointes[pid] = { u: 0, n: 0, man: 0, tape: 0, ref: l.ref });
+      x.u = arr3(x.u + q); x.man = arr3((x.man || 0) + q);
+      B.histo.push({ pid, u: q, man: true }); garderBL(); bipOk();
+      etatLigneBL(l, x);
+    };
   }
 
+  /** Fin du contrôle : seulement si le BL est chargé à 100 % (règle de Fares, 24/12/2026). */
   function terminerBL() {
+    if (!attenteBL()) return;
     const ko = B.lignes.filter((l) => Math.abs(((B.pointes[l.pid] || {}).u || 0) - l.qte) >= 0.0001);
+    if (!B.lignes.length) return;
     if (!ko.length) return confirmer('BL conforme', 'Toutes les lignes sont pointées. Terminer le contrôle ?', 'Terminer', 'Continuer', (oui) => { if (oui) envoyerBL(); });
+    bipAlerte();
+    api('bl_bloquer', { bl_id: B.bl.id, pointes: B.pointes }).catch(() => { /* sans réseau : le BL reste bloqué sur le téléphone, le bilan le montre « sans pointage » */ });
     const f = document.createElement('div'); f.className = 'modal';
-    f.innerHTML = `<div class="boite liste"><b class="rouge">BL NON CONFORME</b>
-      <div>${ko.map((l) => { const u = (B.pointes[l.pid] || {}).u || 0; return `<div class="ligne"><div><b>${esc(l.ref)}</b><div class="mut">${cartons(u, l.upc)} pointés / ${cartons(l.qte, l.upc)}</div></div></div>`; }).join('')}</div>
-      <b>Motif (obligatoire)</b>
-      ${MOTIFS.map((m) => `<label class="motif"><input type="radio" name="motif" value="${m[0]}"> ${m[1]}</label>`).join('')}
-      <textarea class="in" id="txt" rows="2" placeholder="Précisions (obligatoire pour « Autre »)"></textarea>
-      <div class="err" id="errm"></div>
-      <div class="g2"><button class="btn sec" data-r="0">Continuer le pointage</button><button class="btn" data-r="1">Terminer non conforme</button></div></div>`;
+    f.innerHTML = `<div class="boite liste blq"><b class="rouge">BL bloqué : chargement incomplet</b><p>Le camion part seulement avec 100 % du BL. Il manque :</p>
+      <div>${ko.map((l) => { const u = (B.pointes[l.pid] || {}).u || 0; return `<div class="ligne"><div><b>${esc(l.ref)}</b><div class="mut">${cartons(u, l.upc)} / ${cartons(l.qte, l.upc)}</div></div><div class="actions"><b class="rouge">manque ${cartons(arr3(l.qte - u), l.upc)}</b></div></div>`; }).join('')}</div>
+      <p class="mut">Stock manquant ? Préviens le bureau : il corrige le BL dans Odoo, puis tu rescannes le BL.</p>
+      <button class="btn" data-r="0">Continuer le pointage</button></div>`;
     document.body.append(f);
-    f.querySelectorAll('[data-r]').forEach((b) => b.onclick = () => {
-      if (b.dataset.r !== '1') return f.remove();
-      const m = (f.querySelector('input[name=motif]:checked') || {}).value, t = f.querySelector('#txt').value.trim();
-      if (!m) { f.querySelector('#errm').textContent = 'Choisis un motif.'; return; }
-      if (m === 'autre' && !t) { f.querySelector('#errm').textContent = 'Précise le motif « Autre ».'; return; }
-      f.remove(); envoyerBL(m, t);
-    });
+    f.querySelector('[data-r]').onclick = () => f.remove();
   }
 
-  async function envoyerBL(motif, texte) {
+  async function envoyerBL() {
     arreterCamera();
     let r;
-    try { r = await attendre('Envoi du contrôle…', () => api('bl_terminer', { bl_id: B.bl.id, pointes: B.pointes, motif, texte, debut: B.debut })); }
-    catch (e) { alert('Envoi impossible : ' + (e.message === 'MOTIF' ? 'motif manquant' : e.message) + '. Rien n\'est perdu.'); return ecranPointage(); }
+    try { r = await attendre('Envoi du contrôle…', () => api('bl_terminer', { bl_id: B.bl.id, pointes: B.pointes, debut: B.debut })); }
+    catch (e) {
+      alert('Envoi impossible : ' + e.message + '. Rien n\'est perdu.');
+      return /^BL incomplet/.test(e.message) ? ouvrirBL(B.bl.id, true) : ecranPointage();   // le BL a changé dans Odoo : on relit ses lignes
+    }
     const bl = B.bl; stock.set('bl_' + bl.id, null); B = null;
-    const ok = r.statut === 'conforme';
-    fete(ok ? 'Pointage BL terminé, super !' : 'Pointage terminé, merci !', ok ? bl.name + ' conforme' : 'Le responsable est prévenu');
+    fete('Pointage BL terminé, super !', bl.name + ' conforme');
     A.innerHTML = entete('Contrôle terminé', bl.name) +
-      `<div class="scr"><div class="c centre"><div class="ok-rond" style="background:${ok ? 'var(--ok)' : 'var(--bad)'}">${ok ? '✓' : '!'}</div>
-        <b>${esc(bl.name)} ${ok ? 'CONFORME' : 'NON CONFORME'}</b><div class="mut">${esc(bl.client)}</div>
+      `<div class="scr"><div class="c centre"><div class="ok-rond">✓</div>
+        <b>${esc(bl.name)} CONFORME</b><div class="mut">${esc(bl.client)}</div><div class="mut">Chargement à 100 %, départ autorisé.</div>
         ${r.manuel ? `<div class="mut">${r.manuel} ligne(s) pointée(s) à la main</div>` : ''}</div>
-        ${ok ? '' : `<div class="alert warn">${r.erreur ? 'Attention : ' + esc(r.erreur) : 'Le responsable a reçu le détail par mail.'}</div>`}
         <button class="btn grand" id="autre">Pointer un autre BL</button><button class="btn sec" id="acc">Accueil</button></div>`;
     document.getElementById('autre').onclick = () => ecranBL();
     document.getElementById('acc').onclick = () => accueil();
@@ -2108,7 +2183,7 @@
   document.addEventListener('keydown', (e) => {
     if ((!S && !B && !V && !LAC.scanActif() && !SS3.scanActif()) || ['INPUT', 'TEXTAREA'].includes(e.target.tagName)) return;
     const t = e.timeStamp; if (t - tamponA > 100) tampon = ''; tamponA = t;   // heure de frappe : un écran lent à se dessiner ne coupe pas un scan
-    if (e.key === 'Enter') { if (tampon.length > 2) { filtre.oublier(); LAC.scanActif() ? LAC.scan(tampon, true) : SS3.scanActif() ? SS3.scan(tampon, true) : V ? verifierCode(tampon, true) : B ? luBL(tampon) : lu(tampon); } tampon = ''; }
+    if (e.key === 'Enter') { if (tampon.length > 2) { e.preventDefault(); /* sinon Entrée appuie aussi sur le dernier bouton touché */ filtre.oublier(); LAC.scanActif() ? LAC.scan(tampon, true) : SS3.scanActif() ? SS3.scan(tampon, true) : V ? verifierCode(tampon, true) : B ? luBL(tampon) : lu(tampon); } tampon = ''; }
     else if (e.key.length === 1) tampon += e.key;
   });
 

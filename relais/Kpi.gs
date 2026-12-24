@@ -92,8 +92,9 @@ function adminJournalBL(cle, jours) {
   var ctl = lire_('Controles').filter(function (c) { return c.fin >= depuis.toISOString(); });
   var vus = {}, l = ctl.map(function (c) {
     vus[c.bl_id] = true;
-    return { id: c.id, date: c.fin, bl: c.bl, client: c.client, nom: c.nom, mode: modeScan_(JSON.parse(c.lignes || '[]')), statut: c.statut,
-      motif: libelleMotif_(c), essai: c.mode !== 'reel', pdf: !!c.pdf_id };
+    var lignes = JSON.parse(c.lignes || '[]');
+    return { id: c.id, date: c.fin, bl: c.bl, client: c.client, nom: c.nom, mode: modeScan_(lignes), tape: lignes.filter(function (x) { return Number(x.tapU); }).length, statut: c.statut,
+      motif: libelleMotif_(c), essai: c.mode !== 'reel', pdf: true };
   });
   var erreur = '', tous = derniersControles_();
   try {

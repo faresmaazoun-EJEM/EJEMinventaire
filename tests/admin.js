@@ -7,7 +7,7 @@ const google = require('./google-simule');
   const j = g.appel({ action: 'connexion', email: 'depot.ejem@gmail.com', pin: '11111111' }).jeton;
   const d = g.appel({ action: 'demarrer', jeton: j, emplacement: 'SS1', zone: 'A' });
   g.appel({ action: 'finir_zone', jeton: j, part_id: d.inventaire.part_id, comptes: { 100: { u: 48000, n: 1 } } });
-  g.appel({ action: 'bl_terminer', jeton: j, bl_id: 500, pointes: { 104: { u: 2000, n: 2 } }, motif: 'abime' });
+  g.appel({ action: 'bl_terminer', jeton: j, bl_id: 500, pointes: { 104: { u: 3000, n: 1, tape: 3000 }, 105: { u: 400, n: 2 } } });
   g.appel({ action: 'bl_terminer', jeton: j, bl_id: 501, pointes: { 105: { u: 200, n: 1, man: 200 } } });
   const now = new Date().toISOString().replace('T', ' ').slice(0, 19);
   g.odoo.pickings.forEach((x) => { x.date_done = now; }); g.odoo.qualite.forEach((x) => { x.control_date = now; });

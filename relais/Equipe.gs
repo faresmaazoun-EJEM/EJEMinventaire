@@ -90,7 +90,7 @@ function scoresEquipe_(mois) {
 /** Conseils « comment améliorer » : les critères sous 90 %, du plus coûteux au moins coûteux. */
 function conseils_(metier, d) {
   var T = {
-    pointage: { av: 'Pointez chaque BL avant le départ du camion.', ex: 'Comptez carton par carton : chaque BL non conforme baisse le score.', rap: 'Scannez les cartons au lieu de les saisir à la main.' },
+    pointage: { av: 'Pointez chaque BL avant le départ du camion.', ex: 'Un BL se termine seulement à 100 % : comptez avant de taper le nombre.', rap: 'Scannez les cartons au lieu de les saisir à la main.' },
     reception: { av: 'Faites une fiche pour chaque réception.', ex: 'Vérifiez chaque point de la fiche et prenez toutes les photos.', rap: 'Faites la fiche le jour même de la réception.' },
     inventaire: { av: 'Comptez les ' + (d.reste || 0) + ' zone(s) qui restent ce mois-ci.', ex: 'Recomptez les écarts avant de terminer une zone.', rap: 'Comptez toutes les zones avant le ' + INVENTAIRE_AVANT_LE + ' du mois.' }
   }[metier];
