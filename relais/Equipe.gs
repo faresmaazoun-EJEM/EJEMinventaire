@@ -187,7 +187,7 @@ function pdfJournal_(mois, s, sc, par) {
   var crit = function (m) { return m.criteres.length ? tab(['Critère', 'Poids', 'Ce mois'], m.criteres.map(function (c) { return [esc_(c.lib), c.poids, (c.v === null ? '–' : nb_(c.v) + ' %') + (c.n ? ' (' + esc_(c.n) + ')' : '')]; })) : ''; };
   var m_ = function (k) { return metiers.filter(function (x) { return x.k === k; })[0]; };
   // Pointage BL : par magasinier.
-  var ctl = lire_('Controles').filter(function (c) { return c.fin && moisDe_(c.fin) === mois; }), parMag = {};
+  var ctl = lire_('Controles').filter(function (c) { return c.fin && !estTransfert_(c.bl) && moisDe_(c.fin) === mois; }), parMag = {};
   ctl.forEach(function (c) { var x = parMag[c.nom] = parMag[c.nom] || [0, 0]; x[0]++; if (c.statut !== 'conforme') x[1]++; });
   var recs = lire_('Receptions').filter(function (r) { return r.fin && moisDe_(r.fin) === mois; }).sort(function (a, b) { return a.fin < b.fin ? -1 : 1; });
   var ci = compteurInventaire_(mois);

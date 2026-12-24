@@ -801,10 +801,10 @@
 
   function ecranBL(msg) {
     arreterCamera(); S = null; B = null; V = null;
-    A.innerHTML = entete('Pointage BL', 'Scanne le code-barres du BL', '<button id="ret">Accueil</button>') +
+    A.innerHTML = entete('Pointage BL', 'Scanne le code-barres du BL ou du transfert', '<button id="ret">Accueil</button>') +
       `<div class="scr"><div class="cam"><video id="video" playsinline muted></video><div class="viseur"></div><button id="torche" class="torche" hidden>🔦</button></div>
       <div id="msg">${msg ? `<div class="alert bad">${esc(msg)}</div>` : ''}</div>
-      <div class="c"><label class="mut" for="ch">BL abîmé ? Tape les derniers chiffres du numéro :</label>
+      <div class="c"><label class="mut" for="ch">Papier abîmé ? Tape les derniers chiffres du numéro :</label>
         <div class="g2"><input class="in" id="ch" inputmode="numeric" pattern="[0-9]*" placeholder="ex. 4305"><button class="btn" id="go">Chercher</button></div></div>
       <div id="res"></div></div>`;
     document.getElementById('ret').onclick = () => accueil();
@@ -820,7 +820,7 @@
     try { r = await attendre('Recherche du BL…', () => api('bl_chercher', q)); }
     catch (e) { bipAlerte(); return ecranBL(e.message); }
     if (r.bls.length === 1 && q.code) return ouvrirBL(r.bls[0].id);
-    if (!r.bls.length) { bipAlerte(); return ecranBL(q.code ? 'Ce code n\'est pas un BL du dépôt : ' + q.code : 'Aucun BL du dépôt ne finit par ' + q.chiffres + ' (15 derniers jours).'); }
+    if (!r.bls.length) { bipAlerte(); return ecranBL(q.code ? 'Ce code n\'est ni un BL du dépôt, ni un transfert vers le Lac : ' + q.code + (q.code[0] === '#' ? '. Vérifie dans Odoo que sa destination est bien le Lac.' : '') : 'Aucun BL ni transfert ne finit par ' + q.chiffres + ' (15 derniers jours).'); }
     if (q.code) ecranBL();
     const res = document.getElementById('res');
     res.innerHTML = `<div class="c"><h3>Quel BL ?</h3>${r.bls.map((b) => `<button class="c emp" data-bl="${b.id}"><div class="row"><b>${esc(b.name)}</b><span class="mut">${dateHeure(b.date)}</span></div>

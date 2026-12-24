@@ -10,6 +10,7 @@ function filtre(o, dom) {
     let v = o[t[0]]; if (Array.isArray(v)) v = v[0];
     switch (t[1]) {
       case '=': return v === t[2]; case '!=': return t[2] === false ? !!v : v !== t[2];
+      case 'not in': return !t[2].includes(v); case 'child_of': return t[0] !== 'location_dest_id' || v === undefined || v === t[2];
       case 'in': return t[2].includes(v); case '=ilike': return String(v).toLowerCase() === String(t[2]).toLowerCase(); case 'ilike': return String(v).toLowerCase().includes(String(t[2]).toLowerCase());
       case '>=': return v === undefined || v >= t[2]; case '<': return v === undefined || v < t[2];
       case '>': return v === undefined || v > t[2];
@@ -54,6 +55,8 @@ function odooFictif() {
       { id: 500, name: 'SH2612-04305', partner_id: [1, 'CLIENT X'], date_done: '2026-12-12 08:00:00', state: 'done', picking_type_id: 2 },
       { id: 501, name: 'SH2612-04306', partner_id: [2, 'CLIENT Y'], date_done: '2026-12-12 09:00:00', state: 'done', picking_type_id: 2 },
       { id: 502, name: 'SHLAC2612-02664', partner_id: [3, 'LAC'], date_done: '2026-12-12 09:30:00', state: 'done', picking_type_id: 11 },
+      { id: 700, name: '#02304', partner_id: [34541, 'Ibtissem Slimeni'], date_done: false, state: 'assigned', picking_type_id: 7, location_id: [26, 'SS/Stock'], location_dest_id: [21, 'LAC/SHOWROOM LAC'] },
+      { id: 701, name: '#02306', partner_id: false, date_done: false, state: 'assigned', picking_type_id: 7, location_id: [26, 'SS/Stock'], location_dest_id: [5, 'SS/Stock/(SS1) palette RDC'] },
       { id: 600, name: 'RCP2612-03021', partner_id: [40, 'LARPLAST'], date_done: '2026-12-12 10:00:00', state: 'done', picking_type_id: 1, origin: 'PO123' },
       { id: 601, name: 'RCP2612-03022', partner_id: [41, 'AUTRE FOURNISSEUR'], date_done: '2026-12-12 11:00:00', state: 'done', picking_type_id: 1 }
     ],
@@ -63,7 +66,8 @@ function odooFictif() {
       { id: 3, picking_id: 501, product_id: [105, 'F'], quantity: 200, product_uom_qty: 200, product_uom: [1, 'Unité(s)'], state: 'done' },
       { id: 4, picking_id: 600, product_id: [105, 'F'], quantity: 1000, product_uom_qty: 1000, product_uom: [1, 'Unité(s)'], state: 'done' },
       { id: 5, picking_id: 600, product_id: [104, 'E'], quantity: 20000, product_uom_qty: 20000, product_uom: [1, 'Unité(s)'], state: 'done' },
-      { id: 6, picking_id: 600, product_id: [105, 'F'], quantity: 800, product_uom_qty: 800, product_uom: [1, 'Unité(s)'], state: 'done' }
+      { id: 6, picking_id: 600, product_id: [105, 'F'], quantity: 800, product_uom_qty: 800, product_uom: [1, 'Unité(s)'], state: 'done' },
+      { id: 7, picking_id: 700, product_id: [105, 'F'], quantity: 400, product_uom_qty: 400, product_uom: [1, 'Unité(s)'], state: 'assigned' }
     ],
     mouvements: [],
     fournisseurs: [{ id: 40, name: 'LARPLAST', supplier_rank: 3, is_company: true }, { id: 41, name: 'AUTRE FOURNISSEUR', supplier_rank: 1, is_company: true }, { id: 42, name: 'CLIENT', supplier_rank: 0, is_company: true }],
