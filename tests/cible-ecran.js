@@ -35,7 +35,8 @@ const google = require('./google-simule');
     });
     return ctx;
   };
-  const ouvrir = async (ctx) => { const p = await ctx.newPage(); p.on('pageerror', (e) => erreurs.push(e.message)); p.on('dialog', (d) => { if (!/RÉEL|ESSAI/.test(d.message())) erreurs.push('dialog ' + d.message()); d.accept(); }); return p; };
+  const questions = []; let refuser = false;   // questions posées par la page admin ; refuser : la direction répond « Annuler »
+  const ouvrir = async (ctx) => { const p = await ctx.newPage(); p.on('pageerror', (e) => erreurs.push(e.message)); p.on('dialog', (d) => { if (!/RÉEL|ESSAI/.test(d.message())) erreurs.push('dialog ' + d.message()); questions.push(d.message()); return refuser ? d.dismiss() : d.accept(); }); return p; };
   const ctx = await contexte();
   let p = await ouvrir(ctx);
   const shot = async (n) => { await p.evaluate(() => document.querySelectorAll('.flash,.fete').forEach((x) => x.remove())); await p.screenshot({ path: `${out}/${n}.png` });
@@ -127,6 +128,44 @@ const google = require('./google-simule');
   assert.match(g.mails[g.mails.length - 1].subject, /12 unités à INSSPA/);
   await p.click('#ccmenu'); await dit('Bonjour Houda'); await p.waitForSelector('#lcib');
   assert.equal(await p.evaluate(() => localStorage.getItem('lac_c')), null);
+
+  /* ---------- Page admin : les derniers comptages et le réglage ESSAI / RÉEL ---------- */
+  const lignesAvant = g.lire_('ComptagesCibles').length;
+  // Un premier comptage en écart laissé sans deuxième comptage : la direction doit le voir.
+  const houda = await p.evaluate(() => localStorage.getItem('jeton'));
+  assert.deepEqual(g.appel({ action: 'cc_compter', jeton: houda, loc: 21, pid: 105, q: 20, cle: 'abandon1' }), { ok: true, recompter: true });
+  assert.equal(g.lire_('ComptagesCibles').length, lignesAvant + 1);
+  p = await ouvrir(ctxLac); await p.setViewportSize({ width: 1280, height: 900 }); await p.goto('https://app.test/admin.html#k=' + g.props.ADMIN_KEY);
+  await p.waitForSelector('#pin-in2', { state: 'visible' }); await p.fill('#pin-in', '4821'); await p.fill('#pin-in2', '4821'); await p.click('#pin-ok'); await p.waitForSelector('#pin', { state: 'hidden' });
+  assert.ok(await p.evaluate(() => { const o = [...document.querySelectorAll('nav button')].map((x) => x.dataset.o); return o.indexOf('cc') === o.indexOf('ss3') + 1; }), 'onglet juste après SS3');
+  await p.click('[data-o="cc"]'); await dit('Derniers comptages'); assert.equal(await p.innerText('nav button.on'), 'Comptage ciblé');
+  assert.equal(await p.innerText('#cc-page .pill >> nth=0'), 'Comptage ciblé en ESSAI : rien n\'est envoyé dans Odoo');
+  const lignes = (await p.locator('#cc-page tbody tr').allInnerTexts()).map((t) => t.replace(/[\u202f\u00a0]/g, ' ').replace(/\s+/g, ' ').trim());
+  assert.equal(lignes.length, lignesAvant + 1);
+  // Le plus récent en haut : le premier comptage laissé sans suite, sans chiffre d'Odoo ni écart.
+  assert.match(lignes[0], /Magasin Lac GMT_VINYLE_LARGE_NOIR .* Houda .* 20 – – Deuxième comptage pas fait/);
+  assert.match(lignes[1], /INSSPA GMT_VINYLE_LARGE_NOIR .* 12 12 0 Stock confirmé Essai/);
+  assert.match(lignes[2], /Magasin Lac .* 30 puis 36 36 0 Stock confirmé Essai/);
+  // L'écart confirmé du dépôt : les deux comptages, le chiffre d'Odoo, l'écart en unités et en dinars, la note.
+  const ecart = lignes.find((t) => /Écart confirmé/.test(t)); assert.match(ecart, /SS3 Central GMT_VINYLE_LARGE_NOIR .* Riadh Sassi 140 puis 140 150 −10 −50,000 TND Écart confirmé Note : 1 carton ouvert Essai$/);
+  assert.equal(lignes.filter((t) => /Écart confirmé/.test(t)).length, 1);
+  assert.equal(lignes.filter((t) => /Stock confirmé Quantité envoyée/.test(t)).length, 1, 'le comptage fait en RÉEL');
+  assert.equal(lignes.filter((t) => /mail non envoyé : quota dépassé/.test(t)).length, 1, 'le mail qui n\'est pas parti');
+  assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'la page admin ne dépasse pas en largeur');
+  assert.ok(await p.evaluate(() => [...document.querySelectorAll('#cc-page .pill')].every((x) => x.getClientRects().length === 1)), 'aucune pastille coupée sur deux lignes');
+  await dit('ESSAI : les mails sont marqués [ESSAI] et rien ne va dans Odoo.'); await p.screenshot({ path: `${out}/c20-admin-essai.png`, fullPage: true });
+  // Passage en RÉEL : une question d'abord. « Annuler » ne change rien.
+  refuser = true; await clic('Passer le comptage ciblé en RÉEL'); await p.waitForTimeout(300); refuser = false;
+  assert.deepEqual(questions, ['Passer le comptage ciblé en RÉEL ? Chaque comptage ciblé remplira la quantité comptée dans Odoo. Tu restes seul à cliquer « Appliquer ».']);
+  assert.equal(g.reglage_('cc_mode', 'essai'), 'essai'); assert.match(await p.innerText('#cc-page .pill >> nth=0'), /en ESSAI/);
+  await clic('Passer le comptage ciblé en RÉEL'); await dit('Comptage ciblé en RÉEL'); assert.equal(g.reglage_('cc_mode', 'essai'), 'reel'); assert.equal(questions.length, 2);
+  await dit('RÉEL : chaque comptage ciblé remplit la quantité comptée dans Odoo'); await p.screenshot({ path: `${out}/c21-admin-reel.png`, fullPage: true });
+  // Retour en ESSAI : sans question, et la page le dit.
+  await clic('Repasser le comptage ciblé en ESSAI'); await dit('Comptage ciblé en ESSAI : rien n\'est envoyé dans Odoo'); assert.equal(g.reglage_('cc_mode', 'essai'), 'essai'); assert.equal(questions.length, 2);
+  // Le bouton « Actualiser » relit le relais.
+  assert.equal(g.appel({ action: 'cc_compter', jeton: houda, loc: 21, pid: 105, q: 36, cle: 'suite1' }).conforme, true);
+  await clic('Actualiser'); await p.waitForFunction(() => /20 puis 36/.test(document.querySelector('#cc-page tbody tr').innerText.replace(/[\u202f\u00a0]/g, ' ')));
+  assert.equal(await p.locator('#cc-page tbody tr').count(), lignesAvant + 1);
 
   assert.deepEqual(erreurs, []);
   console.log('Comptage ciblé : tout est bon'); await b.close();

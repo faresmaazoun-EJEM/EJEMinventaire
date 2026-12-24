@@ -87,6 +87,15 @@ test('le serveur décide seul du deuxième comptage : par personne, par article,
   assert.equal(ok(g.louay('cc_compter', { loc: 19, pid: 104, q: 4990 })).recompter, true);
 });
 
+test('deuxième comptage par emplacement : un premier comptage au magasin Lac ne sert pas de premier comptage à INSSPA', () => {
+  const g = monter();
+  assert.equal(ok(g.houda('cc_compter', { loc: 21, pid: 104, q: 400 })).recompter, true, 'magasin : premier comptage en écart');
+  assert.equal(ok(g.houda('cc_compter', { loc: 31, pid: 104, q: 400 })).recompter, true, 'INSSPA : c\'est un premier comptage aussi');
+  assert.equal(g.mails.length, 0);
+  assert.equal(ok(g.houda('cc_compter', { loc: 21, pid: 104, q: 420 })).conforme, true, 'magasin : deuxième comptage');
+  assert.deepEqual(g.lire_('ComptagesCibles').map((x) => [Number(x.loc), x.statut, Number(x.q1)]), [[21, 'conforme', 400], [31, 'attente', 400]]);
+});
+
 test('RÉEL : la quantité comptée va dans « Compté » d\'Odoo au comptage final seulement, jamais dans le stock', () => {
   const g = monter('reel');
   const r = ok(g.riadh('cc_compter', { loc: 19, pid: 104, q: 5000 }));
@@ -226,6 +235,12 @@ test('mail d\'alerte : pas de piste quand l\'écart ne correspond à aucun docum
   const g = monter(); histoire(g);
   assert.doesNotMatch(ecart(g, 4993), /Piste/);
   assert.doesNotMatch(ecart(g, 5010, g.louay), /Piste/, 'surplus de 10 : le transfert sortant n\'explique rien');
+  // Deux sorties en cours (10 et 5) : un manque de 12 n'est égal ni à l'une, ni à l'autre, ni à leur total.
+  g.odoo.lignesCible.push(L({ state: 'assigned', date: '2026-12-24 09:00:00', reference: 'SH2612-04600', quantity_product_uom: 5, location_id: SS3, location_dest_id: CLIENTS, picking_partner_id: [72, 'PERI PERI'] }));
+  const h = ecart(g, 4988); assert.match(h, /#02296/); assert.match(h, /SH2612-04600/); assert.doesNotMatch(h, /Piste/);
+  // Une entrée en cours de 250 : un surplus de 235 (250 moins les deux sorties) ne donne pas de piste, les sens ne se mélangent pas.
+  g.odoo.lignesCible.push(L({ state: 'assigned', date: '2026-12-24 09:30:00', reference: 'RCP2612-03200', quantity_product_uom: 250, location_id: FOURN, location_dest_id: SS3, picking_partner_id: [40, 'LARPLAST'] }));
+  assert.doesNotMatch(ecart(g, 5235, g.louay), /Piste/);
 });
 
 test('mail d\'alerte : piste sur le total de plusieurs documents en cours, et sur une entrée en cours pour un surplus', () => {

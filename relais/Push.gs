@@ -10,8 +10,8 @@
  *    à tous les magasiniers (date limite le 27). Les e-mails au bureau continuent.
  */
 
-var VERSION_APPLI = '6.1';
-var VERSION_NOTES = 'Au SS3, tu comptes comme au magasin Lac : scanne ou cherche l\'article, puis +1, +5 ou +10 cartons, ou tape les unités. Nouveau bouton « Suivant » pour passer à l\'article d\'après. SS1, SS2 et SS2 BIS ne changent pas.';
+var VERSION_APPLI = '6.2';
+var VERSION_NOTES = 'Nouveau bouton « Comptage ciblé » : quand la direction te le demande, compte un seul article, tout de suite. Scanne-le ou cherche-le, compte tout ce qu\'il y a, puis « Valider mon comptage ». Si l\'appli demande un deuxième comptage, recompte depuis zéro.';
 var PUSH_MAX = 200, VERSION_MAX = 300, NOTIFS_JOURS = 90;
 var PUSH_API = 'https://api.onesignal.com/notifications';
 var PUSH_APPLI = 'https://faresmaazoun-ejem.github.io/EJEMinventaire/';
