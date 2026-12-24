@@ -99,9 +99,9 @@ test('zone sans écart : terminée tout de suite, essai = rien dans Odoo, PDF et
   const r = compter(lac, 'AG', { 104: 420, 105: 100 });
   assert.equal(r.recomptes, undefined);
   assert.equal(g.odoo.ecritures.length, 0);
-  assert.equal(g.mails.length, 1); assert.equal(g.mails[0].to, 'emballages@ejem.tn'); assert.match(g.mails[0].subject, /^\[ESSAI\] Magasin Lac – Zone A gauche/);
+  assert.equal(g.mails.length, 1); assert.equal(g.mails[0].to, 'emballages@ejem.tn'); assert.match(g.mails[0].subject, /^\[ESSAI\] Magasin Lac – Zone A1/);
   const c = g.lire_('LacComptages')[0], html = String(g.fichiers[c.pdf_id].bytes);
-  assert.match(html, /FOR-LOG-10/); assert.match(html, /Magasin Lac – Zone A gauche/);
+  assert.match(html, /FOR-LOG-10/); assert.match(html, /Magasin Lac – Zone A1/);
 });
 
 test('écart : recompté sans montrer la quantité, puis envoyé en réel avec « Assigné à »', () => {
@@ -229,7 +229,7 @@ test('admin : indicateurs, à regarder, zones modifiables, lien des téléphones
   const o = lac('lac_ouvrir', { zone: 'BG' });
   lac('lac_sauver', { id: o.comptage.id, comptes: { 104: { q: 1 } }, signaux: [{ code: 'ZZ9', pid: 104, ref: 'REF-E' }] });
   let a = g.adminLac(cle);
-  assert.deepEqual(plain(a.mois[0].zones['Zone A gauche']), { n: 2, ok: 1, plus: 0, moins: -20 });
+  assert.deepEqual(plain(a.mois[0].zones['Zone A1']), { n: 2, ok: 1, plus: 0, moins: -20 });
   assert.equal(a.regarder[0].texte, 'Code inconnu : ZZ9');
   a = g.adminLacAction(cle, 'code', a.regarder[0].id); assert.equal(a.regarder.length, 0);
   const z = a.zones.filter((x) => !x.fixe).map((x) => ({ k: x.k, nom: x.nom }));
@@ -325,7 +325,7 @@ test('dates du Lac par mail à contact@ : inventaire total, rappels 3 jours avan
   g.haccpQuotidien('2026-12-26T06:00:00.000Z'); assert.equal(m().length, 0, 'J-4 : rien');
   assert.ok(g.haccpQuotidien('2026-12-27T06:00:00.000Z').includes('lac-dates')); assert.equal(m().length, 1);
   assert.equal(m()[0].subject, '[ESSAI] Magasin Lac – inventaire total les 30 et 31 décembre : dans 3 jours');
-  assert.match(m()[0].htmlBody, /30 et 31 décembre 2026/); assert.match(m()[0].htmlBody, /7 zones/); assert.match(m()[0].htmlBody, /Zone A gauche/); assert.match(m()[0].htmlBody, /INSSPA/);
+  assert.match(m()[0].htmlBody, /30 et 31 décembre 2026/); assert.match(m()[0].htmlBody, /7 zones/); assert.match(m()[0].htmlBody, /Zone A1/); assert.match(m()[0].htmlBody, /INSSPA/);
   assert.match(m()[0].htmlBody, /mode ESSAI/); assert.match(m()[0].htmlBody, /Magasin Lac › Zones et accès › Mode du Lac/);
   assert.ok(!/#k=|admin\.html/.test(m()[0].htmlBody), 'jamais le lien admin dans un mail de boîte partagée');
   g.haccpQuotidien('2026-12-27T09:00:00.000Z'); g.haccpQuotidien('2026-12-28T06:00:00.000Z'); assert.equal(m().length, 1, 'un seul mail par étape');
@@ -337,7 +337,7 @@ test('dates du Lac par mail à contact@ : inventaire total, rappels 3 jours avan
   g.majLigne_('LacComptages', 'id', g.lire_('LacComptages').pop().id, { fin: '2026-12-22T10:00:00.000Z' });
   g.haccpQuotidien('2027-01-01T06:00:00.000Z'); assert.equal(m().length, 3);
   assert.equal(m()[2].subject, '[ESSAI] Magasin Lac – bilan de l\'inventaire total des 30 et 31 décembre : 1 zone comptée sur 7, 6 en retard');
-  assert.match(m()[2].htmlBody, /Zone A gauche<\/td><td[^>]*>Comptée/); assert.match(m()[2].htmlBody, /Zone A droite<\/td><td[^>]*>En retard/, 'comptée le 22 : en retard');
+  assert.match(m()[2].htmlBody, /Zone A1<\/td><td[^>]*>Comptée/); assert.match(m()[2].htmlBody, /Zone A2<\/td><td[^>]*>En retard/, 'comptée le 22 : en retard');
   assert.match(m()[2].htmlBody, /rien n.a été envoyé dans Odoo/);
   g.haccpQuotidien('2027-01-01T09:00:00.000Z'); g.haccpQuotidien('2027-01-02T06:00:00.000Z'); assert.equal(m().length, 3, 'un seul bilan');
 });
