@@ -1972,7 +1972,7 @@
   }
 
   /* ---------- Prestataires : lutte contre les nuisibles, contrôle des extincteurs ---------- */
-  const PRESTA = { nuisibles: { titre: 'Lutte contre les nuisibles', ico: '🐀', mois: 2 }, extincteurs: { titre: 'Contrôle des extincteurs', ico: '🧯', mois: 12 } };
+  const PRESTA = { nuisibles: { titre: 'Lutte contre les nuisibles', ico: '🐀', mois: 2 }, extincteurs: { titre: 'Contrôle des extincteurs', ico: '🧯', mois: 6 } };
   const jourIso = (d) => { const p = (x) => String(x).padStart(2, '0'); return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()); };
   const plusMois = (iso, n) => { const d = new Date(iso + 'T12:00:00'); d.setMonth(d.getMonth() + n); return jourIso(d); };
   const notePresta = (n) => n && n.t ? n.n + '/' + n.t : '–';

@@ -2967,7 +2967,7 @@ var HACCP_NUISIBLES_MOIS = 2;
 /** Prestataires suivis : passage enregistré par un magasinier (photo du rapport), contrat saisi par l'admin. */
 var HACCP_PRESTA = {
   nuisibles: { lib: 'Nuisibles (dératisation et désinsectisation)', court: 'Nuisibles', mois: HACCP_NUISIBLES_MOIS },
-  extincteurs: { lib: 'Extincteurs', court: 'Extincteurs', mois: 12 }
+  extincteurs: { lib: 'Extincteurs', court: 'Extincteurs', mois: 6 }
 };
 var HACCP_MALUS = [5, 10, 25, 50, 'tout'];
 var HACCP_CIBLES_DEFAUT = { bph: 80, hyg: 70, nuis: 0, anos: 80, presta: 100 };
@@ -3198,7 +3198,7 @@ function auditH_(action, objet, id, par, motif) { ajouter_('HaccpAudit', { date:
 function passagesActifs_(type) {
   return lire_('HaccpPassages').filter(function (p) { return (!type || p.type === type) && !p.supprime_le; }).sort(function (a, b) { return a.date < b.date ? -1 : 1; });
 }
-/** Échéance d'un passage : date du prochain passage saisie, sinon la fréquence par défaut (2 mois nuisibles, 12 mois extincteurs). */
+/** Échéance d'un passage : date du prochain passage saisie, sinon la fréquence par défaut (2 mois nuisibles, 6 mois extincteurs, convention General Incendie du 07/03/2024). */
 function echeancePassage_(p) {
   if (p.prochain) return p.prochain + (p.prochain.length === 10 ? 'T12:00:00.000Z' : '');
   var d = new Date(p.date); d.setMonth(d.getMonth() + HACCP_PRESTA[p.type].mois); return d.toISOString();
