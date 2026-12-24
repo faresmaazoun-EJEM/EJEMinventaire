@@ -67,6 +67,8 @@ const google = require('./google-simule');
   await p.click('[data-pm="10"]'); await p.click('[data-pm="5"]'); await p.click('[data-pm="-1"]'); await p.click('[data-pm="-1"]'); assert.equal(await val(), 140); await dit('14 cartons de 10 = 140 unités');
   await p.click('#lnote'); await p.fill('#lnt', '1 carton ouvert'); await p.click('#lnok'); await dit('Note : 1 carton ouvert'); await p.evaluate(() => scrollTo(0, 0)); await p.waitForTimeout(500); await shot('c03-comptage');
   await scan('6191111111111'); await dit('Ce n\'est pas cet article'); assert.equal(await val(), 140);
+  // Le message d'erreur ne reste pas : il part dès que l'employé change la quantité.
+  await p.click('[data-pm="1"]'); assert.equal(await val(), 150); assert.ok(!(await texte()).includes('Ce n\'est pas cet article'), 'message effacé'); await p.click('[data-pm="-1"]'); assert.equal(await val(), 140);
   // Retour : rien n'est perdu si on reste.
   await p.click('#ret'); await dit('Quitter ce comptage ?'); await clic('Rester'); assert.equal(await val(), 140);
   // Premier comptage différent d'Odoo : deuxième comptage demandé, sans rien dire du stock.

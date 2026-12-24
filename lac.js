@@ -170,7 +170,7 @@ window.Lac = (o) => {
   function memo() { C.hist.push(JSON.stringify([C.cur, table(), C.der])); if (C.hist.length > 40) C.hist.shift(); }
   function mettre(pid, q, der, carton) {
     memo(); const t = table(); t[pid] = { ...(t[pid] || {}), q: arr(Math.max(0, Math.min(9999999, q))) }; if (carton) t[pid].c = carton;
-    C.cur = pid; C.der = der; if (!C.r) change(); carte();
+    C.cur = pid; C.der = der; if (!C.r) change(); dire(''); carte();   // la quantité change : le message du scan d'avant n'a plus cours
   }
   /** SS3 : unités par carton de l'article. Plusieurs cartons dans Odoo : celui scanné ou touché, sinon rien. */
   const taille = (pid) => { const l = (ss3 && R.c[pid]) || [], x = table()[pid]; return x && l.includes(x.c) ? x.c : l.length === 1 ? l[0] : 0; };
