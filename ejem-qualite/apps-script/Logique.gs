@@ -101,10 +101,10 @@ function formations_(echeances, efficaces, presents) {
   });
 }
 function part_(n, t) { return { v: t ? Math.round(n / t * 1000) / 10 : null, n: n, t: t }; }
-/** Les 3 KPI RH. Une formation pas encore faite ne compte qu'une fois sa date passée. Encadrement : employés actifs qui pilotent un processus. */
+/** Les 3 KPI RH. Une formation pas encore faite ne compte qu'une fois sa date passée. Encadrement : direction et employés actifs qui pilotent un processus. */
 function kpiRh_(formations, prenoms, annee) {
   var plan = formations.filter(function (f) { return f.k && f.date.slice(-4) === String(annee); }), faites = plan.filter(function (f) { return f.fait; }), jugees = faites.filter(function (f) { return f.efficace; });
-  var pilotes = {}, noms = prenoms || [];
+  var pilotes = { Jamel: 1 }, noms = prenoms || [];   // Jamel : direction, sans être pilote
   PROCESSUS.forEach(function (P) { P.pilote.split(' et ').forEach(function (n) { pilotes[n.split(' ')[0]] = 1; }); });
   return { rhPlan: part_(faites.length, plan.filter(function (f) { return f.fait || f.j < 0; }).length),
     rhEfficacite: part_(jugees.filter(function (f) { return f.efficace === 'oui'; }).length, jugees.length),
