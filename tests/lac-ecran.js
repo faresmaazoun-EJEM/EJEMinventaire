@@ -98,6 +98,8 @@ const google = require('./google-simule');
   await p.goBack(); await p.waitForSelector('#ltour'); await dit('reste ' + (avant - 2)); await dit(avant + ' à faire'); await dit('635 produits au total');
   g.HACCP_HORLOGE = '2027-08-10T09:00:00.000Z'; await p.reload(); await dit('Pause en août'); assert.ok(await p.isDisabled('#ltour')); await shot('l35-tournant-pause');
   g.HACCP_HORLOGE = '2027-12-12T09:00:00.000Z'; await p.reload(); await dit('Les 30 et 31 décembre'); await dit('J-18'); assert.equal(await p.locator('#ltour').count(), 0); await shot('l36-decembre');
+  // Dès décembre 2026 (Fares, 24/12/2026) : le compteur des 30 et 31 est sur « Inventaire », sans bouton « Produits à compter ».
+  g.HACCP_HORLOGE = '2026-12-24T09:00:00.000Z'; await p.reload(); await dit('Les 30 et 31 décembre'); await dit('J-6'); await dit('sur 7'); assert.equal(await p.locator('#ltour').count(), 0); await shot('l37-decembre-2026');
   g.HACCP_HORLOGE = '2027-01-04T09:00:00.000Z'; await p.reload(); await dit('Bonjour Houda');
   await p.click('#ret'); await clic('Me déconnecter'); await p.click('.vis.deux [data-v]'); await code('7654321'); await p.click('[data-k="OK"]'); await dit('Magasin Lac'); await p.click('#ret'); await clic('Me déconnecter');
   await p.click('.vis.deux [data-v]'); await code('87654321'); await p.waitForSelector('#haccp'); await p.click('#sortir'); await clic('Me déconnecter');

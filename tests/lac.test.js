@@ -313,7 +313,77 @@ test('tournant : pause d\'août, ventes illisibles, décembre = 7 zones les 30 e
   compter(lac, 'AG', { 200: 10 }); const f = g.lire_('LacComptages').pop(); g.majLigne_('LacComptages', 'id', f.id, { fin: '2027-12-20T10:00:00.000Z' });
   assert.equal(lac('accueil').totalAnnee.faites, 0, 'comptée avant le 30 : ne compte pas');
   g.majLigne_('LacComptages', 'id', f.id, { fin: '2027-12-30T10:00:00.000Z' }); assert.equal(lac('accueil').totalAnnee.faites, 1);
-  g.HACCP_HORLOGE = '2026-12-22T09:00:00.000Z'; const h = lac('accueil'); assert.equal(h.tournant, null); assert.equal(h.totalAnnee, null);
+  // Demande de Fares (24/12/2026) : le compteur des 30 et 31 apparaît dès décembre 2026 ; les listes de produits démarrent toujours en janvier 2027.
+  g.HACCP_HORLOGE = '2026-12-24T09:00:00.000Z'; const h = lac('accueil'); assert.equal(h.tournant, null);
+  assert.deepEqual(h.totalAnnee, { faites: 0, total: 7, debut: '2026-12-30', limite: '2026-12-31', reste: 7 }, 'la zone comptée en 2027 ne compte pas pour 2026');
+  g.HACCP_HORLOGE = '2026-11-30T09:00:00.000Z'; assert.equal(lac('accueil').totalAnnee, null, 'rien avant décembre');
+});
+
+const POUR = 'contact@ejem.tn';
+test('dates du Lac par mail à contact@ : inventaire total, rappels 3 jours avant et la veille, bilan le 1er janvier, une seule fois', () => {
+  const g = monterTour('', '2026-12-26T06:00:00.000Z'), lac = g.entrer('M2', '33333333'), m = () => g.mails.filter((x) => x.to === POUR);
+  g.haccpQuotidien('2026-12-26T06:00:00.000Z'); assert.equal(m().length, 0, 'J-4 : rien');
+  assert.ok(g.haccpQuotidien('2026-12-27T06:00:00.000Z').includes('lac-dates')); assert.equal(m().length, 1);
+  assert.equal(m()[0].subject, '[ESSAI] Magasin Lac – inventaire total les 30 et 31 décembre : dans 3 jours');
+  assert.match(m()[0].htmlBody, /30 et 31 décembre 2026/); assert.match(m()[0].htmlBody, /7 zones/); assert.match(m()[0].htmlBody, /Zone A gauche/); assert.match(m()[0].htmlBody, /INSSPA/);
+  assert.match(m()[0].htmlBody, /mode ESSAI/); assert.match(m()[0].htmlBody, /Magasin Lac › Zones et accès › Mode du Lac/);
+  assert.ok(!/#k=|admin\.html/.test(m()[0].htmlBody), 'jamais le lien admin dans un mail de boîte partagée');
+  g.haccpQuotidien('2026-12-27T09:00:00.000Z'); g.haccpQuotidien('2026-12-28T06:00:00.000Z'); assert.equal(m().length, 1, 'un seul mail par étape');
+  g.haccpQuotidien('2026-12-29T06:00:00.000Z'); assert.equal(m().length, 2); assert.equal(m()[1].subject, '[ESSAI] Magasin Lac – inventaire total les 30 et 31 décembre : demain');
+  g.haccpQuotidien('2026-12-30T06:00:00.000Z'); g.haccpQuotidien('2026-12-31T06:00:00.000Z'); assert.equal(m().length, 2, 'rien pendant les deux jours');
+  g.HACCP_HORLOGE = '2026-12-30T09:00:00.000Z'; compter(lac, 'AG', { 200: 10 });
+  g.majLigne_('LacComptages', 'id', g.lire_('LacComptages').pop().id, { fin: '2026-12-30T10:00:00.000Z' });
+  g.HACCP_HORLOGE = '2026-12-22T09:00:00.000Z'; compter(lac, 'AD', { 201: 10 });
+  g.majLigne_('LacComptages', 'id', g.lire_('LacComptages').pop().id, { fin: '2026-12-22T10:00:00.000Z' });
+  g.haccpQuotidien('2027-01-01T06:00:00.000Z'); assert.equal(m().length, 3);
+  assert.equal(m()[2].subject, '[ESSAI] Magasin Lac – bilan de l\'inventaire total des 30 et 31 décembre : 1 zone comptée sur 7, 6 en retard');
+  assert.match(m()[2].htmlBody, /Zone A gauche<\/td><td[^>]*>Comptée/); assert.match(m()[2].htmlBody, /Zone A droite<\/td><td[^>]*>En retard/, 'comptée le 22 : en retard');
+  assert.match(m()[2].htmlBody, /rien n.a été envoyé dans Odoo/);
+  g.haccpQuotidien('2027-01-01T09:00:00.000Z'); g.haccpQuotidien('2027-01-02T06:00:00.000Z'); assert.equal(m().length, 3, 'un seul bilan');
+});
+
+test('dates du Lac par mail : jour manqué rattrapé, mode réel, tout compté', () => {
+  const g = monterTour('reel', '2026-12-28T06:00:00.000Z'), lac = g.entrer('M2', '33333333'), m = () => g.mails.filter((x) => x.to === POUR);
+  g.haccpQuotidien('2026-12-28T06:00:00.000Z'); assert.equal(m().length, 1, 'le 27 a été manqué : le rappel part le 28');
+  assert.equal(m()[0].subject, 'Magasin Lac – inventaire total les 30 et 31 décembre : dans 2 jours'); assert.ok(!/mode ESSAI/.test(m()[0].htmlBody));
+  g.HACCP_HORLOGE = '2026-12-31T09:00:00.000Z';
+  ZONES.concat('INSSPA').forEach((z, i) => { compter(lac, z, z === 'INSSPA' ? { 100: 10 } : { [200 + i]: 10 }); g.majLigne_('LacComptages', 'id', g.lire_('LacComptages').pop().id, { fin: '2026-12-31T10:00:00.000Z' }); });
+  g.haccpQuotidien('2027-01-03T06:00:00.000Z'); assert.equal(m().length, 2, 'bilan rattrapé le 3');
+  assert.equal(m()[1].subject, 'Magasin Lac – bilan de l\'inventaire total des 30 et 31 décembre : 7 zones comptées sur 7');
+  assert.match(m()[1].htmlBody, /Inventaire physique/); assert.ok(!/En retard/.test(m()[1].htmlBody));
+  g.haccpQuotidien('2027-01-09T06:00:00.000Z'); assert.equal(m().length, 2);
+  const g2 = monterTour('', '2027-01-09T06:00:00.000Z'); g2.haccpQuotidien('2027-01-09T06:00:00.000Z');
+  assert.equal(g2.mails.filter((x) => x.to === POUR).length, 0, 'plus de 7 jours après : pas de bilan');
+});
+
+test('dates du Lac par mail : liste « Produits à compter », rappels 14 et 3 jours avant la limite, bilan le lendemain', () => {
+  const g = monterTour('', T1), lac = g.entrer('M2', '33333333'), m = () => g.mails.filter((x) => x.to === POUR);
+  const total = lac('lac_tour').total; assert.ok(total > 3);
+  g.haccpQuotidien('2027-03-16T06:00:00.000Z'); assert.equal(m().length, 0, 'J-15 : rien');
+  g.haccpQuotidien('2027-03-17T06:00:00.000Z'); assert.equal(m().length, 1);
+  assert.equal(m()[0].subject, '[ESSAI] Magasin Lac – produits à compter avant le 31 mars : reste ' + total + ' sur ' + total + ', dans 14 jours');
+  g.haccpQuotidien('2027-03-20T06:00:00.000Z'); assert.equal(m().length, 1);
+  g.haccpQuotidien('2027-03-28T06:00:00.000Z'); assert.equal(m().length, 2); assert.match(m()[1].subject, /dans 3 jours$/);
+  g.haccpQuotidien('2027-03-31T06:00:00.000Z'); assert.equal(m().length, 2, 'dernier jour : pas de mail');
+  g.haccpQuotidien('2027-04-01T06:00:00.000Z'); assert.equal(m().length, 3);
+  assert.equal(m()[2].subject, '[ESSAI] Magasin Lac – bilan des produits à compter avant le 31 mars : 0 compté sur ' + total + ', ' + total + ' en retard');
+  assert.match(m()[2].htmlBody, /T0 – Produit 0/, 'les produits non comptés sont nommés');
+  g.haccpQuotidien('2027-04-02T06:00:00.000Z'); assert.equal(m().length, 3);
+});
+
+test('dates du Lac par mail : liste finie = pas de rappel, Odoo en panne = bilan sans les noms, pas de rappel en août', () => {
+  const g = monterTour('', T1), lac = g.entrer('M2', '33333333'), m = () => g.mails.filter((x) => x.to === POUR);
+  lac('lac_tour');
+  g.lire_('LacTournant').forEach((x) => g.majLigne_('LacTournant', 'cle', x.cle, { date: '2027-01-05T10:00:00.000Z', q: 10, par: 'M2' }));
+  g.haccpQuotidien('2027-03-17T06:00:00.000Z'); g.haccpQuotidien('2027-03-28T06:00:00.000Z'); assert.equal(m().length, 0, 'liste finie : aucun rappel');
+  g.haccpQuotidien('2027-04-01T06:00:00.000Z'); assert.equal(m().length, 1); assert.match(m()[0].subject, /: \d+ comptés sur \d+$/); assert.ok(!/en retard/i.test(m()[0].subject + m()[0].htmlBody));
+  g.haccpQuotidien('2027-05-17T06:00:00.000Z'); assert.equal(m().length, 2, 'rappel de la 2e liste');
+  const execute = g.odoo.execute; g.odoo.execute = () => { throw new Error('panne'); };
+  assert.doesNotThrow(() => g.haccpQuotidien('2027-06-01T06:00:00.000Z')); assert.equal(m().length, 3, 'bilan de la 2e liste malgré la panne Odoo');
+  assert.match(m()[2].subject, /bilan des produits à compter avant le 31 mai/);
+  assert.ok(/en retard/.test(m()[2].subject) && !/Produit \d/.test(m()[2].htmlBody), 'sans les noms, Odoo ne répond pas');
+  g.odoo.execute = execute;
+  g.haccpQuotidien('2027-08-10T06:00:00.000Z'); assert.equal(m().length, 3, 'août : rien');
 });
 
 test('le fichier à coller dans Apps Script est à jour', () => {
