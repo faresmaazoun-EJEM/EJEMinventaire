@@ -934,6 +934,26 @@ test('évaluation des fournisseurs par année : 50/25/25, délais de l\'année, 
   assert.equal(r2.fournisseurs.find((f) => f.id === 40).score, 100, 'sans délais : (100×50 + 100×25) ÷ 75');
 });
 
+test('délais fournisseurs : un reste recommandé compte une seule fois, à sa première date prévue', () => {
+  const { g } = pret();
+  const L = (id, qte, recu, aLHeure, cree, derniere, plus) => ({ id, partner_id: [40, 'L'], product_id: [101, 'P'], order_id: [id, 'PO' + id], product_qty: qte, recu, ouvert: 0, aLHeure, create_date: cree + ' 09:00:00.123456', derniere, ...plus });
+  const calc = (...l) => { const r = g.resteUneFois_(l); return [r.reduce((s, x) => s + x.aLHeure, 0), r.reduce((s, x) => s + x.qteComptee, 0)]; };
+  assert.deepEqual(calc(L(1, 100, 40, 40, '2026-10-01', '2026-10-10'), L(2, 60, 0, 0, '2026-10-11', ''), L(3, 60, 60, 60, '2026-10-20', '2026-10-25')), [40, 100],
+    'reste de 60 recommandé deux fois : 100 commandés, 40 à l\'heure, le reste livré ensuite reste un retard');
+  assert.deepEqual(calc(L(1, 100, 40, 40, '2026-10-01', '2026-10-10'), L(2, 90, 90, 90, '2026-10-10', '2026-10-15')), [70, 130], 'reste 60 + 30 nouveaux : seuls les 30 nouveaux s\'ajoutent');
+  assert.deepEqual(calc(L(1, 100, 40, 40, '2026-10-01', '2026-10-10'), L(2, 90, 90, 90, '2026-10-05', '2026-10-15')), [130, 190], 'commandé avant la livraison incomplète : une vraie commande de plus');
+  assert.deepEqual(calc(L(1, 100, 40, 40, '2026-10-01', '2026-10-10', { ouvert: 60 }), L(2, 60, 60, 60, '2026-10-12', '2026-10-15')), [100, 160], 'reste encore attendu : pas abandonné');
+  assert.deepEqual(calc(L(1, 100, 40, 40, '2026-10-01', '2026-10-10'), L(2, 60, 60, 60, '2026-10-12', '2026-10-15', { product_id: [102, 'Q'] })), [100, 160], 'autre article');
+  assert.deepEqual(calc(L(1, 100, 40, 40, '2026-10-01', '2026-10-10')), [40, 100], 'reste jamais recommandé : compté en retard');
+  // dans l'évaluation : lignes et mouvements lus dans Odoo
+  Object.assign(g.odoo.moves[3], { purchase_line_id: [70, 'L'], date: '2026-12-12 10:00:00' });
+  const q = g.odoo.moves[3].quantity;
+  g.odoo.lignesAchat = [{ id: 69, partner_id: [40, 'L'], product_id: [101, 'P'], order_id: [8, 'PO122'], product_qty: q, date_planned: '2026-12-01 08:00:00', create_date: '2026-11-20 08:00:00', move_ids: [] },
+    { id: 70, partner_id: [40, 'L'], product_id: [101, 'P'], order_id: [9, 'PO123'], product_qty: q, date_planned: '2026-12-12 08:00:00', create_date: '2026-12-02 08:00:00', move_ids: [4] }];
+  const f = g.evaluationFournisseurs_(2026, '2026-12-20T12:00:00Z').fournisseurs.find((x) => x.id === 40);
+  assert.deepEqual([f.qOk, f.qTot, f.delai], [0, q, 0], 'livré après la première date : en retard, compté une fois');
+});
+
 test('KPI pour EJEM Qualité : route fermée sans clé, 4 indicateurs Achats de l\'année', () => {
   const { g, riadh } = pret();
   const appel = g.appel;

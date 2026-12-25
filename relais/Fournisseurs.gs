@@ -6,7 +6,8 @@
  * Score = réception 50 % + délais 25 % + attestation 25 % :
  *  - réception   : score moyen des fiches FOR-LOG-02 de l'année ;
  *  - délais      : quantité reçue au plus tard le jour prévu ÷ quantité commandée, sur les lignes de commande d'achat prévues dans
- *                  l'année (même règle que le taux Odoo, limitée à l'année). Le taux Odoo (12 mois glissants) est affiché pour information ;
+ *                  l'année. Un reste non livré puis recommandé compte UNE SEULE FOIS, à sa première date prévue (décision du 25/12/2026) :
+ *                  le taux Odoo (12 mois glissants), affiché pour information, le recompte à chaque nouvelle commande ;
  *  - attestation : (articles alimentaires certifiés + articles non alimentaires) ÷ articles livrés dans l'année = taux de conformité
  *                  au certificat sanitaire.
  * Malus NC : 5 points par alerte qualité de l'année de cause fournisseur (Défaut de fabrication, Erreur de conditionnement
@@ -107,23 +108,57 @@ function etatAttestations_(tids) {
   }).forEach(function (t) { if (E[t.id]) E[t.id].cert = true; });
   return E;
 }
-/** Lignes de commande d'achat prévues dans la période (jusqu'à aujourd'hui), avec la quantité reçue au plus tard le jour prévu. */
+/**
+ * Un reste non livré puis recommandé ne compte qu'une fois, à sa première date prévue. Même fournisseur, même article : la nouvelle commande
+ * créée à partir de la dernière livraison de l'ancienne reprend d'abord son reste (déjà compté, donc retiré), et ce qui arrive solde d'abord ce reste.
+ * Entrée : lignes avec recu, ouvert (encore attendu), derniere (jour de la dernière livraison) et aLHeure. Ajoute qteComptee et corrige aLHeure.
+ */
+function resteUneFois_(lignes) {
+  var G = {};
+  lignes.forEach(function (l) {
+    l.qteComptee = Number(l.product_qty);
+    if (!l.product_id || !l.create_date) return;
+    l.cree = jourTunis_(String(l.create_date).slice(0, 19));
+    l.reste = Math.max(0, l.qteComptee - l.recu - l.ouvert);
+    var k = m2o_(l.partner_id) + '-' + m2o_(l.product_id); (G[k] = G[k] || []).push(l);
+  });
+  Object.keys(G).forEach(function (k) {
+    var ls = G[k].sort(function (a, b) { return String(a.create_date) < String(b.create_date) ? -1 : String(a.create_date) > String(b.create_date) ? 1 : a.id - b.id; });
+    ls.forEach(function (l, i) {
+      var repris = 0;
+      ls.slice(0, i).forEach(function (p) {
+        if (p.repris || !p.reste || m2o_(p.order_id) === m2o_(l.order_id) || l.cree < (p.derniere || p.cree)) return;
+        p.repris = true; repris += p.reste;
+      });
+      repris = Math.min(repris, l.qteComptee);
+      l.qteComptee -= repris; l.aLHeure = Math.max(0, l.aLHeure - repris);
+    });
+  });
+  return lignes;
+}
+/** Lignes de commande d'achat prévues dans la période (jusqu'à aujourd'hui) : quantité comptée et quantité reçue au plus tard le jour prévu. */
 function delaisAnnee_(P, partenaires) {
   if (!partenaires.length) return [];
   var lignes = odoo_('purchase.order.line', 'search_read', [[['order_id.state', 'in', ['purchase', 'done']], ['partner_id', 'child_of', partenaires],
     ['date_planned', '>=', utcOdoo_(P.debut)], ['date_planned', '<', utcOdoo_(P.jusqua)], ['display_type', '=', false], ['product_qty', '>', 0],
-    ['product_id.type', '!=', 'service']]], { fields: ['partner_id', 'product_qty', 'date_planned', 'move_ids', 'order_id'] });
+    ['product_id.type', '!=', 'service']]], { fields: ['partner_id', 'product_qty', 'date_planned', 'move_ids', 'order_id', 'product_id', 'create_date'] });
   var mids = []; lignes.forEach(function (l) { mids = mids.concat(l.move_ids || []); });
   var M = {};
   parPaquets_(mids, 300, function (ids) {
-    return odoo_('stock.move', 'search_read', [[['id', 'in', ids], ['state', '=', 'done'], ['picking_code', '=', 'incoming']]], { fields: ['date', 'quantity'] });
+    return odoo_('stock.move', 'search_read', [[['id', 'in', ids], ['state', '!=', 'cancel'], ['picking_code', '=', 'incoming']]], { fields: ['date', 'quantity', 'product_uom_qty', 'state'] });
   }).forEach(function (m) { M[m.id] = m; });
   lignes.forEach(function (l) {
     var j = jourTunis_(l.date_planned), ok = 0;
-    (l.move_ids || []).forEach(function (id) { var m = M[id]; if (m && jourTunis_(m.date) <= j) ok += Number(m.quantity || 0); });
+    l.recu = 0; l.ouvert = 0; l.derniere = '';
+    (l.move_ids || []).forEach(function (id) {
+      var m = M[id]; if (!m) return;
+      if (m.state !== 'done') { l.ouvert += Number(m.product_uom_qty || 0); return; }
+      var d = jourTunis_(m.date), q = Number(m.quantity || 0);
+      l.recu += q; if (d > l.derniere) l.derniere = d; if (d <= j) ok += q;
+    });
     l.aLHeure = Math.min(ok, Number(l.product_qty));
   });
-  return lignes;
+  return resteUneFois_(lignes);
 }
 
 function evaluationFournisseurs_(annee, maintenant) {
@@ -156,7 +191,7 @@ function evaluationFournisseurs_(annee, maintenant) {
   try {
     var L = delaisAnnee_(P, com);
     S.charger(L.map(function (l) { return m2o_(l.partner_id); }));
-    L.forEach(function (l) { var f = F[S.de(m2o_(l.partner_id))]; if (!f) return; f.qOk += l.aLHeure; f.qTot += Number(l.product_qty); });
+    L.forEach(function (l) { var f = F[S.de(m2o_(l.partner_id))]; if (!f) return; f.qOk += l.aLHeure; f.qTot += l.qteComptee; });
     com.forEach(function (c) { var f = F[c]; f.delai = pct1_(f.qOk, f.qTot); });
   } catch (e) { erreurs.push('Délais de l\'année illisibles : ' + e.message); }
   try {
@@ -196,7 +231,7 @@ function evaluationFournisseurs_(annee, maintenant) {
 /** Admin : évaluation d'une année, gardée 30 min (forcer = recalculer). */
 function adminFournisseurs(cle, forcer, annee) {
   admin_(cle);
-  var P = anneeFournisseurs_(annee), cache = CacheService.getScriptCache(), k = 'eval_four_v2_' + P.annee, x = forcer ? null : cache.get(k);
+  var P = anneeFournisseurs_(annee), cache = CacheService.getScriptCache(), k = 'eval_four_v3_' + P.annee, x = forcer ? null : cache.get(k);
   if (x) return JSON.parse(x);
   var r = evaluationFournisseurs_(P.annee);
   try { cache.put(k, JSON.stringify(r), 1800); } catch (e) { /* trop gros pour le cache : sans cache */ }
