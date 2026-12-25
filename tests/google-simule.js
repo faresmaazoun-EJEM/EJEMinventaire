@@ -134,6 +134,7 @@ function odooFictif() {
     if (model === 'quality.alert' && method === 'search_count' && dom[0][0] === 'product_tmpl_id') { o.domSemblables = dom; if (o.pasAlertes) throw new Error('Accès refusé'); return o.ncSemblables || 0; }
     if (model === 'quality.alert' && method === 'search_count') return (o.alertesAnciennes || 0);
     if (model === 'product.template' && method === 'search_read') {
+      if (!dom.some((t) => t[0] === 'id' && t[1] === 'in')) { const seul = dom.find((t) => t[0] === 'id'); return Object.keys(o.produits).map(Number).filter((id) => (!seul || id === seul[2]) && o.produits[id].x_studio_article_alimentaire && (!dom.some((t) => t[0] === 'x_studio_attestation_sanitaire') || o.produits[id].x_studio_attestation_sanitaire)).map((id) => ({ id, ...o.produits[id] })); }
       const ids = (dom.find((t) => t[0] === 'id') || [])[2] || [], att = dom.some((t) => t[0] === 'x_studio_attestation_sanitaire');
       return ids.filter((id) => o.produits[id] && (!att || o.produits[id].x_studio_attestation_sanitaire))
         .map((id) => ({ id, x_studio_article_alimentaire: !!o.produits[id].x_studio_article_alimentaire }));
@@ -240,7 +241,7 @@ function google() {
     createFolder: (n) => { const nid = 'DIR' + Object.keys(dossiers).length; dossier(nid).nom = n; return dossiers[nid]; },
     createFile: (b) => { const fid = 'F' + Object.keys(fichiers).length; fichiers[fid] = b; b.dossier = id; return { getId: () => fid }; },
     setTrashed: (t) => { dossiers[id].corbeille = t; } });
-  const blob = (bytes, type, name) => { const b = { bytes, type, name, getBytes: () => Buffer.from(bytes), getAs: (t) => blob(bytes, t, name), setName: (n) => { b.name = n; return b; }, getName: () => b.name }; return b; };
+  const blob = (bytes, type, name) => { const b = { bytes, type, name, getBytes: () => Buffer.from(bytes), getDataAsString: () => Buffer.from(bytes).toString('utf8'), getAs: (t) => blob(bytes, t, name), setName: (n) => { b.name = n; return b; }, getName: () => b.name }; return b; };
   const ctx = {
     console, JSON, Math, Date, String, Number, Object, Array, parseFloat, parseInt, isNaN, isFinite, Error,
     SpreadsheetApp: { create: () => ss, openById: () => ss },
@@ -254,7 +255,7 @@ function google() {
     LockService: { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) },
     Utilities: {
       getUuid: () => crypto.randomUUID(), base64Encode: (b) => Buffer.from(b).toString('base64'), base64Decode: (s) => [...Buffer.from(s, 'base64')],
-      newBlob: blob, zip: (bs, nom) => blob(Buffer.from(JSON.stringify(bs.map((b) => b.getName()))), 'application/zip', nom), DigestAlgorithm: { SHA_256: 'sha256' }, computeDigest: (a, s) => crypto.createHash(a).update(s).digest(),
+      newBlob: blob, gzip: (b) => blob(require('zlib').gzipSync(Buffer.from(b.getBytes())), 'application/x-gzip'), ungzip: (b) => blob(require('zlib').gunzipSync(Buffer.from(b.getBytes()))), zip: (bs, nom) => blob(Buffer.from(JSON.stringify(bs.map((b) => b.getName()))), 'application/zip', nom), DigestAlgorithm: { SHA_256: 'sha256' }, computeDigest: (a, s) => crypto.createHash(a).update(s).digest(),
       formatDate: (d, tz, f) => f === 'XXX' ? '+01:00' : f === 'HHmm' ? new Date(d.getTime() + 3600000).toISOString().slice(11, 16).replace(':', '') : f === 'yyyy-MM-dd' ? new Date(d.getTime() + 3600000).toISOString().slice(0, 10) : f === 'yyyy-MM' ? d.toISOString().slice(0, 7) : f === 'yyyy' ? d.toISOString().slice(0, 4) : f === 'MM' ? d.toISOString().slice(5, 7) : f === 'u' ? String(d.getUTCDay() || 7) : f === 'dd/MM/yyyy' ? d.toISOString().slice(0, 10).split('-').reverse().join('/') : f === 'yyyyMMdd-HHmmss' ? d.toISOString().replace(/\D/g, '').slice(0, 14).replace(/^(\d{8})/, '$1-') + Math.random().toString().slice(2, 5) : d.toISOString().slice(0, 16)
     },
     MailApp: { sendEmail: (m) => mails.push(m) },
