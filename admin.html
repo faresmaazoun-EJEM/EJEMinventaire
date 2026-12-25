@@ -577,7 +577,7 @@ function afficherEvalFournisseurs() {
         '<td><b>' + pcF(f.score) + '</b></td><td>' + badgeF(f.classe) + '</td></tr>';
     }).join('') : '<tr><td colspan="9" class="aide">Aucun fournisseur n\'a livré au dépôt en ' + r.annee + '.</td></tr>') + '</tbody></table>' +
     '<p class="aide"><b>Règles de calcul</b> : période du 01/01 au 31/12 ; seuls les fournisseurs ayant livré au dépôt (réception d\'achat d\'articles en vente) apparaissent. ' +
-    'Fiches = moyenne des scores FOR-LOG-02 de l\'année. Délais = quantité reçue au plus tard le jour prévu ÷ quantité commandée (lignes prévues dans l\'année, même règle qu\'Odoo) ; le taux Odoo 12 mois glissants est affiché pour information. ' +
+    'Fiches = moyenne des scores FOR-LOG-02 de l\'année. Délais = quantité reçue au plus tard le jour prévu ÷ quantité commandée (lignes prévues dans l\'année) ; un reste non livré puis recommandé compte une seule fois, à sa première date prévue. Le taux Odoo 12 mois glissants, affiché pour information, le recompte à chaque commande. ' +
     'Attestation = (articles alimentaires certifiés + articles non alimentaires) ÷ articles livrés dans l\'année. Malus NC = 5 points par alerte qualité de l\'année de cause fournisseur (Défaut de fabrication, Erreur de conditionnement fournisseur), 20 au plus, retirés du score. Critère sans donnée : poids réparti sur les autres. A ≥ 80, B 60–79, C &lt; 60, dès 1 réception. ' +
     'KPI = réceptions des fournisseurs A ÷ réceptions des fournisseurs notés.</p>';
 }

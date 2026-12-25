@@ -30,7 +30,7 @@ function kpiAchats_(annee, maintenant) {
     .map(function (x) { return Number(x.score); });
   var ok = sc.filter(function (s) { return s >= SEUIL_RECEPTION_CONFORME; }).length;
   r.conformite = { v: pct1_(ok, sc.length), n: ok, t: sc.length };
-  // 3. Livraisons fournisseurs à l'heure : quantité reçue au plus tard le jour prévu ÷ quantité commandée, tous fournisseurs.
+  // 3. Livraisons fournisseurs à l'heure : quantité reçue au plus tard le jour prévu ÷ quantité commandée, tous fournisseurs ; un reste recommandé compte une fois (resteUneFois_).
   var qOk = 0, qTot = 0;
   if (ev) ev.fournisseurs.forEach(function (f) { qOk += f.qOk; qTot += f.qTot; });
   r.ponctualite = { v: pct1_(qOk, qTot), n: Math.round(qOk), t: Math.round(qTot) };
@@ -149,7 +149,7 @@ function kpiRh_() {
 /** Route « kpi_qualite » : résultat gardé 30 min. mois (« aaaa-MM ») : mois des photos HACCP, le mois en cours par défaut. */
 function kpiQualite_(q) {
   cleQualite_(q.cle);
-  var P = anneeFournisseurs_(q.annee), cache = CacheService.getScriptCache(), mois = /^\d{4}-\d{2}$/.test(q.mois || '') ? q.mois : moisCourant_(), k = 'kpi_qualite4_' + P.annee + '_' + mois, x = q.forcer ? null : cache.get(k);
+  var P = anneeFournisseurs_(q.annee), cache = CacheService.getScriptCache(), mois = /^\d{4}-\d{2}$/.test(q.mois || '') ? q.mois : moisCourant_(), k = 'kpi_qualite5_' + P.annee + '_' + mois, x = q.forcer ? null : cache.get(k);
   if (x) return JSON.parse(x);
   var r = { achats: kpiAchats_(P.annee) }; r.log = kpiLogistique_(P.annee, mois, r.achats.conformite); r.com = kpiCommercial_(P.annee); r.rh = kpiRh_();
   try { cache.put(k, JSON.stringify(r), 1800); } catch (e) { /* sans cache */ }
