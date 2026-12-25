@@ -35,7 +35,7 @@ function cartonsDe_(conds) {
 
 /** Articles et codes gardés sur le téléphone : {code: [article, unités, genre]}. Aucune quantité en stock. */
 function ss3Ref_() {
-  var conds = conditionnements_(), r = lacRef_([ss3_().id], conds);
+  var r = lacRef_([ss3_().id]), conds = r.conds;
   Object.keys(conds).forEach(function (k) { if (r.codes[k] && r.produits[conds[k].p]) r.codes[k] = [conds[k].p, conds[k].u, conds[k].g]; else if (r.produits[conds[k].p]) r.codes[k] = [conds[k].p, 0, 'autre']; });
   var ca = cartonsDe_(conds), cartons = {};
   Object.keys(ca).forEach(function (p) { if (r.produits[p]) cartons[p] = ca[p]; });

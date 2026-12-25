@@ -28,10 +28,15 @@ function cfg_() {
 }
 
 function rpc_(c, service, method, args) {
-  var res = UrlFetchApp.fetch(c.url + '/jsonrpc', {
-    method: 'post', contentType: 'application/json', muteHttpExceptions: true,
-    payload: JSON.stringify({ jsonrpc: '2.0', method: 'call', id: 1, params: { service: service, method: method, args: args } })
-  });
+  var q = requete_(c, service, method, args), url = q.url;
+  delete q.url;
+  return reponse_(UrlFetchApp.fetch(url, q));
+}
+function requete_(c, service, method, args) {
+  return { url: c.url + '/jsonrpc', method: 'post', contentType: 'application/json', muteHttpExceptions: true,
+    payload: JSON.stringify({ jsonrpc: '2.0', method: 'call', id: 1, params: { service: service, method: method, args: args } }) };
+}
+function reponse_(res) {
   var body = JSON.parse(res.getContentText());
   if (body.error) {
     var d = body.error.data || {}, e = new Error('Odoo : ' + (d.message || body.error.message));
@@ -74,39 +79,67 @@ function odoo_(model, method, args, kwargs) {
   }
   var c = cfg_(), appel = function () { return rpc_(c, 'object', 'execute_kw', [c.db, uid_(c), c.key, model, method, args, kwargs]); };
   try { return appel(); } catch (e) {
-    // Identifiant gardé mais refusé par Odoo : rien n'a été fait côté Odoo. On refait une vraie connexion, puis l'appel repart une seule fois.
-    // Deux réponses d'Odoo veulent dire cela : « Access Denied » (clé expirée, compte désactivé) et, si le compte de l'identifiant n'existe plus,
-    // « Record does not exist… res.users(<identifiant>,) » (vu sur le vrai Odoo le 23/12/2026). Toute autre erreur remonte telle quelle, sans être rejouée.
-    var perdu = e.absent && String(e.message).indexOf('res.users(' + MEMO_.uid + ',') >= 0;
-    if (!(e.refus || perdu) || !MEMO_.uidGarde) throw e;
+    if (!uidPerdu_(e)) throw e;
     oublierUid_();
     return appel();
   }
 }
+/** L'identifiant gardé est-il refusé par Odoo ? */
+function uidPerdu_(e) {
+  // Identifiant gardé mais refusé par Odoo : rien n'a été fait côté Odoo. On refait une vraie connexion, puis l'appel repart une seule fois.
+  // Deux réponses d'Odoo veulent dire cela : « Access Denied » (clé expirée, compte désactivé) et, si le compte de l'identifiant n'existe plus,
+  // « Record does not exist… res.users(<identifiant>,) » (vu sur le vrai Odoo le 23/12/2026). Toute autre erreur remonte telle quelle, sans être rejouée.
+  var perdu = e.absent && String(e.message).indexOf('res.users(' + MEMO_.uid + ',') >= 0;
+  return (e.refus || perdu) && MEMO_.uidGarde;
+}
+
+/**
+ * Plusieurs LECTURES Odoo en même temps : l'attente est celle de la plus longue, et non leur somme.
+ * demandes = [[modèle, méthode, args, kwargs] | null]. Renvoie dans le même ordre {r: réponse} ou {e: erreur}, à ouvrir avec lu_() :
+ * chaque erreur ressort là où sa réponse sert. null (rien à demander) = {r: []}.
+ */
+function odooLot_(demandes) {
+  demandes.forEach(function (d) { if (d && LECTURE.indexOf(d[1]) < 0) throw new Error('Opération Odoo interdite dans un lot : ' + d[0] + '.' + d[1]); });
+  var vrais = demandes.filter(Boolean), c = vrais.length ? cfg_() : null;
+  var lancer = function () {
+    var res = UrlFetchApp.fetchAll(vrais.map(function (d) { return requete_(c, 'object', 'execute_kw', [c.db, uid_(c), c.key, d[0], d[1], d[2], d[3] || {}]); }));
+    return res.map(function (x) { try { return { r: reponse_(x) }; } catch (e) { return { e: e }; } });
+  };
+  var l = vrais.length ? lancer() : [];
+  if (l.some(function (x) { return x.e && uidPerdu_(x.e); })) { oublierUid_(); l = lancer(); }   // que des lectures : tout le lot peut repartir
+  return demandes.map(function (d) { return d ? l.shift() : { r: [] }; });
+}
+function lu_(x) { if (x.e) throw x.e; return x.r; }
 
 function m2o_(v) { return Array.isArray(v) ? v[0] : (v || null); }
 
 /** Palettes occupées par emplacement (champ Studio de la fiche emplacement). */
-function occupationOdoo_() {
-  var r = {};
-  odoo_('stock.location', 'read', [EMPLACEMENTS.map(function (z) { return z.id; })], { fields: ['x_studio_palettes_occupees'] })
-    .forEach(function (l) { r[l.id] = Number(l.x_studio_palettes_occupees || 0); });
-  return r;
-}
+function demOccupation_() { return ['stock.location', 'read', [EMPLACEMENTS.map(function (z) { return z.id; })], { fields: ['x_studio_palettes_occupees'] }]; }
+function occupation_(lus) { var r = {}; lus.forEach(function (l) { r[l.id] = Number(l.x_studio_palettes_occupees || 0); }); return r; }
+function occupationOdoo_() { return occupation_(lu_(odooLot_([demOccupation_()])[0])); }
 
 /**
  * Conditionnements Odoo (product.uom) avec code-barres : {code: {p: id article, u: unités, k: 'palette'|'carton'}}.
  * Le genre vient du nom de l'unité (« palette 48000 » = palette ; « carton 1000 », « sac 100 », « fardeau 500 » = carton).
  */
 function conditionnements_(pids) {
+  var lignes = lu_(odooLot_([demCodes_(pids)])[0]);
+  return conditionnementsDe_(lignes, lu_(odooLot_([demUnites_(lignes.map(function (x) { return m2o_(x.uom_id); }))])[0]));
+}
+function demCodes_(pids) {
   var dom = [['barcode', '!=', false]];
   if (pids) dom.push(['product_id', 'in', pids]);
-  var lignes = odoo_('product.uom', 'search_read', [dom], { fields: ['barcode', 'product_id', 'uom_id'] });
-  var uomIds = {}; lignes.forEach(function (x) { uomIds[m2o_(x.uom_id)] = true; });
-  var uoms = {};
-  if (Object.keys(uomIds).length) odoo_('uom.uom', 'read', [Object.keys(uomIds).map(Number)], { fields: ['factor', 'name'] })
-    .forEach(function (u) { uoms[u.id] = u; });
-  var r = {};
+  return ['product.uom', 'search_read', [dom], { fields: ['barcode', 'product_id', 'uom_id'] }];
+}
+/** Unités Odoo (taille et nom), sans doublon ; null s'il n'y en a aucune. */
+function demUnites_(ids) {
+  var u = {}; ids.forEach(function (id) { if (id) u[id] = true; });
+  ids = Object.keys(u).map(Number);
+  return ids.length ? ['uom.uom', 'read', [ids], { fields: ['factor', 'name'] }] : null;
+}
+function conditionnementsDe_(lignes, unites) {
+  var uoms = {}, r = {};
+  unites.forEach(function (u) { uoms[u.id] = u; });
   lignes.forEach(function (x) {
     var u = uoms[m2o_(x.uom_id)] || {}, nom = String(u.name || (Array.isArray(x.uom_id) ? x.uom_id[1] : '') || '');
     r[x.barcode] = { p: m2o_(x.product_id), u: Number(u.factor || 0), k: /^\s*palette/i.test(nom) ? 'palette' : 'carton',
@@ -125,30 +158,34 @@ function conditionnements_(pids) {
  *  ailleurs   : {id: 'SS2'} où Odoo range les articles qui ne sont pas ici
  *  attendusDetail : pour le récap, avec quantités et lignes de stock
  */
-function referentielOdoo_(locId, unite) {
+function referentielOdoo_(locId, unite, plus) {
   unite = unite || 'palette';
-  var tous = conditionnements_(), codes = {}, autres = {}, ids = {}, taille = {};
+  // plus : autres lectures à faire en même temps ; chaque demande y est remplacée par sa réponse.
+  plus = plus || [];
+  var lot = odooLot_([demCodes_(), ['stock.quant', 'search_read',
+    [[['location_id', 'in', Object.keys(ZONES_ODOO).map(Number)], ['quantity', '!=', 0]]],
+    { fields: ['product_id', 'location_id', 'quantity'], order: 'quantity desc' }]].concat(plus));
+  var lignes = lu_(lot[0]), quants = lu_(lot[1]), ids = {};
+  plus.forEach(function (d, i) { plus[i] = lot[i + 2]; });
+  lignes.concat(quants).forEach(function (x) { ids[m2o_(x.product_id)] = true; });
+  lot = odooLot_([demUnites_(lignes.map(function (x) { return m2o_(x.uom_id); })),
+    ['product.product', 'read', [Object.keys(ids).map(Number)],
+      { fields: ['default_code', 'name', 'barcode', 'x_studio_unites_par_palette', 'x_studio_pcb'], context: { active_test: false } }]]);
+  var tous = conditionnementsDe_(lignes, lu_(lot[0])), articles = lu_(lot[1]), codes = {}, autres = {}, taille = {};
   Object.keys(tous).forEach(function (k) {
-    var x = tous[k]; ids[x.p] = true;
+    var x = tous[k];
     if (x.k === unite) { codes[k] = { p: x.p, u: x.u }; if (!taille[x.p] || x.u > taille[x.p]) taille[x.p] = x.u; }
     else autres[k] = { p: x.p, u: x.u, k: x.k };
   });
 
   if (unite === 'unite') { var ca = cartonsDe_(tous); Object.keys(ca).forEach(function (p) { if (ca[p].length === 1) taille[p] = ca[p][0]; }); }
 
-  var quants = odoo_('stock.quant', 'search_read',
-    [[['location_id', 'in', Object.keys(ZONES_ODOO).map(Number)], ['quantity', '!=', 0]]],
-    { fields: ['product_id', 'location_id', 'quantity'], order: 'quantity desc' });
-  quants.forEach(function (q) { ids[m2o_(q.product_id)] = true; });
-
   var produits = {}, cartons = {};
-  odoo_('product.product', 'read', [Object.keys(ids).map(Number)],
-    { fields: ['default_code', 'name', 'barcode', 'x_studio_unites_par_palette', 'x_studio_pcb'], context: { active_test: false } })
-    .forEach(function (p) {
-      var upp = unite === 'unite' ? (taille[p.id] || 0) : unite === 'carton' ? (Number(p.x_studio_pcb || 0) || taille[p.id] || 0) : Number(p.x_studio_unites_par_palette || 0);
-      produits[p.id] = { ref: p.default_code || '', nom: p.name || '', upp: upp };
-      if (p.barcode) cartons[p.barcode] = p.id;
-    });
+  articles.forEach(function (p) {
+    var upp = unite === 'unite' ? (taille[p.id] || 0) : unite === 'carton' ? (Number(p.x_studio_pcb || 0) || taille[p.id] || 0) : Number(p.x_studio_unites_par_palette || 0);
+    produits[p.id] = { ref: p.default_code || '', nom: p.name || '', upp: upp };
+    if (p.barcode) cartons[p.barcode] = p.id;
+  });
 
   var detail = {}, ailleurs = {};
   quants.forEach(function (q) {
@@ -166,13 +203,15 @@ function referentielOdoo_(locId, unite) {
 }
 
 /** Articles avec une entrée ou une sortie validée dans l'emplacement depuis le début du comptage. */
-function mouvementsOdoo_(locId, debutIso) {
+function demMouvements_(locId, debutIso) {
   var d = new Date(debutIso).toISOString().replace('T', ' ').slice(0, 19); // Odoo stocke en UTC
-  var vus = {};
-  odoo_('stock.move.line', 'search_read',
+  return ['stock.move.line', 'search_read',
     [[['state', '=', 'done'], ['date', '>=', d], '|', ['location_id', '=', locId], ['location_dest_id', '=', locId]]],
-    { fields: ['product_id'] })
-    .forEach(function (l) { vus[m2o_(l.product_id)] = true; });
+    { fields: ['product_id'] }];
+}
+function articlesBouges_(lignes) {
+  var vus = {};
+  lignes.forEach(function (l) { vus[m2o_(l.product_id)] = true; });
   return Object.keys(vus).map(Number);
 }
 

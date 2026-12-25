@@ -158,11 +158,15 @@ function connexion_(q) {
 }
 
 function session_(jeton) {
-  var s = jeton && trouver_('Sessions', 'jeton', jeton);
-  if (!s || new Date(s.expire) < new Date()) throw new Error('SESSION');
-  var m = trouver_('Magasiniers', 'id', s.magasinier_id);
-  if (!m || m.actif === 'non') throw new Error('SESSION');
-  return m;
+  if (!/^[\w-]{20,60}$/.test(String(jeton || ''))) throw new Error('SESSION');
+  var x = garde_('Sessions', 'session_' + jeton, function () {
+    var s = trouver_('Sessions', 'jeton', jeton), m = s && trouver_('Magasiniers', 'id', s.magasinier_id);
+    if (!m || m.actif === 'non') return null;
+    delete m.sel; delete m.pin_hash;   // le code PIN, même brouillé, ne va pas dans la mémoire partagée
+    return { expire: s.expire, m: m };
+  });
+  if (!x || new Date(x.expire) < new Date()) throw new Error('SESSION');
+  return x.m;
 }
 
 /* ===================== Emplacements, zones et inventaires ===================== */
@@ -257,8 +261,9 @@ function demarrer_(m, q) {
     }
   } finally { verrou.releaseLock(); }
   if (enUnites_(z)) return ss3Vue_(inv, part);
-  var ref = referentielOdoo_(z.id, z.unite), memo = z.rangeParZone ? memoireZones_(z.id) : {};
-  var att = attendus_(inv, z, ref, memo);
+  var occ = z.unite === 'palette' && (inv.type || 'total') === 'total' ? demOccupation_() : null, plus = [occ];
+  var ref = referentielOdoo_(z.id, z.unite, plus), memo = z.rangeParZone ? memoireZones_(z.id) : {};
+  var att = attendus_(inv, z, ref, memo, plus[0]);
   if (!Number(inv.attendu)) majLigne_('Inventaires', 'id', inv.id, { attendu: att.total });
   return { inventaire: { id: inv.id, emplacement: z, zone: zone, part_id: part.id, debut: part.debut, mode: inv.mode, type: inv.type || 'total',
       unite: z.unite, attendu: att.total, attenduZone: att.parZone[zone] || null, zones: etatZones_(inv, m),
@@ -271,10 +276,10 @@ function demarrer_(m, q) {
  * Attendus d'un inventaire. Palettes : champ « palettes occupées » d'Odoo (total) ; cartons (SS3) : stock Odoo ÷ taille
  * du carton, avec un attendu approximatif par zone grâce à la mémoire des zones.
  */
-function attendus_(inv, z, ref, memo) {
+function attendus_(inv, z, ref, memo, occ) {
   var parZone = {}, total = 0, zs = JSON.parse(inv.zones || '[]');
   if (z.unite === 'palette') {
-    if ((inv.type || 'total') === 'total') { try { total = occupationOdoo_()[z.id] || 0; } catch (e) { total = 0; } }
+    if ((inv.type || 'total') === 'total') { try { total = occupation_(lu_(occ))[z.id] || 0; } catch (e) { total = 0; } }
     return { total: total, parZone: parZone };
   }
   ref.attendusDetail.forEach(function (a) {
@@ -362,14 +367,14 @@ function recapInventaire_(m, q) {
  * place dans les zones comptées (comptage par zone de SS3).
  */
 function calculRecap_(inv) {
-  var z = emplacement_(inv.emplacement_id), ref = referentielOdoo_(z.id, z.unite);
+  var z = emplacement_(inv.emplacement_id), plus = [demMouvements_(z.id, inv.debut)], ref = referentielOdoo_(z.id, z.unite, plus);
   var comptes2 = JSON.parse(inv.comptes2 || '{}'), comptes = fusion2e_(comptesInventaire_(inv), comptes2);
   var attendus = ref.attendusDetail;
   if ((inv.type || 'total') === 'zone') {
     var memo = memoireZones_(z.id), zs = JSON.parse(inv.zones || '[]');
     attendus = attendus.filter(function (a) { return zs.indexOf(memo[a.pid]) >= 0 || comptes[a.pid]; });
   }
-  var r = recap_(attendus, comptes, ref.produits, ref.ailleurs, mouvementsOdoo_(z.id, inv.debut));
+  var r = recap_(attendus, comptes, ref.produits, ref.ailleurs, articlesBouges_(lu_(plus[0])));
   r.attendu = Number(inv.attendu || 0); r.unite = z.unite; r.aFaire = aFaire_(r.aRecompter, comptes2);
   r.produits = {}; Object.keys(ref.produits || {}).forEach(function (k) { r.produits[k] = ref.produits[k]; });
   attendus.forEach(function (a) { if (!r.produits[a.pid]) r.produits[a.pid] = { ref: a.ref, nom: a.nom }; });
@@ -606,11 +611,54 @@ function pinAdminChanger_(ancien, nouveau) {
  * Mémoire d'un seul appel : le classeur est ouvert une fois et chaque onglet lu une fois (l'accueil relisait « Reglages » 75 fois).
  * Toute écriture oublie l'onglet écrit ; prendre le verrou oublie tout, pour décider sur des données fraîches.
  */
-function memoNeuf_() { return { ss: null, f: {}, d: {}, cfg: null, uid: null, uidGarde: false }; }   // cfg, uid : réglages et identifiant Odoo (Odoo.gs)
+function memoNeuf_() { return { ss: null, f: {}, d: {}, cfg: null, uid: null, uidGarde: false, verrou: null, n: 0 }; }   // cfg, uid : réglages et identifiant Odoo (Odoo.gs)
 var MEMO_ = memoNeuf_();
 function oublier_(nom) { if (nom) delete MEMO_.d[nom]; else MEMO_.d = {}; }
-function verrou_() { var v = LockService.getScriptLock(); v.waitLock(20000); oublier_(); return v; }
-function valeurs_(nom) { return MEMO_.d[nom] || (MEMO_.d[nom] = feuille_(nom).getDataRange().getValues()); }
+/**
+ * Verrou du relais, compté : ajouter_ et les autres le prennent aussi, parfois dans une section déjà verrouillée. Google ne compte pas :
+ * le premier releaseLock() le rend, et un autre téléphone passait au milieu de demarrer_. Seul le dernier le rend vraiment,
+ * après avoir envoyé les écritures en attente (sinon le suivant lit la feuille d'avant).
+ */
+function verrou_() {
+  if (!MEMO_.n) { var v = LockService.getScriptLock(); v.waitLock(20000); MEMO_.verrou = v; oublier_(); }
+  MEMO_.n++;
+  return { releaseLock: function () {
+    if (--MEMO_.n) return;
+    try { SpreadsheetApp.flush(); } finally { MEMO_.verrou.releaseLock(); }
+  } };
+}
+
+/*
+ * Gardé d'un appel à l'autre (10 min) : la connexion du téléphone et l'onglet « Reglages », relus avant à chaque action.
+ * Chaque écriture change la version de l'onglet : tout ce qui a été gardé avant ne sert plus, donc un réglage, un départ ou un code changé
+ * dans l'admin compte tout de suite. Seule une cellule changée À LA MAIN dans la feuille peut attendre 10 min.
+ */
+var GARDE_S = 600, GARDES = { Reglages: 'Reglages', Sessions: 'Sessions', Magasiniers: 'Sessions' };   // onglet écrit : version à changer
+function garde_(quoi, cle, lire) {
+  var c = CacheService.getScriptCache(), kv = 'version_' + quoi, ver = null;
+  try {
+    var x = c.getAll([kv, cle]);
+    ver = x[kv];
+    if (ver && x[cle]) { var g = JSON.parse(x[cle]); if (g.v === ver) return g.d; }
+    if (!ver) { ver = Utilities.getUuid(); c.put(kv, ver, 21600); }
+  } catch (e) { ver = null; }
+  // La version est lue AVANT la feuille : si quelqu'un écrit entre les deux, ce qui est gardé ici est déjà périmé.
+  var d = lire();
+  if (ver && d) { try { c.put(cle, JSON.stringify({ v: ver, d: d }), GARDE_S); } catch (e) { /* trop gros : relu la prochaine fois */ } }
+  return d;
+}
+/** Après une écriture : l'onglet est à relire, dans cet appel et dans les suivants. */
+function ecrit_(nom) {
+  oublier_(nom);
+  if (!GARDES[nom]) return;
+  SpreadsheetApp.flush();
+  try { CacheService.getScriptCache().put('version_' + GARDES[nom], Utilities.getUuid(), 21600); } catch (e) { /* au pire, périmé dans 10 min */ }
+}
+
+function valeurs_(nom) {
+  var lire = function () { return feuille_(nom).getDataRange().getValues(); };
+  return MEMO_.d[nom] || (MEMO_.d[nom] = nom === 'Reglages' ? garde_('Reglages', 'onglet_Reglages', function () { return lire().map(function (l) { return l.map(String); }); }) : lire());
+}
 function feuille_(nom) {
   if (MEMO_.f[nom]) return MEMO_.f[nom];
   var ss = MEMO_.ss || (MEMO_.ss = SpreadsheetApp.openById(PropertiesService.getScriptProperties().getProperty('SHEET_ID'))), f = ss.getSheetByName(nom);
@@ -632,13 +680,20 @@ function trouver_(nom, col, val) { return lire_(nom).filter(function (o) { retur
 function ajouter_(nom, o) {
   var f = feuille_(nom), v = verrou_();
   try {
-    var t = (f.getDataRange().getValues()[0] || []).map(String);
+    var t = f.getRange(1, 1, 1, f.getLastColumn()).getValues()[0].map(String);
     ONGLETS[nom].forEach(function (k) { if (t.indexOf(k) < 0) { t.push(k); f.getRange(1, t.length).setNumberFormat('@').setValue(k); } });
     var r = f.getLastRow() + 1;
     f.getRange(r, 1, 1, t.length).setNumberFormat('@').setValues([t.map(function (k) { return o[k] === undefined ? '' : String(o[k]); })]);
-  } finally { oublier_(nom); v.releaseLock(); }
+  } finally { ecrit_(nom); v.releaseLock(); }
 }
+/** Dans ces onglets une ligne peut être supprimée : sans verrou, l'écriture tomberait sur la ligne d'à côté. */
+var LIGNES_SUPPRIMEES = ['Parts', 'Receptions', 'Sessions'];
 function majLigne_(nom, col, val, champs) {
+  if (LIGNES_SUPPRIMEES.indexOf(nom) < 0) return majLigneNue_(nom, col, val, champs);
+  var v = verrou_();
+  try { return majLigneNue_(nom, col, val, champs); } finally { v.releaseLock(); }
+}
+function majLigneNue_(nom, col, val, champs) {
   oublier_(nom);   // relu juste avant d'écrire, puis oublié : le prochain lecteur voit l'écriture
   var f = feuille_(nom), d = f.getDataRange().getValues(), t = d[0].map(String), ic = t.indexOf(col);
   for (var i = 1; i < d.length; i++) if (String(d[i][ic]) === String(val)) {
@@ -650,11 +705,13 @@ function majLigne_(nom, col, val, champs) {
     // Une écriture par suite de colonnes voisines (avant : une par cellule, 15 pour finir un inventaire).
     // Seules les cellules modifiées sont écrites : une autre écriture faite au même moment sur la même ligne n'est pas effacée.
     var cols = Object.keys(parCol).map(Number).sort(function (a, b) { return a - b; });
-    for (var a = 0; a < cols.length; a = b + 1) {
-      var b = a;
-      while (b + 1 < cols.length && cols[b + 1] === cols[b] + 1) b++;
-      f.getRange(i + 1, cols[a] + 1, 1, b - a + 1).setNumberFormat('@').setValues([cols.slice(a, b + 1).map(function (c) { return parCol[c]; })]);
-    }
+    try {
+      for (var a = 0; a < cols.length; a = b + 1) {
+        var b = a;
+        while (b + 1 < cols.length && cols[b + 1] === cols[b] + 1) b++;
+        f.getRange(i + 1, cols[a] + 1, 1, b - a + 1).setNumberFormat('@').setValues([cols.slice(a, b + 1).map(function (c) { return parCol[c]; })]);
+      }
+    } finally { ecrit_(nom); }
     return true;
   }
   return false;
@@ -672,7 +729,7 @@ function purgerSessions_() {
       if (new Date(String(d[i][ie])).getTime() < now) { f.deleteRow(i + 1); n++; }
     }
     return n;
-  } finally { oublier_('Sessions'); v.releaseLock(); }
+  } finally { ecrit_('Sessions'); v.releaseLock(); }
 }
 
 /** Ajoute ou met à jour beaucoup de lignes en une seule écriture (630 articles au SS3 : une écriture par article dépasserait le temps permis). */
@@ -688,7 +745,7 @@ function majLot_(nom, col, objets) {
       t.forEach(function (k, j) { if (o[k] !== undefined) d[r][j] = String(o[k]); });
     });
     f.getRange(2, 1, d.length - 1, t.length).setNumberFormat('@').setValues(d.slice(1).map(function (l) { return t.map(function (k, j) { return l[j] === undefined ? '' : String(l[j]); }); }));
-  } finally { oublier_(nom); v.releaseLock(); }
+  } finally { ecrit_(nom); v.releaseLock(); }
 }
 
 /** Supprime la ligne dont la colonne col vaut val (première trouvée). */
@@ -698,7 +755,7 @@ function supprimerLigne_(nom, col, val) {
     var d = f.getDataRange().getValues(), ic = d[0].map(String).indexOf(col);
     for (var i = 1; i < d.length; i++) if (String(d[i][ic]) === String(val)) { f.deleteRow(i + 1); return true; }
     return false;
-  } finally { oublier_(nom); v.releaseLock(); }
+  } finally { ecrit_(nom); v.releaseLock(); }
 }
 
 function norm_(e) { return String(e || '').trim().toLowerCase(); }
@@ -1125,10 +1182,15 @@ function cfg_() {
 }
 
 function rpc_(c, service, method, args) {
-  var res = UrlFetchApp.fetch(c.url + '/jsonrpc', {
-    method: 'post', contentType: 'application/json', muteHttpExceptions: true,
-    payload: JSON.stringify({ jsonrpc: '2.0', method: 'call', id: 1, params: { service: service, method: method, args: args } })
-  });
+  var q = requete_(c, service, method, args), url = q.url;
+  delete q.url;
+  return reponse_(UrlFetchApp.fetch(url, q));
+}
+function requete_(c, service, method, args) {
+  return { url: c.url + '/jsonrpc', method: 'post', contentType: 'application/json', muteHttpExceptions: true,
+    payload: JSON.stringify({ jsonrpc: '2.0', method: 'call', id: 1, params: { service: service, method: method, args: args } }) };
+}
+function reponse_(res) {
   var body = JSON.parse(res.getContentText());
   if (body.error) {
     var d = body.error.data || {}, e = new Error('Odoo : ' + (d.message || body.error.message));
@@ -1171,39 +1233,67 @@ function odoo_(model, method, args, kwargs) {
   }
   var c = cfg_(), appel = function () { return rpc_(c, 'object', 'execute_kw', [c.db, uid_(c), c.key, model, method, args, kwargs]); };
   try { return appel(); } catch (e) {
-    // Identifiant gardé mais refusé par Odoo : rien n'a été fait côté Odoo. On refait une vraie connexion, puis l'appel repart une seule fois.
-    // Deux réponses d'Odoo veulent dire cela : « Access Denied » (clé expirée, compte désactivé) et, si le compte de l'identifiant n'existe plus,
-    // « Record does not exist… res.users(<identifiant>,) » (vu sur le vrai Odoo le 23/12/2026). Toute autre erreur remonte telle quelle, sans être rejouée.
-    var perdu = e.absent && String(e.message).indexOf('res.users(' + MEMO_.uid + ',') >= 0;
-    if (!(e.refus || perdu) || !MEMO_.uidGarde) throw e;
+    if (!uidPerdu_(e)) throw e;
     oublierUid_();
     return appel();
   }
 }
+/** L'identifiant gardé est-il refusé par Odoo ? */
+function uidPerdu_(e) {
+  // Identifiant gardé mais refusé par Odoo : rien n'a été fait côté Odoo. On refait une vraie connexion, puis l'appel repart une seule fois.
+  // Deux réponses d'Odoo veulent dire cela : « Access Denied » (clé expirée, compte désactivé) et, si le compte de l'identifiant n'existe plus,
+  // « Record does not exist… res.users(<identifiant>,) » (vu sur le vrai Odoo le 23/12/2026). Toute autre erreur remonte telle quelle, sans être rejouée.
+  var perdu = e.absent && String(e.message).indexOf('res.users(' + MEMO_.uid + ',') >= 0;
+  return (e.refus || perdu) && MEMO_.uidGarde;
+}
+
+/**
+ * Plusieurs LECTURES Odoo en même temps : l'attente est celle de la plus longue, et non leur somme.
+ * demandes = [[modèle, méthode, args, kwargs] | null]. Renvoie dans le même ordre {r: réponse} ou {e: erreur}, à ouvrir avec lu_() :
+ * chaque erreur ressort là où sa réponse sert. null (rien à demander) = {r: []}.
+ */
+function odooLot_(demandes) {
+  demandes.forEach(function (d) { if (d && LECTURE.indexOf(d[1]) < 0) throw new Error('Opération Odoo interdite dans un lot : ' + d[0] + '.' + d[1]); });
+  var vrais = demandes.filter(Boolean), c = vrais.length ? cfg_() : null;
+  var lancer = function () {
+    var res = UrlFetchApp.fetchAll(vrais.map(function (d) { return requete_(c, 'object', 'execute_kw', [c.db, uid_(c), c.key, d[0], d[1], d[2], d[3] || {}]); }));
+    return res.map(function (x) { try { return { r: reponse_(x) }; } catch (e) { return { e: e }; } });
+  };
+  var l = vrais.length ? lancer() : [];
+  if (l.some(function (x) { return x.e && uidPerdu_(x.e); })) { oublierUid_(); l = lancer(); }   // que des lectures : tout le lot peut repartir
+  return demandes.map(function (d) { return d ? l.shift() : { r: [] }; });
+}
+function lu_(x) { if (x.e) throw x.e; return x.r; }
 
 function m2o_(v) { return Array.isArray(v) ? v[0] : (v || null); }
 
 /** Palettes occupées par emplacement (champ Studio de la fiche emplacement). */
-function occupationOdoo_() {
-  var r = {};
-  odoo_('stock.location', 'read', [EMPLACEMENTS.map(function (z) { return z.id; })], { fields: ['x_studio_palettes_occupees'] })
-    .forEach(function (l) { r[l.id] = Number(l.x_studio_palettes_occupees || 0); });
-  return r;
-}
+function demOccupation_() { return ['stock.location', 'read', [EMPLACEMENTS.map(function (z) { return z.id; })], { fields: ['x_studio_palettes_occupees'] }]; }
+function occupation_(lus) { var r = {}; lus.forEach(function (l) { r[l.id] = Number(l.x_studio_palettes_occupees || 0); }); return r; }
+function occupationOdoo_() { return occupation_(lu_(odooLot_([demOccupation_()])[0])); }
 
 /**
  * Conditionnements Odoo (product.uom) avec code-barres : {code: {p: id article, u: unités, k: 'palette'|'carton'}}.
  * Le genre vient du nom de l'unité (« palette 48000 » = palette ; « carton 1000 », « sac 100 », « fardeau 500 » = carton).
  */
 function conditionnements_(pids) {
+  var lignes = lu_(odooLot_([demCodes_(pids)])[0]);
+  return conditionnementsDe_(lignes, lu_(odooLot_([demUnites_(lignes.map(function (x) { return m2o_(x.uom_id); }))])[0]));
+}
+function demCodes_(pids) {
   var dom = [['barcode', '!=', false]];
   if (pids) dom.push(['product_id', 'in', pids]);
-  var lignes = odoo_('product.uom', 'search_read', [dom], { fields: ['barcode', 'product_id', 'uom_id'] });
-  var uomIds = {}; lignes.forEach(function (x) { uomIds[m2o_(x.uom_id)] = true; });
-  var uoms = {};
-  if (Object.keys(uomIds).length) odoo_('uom.uom', 'read', [Object.keys(uomIds).map(Number)], { fields: ['factor', 'name'] })
-    .forEach(function (u) { uoms[u.id] = u; });
-  var r = {};
+  return ['product.uom', 'search_read', [dom], { fields: ['barcode', 'product_id', 'uom_id'] }];
+}
+/** Unités Odoo (taille et nom), sans doublon ; null s'il n'y en a aucune. */
+function demUnites_(ids) {
+  var u = {}; ids.forEach(function (id) { if (id) u[id] = true; });
+  ids = Object.keys(u).map(Number);
+  return ids.length ? ['uom.uom', 'read', [ids], { fields: ['factor', 'name'] }] : null;
+}
+function conditionnementsDe_(lignes, unites) {
+  var uoms = {}, r = {};
+  unites.forEach(function (u) { uoms[u.id] = u; });
   lignes.forEach(function (x) {
     var u = uoms[m2o_(x.uom_id)] || {}, nom = String(u.name || (Array.isArray(x.uom_id) ? x.uom_id[1] : '') || '');
     r[x.barcode] = { p: m2o_(x.product_id), u: Number(u.factor || 0), k: /^\s*palette/i.test(nom) ? 'palette' : 'carton',
@@ -1222,30 +1312,34 @@ function conditionnements_(pids) {
  *  ailleurs   : {id: 'SS2'} où Odoo range les articles qui ne sont pas ici
  *  attendusDetail : pour le récap, avec quantités et lignes de stock
  */
-function referentielOdoo_(locId, unite) {
+function referentielOdoo_(locId, unite, plus) {
   unite = unite || 'palette';
-  var tous = conditionnements_(), codes = {}, autres = {}, ids = {}, taille = {};
+  // plus : autres lectures à faire en même temps ; chaque demande y est remplacée par sa réponse.
+  plus = plus || [];
+  var lot = odooLot_([demCodes_(), ['stock.quant', 'search_read',
+    [[['location_id', 'in', Object.keys(ZONES_ODOO).map(Number)], ['quantity', '!=', 0]]],
+    { fields: ['product_id', 'location_id', 'quantity'], order: 'quantity desc' }]].concat(plus));
+  var lignes = lu_(lot[0]), quants = lu_(lot[1]), ids = {};
+  plus.forEach(function (d, i) { plus[i] = lot[i + 2]; });
+  lignes.concat(quants).forEach(function (x) { ids[m2o_(x.product_id)] = true; });
+  lot = odooLot_([demUnites_(lignes.map(function (x) { return m2o_(x.uom_id); })),
+    ['product.product', 'read', [Object.keys(ids).map(Number)],
+      { fields: ['default_code', 'name', 'barcode', 'x_studio_unites_par_palette', 'x_studio_pcb'], context: { active_test: false } }]]);
+  var tous = conditionnementsDe_(lignes, lu_(lot[0])), articles = lu_(lot[1]), codes = {}, autres = {}, taille = {};
   Object.keys(tous).forEach(function (k) {
-    var x = tous[k]; ids[x.p] = true;
+    var x = tous[k];
     if (x.k === unite) { codes[k] = { p: x.p, u: x.u }; if (!taille[x.p] || x.u > taille[x.p]) taille[x.p] = x.u; }
     else autres[k] = { p: x.p, u: x.u, k: x.k };
   });
 
   if (unite === 'unite') { var ca = cartonsDe_(tous); Object.keys(ca).forEach(function (p) { if (ca[p].length === 1) taille[p] = ca[p][0]; }); }
 
-  var quants = odoo_('stock.quant', 'search_read',
-    [[['location_id', 'in', Object.keys(ZONES_ODOO).map(Number)], ['quantity', '!=', 0]]],
-    { fields: ['product_id', 'location_id', 'quantity'], order: 'quantity desc' });
-  quants.forEach(function (q) { ids[m2o_(q.product_id)] = true; });
-
   var produits = {}, cartons = {};
-  odoo_('product.product', 'read', [Object.keys(ids).map(Number)],
-    { fields: ['default_code', 'name', 'barcode', 'x_studio_unites_par_palette', 'x_studio_pcb'], context: { active_test: false } })
-    .forEach(function (p) {
-      var upp = unite === 'unite' ? (taille[p.id] || 0) : unite === 'carton' ? (Number(p.x_studio_pcb || 0) || taille[p.id] || 0) : Number(p.x_studio_unites_par_palette || 0);
-      produits[p.id] = { ref: p.default_code || '', nom: p.name || '', upp: upp };
-      if (p.barcode) cartons[p.barcode] = p.id;
-    });
+  articles.forEach(function (p) {
+    var upp = unite === 'unite' ? (taille[p.id] || 0) : unite === 'carton' ? (Number(p.x_studio_pcb || 0) || taille[p.id] || 0) : Number(p.x_studio_unites_par_palette || 0);
+    produits[p.id] = { ref: p.default_code || '', nom: p.name || '', upp: upp };
+    if (p.barcode) cartons[p.barcode] = p.id;
+  });
 
   var detail = {}, ailleurs = {};
   quants.forEach(function (q) {
@@ -1263,13 +1357,15 @@ function referentielOdoo_(locId, unite) {
 }
 
 /** Articles avec une entrée ou une sortie validée dans l'emplacement depuis le début du comptage. */
-function mouvementsOdoo_(locId, debutIso) {
+function demMouvements_(locId, debutIso) {
   var d = new Date(debutIso).toISOString().replace('T', ' ').slice(0, 19); // Odoo stocke en UTC
-  var vus = {};
-  odoo_('stock.move.line', 'search_read',
+  return ['stock.move.line', 'search_read',
     [[['state', '=', 'done'], ['date', '>=', d], '|', ['location_id', '=', locId], ['location_dest_id', '=', locId]]],
-    { fields: ['product_id'] })
-    .forEach(function (l) { vus[m2o_(l.product_id)] = true; });
+    { fields: ['product_id'] }];
+}
+function articlesBouges_(lignes) {
+  var vus = {};
+  lignes.forEach(function (l) { vus[m2o_(l.product_id)] = true; });
   return Object.keys(vus).map(Number);
 }
 
@@ -1790,9 +1886,9 @@ function blChercher_(m, q) {
   if (code) filtre.push(['name', '=', code]);
   else if (ch.length >= 3) filtre.push(['name', 'ilike', ch], ['date', '>=', utcOdoo_(Date.now() - 15 * 86400000)]);
   else throw new Error('Scanne le BL ou tape au moins 3 chiffres');
-  var lire = function (dom) { return odoo_('stock.picking', 'search_read', [dom.concat(filtre)], { fields: ['name', 'partner_id', 'date_done', 'state'], order: 'id desc', limit: 20 }); };
-  var l = code && estTransfert_(code) ? [] : lire(domaineBL_());
-  if (!code || estTransfert_(code)) l = l.concat(lire(domaineTransfert_()));
+  var dem = function (dom) { return ['stock.picking', 'search_read', [dom.concat(filtre)], { fields: ['name', 'partner_id', 'date_done', 'state'], order: 'id desc', limit: 20 }]; };
+  var lot = odooLot_([code && estTransfert_(code) ? null : dem(domaineBL_()), !code || estTransfert_(code) ? dem(domaineTransfert_()) : null]);
+  var l = lu_(lot[0]).concat(lu_(lot[1]));
   if (ch && !code) l = l.filter(function (p) { return String(p.name).replace(/\D/g, '').slice(-ch.length) === ch; });
   var ctl = derniersControles_(true);
   return { bls: l.map(function (p) {
@@ -1802,34 +1898,35 @@ function blChercher_(m, q) {
   }) };
 }
 
-/** Lignes d'un BL en unités de l'article : [{pid, ref, nom, qte, upc}] */
-function lignesBL_(blId) {
-  var moves = odoo_('stock.move', 'search_read', [[['picking_id', '=', blId], ['state', '!=', 'cancel']]],
-    { fields: ['product_id', 'quantity', 'product_uom_qty', 'product_uom', 'state'] });
+/** Mouvements d'un BL -> lignes en unités de l'article : { lignes: [{pid, ref, nom, qte, upc}], codes: conditionnements de ces articles }. */
+function lignesBL_(moves) {
   var pids = {}; moves.forEach(function (x) { pids[m2o_(x.product_id)] = true; });
-  var prods = {}, uomIds = {};
-  if (moves.length) odoo_('product.product', 'read', [Object.keys(pids).map(Number)], { fields: ['default_code', 'name', 'uom_id', 'x_studio_pcb'], context: { active_test: false } })
-    .forEach(function (p) { prods[p.id] = p; uomIds[m2o_(p.uom_id)] = true; });
-  moves.forEach(function (x) { uomIds[m2o_(x.product_uom)] = true; });
-  var f = {};
-  if (moves.length) odoo_('uom.uom', 'read', [Object.keys(uomIds).map(Number)], { fields: ['factor'] }).forEach(function (u) { f[u.id] = Number(u.factor || 1); });
-  var par = {};
+  pids = Object.keys(pids).map(Number);
+  if (!pids.length) return { lignes: [], codes: {} };
+  var lot = odooLot_([['product.product', 'read', [pids], { fields: ['default_code', 'name', 'uom_id', 'x_studio_pcb'], context: { active_test: false } }], demCodes_(pids)]);
+  var prods = {}, conds = lu_(lot[1]), uomIds = moves.map(function (x) { return m2o_(x.product_uom); }).concat(conds.map(function (x) { return m2o_(x.uom_id); }));
+  lu_(lot[0]).forEach(function (p) { prods[p.id] = p; uomIds.push(m2o_(p.uom_id)); });
+  var unites = lu_(odooLot_([demUnites_(uomIds)])[0]), f = {}, par = {};
+  unites.forEach(function (u) { f[u.id] = Number(u.factor || 1); });
   moves.forEach(function (x) {
     var pid = m2o_(x.product_id), p = prods[pid] || {}, q = Number(x.state === 'done' || x.quantity ? x.quantity : x.product_uom_qty) || 0;
     var fm = f[m2o_(x.product_uom)] || 1, fp = f[m2o_(p.uom_id)] || 1;
     var l = par[pid] || (par[pid] = { pid: pid, ref: p.default_code || '', nom: p.name || '', qte: 0, upc: Number(p.x_studio_pcb || 0) });
     l.qte = Math.round((l.qte + q * fm / fp) * 1000) / 1000;
   });
-  return Object.keys(par).map(function (k) { return par[k]; }).filter(function (l) { return l.qte > 0; })
+  var lignes = Object.keys(par).map(function (k) { return par[k]; }).filter(function (l) { return l.qte > 0; })
     .sort(function (a, b) { return String(a.ref).localeCompare(String(b.ref)); });
+  return { lignes: lignes, codes: conditionnementsDe_(conds.filter(function (x) { var l = par[m2o_(x.product_id)]; return l && l.qte > 0; }), unites) };
 }
 
 function blOuvrir_(m, q) {
   var id = parseInt(q.bl_id, 10);
-  var lire = function (dom) { return odoo_('stock.picking', 'search_read', [dom.concat([['id', '=', id]])], { fields: ['name', 'partner_id', 'date_done', 'state'] })[0]; };
-  var p = lire(domaineBL_()) || lire(domaineTransfert_());
+  var dem = function (dom) { return ['stock.picking', 'search_read', [dom.concat([['id', '=', id]])], { fields: ['name', 'partner_id', 'date_done', 'state'] }]; };
+  var lot = odooLot_([dem(domaineBL_()), dem(domaineTransfert_()), ['stock.move', 'search_read', [[['picking_id', '=', id], ['state', '!=', 'cancel']]],
+    { fields: ['product_id', 'quantity', 'product_uom_qty', 'product_uom', 'state'] }]]);
+  var p = lu_(lot[0])[0] || lu_(lot[1])[0];
   if (!p) throw new Error('BL introuvable (ni un BL du dépôt, ni un transfert vers le Lac)');
-  var lignes = lignesBL_(id), codes = lignes.length ? conditionnements_(lignes.map(function (l) { return l.pid; })) : {};
+  var o = lignesBL_(lu_(lot[2])), lignes = o.lignes, codes = o.codes;
   // Carton = PCB de la fiche article ; sinon le plus GRAND conditionnement hors palette (un sac ou un pack n'est pas un carton).
   var carton = {};
   Object.keys(codes).forEach(function (k) { var c = codes[k]; if (c.k === 'carton' && (!carton[c.p] || c.u > carton[c.p])) carton[c.p] = c.u; });
@@ -2347,9 +2444,9 @@ function receptionsOdooFournisseur_(fid) {
   if (!fid) return [];
   var base = [['picking_type_id', '=', TYPE_RECEPTION_DEPOT], ['partner_id', 'child_of', [fid]]];
   var champs = { fields: ['name', 'origin', 'state', 'scheduled_date', 'date_done', 'partner_id'], order: 'scheduled_date asc', limit: 30 };
-  var attente = odoo_('stock.picking', 'search_read', [base.concat([['state', 'in', ['assigned', 'confirmed', 'waiting']]])], champs);
-  var faites = odoo_('stock.picking', 'search_read', [base.concat([['state', '=', 'done'], ['date_done', '>=', utcOdoo_(new Date(Date.now() - REC_JOURS_VALIDEES * 86400000))]])], champs);
-  var l = attente.concat(faites).filter(function (p) { return !/^retour/i.test(String(p.origin || '')); });
+  var lot = odooLot_([['stock.picking', 'search_read', [base.concat([['state', 'in', ['assigned', 'confirmed', 'waiting']]])], champs],
+    ['stock.picking', 'search_read', [base.concat([['state', '=', 'done'], ['date_done', '>=', utcOdoo_(new Date(Date.now() - REC_JOURS_VALIDEES * 86400000))]])], champs]]);
+  var l = lu_(lot[0]).concat(lu_(lot[1])).filter(function (p) { return !/^retour/i.test(String(p.origin || '')); });
   var arts = {}, infos = {};
   if (l.length) {
     var mvs = odoo_('stock.move', 'search_read', [[['picking_id', 'in', l.map(function (p) { return p.id; })], ['state', '!=', 'cancel']]], { fields: ['picking_id', 'product_id', 'product_qty'] });
@@ -2811,9 +2908,11 @@ function kpi_(n, maintenant) {
   // Les BL sortis avant le tout premier jour de pointage ne comptent pas : l'outil n'existait pas encore.
   var erreurs = [], ctl = derniersControles_(), premier = debutPointage_(ctl);
   try {
-    odoo_('stock.picking', 'search_read', [domaineBL_().concat([['state', '=', 'done'], ['date_done', '>=', debut]])], { fields: ['date_done'] })
+    var lot = odooLot_([['stock.picking', 'search_read', [domaineBL_().concat([['state', '=', 'done'], ['date_done', '>=', debut]])], { fields: ['date_done'] }],
+      ['stock.picking', 'search_read', [[['picking_type_id', '=', TYPE_RECEPTION_DEPOT], ['state', '=', 'done'], ['date_done', '>=', debut]]], { fields: ['date_done'] }]]);
+    lu_(lot[0])
       .forEach(function (p) { var iso = isoOdoo_(p.date_done), m = parMois[moisDe_(iso)]; if (m && jourBilan_(iso) >= premier) m.bl.push({ id: p.id }); });
-    odoo_('stock.picking', 'search_read', [[['picking_type_id', '=', TYPE_RECEPTION_DEPOT], ['state', '=', 'done'], ['date_done', '>=', debut]]], { fields: ['date_done'] })
+    lu_(lot[1])
       .forEach(function (p) { var m = parMois[moisDe_(isoOdoo_(p.date_done))]; if (m) m.rec++; });
   } catch (e) { erreurs.push('Odoo : ' + e.message); }
   lire_('Receptions').forEach(function (r) { var m = parMois[moisDe_(r.fin)]; if (m) { m.fiches++; if (r.score !== '' && r.score !== undefined) m.scores.push(Number(r.score)); } });
@@ -2921,23 +3020,23 @@ function verifier_(m, q) {
   var code = String(q.code || '').trim();
   if (!code) throw new Error('Scanne un code-barres');
   var type = 'conditionnement', pid = null, scan = null;
-  var c = odoo_('product.uom', 'search_read', [[['barcode', '=', code]]], { fields: ['product_id', 'uom_id', 'barcode'], limit: 1 })[0];
-  if (!c) c = odoo_('product.uom', 'search_read', [[['barcode', '=ilike', code]]], { fields: ['product_id', 'uom_id', 'barcode'], limit: 1 })[0];
+  var kw = { fields: ['product_id', 'uom_id', 'barcode'], limit: 1 };
+  var lot = odooLot_([['product.uom', 'search_read', [[['barcode', '=', code]]], kw], ['product.uom', 'search_read', [[['barcode', '=ilike', code]]], kw],
+    ['product.product', 'search_read', [[['barcode', '=', code]]], { fields: ['id'], limit: 1, context: { active_test: false } }]]);
+  var c = lu_(lot[0])[0] || lu_(lot[1])[0];
   if (c) { pid = m2o_(c.product_id); scan = { uom: m2o_(c.uom_id) }; }
   else {
-    var p0 = odoo_('product.product', 'search_read', [[['barcode', '=', code]]], { fields: ['id'], limit: 1, context: { active_test: false } })[0];
+    var p0 = lu_(lot[2])[0];
     if (!p0) return { trouve: false, code: code };
     pid = p0.id; type = 'article';
   }
-  var p = odoo_('product.product', 'read', [[pid]], { fields: ['default_code', 'name', 'x_studio_pcb', 'x_studio_unites_par_palette', 'product_tmpl_id', 'image_128', 'barcode', 'active'], context: { active_test: false } })[0];
-  var tmpl = odoo_('product.template', 'read', [[m2o_(p.product_tmpl_id)]], { fields: ['uom_ids'] })[0] || {};
-  var codes = odoo_('product.uom', 'search_read', [[['product_id', '=', pid]]], { fields: ['uom_id', 'barcode'] });
-  var uomIds = {};
-  (tmpl.uom_ids || []).forEach(function (id) { uomIds[id] = true; });
-  codes.forEach(function (x) { uomIds[m2o_(x.uom_id)] = true; });
-  var uoms = {};
-  if (Object.keys(uomIds).length) odoo_('uom.uom', 'read', [Object.keys(uomIds).map(Number)], { fields: ['name', 'factor'] })
-    .forEach(function (u) { uoms[u.id] = u; });
+  // uom_ids : les conditionnements de la fiche produit, lus à travers l'article ; lus à part, sans les unités archivées.
+  lot = odooLot_([['product.product', 'read', [[pid]], { fields: ['default_code', 'name', 'x_studio_pcb', 'x_studio_unites_par_palette', 'image_128', 'barcode', 'active'], context: { active_test: false } }],
+    ['product.uom', 'search_read', [[['product_id', '=', pid]]], { fields: ['uom_id', 'barcode'] }],
+    ['stock.quant', 'search_read', [[['product_id', '=', pid], ['location_id.usage', '=', 'internal'], ['quantity', '>', 0]]], { fields: ['location_id'] }],
+    ['product.product', 'read', [[pid]], { fields: ['uom_ids'] }]]);
+  var p = lu_(lot[0])[0], codes = lu_(lot[1]), quants = lu_(lot[2]), fiche = lu_(lot[3])[0] || {}, uoms = {};
+  lu_(odooLot_([demUnites_((fiche.uom_ids || []).concat(codes.map(function (x) { return m2o_(x.uom_id); })))])[0]).forEach(function (u) { uoms[u.id] = u; });
   var codeDe = {}; codes.forEach(function (x) { if (x.barcode) codeDe[m2o_(x.uom_id)] = x.barcode; });
   var conds = Object.keys(uoms).map(function (id) {
     var u = uoms[id], nom = String(u.name || '');
@@ -2945,8 +3044,6 @@ function verifier_(m, q) {
   }).sort(function (a, b) { return a.u - b.u; });
   var unites = type === 'article' ? 1 : ((uoms[scan.uom] || {}).factor || 0);
   var nomScan = type === 'article' ? 'Unité (code de l\'article)' : String((uoms[scan.uom] || {}).name || '');
-  var quants = odoo_('stock.quant', 'search_read', [[['product_id', '=', pid], ['location_id.usage', '=', 'internal'], ['quantity', '>', 0]]],
-    { fields: ['location_id'] });
   var emp = [];
   quants.forEach(function (x) {
     var n = Array.isArray(x.location_id) ? String(x.location_id[1]).replace(/^SS\/Stock\//, '') : '';
@@ -4973,7 +5070,7 @@ function actionLac_(m, a, q) {
   if (a === 'verifier') return verifier_(m, q);
   if (a === 'photo') return photo_(q.pid);
   if (a === 'photos') return photos_(q.pids);
-  if (a === 'lac_ref') return lacRef_();
+  if (a === 'lac_ref') { var ref = lacRef_(); return { produits: ref.produits, codes: ref.codes }; }
   if (a === 'lac_ouvrir') return lacOuvrir_(m, q);
   if (a === 'lac_sauver') return lacSauver_(m, q);
   if (a === 'lac_finir') return lacFinir_(m, q);
@@ -5071,24 +5168,25 @@ function accueilLac_(m) {
 }
 
 /** Tous les articles de type Biens et leurs codes : gardés sur le téléphone, la recherche marche sans réseau. */
-function lacRef_(locs, conds) {
+function lacRef_(locs) {
   var p = {}, codes = {}, champs = ['default_code', 'name', 'barcode', 'uom_id'];
   var poser = function (a) {
     var u = Array.isArray(a.uom_id) && a.uom_id[0] !== 1 ? a.uom_id[1] : '';
     p[a.id] = u ? [a.default_code || '', a.name || '', u] : [a.default_code || '', a.name || ''];
     if (a.barcode) codes[a.barcode] = [a.id, 1];
   };
-  odoo_('product.product', 'search_read', [[['type', '=', 'consu']]], { fields: champs }).forEach(poser);
+  var lot = odooLot_([['product.product', 'search_read', [[['type', '=', 'consu']]], { fields: champs }],
+    ['stock.quant', 'search_read', [[['location_id', 'in', locs || [LAC_LOC, LAC_INSSPA]], ['quantity', '!=', 0]]], { fields: ['product_id'] }], demCodes_()]);
+  var lignes = lu_(lot[2]), arch = {};
+  lu_(lot[0]).forEach(poser);
   // Articles archivés mais encore en stock sur place : ils doivent rester comptables.
-  var arch = {};
-  odoo_('stock.quant', 'search_read', [[['location_id', 'in', locs || [LAC_LOC, LAC_INSSPA]], ['quantity', '!=', 0]]], { fields: ['product_id'] })
-    .forEach(function (x) { if (!p[m2o_(x.product_id)]) arch[m2o_(x.product_id)] = true; });
+  lu_(lot[1]).forEach(function (x) { if (!p[m2o_(x.product_id)]) arch[m2o_(x.product_id)] = true; });
   arch = Object.keys(arch).map(Number);
-  if (arch.length) odoo_('product.product', 'read', [arch], { fields: champs.concat(['type']), context: { active_test: false } })
-    .forEach(function (a) { if (a.type === 'consu') poser(a); });
-  var c = conds || conditionnements_();
+  lot = odooLot_([arch.length ? ['product.product', 'read', [arch], { fields: champs.concat(['type']), context: { active_test: false } }] : null, demUnites_(lignes.map(function (x) { return m2o_(x.uom_id); }))]);
+  lu_(lot[0]).forEach(function (a) { if (a.type === 'consu') poser(a); });
+  var c = conditionnementsDe_(lignes, lu_(lot[1]));
   Object.keys(c).forEach(function (k) { if (p[c[k].p] && c[k].u > 0) codes[k] = [c[k].p, c[k].u]; });
-  return { produits: p, codes: codes };
+  return { produits: p, codes: codes, conds: c };
 }
 
 /* ===================== Comptage ===================== */
@@ -5180,21 +5278,25 @@ function lacTotal_(parts, mvts, odoo) {
 }
 
 /** Stock Odoo d'un emplacement : {pid: {q, ids: [lignes de stock]}}. */
-function lacStock_(loc) {
+function demStock_(loc) { return ['stock.quant', 'search_read', [[['location_id', 'in', [Number(loc)]]]], { fields: ['product_id', 'quantity'], order: 'quantity desc' }]; }
+function lacStock_(loc) { return stockDe_(lu_(odooLot_([demStock_(loc)])[0])); }
+function stockDe_(lignes) {
   var r = {};
-  odoo_('stock.quant', 'search_read', [[['location_id', 'in', [Number(loc)]]]], { fields: ['product_id', 'quantity'], order: 'quantity desc' }).forEach(function (x) {
+  lignes.forEach(function (x) {
     var p = m2o_(x.product_id), a = r[p] || (r[p] = { q: 0, ids: [] });
     a.q = Math.round((a.q + Number(x.quantity || 0)) * 1000) / 1000; a.ids.push(x.id);
   });
   return r;
 }
 /** Entrées et sorties validées d'un emplacement depuis une date (ajustements d'inventaire exclus) : {pid: [{t, q, sens}]}. */
-function lacMouvements_(loc, pids, depuis) {
-  var r = {};
-  if (!pids.length || !isFinite(depuis)) return r;
-  odoo_('stock.move.line', 'search_read', [[['state', '=', 'done'], ['move_id.is_inventory', '=', false], ['product_id', 'in', pids],
+function demEntreesSorties_(loc, pids, depuis) {
+  return !pids.length || !isFinite(depuis) ? null : ['stock.move.line', 'search_read', [[['state', '=', 'done'], ['move_id.is_inventory', '=', false], ['product_id', 'in', pids],
     ['date', '>=', new Date(depuis).toISOString().replace('T', ' ').slice(0, 19)], '|', ['location_id', '=', Number(loc)], ['location_dest_id', '=', Number(loc)]]],
-    { fields: ['product_id', 'quantity_product_uom', 'location_id', 'location_dest_id', 'date'] }).forEach(function (x) {
+    { fields: ['product_id', 'quantity_product_uom', 'location_id', 'location_dest_id', 'date'] }];
+}
+function entreesSortiesDe_(loc, lignes) {
+  var r = {};
+  lignes.forEach(function (x) {
     var de = m2o_(x.location_id) === Number(loc), vers = m2o_(x.location_dest_id) === Number(loc);
     if (de === vers) return;
     var p = m2o_(x.product_id);
@@ -5202,10 +5304,18 @@ function lacMouvements_(loc, pids, depuis) {
   });
   return r;
 }
+var LAC_CHAMPS_ARTICLE = ['default_code', 'name', 'type', 'standard_price'];
+function demArticles_(pids) { return ['product.product', 'read', [pids], { fields: LAC_CHAMPS_ARTICLE, context: { active_test: false } }]; }
+/** Réponse de demArticles_ ; si Odoo l'a refusée (coût interdit au compte), relue comme avant, sans le coût. */
+function articlesLus_(x, pids) { return x.e ? lacArticles_(pids) : articlesDe_(x.r); }
 /** Nom, référence et coût des articles. */
 function lacArticles_(pids) {
-  var r = {}, lire = function (ch) { return pids.length ? odoo_('product.product', 'read', [pids], { fields: ch, context: { active_test: false } }) : []; }, l;
-  try { l = lire(['default_code', 'name', 'type', 'standard_price']); } catch (e) { l = lire(['default_code', 'name', 'type']); }
+  var lire = function (ch) { return pids.length ? odoo_('product.product', 'read', [pids], { fields: ch, context: { active_test: false } }) : []; }, l;
+  try { l = lire(LAC_CHAMPS_ARTICLE); } catch (e) { l = lire(['default_code', 'name', 'type']); }
+  return articlesDe_(l);
+}
+function articlesDe_(l) {
+  var r = {};
   l.forEach(function (p) { r[p.id] = { ref: p.default_code || '', nom: p.name || '', type: p.type, cout: Number(p.standard_price || 0) }; });
   return r;
 }
@@ -5223,7 +5333,7 @@ function lacCalcul_(c, comptes) {
     autres.forEach(function (a) { if (a.c[p] && a.c[p].q > 0) parts[p].push({ q: a.c[p].q, t: a.c[p].t, v: a.v }); });
     parts[p].forEach(function (x) { t0 = Math.min(t0, x.t); });
   });
-  var stock = lacStock_(c.loc), mv = lacMouvements_(c.loc, pids, t0);
+  var lot = odooLot_([demStock_(c.loc), demEntreesSorties_(c.loc, pids, t0)]), stock = stockDe_(lu_(lot[0])), mv = entreesSortiesDe_(c.loc, lu_(lot[1]));
   return pids.map(function (p) {
     var s = stock[p] || { q: 0, ids: [] }, total = lacTotal_(parts[p], mv[p], s.q);
     return { pid: p, zone: comptes[p].q, total: total, odoo: s.q, ids: s.ids, ecart: Math.round((total - s.q) * 1000) / 1000, note: comptes[p].n || '' };
@@ -5341,7 +5451,7 @@ function lacIntrouvables_(mode) {
   lacZones_().forEach(function (z) { if (z.loc === LAC_LOC && der[z.k]) { var c = lacJson_(der[z.k].comptes, {}); Object.keys(c).forEach(function (p) { if (c[p].q > 0) vus[p] = true; }); } });
   lire_('LacIntrouvables').forEach(function (x) { if (x.mode === mode && Number(x.tour) === t.n) vus[x.pid] = true; });
   var stock = lacStock_(LAC_LOC), pids = Object.keys(stock).filter(function (p) { return stock[p].q > 0 && !vus[p]; }).map(Number);
-  var mv = lacMouvements_(LAC_LOC, pids, new Date(t.debut).getTime()), arts = lacArticles_(pids);
+  var mv = entreesSortiesDe_(LAC_LOC, lu_(odooLot_([demEntreesSorties_(LAC_LOC, pids, new Date(t.debut).getTime())])[0])), arts = lacArticles_(pids);
   var r = pids.filter(function (p) { return arts[p] && arts[p].type === 'consu' && !(mv[p] || []).some(function (v) { return v.sens > 0; }); })
     .map(function (p) { return { pid: p, ref: arts[p].ref, nom: arts[p].nom, cout: arts[p].cout, q: stock[p].q, ids: stock[p].ids, tour: t.n }; })
     .sort(function (a, b) { return String(a.ref).localeCompare(String(b.ref)); });
@@ -5442,7 +5552,7 @@ function lacNbProduits_() {
   var c = CacheService.getScriptCache(), n = Number(c.get('lac_nb_produits') || 0), vus = {};
   if (n) return n;
   try {
-    [LAC_LOC, LAC_INSSPA].forEach(function (loc) { var s = lacStock_(loc); Object.keys(s).forEach(function (p) { if (s[p].q !== 0) vus[p] = true; }); });
+    odooLot_([demStock_(LAC_LOC), demStock_(LAC_INSSPA)]).forEach(function (x) { var s = stockDe_(lu_(x)); Object.keys(s).forEach(function (p) { if (s[p].q !== 0) vus[p] = true; }); });
     n = Object.keys(vus).length; c.put('lac_nb_produits', String(n), 21600);
     return n || null;
   } catch (e) { return null; }
@@ -5565,9 +5675,9 @@ function lacTourCompter_(m, q) {
   if (!x) throw new Error('Ce produit n\'est plus dans la liste : reviens à la liste');
   if (q.q === null || q.q === undefined || !isFinite(n) || n < 0 || n > 9999999) throw new Error('Tape la quantité');
   if (!n && !q.zero) throw new Error('Confirme 0 avant d\'enregistrer');
-  var s = lacStock_(LAC_LOC)[pid] || { q: 0, ids: [] }, ecart = Math.round((n - s.q) * 1000) / 1000;
+  var lot = odooLot_([demStock_(LAC_LOC), demArticles_([pid])]), s = stockDe_(lu_(lot[0]))[pid] || { q: 0, ids: [] }, ecart = Math.round((n - s.q) * 1000) / 1000;
   if (ecart && !(q.second && x.q1 !== '')) { majLigne_('LacTournant', 'cle', x.cle, { q1: n }); return { recompter: true }; }
-  var arts = lacArticles_([pid]), odoo = 'essai', erreur = '';
+  var arts = articlesLus_(lot[1], [pid]), odoo = 'essai', erreur = '';
   if (mode === 'reel') {
     try { var an = lacEcrire_(LAC_LOC, [{ pid: pid, total: n, ids: s.ids }], m, arts); odoo = an.length ? 'anomalie' : 'envoye'; erreur = an.join(' ; ').slice(0, 2000); }
     catch (e) { throw new Error('Odoo ne répond pas : rien n\'est enregistré, réessaie (' + (e.message || e) + ')'); }
@@ -5752,7 +5862,7 @@ function cartonsDe_(conds) {
 
 /** Articles et codes gardés sur le téléphone : {code: [article, unités, genre]}. Aucune quantité en stock. */
 function ss3Ref_() {
-  var conds = conditionnements_(), r = lacRef_([ss3_().id], conds);
+  var r = lacRef_([ss3_().id]), conds = r.conds;
   Object.keys(conds).forEach(function (k) { if (r.codes[k] && r.produits[conds[k].p]) r.codes[k] = [conds[k].p, conds[k].u, conds[k].g]; else if (r.produits[conds[k].p]) r.codes[k] = [conds[k].p, 0, 'autre']; });
   var ca = cartonsDe_(conds), cartons = {};
   Object.keys(ca).forEach(function (p) { if (r.produits[p]) cartons[p] = ca[p]; });
@@ -6346,10 +6456,10 @@ function ccDestinataires_(m) {
   return [CC_DIRECTION].concat(String(site || '').split(/[,;\s]+/)).filter(function (a) { var k = norm_(a); if (!k || vus[k]) return false; return (vus[k] = true); }).join(', ');
 }
 /** Stock d'un article dans un emplacement : quantité, dont réservée, et lignes de stock (la plus grosse d'abord). */
-function ccStock_(loc, pid) {
+function demCcStock_(loc, pid) { return ['stock.quant', 'search_read', [[['location_id', 'in', [loc]], ['product_id', 'in', [pid]]]], { fields: ['product_id', 'quantity', 'reserved_quantity'], order: 'quantity desc' }]; }
+function ccStockDe_(lignes) {
   var r = { q: 0, reserve: 0, ids: [] }, a = function (x, y) { return Math.round((x + Number(y || 0)) * 1000) / 1000; };
-  odoo_('stock.quant', 'search_read', [[['location_id', 'in', [loc]], ['product_id', 'in', [pid]]]], { fields: ['product_id', 'quantity', 'reserved_quantity'], order: 'quantity desc' })
-    .forEach(function (x) { r.q = a(r.q, x.quantity); r.reserve = a(r.reserve, x.reserved_quantity); r.ids.push(x.id); });
+  lignes.forEach(function (x) { r.q = a(r.q, x.quantity); r.reserve = a(r.reserve, x.reserved_quantity); r.ids.push(x.id); });
   return r;
 }
 
@@ -6378,7 +6488,7 @@ function ccCompter_(m, q) {
   var deja = cle ? lire_('ComptagesCibles').filter(function (x) { return String(x.par_id) === String(m.id) && (String(x.cle) === cle || String(x.cle1) === cle); }).pop() : null;
   if (deja) return String(deja.cle) === cle ? ccReponse_(deja) : { recompter: true };
   var arts, s;
-  try { arts = lacArticles_([pid]); s = ccStock_(loc, pid); } catch (e) { throw new Error('Odoo ne répond pas : rien n\'est enregistré, réessaie (' + (e.message || e) + ')'); }
+  try { var lot = odooLot_([demArticles_([pid]), demCcStock_(loc, pid)]); arts = articlesLus_(lot[0], [pid]); s = ccStockDe_(lu_(lot[1])); } catch (e) { throw new Error('Odoo ne répond pas : rien n\'est enregistré, réessaie (' + (e.message || e) + ')'); }
   var art = arts[pid];
   if (!art) throw new Error('Article introuvable dans Odoo');
   var ecart = Math.round((n - s.q) * 1000) / 1000, mode = ccEssai_() ? 'essai' : 'reel', now = hNow_().toISOString();
@@ -6433,11 +6543,13 @@ function ccEnquete_(loc, pid, now) {
     return { date: ccIsoOdoo_(x.date), doc: String(x.reference || ''), tiers: Array.isArray(x.picking_partner_id) ? String(x.picking_partner_id[1]) : Array.isArray(autre) ? String(autre[1]) : '',
       partenaire: Array.isArray(x.picking_partner_id), q: (de ? -1 : 1) * Number(x.quantity_product_uom || 0) };
   };
-  var lire = function (dom, kw) { return odoo_('stock.move.line', 'search_read', [[['product_id', '=', pid]].concat(dom, ici)], kw).map(ligne).filter(Boolean); };
-  var der = lire([['state', '=', 'done'], ['move_id.is_inventory', '=', true]], { fields: champs, order: 'date desc', limit: 1 })[0] || null;
+  var dem = function (dom, kw) { return ['stock.move.line', 'search_read', [[['product_id', '=', pid]].concat(dom, ici)], kw]; }, lignes = function (x) { return lu_(x).map(ligne).filter(Boolean); };
+  var lot = odooLot_([dem([['state', '=', 'done'], ['move_id.is_inventory', '=', true]], { fields: champs, order: 'date desc', limit: 1 }),
+    dem([['state', 'in', ['assigned', 'partially_available']]], { fields: champs, order: 'date asc', limit: 50 })]);
+  var der = lignes(lot[0])[0] || null;
   var depuis = der ? ccDateOdoo_(der.date) : ccDateOdoo_(new Date(now).getTime() - CC_JOURS_SANS_COMPTAGE * 86400000);
-  var mvts = lire([['state', '=', 'done'], ['move_id.is_inventory', '=', false], ['date', '>', depuis]], { fields: champs, order: 'date desc', limit: CC_MOUVEMENTS_LUS }).reverse();
-  var enCours = lire([['state', 'in', ['assigned', 'partially_available']]], { fields: champs, order: 'date asc', limit: 50 }).filter(function (x) { return x.q; });
+  var mvts = lignes(odooLot_([dem([['state', '=', 'done'], ['move_id.is_inventory', '=', false], ['date', '>', depuis]], { fields: champs, order: 'date desc', limit: CC_MOUVEMENTS_LUS })])[0]).reverse();
+  var enCours = lignes(lot[1]).filter(function (x) { return x.q; });
   return { dernier: der, mouvements: mvts, enCours: enCours };
 }
 /** L'écart est-il égal à un document en cours, ou au total des documents en cours de même sens ? Renvoie la phrase, ou ''. */

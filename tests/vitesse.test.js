@@ -162,3 +162,155 @@ test('le passage quotidien de 7 h retire les connexions expirées', () => {
   g.haccpQuotidien('2026-12-19T06:00:00Z');
   assert.deepEqual(g.lire_('Sessions').map((s) => s.jeton), [jeton]);
 });
+
+/* ---------- Lot 2 : verrou compté, connexion et réglages gardés, lectures Odoo en même temps ---------- */
+
+const demarrer = (g, jeton) => g.appel({ action: 'demarrer', jeton, emplacement: 'SS1', zone: 'A' });
+/** Joue l'appel d'un autre téléphone au milieu d'un appel (chaque exécution Apps Script a sa propre mémoire). */
+function autreTelephone(g, f) { const m = { ...g.MEMO_ }; const r = f(); Object.assign(g.MEMO_, m); return r; }
+
+test('verrou : deux magasiniers démarrent la même zone au même instant : un seul la prend, une seule ligne', () => {
+  const { g, jeton } = pret();
+  const louay = g.appel({ action: 'connexion', email: MAIL, pin: '22222222' }).jeton;
+  let prises = 0, dedans = false, second = null;
+  // Louay appuie dès que le verrou est libre, juste avant que Riadh le reprenne pour écrire sa zone.
+  g.verrou.avantPrise = () => { if (dedans || ++prises < 2) return; dedans = true; second = autreTelephone(g, () => demarrer(g, louay)); dedans = false; };
+  const premier = demarrer(g, jeton);
+  g.verrou.avantPrise = null;
+  if (!second) second = demarrer(g, louay);
+  assert.equal(premier.ok, true, premier.erreur);
+  assert.match(second.erreur || '', /en cours de comptage par Riadh/);
+  assert.equal(g.lire_('Parts').filter((p) => p.zone === 'A').length, 1);
+  assert.equal(g.lire_('Inventaires').length, 1);
+  assert.equal(g.verrou.pris, false, 'le verrou est rendu à la fin');
+});
+
+test('verrou : rendu une seule fois, à la fin, après l’envoi des écritures ; rendu aussi après une erreur', () => {
+  const { g } = pret(); g.neuf();
+  let envois = 0; g.SpreadsheetApp.flush = () => { envois++; assert.equal(g.verrou.pris, true, 'écritures envoyées pendant que le verrou est tenu'); };
+  const v = g.verrou_();
+  g.ajouter_('Parts', { id: 'P1', zone: 'A' });
+  g.majLigne_('Parts', 'id', 'P1', { zone: 'B' });
+  assert.equal(g.supprimerLigne_('Parts', 'id', 'P1'), true);
+  assert.equal(g.verrou.pris, true, 'encore tenu après trois écritures');
+  assert.equal(envois, 0);
+  v.releaseLock();
+  assert.equal(g.verrou.pris, false);
+  assert.equal(envois, 1);
+  assert.throws(() => { const w = g.verrou_(); try { throw new Error('panne'); } finally { w.releaseLock(); } }, /panne/);
+  assert.equal(g.verrou.pris, false);
+});
+
+test('ligne supprimée au même moment : l’enregistrement d’une zone ne tombe pas sur la zone d’à côté', () => {
+  const { g } = pret(); g.neuf();
+  let pris = 0; const v0 = g.LockService.getScriptLock;
+  g.LockService.getScriptLock = () => { const v = v0(); return { waitLock: () => { pris++; v.waitLock(); }, releaseLock: () => v.releaseLock() }; };
+  g.ajouter_('Parts', { id: 'P1' }); pris = 0;
+  g.majLigne_('Parts', 'id', 'P1', { zone: 'A' });
+  assert.equal(pris, 1, 'Parts : une ligne peut y être supprimée, l’écriture prend le verrou');
+  g.majLigne_('Inventaires', 'id', 'rien', { zones: '' });
+  assert.equal(pris, 1, 'Inventaires : jamais de ligne supprimée, pas de verrou');
+});
+
+test('connexion et réglages gardés : le deuxième appel ne lit plus la feuille', () => {
+  const { g, jeton } = pret();
+  photos(g, jeton);
+  const lus = g.compte.lectures, ouverts = g.compte.ouvertures;
+  assert.equal(photos(g, jeton).ok, true);
+  assert.equal(g.compte.lectures - lus, 0);
+  assert.equal(g.compte.ouvertures - ouverts, 0, 'le classeur n’est même pas ouvert');
+  const garde = Object.keys(g.cache).filter((k) => k.startsWith('session_')).map((k) => g.cache[k]).join('');
+  assert.ok(garde.includes('Riadh'));
+  assert.ok(!/pin_hash|"sel"/.test(garde), 'le code PIN brouillé n’est jamais gardé');
+});
+
+test('connexion gardée : téléphone déconnecté, personne désactivée ou connexion expirée = refusés tout de suite', () => {
+  const { g, jeton } = pret(); photos(g, jeton);
+  const louay = g.appel({ action: 'connexion', email: MAIL, pin: '22222222' }).jeton; photos(g, louay);
+  g.neuf(); g.majLigne_('Magasiniers', 'nom', 'Louay Ben Hareb', { actif: 'non' });
+  assert.equal(photos(g, louay).erreur, 'SESSION');
+  assert.equal(photos(g, jeton).ok, true);
+  g.neuf(); g.majLigne_('Sessions', 'jeton', jeton, { expire: '2000-01-01T00:00:00.000Z' });
+  assert.equal(photos(g, jeton).erreur, 'SESSION');
+  // Expirée pendant qu’elle est gardée, sans aucune écriture dans la feuille.
+  const j = g.appel({ action: 'connexion', email: MAIL, pin: '11111111' }).jeton; photos(g, j);
+  const k = 'session_' + j, x = JSON.parse(g.cache[k]); x.d.expire = new Date(Date.now() - 1000).toISOString(); g.cache[k] = JSON.stringify(x);
+  assert.equal(photos(g, j).erreur, 'SESSION');
+});
+
+test('réglages gardés : un changement dans l’admin compte dès l’appel suivant', () => {
+  const { g, jeton } = pret();
+  assert.equal(g.appel({ action: 'accueil', jeton }).essai, true);
+  g.neuf(); g.setReglage_('mode', 'reel');
+  assert.equal(g.appel({ action: 'accueil', jeton }).essai, false);
+  g.neuf(); g.setReglage_('mode', 'essai');
+  assert.equal(g.appel({ action: 'accueil', jeton }).essai, true);
+});
+
+test('réglages gardés : si quelqu’un écrit pendant la lecture, l’ancienne valeur n’est pas gardée', () => {
+  const { g } = pret(); g.setReglage_('mode', 'essai'); g.neuf();
+  const f = g.feuilles.Reglages, lire = f.getDataRange; let fait = false;
+  f.getDataRange = () => { const v = lire().getValues(); return { getValues: () => {
+    if (!fait) { fait = true; autreTelephone(g, () => { g.neuf(); g.setReglage_('mode', 'reel'); }); }
+    return v;
+  } }; };
+  g.essai_();   // lit l’ancienne feuille pendant que l’admin passe en réel
+  g.neuf();
+  assert.equal(g.essai_(), false);
+});
+
+test('mémoire de Google en panne : tout marche, en relisant la feuille', () => {
+  const { g, jeton } = pret();
+  g.CacheService.getScriptCache = () => ({ get() { return null; }, getAll() { throw new Error('panne'); }, put() { throw new Error('panne'); }, remove() {} });
+  assert.equal(photos(g, jeton).ok, true);
+  g.neuf(); g.setReglage_('mode', 'reel'); g.neuf();
+  assert.equal(g.essai_(), false);
+});
+
+test('lot Odoo : une seule attente, réponses dans l’ordre, chaque erreur ressort là où elle sert', () => {
+  const { g } = pret(); g.neuf();
+  const avant = g.compte.allers;
+  const l = g.odooLot_([['product.product', 'read', [[100]], {}], null, ['modele.inconnu', 'read', [[1]], {}], ['uom.uom', 'read', [[35]], {}]]);
+  assert.equal(g.compte.allers - avant, 1);
+  assert.equal(g.lu_(l[0])[0].default_code, 'REF-A');
+  assert.equal(g.lu_(l[1]).length, 0);
+  assert.throws(() => g.lu_(l[2]), /modele.inconnu/);
+  assert.equal(g.lu_(l[3])[0].factor, 1000);
+  assert.equal(g.odooLot_([null]).length, 1);
+  assert.equal(g.compte.allers - avant, 1, 'rien à demander : Odoo n’est pas appelé');
+});
+
+test('lot Odoo : lectures seulement ; une écriture est refusée avant tout envoi', () => {
+  const { g } = pret(); g.neuf();
+  const avant = g.compte.allers;
+  assert.throws(() => g.odooLot_([['product.product', 'read', [[100]], {}], ['stock.quant', 'write', [[900], { inventory_quantity: 1 }], {}]]), /interdite dans un lot/);
+  assert.equal(g.compte.allers, avant);
+  assert.equal(g.odoo.ecritures.length, 0);
+});
+
+test('lot Odoo : identifiant gardé perdu : une reconnexion, puis le lot repart une seule fois', () => {
+  const { g, jeton } = pret(); photos(g, jeton);
+  g.odoo.uid = 77; const c = g.odoo.connexions;
+  assert.equal(g.appel({ action: 'bl_ouvrir', jeton, bl_id: 500 }).ok, true);
+  assert.equal(g.odoo.connexions - c, 1);
+  g.odoo.cleRefusee = true;
+  assert.match(g.appel({ action: 'bl_ouvrir', jeton, bl_id: 500 }).erreur, /Connexion Odoo refusée/);
+});
+
+test('comptage ciblé : coût interdit au compte Odoo : l’article est relu sans le coût, comme avant', () => {
+  const { g } = pret(); g.neuf();
+  const ex = g.odoo.execute;
+  g.odoo.execute = (m, me, a, kw) => { if (m === 'product.product' && kw.fields.includes('standard_price')) throw new Error('accès refusé'); return ex(m, me, a, kw); };
+  const x = g.odooLot_([g.demArticles_([104])])[0];
+  assert.equal(g.articlesLus_(x, [104])[104].ref, 'REF-E');
+});
+
+test('attentes d’Odoo par action, à ne pas laisser remonter', () => {
+  const { g, jeton } = pret(); photos(g, jeton);
+  const n = (q) => { const a = g.compte.allers; const r = g.appel({ jeton, ...q }); assert.equal(r.ok, true, r.erreur); return g.compte.allers - a; };
+  assert.equal(n({ action: 'demarrer', emplacement: 'SS1', zone: 'A' }), 2);       // 5 avant
+  assert.equal(n({ action: 'bl_ouvrir', bl_id: 500 }), 3);                          // 6 avant
+  assert.equal(n({ action: 'bl_ouvrir', bl_id: 700 }), 3);                          // 7 avant (transfert vers le Lac)
+  assert.equal(n({ action: 'verifier', code: '6191111111111' }), 3);                // 6 avant
+  assert.equal(n({ action: 'ss3_ref' }), 2);                                        // 4 avant
+});

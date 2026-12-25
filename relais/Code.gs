@@ -157,11 +157,15 @@ function connexion_(q) {
 }
 
 function session_(jeton) {
-  var s = jeton && trouver_('Sessions', 'jeton', jeton);
-  if (!s || new Date(s.expire) < new Date()) throw new Error('SESSION');
-  var m = trouver_('Magasiniers', 'id', s.magasinier_id);
-  if (!m || m.actif === 'non') throw new Error('SESSION');
-  return m;
+  if (!/^[\w-]{20,60}$/.test(String(jeton || ''))) throw new Error('SESSION');
+  var x = garde_('Sessions', 'session_' + jeton, function () {
+    var s = trouver_('Sessions', 'jeton', jeton), m = s && trouver_('Magasiniers', 'id', s.magasinier_id);
+    if (!m || m.actif === 'non') return null;
+    delete m.sel; delete m.pin_hash;   // le code PIN, même brouillé, ne va pas dans la mémoire partagée
+    return { expire: s.expire, m: m };
+  });
+  if (!x || new Date(x.expire) < new Date()) throw new Error('SESSION');
+  return x.m;
 }
 
 /* ===================== Emplacements, zones et inventaires ===================== */
@@ -256,8 +260,9 @@ function demarrer_(m, q) {
     }
   } finally { verrou.releaseLock(); }
   if (enUnites_(z)) return ss3Vue_(inv, part);
-  var ref = referentielOdoo_(z.id, z.unite), memo = z.rangeParZone ? memoireZones_(z.id) : {};
-  var att = attendus_(inv, z, ref, memo);
+  var occ = z.unite === 'palette' && (inv.type || 'total') === 'total' ? demOccupation_() : null, plus = [occ];
+  var ref = referentielOdoo_(z.id, z.unite, plus), memo = z.rangeParZone ? memoireZones_(z.id) : {};
+  var att = attendus_(inv, z, ref, memo, plus[0]);
   if (!Number(inv.attendu)) majLigne_('Inventaires', 'id', inv.id, { attendu: att.total });
   return { inventaire: { id: inv.id, emplacement: z, zone: zone, part_id: part.id, debut: part.debut, mode: inv.mode, type: inv.type || 'total',
       unite: z.unite, attendu: att.total, attenduZone: att.parZone[zone] || null, zones: etatZones_(inv, m),
@@ -270,10 +275,10 @@ function demarrer_(m, q) {
  * Attendus d'un inventaire. Palettes : champ « palettes occupées » d'Odoo (total) ; cartons (SS3) : stock Odoo ÷ taille
  * du carton, avec un attendu approximatif par zone grâce à la mémoire des zones.
  */
-function attendus_(inv, z, ref, memo) {
+function attendus_(inv, z, ref, memo, occ) {
   var parZone = {}, total = 0, zs = JSON.parse(inv.zones || '[]');
   if (z.unite === 'palette') {
-    if ((inv.type || 'total') === 'total') { try { total = occupationOdoo_()[z.id] || 0; } catch (e) { total = 0; } }
+    if ((inv.type || 'total') === 'total') { try { total = occupation_(lu_(occ))[z.id] || 0; } catch (e) { total = 0; } }
     return { total: total, parZone: parZone };
   }
   ref.attendusDetail.forEach(function (a) {
@@ -361,14 +366,14 @@ function recapInventaire_(m, q) {
  * place dans les zones comptées (comptage par zone de SS3).
  */
 function calculRecap_(inv) {
-  var z = emplacement_(inv.emplacement_id), ref = referentielOdoo_(z.id, z.unite);
+  var z = emplacement_(inv.emplacement_id), plus = [demMouvements_(z.id, inv.debut)], ref = referentielOdoo_(z.id, z.unite, plus);
   var comptes2 = JSON.parse(inv.comptes2 || '{}'), comptes = fusion2e_(comptesInventaire_(inv), comptes2);
   var attendus = ref.attendusDetail;
   if ((inv.type || 'total') === 'zone') {
     var memo = memoireZones_(z.id), zs = JSON.parse(inv.zones || '[]');
     attendus = attendus.filter(function (a) { return zs.indexOf(memo[a.pid]) >= 0 || comptes[a.pid]; });
   }
-  var r = recap_(attendus, comptes, ref.produits, ref.ailleurs, mouvementsOdoo_(z.id, inv.debut));
+  var r = recap_(attendus, comptes, ref.produits, ref.ailleurs, articlesBouges_(lu_(plus[0])));
   r.attendu = Number(inv.attendu || 0); r.unite = z.unite; r.aFaire = aFaire_(r.aRecompter, comptes2);
   r.produits = {}; Object.keys(ref.produits || {}).forEach(function (k) { r.produits[k] = ref.produits[k]; });
   attendus.forEach(function (a) { if (!r.produits[a.pid]) r.produits[a.pid] = { ref: a.ref, nom: a.nom }; });
@@ -605,11 +610,54 @@ function pinAdminChanger_(ancien, nouveau) {
  * Mémoire d'un seul appel : le classeur est ouvert une fois et chaque onglet lu une fois (l'accueil relisait « Reglages » 75 fois).
  * Toute écriture oublie l'onglet écrit ; prendre le verrou oublie tout, pour décider sur des données fraîches.
  */
-function memoNeuf_() { return { ss: null, f: {}, d: {}, cfg: null, uid: null, uidGarde: false }; }   // cfg, uid : réglages et identifiant Odoo (Odoo.gs)
+function memoNeuf_() { return { ss: null, f: {}, d: {}, cfg: null, uid: null, uidGarde: false, verrou: null, n: 0 }; }   // cfg, uid : réglages et identifiant Odoo (Odoo.gs)
 var MEMO_ = memoNeuf_();
 function oublier_(nom) { if (nom) delete MEMO_.d[nom]; else MEMO_.d = {}; }
-function verrou_() { var v = LockService.getScriptLock(); v.waitLock(20000); oublier_(); return v; }
-function valeurs_(nom) { return MEMO_.d[nom] || (MEMO_.d[nom] = feuille_(nom).getDataRange().getValues()); }
+/**
+ * Verrou du relais, compté : ajouter_ et les autres le prennent aussi, parfois dans une section déjà verrouillée. Google ne compte pas :
+ * le premier releaseLock() le rend, et un autre téléphone passait au milieu de demarrer_. Seul le dernier le rend vraiment,
+ * après avoir envoyé les écritures en attente (sinon le suivant lit la feuille d'avant).
+ */
+function verrou_() {
+  if (!MEMO_.n) { var v = LockService.getScriptLock(); v.waitLock(20000); MEMO_.verrou = v; oublier_(); }
+  MEMO_.n++;
+  return { releaseLock: function () {
+    if (--MEMO_.n) return;
+    try { SpreadsheetApp.flush(); } finally { MEMO_.verrou.releaseLock(); }
+  } };
+}
+
+/*
+ * Gardé d'un appel à l'autre (10 min) : la connexion du téléphone et l'onglet « Reglages », relus avant à chaque action.
+ * Chaque écriture change la version de l'onglet : tout ce qui a été gardé avant ne sert plus, donc un réglage, un départ ou un code changé
+ * dans l'admin compte tout de suite. Seule une cellule changée À LA MAIN dans la feuille peut attendre 10 min.
+ */
+var GARDE_S = 600, GARDES = { Reglages: 'Reglages', Sessions: 'Sessions', Magasiniers: 'Sessions' };   // onglet écrit : version à changer
+function garde_(quoi, cle, lire) {
+  var c = CacheService.getScriptCache(), kv = 'version_' + quoi, ver = null;
+  try {
+    var x = c.getAll([kv, cle]);
+    ver = x[kv];
+    if (ver && x[cle]) { var g = JSON.parse(x[cle]); if (g.v === ver) return g.d; }
+    if (!ver) { ver = Utilities.getUuid(); c.put(kv, ver, 21600); }
+  } catch (e) { ver = null; }
+  // La version est lue AVANT la feuille : si quelqu'un écrit entre les deux, ce qui est gardé ici est déjà périmé.
+  var d = lire();
+  if (ver && d) { try { c.put(cle, JSON.stringify({ v: ver, d: d }), GARDE_S); } catch (e) { /* trop gros : relu la prochaine fois */ } }
+  return d;
+}
+/** Après une écriture : l'onglet est à relire, dans cet appel et dans les suivants. */
+function ecrit_(nom) {
+  oublier_(nom);
+  if (!GARDES[nom]) return;
+  SpreadsheetApp.flush();
+  try { CacheService.getScriptCache().put('version_' + GARDES[nom], Utilities.getUuid(), 21600); } catch (e) { /* au pire, périmé dans 10 min */ }
+}
+
+function valeurs_(nom) {
+  var lire = function () { return feuille_(nom).getDataRange().getValues(); };
+  return MEMO_.d[nom] || (MEMO_.d[nom] = nom === 'Reglages' ? garde_('Reglages', 'onglet_Reglages', function () { return lire().map(function (l) { return l.map(String); }); }) : lire());
+}
 function feuille_(nom) {
   if (MEMO_.f[nom]) return MEMO_.f[nom];
   var ss = MEMO_.ss || (MEMO_.ss = SpreadsheetApp.openById(PropertiesService.getScriptProperties().getProperty('SHEET_ID'))), f = ss.getSheetByName(nom);
@@ -631,13 +679,20 @@ function trouver_(nom, col, val) { return lire_(nom).filter(function (o) { retur
 function ajouter_(nom, o) {
   var f = feuille_(nom), v = verrou_();
   try {
-    var t = (f.getDataRange().getValues()[0] || []).map(String);
+    var t = f.getRange(1, 1, 1, f.getLastColumn()).getValues()[0].map(String);
     ONGLETS[nom].forEach(function (k) { if (t.indexOf(k) < 0) { t.push(k); f.getRange(1, t.length).setNumberFormat('@').setValue(k); } });
     var r = f.getLastRow() + 1;
     f.getRange(r, 1, 1, t.length).setNumberFormat('@').setValues([t.map(function (k) { return o[k] === undefined ? '' : String(o[k]); })]);
-  } finally { oublier_(nom); v.releaseLock(); }
+  } finally { ecrit_(nom); v.releaseLock(); }
 }
+/** Dans ces onglets une ligne peut être supprimée : sans verrou, l'écriture tomberait sur la ligne d'à côté. */
+var LIGNES_SUPPRIMEES = ['Parts', 'Receptions', 'Sessions'];
 function majLigne_(nom, col, val, champs) {
+  if (LIGNES_SUPPRIMEES.indexOf(nom) < 0) return majLigneNue_(nom, col, val, champs);
+  var v = verrou_();
+  try { return majLigneNue_(nom, col, val, champs); } finally { v.releaseLock(); }
+}
+function majLigneNue_(nom, col, val, champs) {
   oublier_(nom);   // relu juste avant d'écrire, puis oublié : le prochain lecteur voit l'écriture
   var f = feuille_(nom), d = f.getDataRange().getValues(), t = d[0].map(String), ic = t.indexOf(col);
   for (var i = 1; i < d.length; i++) if (String(d[i][ic]) === String(val)) {
@@ -649,11 +704,13 @@ function majLigne_(nom, col, val, champs) {
     // Une écriture par suite de colonnes voisines (avant : une par cellule, 15 pour finir un inventaire).
     // Seules les cellules modifiées sont écrites : une autre écriture faite au même moment sur la même ligne n'est pas effacée.
     var cols = Object.keys(parCol).map(Number).sort(function (a, b) { return a - b; });
-    for (var a = 0; a < cols.length; a = b + 1) {
-      var b = a;
-      while (b + 1 < cols.length && cols[b + 1] === cols[b] + 1) b++;
-      f.getRange(i + 1, cols[a] + 1, 1, b - a + 1).setNumberFormat('@').setValues([cols.slice(a, b + 1).map(function (c) { return parCol[c]; })]);
-    }
+    try {
+      for (var a = 0; a < cols.length; a = b + 1) {
+        var b = a;
+        while (b + 1 < cols.length && cols[b + 1] === cols[b] + 1) b++;
+        f.getRange(i + 1, cols[a] + 1, 1, b - a + 1).setNumberFormat('@').setValues([cols.slice(a, b + 1).map(function (c) { return parCol[c]; })]);
+      }
+    } finally { ecrit_(nom); }
     return true;
   }
   return false;
@@ -671,7 +728,7 @@ function purgerSessions_() {
       if (new Date(String(d[i][ie])).getTime() < now) { f.deleteRow(i + 1); n++; }
     }
     return n;
-  } finally { oublier_('Sessions'); v.releaseLock(); }
+  } finally { ecrit_('Sessions'); v.releaseLock(); }
 }
 
 /** Ajoute ou met à jour beaucoup de lignes en une seule écriture (630 articles au SS3 : une écriture par article dépasserait le temps permis). */
@@ -687,7 +744,7 @@ function majLot_(nom, col, objets) {
       t.forEach(function (k, j) { if (o[k] !== undefined) d[r][j] = String(o[k]); });
     });
     f.getRange(2, 1, d.length - 1, t.length).setNumberFormat('@').setValues(d.slice(1).map(function (l) { return t.map(function (k, j) { return l[j] === undefined ? '' : String(l[j]); }); }));
-  } finally { oublier_(nom); v.releaseLock(); }
+  } finally { ecrit_(nom); v.releaseLock(); }
 }
 
 /** Supprime la ligne dont la colonne col vaut val (première trouvée). */
@@ -697,7 +754,7 @@ function supprimerLigne_(nom, col, val) {
     var d = f.getDataRange().getValues(), ic = d[0].map(String).indexOf(col);
     for (var i = 1; i < d.length; i++) if (String(d[i][ic]) === String(val)) { f.deleteRow(i + 1); return true; }
     return false;
-  } finally { oublier_(nom); v.releaseLock(); }
+  } finally { ecrit_(nom); v.releaseLock(); }
 }
 
 function norm_(e) { return String(e || '').trim().toLowerCase(); }
