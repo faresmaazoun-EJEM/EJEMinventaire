@@ -41,7 +41,8 @@ var ONGLETS = {
   Controles: ['id', 'bl_id', 'bl', 'client', 'magasinier_id', 'nom', 'mode', 'debut', 'fin', 'statut', 'motif', 'texte', 'lignes', 'manuel', 'pdf_id'],
   BlocagesBL: ['bl_id', 'bl', 'client', 'magasinier_id', 'nom', 'date', 'manque'],
   AlertesQualite: ['id', 'date', 'magasinier_id', 'nom', 'source', 'lieu', 'reception_id', 'fournisseur_id', 'fournisseur', 'produit_id', 'produit',
-    'defauts', 'precisions', 'quantite', 'emplacement', 'isole', 'photos', 'mode', 'odoo_id', 'odoo_nom', 'erreur'],
+    'defauts', 'precisions', 'quantite', 'emplacement', 'isole', 'photos', 'mode', 'odoo_id', 'odoo_nom', 'erreur',
+    'picking_id', 'reception', 'semblables', 'gravite'],
   LacComptages: ['id', 'zone', 'zone_nom', 'loc', 'tour', 'statut', 'par_id', 'par', 'noms', 'debut', 'maj', 'fin', 'mode', 'comptes', 'a_recompter', 'recomptes',
     'recap', 'pdf_id', 'odoo', 'erreur', 'envoi', 'notes_vu'],
   LacSignaux: ['id', 'date', 'code', 'pid', 'ref', 'zone', 'par', 'vu'],
@@ -94,6 +95,7 @@ function doPost(e) {
       else if (a === 'rec_chercher') r = recChercher_(m, q);
       else if (a === 'rec_terminer') r = recTerminer_(m, q);
       else if (a === 'aq_photo') r = aqPhoto_(m, q);
+      else if (a === 'aq_receptions') r = aqReceptions_(m, q);
       else if (a === 'aq_envoyer') r = aqEnvoyer_(m, q);
       else if (a === 'verifier') r = verifier_(m, q);
       else if (a === 'haccp_accueil') r = haccpAccueil_(m);

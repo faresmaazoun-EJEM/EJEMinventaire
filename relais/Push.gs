@@ -10,8 +10,8 @@
  *    à tous les magasiniers (date limite le 27). Les e-mails au bureau continuent.
  */
 
-var VERSION_APPLI = '6.3';
-var VERSION_NOTES = 'Nouveau bouton « Comptage ciblé » : quand la direction te le demande, compte un seul article, tout de suite. Scanne-le ou cherche-le, compte tout ce qu\'il y a, puis « Valider mon comptage ». Si l\'appli demande un deuxième comptage, recompte depuis zéro.';
+var VERSION_APPLI = '6.4';
+var VERSION_NOTES = 'Alerte qualité plus simple : tu coches, tu n\'écris plus. Choisis le défaut, sa précision, l\'emplacement et la réception (ou « Réception inconnue »). Si rien ne convient, coche « Autre » et écris en quelques mots.';
 var PUSH_MAX = 200, VERSION_MAX = 300, NOTIFS_JOURS = 90;
 var PUSH_API = 'https://api.onesignal.com/notifications';
 var PUSH_APPLI = 'https://faresmaazoun-ejem.github.io/EJEMinventaire/';

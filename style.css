@@ -75,7 +75,7 @@ html,body{overflow-x:hidden;max-width:100%}
 .zl{margin-top:4px;font-size:13px}
 .type .btn{padding:11px}
 .motif{display:flex;gap:10px;align-items:center;padding:8px 4px;border-top:1px solid var(--line);font-size:16px}.motif input{width:22px;height:22px}
-textarea.in{resize:vertical}
+textarea.in{resize:vertical}.c .aqp{margin:16px 0 6px}.aqa{margin-top:8px}
 
 /* Réception */
 .consigne{background:#f3ecf2;border-left:4px solid var(--pri);border-radius:8px;padding:10px 12px;font-size:15px}.consigne span{display:block;font-size:12px;font-weight:700;color:var(--pri);text-transform:uppercase;letter-spacing:.03em;margin-bottom:2px}

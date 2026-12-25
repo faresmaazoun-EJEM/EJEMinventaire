@@ -107,6 +107,7 @@ function odooFictif() {
     o.appels.push({ model, method, args, kw });
     if (method === 'write' || method === 'create') {
       o.ecritures.push({ model, method, args, kw });
+      if (model === 'quality.alert' && args[0].x_studio_gravite && o.sansGravite) { o.ecritures.pop(); throw new Error("Invalid field 'x_studio_gravite' in 'quality.alert'"); }
       if (model === 'stock.quant' && method === 'write') args[0].forEach((id) => { o.comptes[id] = Object.assign({}, o.comptes[id], args[1]); });
       if (model === 'stock.quant' && method === 'create') { const id = 5000 + o.crees.length; o.crees.push(Object.assign({ id, product_id: [args[0].product_id, 'P'], location_id: [args[0].location_id, 'L'], quantity: 0 }, args[0], { product_id: [args[0].product_id, 'P'], location_id: [args[0].location_id, 'L'] })); }
       return method === 'create' ? 999 : true;
@@ -130,6 +131,7 @@ function odooFictif() {
       const att = dom.some((t) => t[0] === 'x_studio_attestation_sanitaire');
       return Object.keys(o.produits).filter((id) => o.produits[id].x_studio_article_alimentaire && (!att || o.produits[id].x_studio_attestation_sanitaire)).length;
     }
+    if (model === 'quality.alert' && method === 'search_count' && dom[0][0] === 'product_tmpl_id') { o.domSemblables = dom; if (o.pasAlertes) throw new Error('Accès refusé'); return o.ncSemblables || 0; }
     if (model === 'quality.alert' && method === 'search_count') return (o.alertesAnciennes || 0);
     if (model === 'product.template' && method === 'search_read') {
       const ids = (dom.find((t) => t[0] === 'id') || [])[2] || [], att = dom.some((t) => t[0] === 'x_studio_attestation_sanitaire');
@@ -160,6 +162,13 @@ function odooFictif() {
         (!co || co[2].includes(p.partner_id[0]) || co[2].includes((o.fournisseurs.find((f) => f.id === p.partner_id[0]) || {}).parent)));
     }
     if (model === 'stock.move') return o.moves.filter((m) => filtre(m, dom.filter((t) => !String(t[0]).includes('.') && t[0] !== 'picking_code'))).map((m) => ({ product_qty: m.product_uom_qty, ...m }));
+    // Alerte qualité : dernières réceptions d'un article (lignes de mouvement tirées des mouvements simulés, de la plus récente à la plus ancienne).
+    if (model === 'stock.move.line' && dom.some((t) => t[0] === 'picking_id.picking_type_id')) {
+      if (o.pasMouvements) throw new Error('Accès refusé');
+      const type = dom.find((t) => t[0] === 'picking_id.picking_type_id')[2], pid = dom.find((t) => t[0] === 'product_id')[2];
+      return o.moves.map((mv) => ({ mv, p: o.pickings.find((p) => p.id === mv.picking_id) })).filter((x) => x.p && x.p.picking_type_id === type && x.mv.state === 'done' && x.mv.product_id[0] === pid)
+        .map((x) => ({ picking_id: [x.p.id, x.p.name], quantity_product_uom: x.mv.quantity, date: x.p.date_done })).sort((a, b) => (a.date < b.date ? 1 : -1));
+    }
     // Comptage ciblé : mouvements d'UN article (« = »), domaine évalué pour de vrai, tri et limite respectés.
     if (model === 'stock.move.line' && dom.some((t) => Array.isArray(t) && t[0] === 'product_id' && t[1] === '=')) {
       if (o.pasMouvements) throw new Error('Accès refusé');
