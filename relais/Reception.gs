@@ -86,9 +86,9 @@ function receptionsOdooFournisseur_(fid) {
   if (!fid) return [];
   var base = [['picking_type_id', '=', TYPE_RECEPTION_DEPOT], ['partner_id', 'child_of', [fid]]];
   var champs = { fields: ['name', 'origin', 'state', 'scheduled_date', 'date_done', 'partner_id'], order: 'scheduled_date asc', limit: 30 };
-  var attente = odoo_('stock.picking', 'search_read', [base.concat([['state', 'in', ['assigned', 'confirmed', 'waiting']]])], champs);
-  var faites = odoo_('stock.picking', 'search_read', [base.concat([['state', '=', 'done'], ['date_done', '>=', utcOdoo_(new Date(Date.now() - REC_JOURS_VALIDEES * 86400000))]])], champs);
-  var l = attente.concat(faites).filter(function (p) { return !/^retour/i.test(String(p.origin || '')); });
+  var lot = odooLot_([['stock.picking', 'search_read', [base.concat([['state', 'in', ['assigned', 'confirmed', 'waiting']]])], champs],
+    ['stock.picking', 'search_read', [base.concat([['state', '=', 'done'], ['date_done', '>=', utcOdoo_(new Date(Date.now() - REC_JOURS_VALIDEES * 86400000))]])], champs]]);
+  var l = lu_(lot[0]).concat(lu_(lot[1])).filter(function (p) { return !/^retour/i.test(String(p.origin || '')); });
   var arts = {}, infos = {};
   if (l.length) {
     var mvs = odoo_('stock.move', 'search_read', [[['picking_id', 'in', l.map(function (p) { return p.id; })], ['state', '!=', 'cancel']]], { fields: ['picking_id', 'product_id', 'product_qty'] });

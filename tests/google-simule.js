@@ -216,15 +216,18 @@ function odooFictif() {
 function google() {
   const feuilles = {}, props = { ODOO_URL: 'https://odoo.test', ODOO_DB: 'db', ODOO_LOGIN: 'depot', ODOO_KEY: 'k' }, mails = [], fichiers = {};
   const odoo = odooFictif();
-  const ecrits = [], compte = { props: 0 };   // écritures faites dans le classeur et lectures des propriétés : pour les tests de vitesse
+  const ecrits = [], compte = { props: 0, allers: 0, ouvertures: 0, lectures: 0 };   // allers : attentes d'Odoo (un lot = une seule)
+  const verrou = { pris: false, prises: 0, avantPrise: null };
+    // écritures faites dans le classeur et lectures des propriétés : pour les tests de vitesse
   const feuille = (nom) => {
     const d = [];
     const f = {
       d, getName: () => nom,
-      getDataRange: () => ({ getValues: () => d.map((l) => l.slice()) }),
-      getLastRow: () => d.length, getMaxRows: () => 1000, setFrozenRows() {}, deleteRow: (r) => { d.splice(r - 1, 1); },
+      getDataRange: () => ({ getValues: () => { compte.lectures++; return d.map((l) => l.slice()); } }),
+      getLastRow: () => d.length, getLastColumn: () => Math.max(0, ...d.map((l) => l.length)), getMaxRows: () => 1000, setFrozenRows() {}, deleteRow: (r) => { d.splice(r - 1, 1); },
       getRange: (r, c, nr = 1, nc = 1) => {
         const g = {
+          getValues: () => Array.from({ length: nr }, (_, i) => Array.from({ length: nc }, (_, j) => { const v = (d[r - 1 + i] || [])[c - 1 + j]; return v === undefined ? '' : v; })),
           setValue: (v) => { ecrits.push({ nom, r, c, n: 1 }); while (d.length < r) d.push([]); d[r - 1][c - 1] = String(v); return g; },
           setValues: (vals) => { ecrits.push({ nom, r, c, n: (vals[0] || []).length }); vals.forEach((l, i) => l.forEach((v, j) => { while (d.length < r + i) d.push([]); d[r + i - 1][c + j - 1] = String(v); })); return g; },
           setNumberFormat: () => g, setFontWeight: () => g
@@ -243,15 +246,16 @@ function google() {
   const blob = (bytes, type, name) => { const b = { bytes, type, name, getBytes: () => Buffer.from(bytes), getAs: (t) => blob(bytes, t, name), setName: (n) => { b.name = n; return b; }, getName: () => b.name }; return b; };
   const ctx = {
     console, JSON, Math, Date, String, Number, Object, Array, parseFloat, parseInt, isNaN, isFinite, Error,
-    SpreadsheetApp: { create: () => ss, openById: () => ss },
+    SpreadsheetApp: { create: () => ss, openById: () => { compte.ouvertures++; return ss; }, flush() {} },
     PropertiesService: { getScriptProperties: () => ({ getProperty: (k) => { compte.props++; return props[k] || null; }, getProperties: () => { compte.props++; return { ...props }; }, setProperty: (k, v) => { props[k] = v; }, deleteProperty: (k) => { delete props[k]; } }) },
     DriveApp: {
       createFolder: () => dossier('D'),
       getFolderById: (id) => dossier(id),
       getFileById: (id) => ({ getBlob: () => fichiers[id], setTrashed: (t) => { if (fichiers[id]) fichiers[id].corbeille = t; } })
     },
-    CacheService: { getScriptCache: () => ({ get: (k) => cache[k] || null, put: (k, v) => { cache[k] = v; }, remove: (k) => { delete cache[k]; } }) },
-    LockService: { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) },
+    CacheService: { getScriptCache: () => ({ get: (k) => cache[k] || null, getAll: (l) => { const r = {}; l.forEach((k) => { if (cache[k]) r[k] = cache[k]; }); return r; }, put: (k, v) => { cache[k] = v; }, remove: (k) => { delete cache[k]; } }) },
+    // Comme Google : reprendre un verrou déjà pris ne fait rien, et un seul releaseLock() le rend.
+    LockService: { getScriptLock: () => ({ waitLock() { if (verrou.avantPrise && !verrou.pris) verrou.avantPrise(++verrou.prises); verrou.pris = true; }, releaseLock() { verrou.pris = false; } }) },
     Utilities: {
       getUuid: () => crypto.randomUUID(), base64Encode: (b) => Buffer.from(b).toString('base64'), base64Decode: (s) => [...Buffer.from(s, 'base64')],
       newBlob: blob, zip: (bs, nom) => blob(Buffer.from(JSON.stringify(bs.map((b) => b.getName()))), 'application/zip', nom), DigestAlgorithm: { SHA_256: 'sha256' }, computeDigest: (a, s) => crypto.createHash(a).update(s).digest(),
@@ -264,6 +268,7 @@ function google() {
       fetch: (u, o) => {
         if (u.startsWith('https://api.onesignal.com/')) { if (!ctx.onesignal) throw new Error('OneSignal injoignable'); return ctx.onesignal(u, o); }
         if (!u.endsWith('/jsonrpc')) return { getResponseCode: () => 404, getContent: () => [] };
+        if (!ctx.enLot) compte.allers++;
         const p = JSON.parse(o.payload).params; let result, error;
         try {
           // Comme le vrai Odoo (vérifié le 23/12/2026) : la connexion rend l'identifiant du compte (faux si la clé est refusée) ; un appel avec une clé refusée = « Access Denied » ;
@@ -278,7 +283,7 @@ function google() {
         } catch (e) { error = { message: e.message, data: e.data }; }
         return { getResponseCode: () => 200, getContentText: () => JSON.stringify(error ? { error } : { result }) };
       },
-      fetchAll: (l) => l.map((r) => ctx.UrlFetchApp.fetch(r.url, r))
+      fetchAll: (l) => { compte.allers++; ctx.enLot = true; try { return l.map((r) => ctx.UrlFetchApp.fetch(r.url, r)); } finally { ctx.enLot = false; } }
     },
     ScriptApp: { getService: () => ({ getUrl: () => 'https://script/exec' }), getProjectTriggers: () => [], deleteTrigger() {}, newTrigger: (f) => { const t = { timeBased: () => t, at: (d) => { ctx.declencheurAt = d; return t; }, atHour: () => t, nearMinute: () => t, everyDays: () => t, inTimezone: () => t, create() { (ctx.declencheurs = ctx.declencheurs || []).push(f); ctx.declencheur = f; } }; return t; } },
     Logger: { log() {} }
@@ -288,7 +293,7 @@ function google() {
   // Chaque appel est une exécution Apps Script neuve : la mémoire d'un appel (MEMO_) repart de zéro.
   ctx.neuf = () => { if (ctx.MEMO_) Object.assign(ctx.MEMO_, ctx.memoNeuf_ ? ctx.memoNeuf_() : { ss: null, f: {}, d: {} }); if ('ODOO_UID_' in ctx) ctx.ODOO_UID_ = null; };
   ctx.appel = (q) => (ctx.neuf(), JSON.parse(ctx.doPost({ postData: { contents: JSON.stringify(q) } }).t));
-  Object.assign(ctx, { mails, feuilles, props, odoo, fichiers, dossiers, cache, ecrits, compte });
+  Object.assign(ctx, { verrou, mails, feuilles, props, odoo, fichiers, dossiers, cache, ecrits, compte });
   return ctx;
 }
 

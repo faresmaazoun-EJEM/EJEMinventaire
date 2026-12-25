@@ -45,3 +45,11 @@ Ce qui est ajouté après un scan, tapé ou au bouton (`tape` au téléphone, `t
 Code : `relais/Bilan.gs` (chiffres et mise en page), envoi dans `relais/Controle.gs` (`bilanSoir`). Alertes, indicateurs et graphiques en haut, détail en bas. Graphiques en tableaux HTML : Gmail n'affiche ni SVG ni script. Tests : `tests/relais.test.js`.
 
 Le taux de BL pointés (k1 : bilan, admin, scores, prime stock) ne compte que les BL validés depuis le tout premier jour de pointage (`kpi_` dans `relais/Kpi.gs`).
+
+## Vitesse du relais
+
+- `odooLot_` (`relais/Odoo.gs`) : plusieurs LECTURES Odoo en même temps, à ouvrir avec `lu_()`. Une lecture qui n'a pas besoin de la réponse d'une autre va dans le même lot. Les écritures restent une par une avec `odoo_`.
+- `garde_` (`relais/Code.gs`) : la connexion du téléphone et l'onglet « Reglages » sont gardés 10 min d'un appel à l'autre. Toute écriture faite par le relais les périme aussitôt. Une cellule changée à la main dans la feuille peut attendre 10 min.
+- `verrou_` : compté. Une section verrouillée peut appeler `ajouter_` ou `majLigne_` sans rendre le verrou trop tôt.
+
+Tests : `tests/vitesse.test.js` (dont le nombre d'attentes d'Odoo par action).

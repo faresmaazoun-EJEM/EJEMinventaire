@@ -26,10 +26,10 @@ function ccDestinataires_(m) {
   return [CC_DIRECTION].concat(String(site || '').split(/[,;\s]+/)).filter(function (a) { var k = norm_(a); if (!k || vus[k]) return false; return (vus[k] = true); }).join(', ');
 }
 /** Stock d'un article dans un emplacement : quantité, dont réservée, et lignes de stock (la plus grosse d'abord). */
-function ccStock_(loc, pid) {
+function demCcStock_(loc, pid) { return ['stock.quant', 'search_read', [[['location_id', 'in', [loc]], ['product_id', 'in', [pid]]]], { fields: ['product_id', 'quantity', 'reserved_quantity'], order: 'quantity desc' }]; }
+function ccStockDe_(lignes) {
   var r = { q: 0, reserve: 0, ids: [] }, a = function (x, y) { return Math.round((x + Number(y || 0)) * 1000) / 1000; };
-  odoo_('stock.quant', 'search_read', [[['location_id', 'in', [loc]], ['product_id', 'in', [pid]]]], { fields: ['product_id', 'quantity', 'reserved_quantity'], order: 'quantity desc' })
-    .forEach(function (x) { r.q = a(r.q, x.quantity); r.reserve = a(r.reserve, x.reserved_quantity); r.ids.push(x.id); });
+  lignes.forEach(function (x) { r.q = a(r.q, x.quantity); r.reserve = a(r.reserve, x.reserved_quantity); r.ids.push(x.id); });
   return r;
 }
 
@@ -58,7 +58,7 @@ function ccCompter_(m, q) {
   var deja = cle ? lire_('ComptagesCibles').filter(function (x) { return String(x.par_id) === String(m.id) && (String(x.cle) === cle || String(x.cle1) === cle); }).pop() : null;
   if (deja) return String(deja.cle) === cle ? ccReponse_(deja) : { recompter: true };
   var arts, s;
-  try { arts = lacArticles_([pid]); s = ccStock_(loc, pid); } catch (e) { throw new Error('Odoo ne répond pas : rien n\'est enregistré, réessaie (' + (e.message || e) + ')'); }
+  try { var lot = odooLot_([demArticles_([pid]), demCcStock_(loc, pid)]); arts = articlesLus_(lot[0], [pid]); s = ccStockDe_(lu_(lot[1])); } catch (e) { throw new Error('Odoo ne répond pas : rien n\'est enregistré, réessaie (' + (e.message || e) + ')'); }
   var art = arts[pid];
   if (!art) throw new Error('Article introuvable dans Odoo');
   var ecart = Math.round((n - s.q) * 1000) / 1000, mode = ccEssai_() ? 'essai' : 'reel', now = hNow_().toISOString();
@@ -113,11 +113,13 @@ function ccEnquete_(loc, pid, now) {
     return { date: ccIsoOdoo_(x.date), doc: String(x.reference || ''), tiers: Array.isArray(x.picking_partner_id) ? String(x.picking_partner_id[1]) : Array.isArray(autre) ? String(autre[1]) : '',
       partenaire: Array.isArray(x.picking_partner_id), q: (de ? -1 : 1) * Number(x.quantity_product_uom || 0) };
   };
-  var lire = function (dom, kw) { return odoo_('stock.move.line', 'search_read', [[['product_id', '=', pid]].concat(dom, ici)], kw).map(ligne).filter(Boolean); };
-  var der = lire([['state', '=', 'done'], ['move_id.is_inventory', '=', true]], { fields: champs, order: 'date desc', limit: 1 })[0] || null;
+  var dem = function (dom, kw) { return ['stock.move.line', 'search_read', [[['product_id', '=', pid]].concat(dom, ici)], kw]; }, lignes = function (x) { return lu_(x).map(ligne).filter(Boolean); };
+  var lot = odooLot_([dem([['state', '=', 'done'], ['move_id.is_inventory', '=', true]], { fields: champs, order: 'date desc', limit: 1 }),
+    dem([['state', 'in', ['assigned', 'partially_available']]], { fields: champs, order: 'date asc', limit: 50 })]);
+  var der = lignes(lot[0])[0] || null;
   var depuis = der ? ccDateOdoo_(der.date) : ccDateOdoo_(new Date(now).getTime() - CC_JOURS_SANS_COMPTAGE * 86400000);
-  var mvts = lire([['state', '=', 'done'], ['move_id.is_inventory', '=', false], ['date', '>', depuis]], { fields: champs, order: 'date desc', limit: CC_MOUVEMENTS_LUS }).reverse();
-  var enCours = lire([['state', 'in', ['assigned', 'partially_available']]], { fields: champs, order: 'date asc', limit: 50 }).filter(function (x) { return x.q; });
+  var mvts = lignes(odooLot_([dem([['state', '=', 'done'], ['move_id.is_inventory', '=', false], ['date', '>', depuis]], { fields: champs, order: 'date desc', limit: CC_MOUVEMENTS_LUS })])[0]).reverse();
+  var enCours = lignes(lot[1]).filter(function (x) { return x.q; });
   return { dernier: der, mouvements: mvts, enCours: enCours };
 }
 /** L'écart est-il égal à un document en cours, ou au total des documents en cours de même sens ? Renvoie la phrase, ou ''. */

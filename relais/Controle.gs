@@ -28,9 +28,9 @@ function blChercher_(m, q) {
   if (code) filtre.push(['name', '=', code]);
   else if (ch.length >= 3) filtre.push(['name', 'ilike', ch], ['date', '>=', utcOdoo_(Date.now() - 15 * 86400000)]);
   else throw new Error('Scanne le BL ou tape au moins 3 chiffres');
-  var lire = function (dom) { return odoo_('stock.picking', 'search_read', [dom.concat(filtre)], { fields: ['name', 'partner_id', 'date_done', 'state'], order: 'id desc', limit: 20 }); };
-  var l = code && estTransfert_(code) ? [] : lire(domaineBL_());
-  if (!code || estTransfert_(code)) l = l.concat(lire(domaineTransfert_()));
+  var dem = function (dom) { return ['stock.picking', 'search_read', [dom.concat(filtre)], { fields: ['name', 'partner_id', 'date_done', 'state'], order: 'id desc', limit: 20 }]; };
+  var lot = odooLot_([code && estTransfert_(code) ? null : dem(domaineBL_()), !code || estTransfert_(code) ? dem(domaineTransfert_()) : null]);
+  var l = lu_(lot[0]).concat(lu_(lot[1]));
   if (ch && !code) l = l.filter(function (p) { return String(p.name).replace(/\D/g, '').slice(-ch.length) === ch; });
   var ctl = derniersControles_(true);
   return { bls: l.map(function (p) {
@@ -40,34 +40,35 @@ function blChercher_(m, q) {
   }) };
 }
 
-/** Lignes d'un BL en unités de l'article : [{pid, ref, nom, qte, upc}] */
-function lignesBL_(blId) {
-  var moves = odoo_('stock.move', 'search_read', [[['picking_id', '=', blId], ['state', '!=', 'cancel']]],
-    { fields: ['product_id', 'quantity', 'product_uom_qty', 'product_uom', 'state'] });
+/** Mouvements d'un BL -> lignes en unités de l'article : { lignes: [{pid, ref, nom, qte, upc}], codes: conditionnements de ces articles }. */
+function lignesBL_(moves) {
   var pids = {}; moves.forEach(function (x) { pids[m2o_(x.product_id)] = true; });
-  var prods = {}, uomIds = {};
-  if (moves.length) odoo_('product.product', 'read', [Object.keys(pids).map(Number)], { fields: ['default_code', 'name', 'uom_id', 'x_studio_pcb'], context: { active_test: false } })
-    .forEach(function (p) { prods[p.id] = p; uomIds[m2o_(p.uom_id)] = true; });
-  moves.forEach(function (x) { uomIds[m2o_(x.product_uom)] = true; });
-  var f = {};
-  if (moves.length) odoo_('uom.uom', 'read', [Object.keys(uomIds).map(Number)], { fields: ['factor'] }).forEach(function (u) { f[u.id] = Number(u.factor || 1); });
-  var par = {};
+  pids = Object.keys(pids).map(Number);
+  if (!pids.length) return { lignes: [], codes: {} };
+  var lot = odooLot_([['product.product', 'read', [pids], { fields: ['default_code', 'name', 'uom_id', 'x_studio_pcb'], context: { active_test: false } }], demCodes_(pids)]);
+  var prods = {}, conds = lu_(lot[1]), uomIds = moves.map(function (x) { return m2o_(x.product_uom); }).concat(conds.map(function (x) { return m2o_(x.uom_id); }));
+  lu_(lot[0]).forEach(function (p) { prods[p.id] = p; uomIds.push(m2o_(p.uom_id)); });
+  var unites = lu_(odooLot_([demUnites_(uomIds)])[0]), f = {}, par = {};
+  unites.forEach(function (u) { f[u.id] = Number(u.factor || 1); });
   moves.forEach(function (x) {
     var pid = m2o_(x.product_id), p = prods[pid] || {}, q = Number(x.state === 'done' || x.quantity ? x.quantity : x.product_uom_qty) || 0;
     var fm = f[m2o_(x.product_uom)] || 1, fp = f[m2o_(p.uom_id)] || 1;
     var l = par[pid] || (par[pid] = { pid: pid, ref: p.default_code || '', nom: p.name || '', qte: 0, upc: Number(p.x_studio_pcb || 0) });
     l.qte = Math.round((l.qte + q * fm / fp) * 1000) / 1000;
   });
-  return Object.keys(par).map(function (k) { return par[k]; }).filter(function (l) { return l.qte > 0; })
+  var lignes = Object.keys(par).map(function (k) { return par[k]; }).filter(function (l) { return l.qte > 0; })
     .sort(function (a, b) { return String(a.ref).localeCompare(String(b.ref)); });
+  return { lignes: lignes, codes: conditionnementsDe_(conds.filter(function (x) { var l = par[m2o_(x.product_id)]; return l && l.qte > 0; }), unites) };
 }
 
 function blOuvrir_(m, q) {
   var id = parseInt(q.bl_id, 10);
-  var lire = function (dom) { return odoo_('stock.picking', 'search_read', [dom.concat([['id', '=', id]])], { fields: ['name', 'partner_id', 'date_done', 'state'] })[0]; };
-  var p = lire(domaineBL_()) || lire(domaineTransfert_());
+  var dem = function (dom) { return ['stock.picking', 'search_read', [dom.concat([['id', '=', id]])], { fields: ['name', 'partner_id', 'date_done', 'state'] }]; };
+  var lot = odooLot_([dem(domaineBL_()), dem(domaineTransfert_()), ['stock.move', 'search_read', [[['picking_id', '=', id], ['state', '!=', 'cancel']]],
+    { fields: ['product_id', 'quantity', 'product_uom_qty', 'product_uom', 'state'] }]]);
+  var p = lu_(lot[0])[0] || lu_(lot[1])[0];
   if (!p) throw new Error('BL introuvable (ni un BL du dépôt, ni un transfert vers le Lac)');
-  var lignes = lignesBL_(id), codes = lignes.length ? conditionnements_(lignes.map(function (l) { return l.pid; })) : {};
+  var o = lignesBL_(lu_(lot[2])), lignes = o.lignes, codes = o.codes;
   // Carton = PCB de la fiche article ; sinon le plus GRAND conditionnement hors palette (un sac ou un pack n'est pas un carton).
   var carton = {};
   Object.keys(codes).forEach(function (k) { var c = codes[k]; if (c.k === 'carton' && (!carton[c.p] || c.u > carton[c.p])) carton[c.p] = c.u; });

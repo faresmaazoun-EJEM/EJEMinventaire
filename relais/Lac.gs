@@ -109,7 +109,7 @@ function actionLac_(m, a, q) {
   if (a === 'verifier') return verifier_(m, q);
   if (a === 'photo') return photo_(q.pid);
   if (a === 'photos') return photos_(q.pids);
-  if (a === 'lac_ref') return lacRef_();
+  if (a === 'lac_ref') { var ref = lacRef_(); return { produits: ref.produits, codes: ref.codes }; }
   if (a === 'lac_ouvrir') return lacOuvrir_(m, q);
   if (a === 'lac_sauver') return lacSauver_(m, q);
   if (a === 'lac_finir') return lacFinir_(m, q);
@@ -207,24 +207,25 @@ function accueilLac_(m) {
 }
 
 /** Tous les articles de type Biens et leurs codes : gardés sur le téléphone, la recherche marche sans réseau. */
-function lacRef_(locs, conds) {
+function lacRef_(locs) {
   var p = {}, codes = {}, champs = ['default_code', 'name', 'barcode', 'uom_id'];
   var poser = function (a) {
     var u = Array.isArray(a.uom_id) && a.uom_id[0] !== 1 ? a.uom_id[1] : '';
     p[a.id] = u ? [a.default_code || '', a.name || '', u] : [a.default_code || '', a.name || ''];
     if (a.barcode) codes[a.barcode] = [a.id, 1];
   };
-  odoo_('product.product', 'search_read', [[['type', '=', 'consu']]], { fields: champs }).forEach(poser);
+  var lot = odooLot_([['product.product', 'search_read', [[['type', '=', 'consu']]], { fields: champs }],
+    ['stock.quant', 'search_read', [[['location_id', 'in', locs || [LAC_LOC, LAC_INSSPA]], ['quantity', '!=', 0]]], { fields: ['product_id'] }], demCodes_()]);
+  var lignes = lu_(lot[2]), arch = {};
+  lu_(lot[0]).forEach(poser);
   // Articles archivés mais encore en stock sur place : ils doivent rester comptables.
-  var arch = {};
-  odoo_('stock.quant', 'search_read', [[['location_id', 'in', locs || [LAC_LOC, LAC_INSSPA]], ['quantity', '!=', 0]]], { fields: ['product_id'] })
-    .forEach(function (x) { if (!p[m2o_(x.product_id)]) arch[m2o_(x.product_id)] = true; });
+  lu_(lot[1]).forEach(function (x) { if (!p[m2o_(x.product_id)]) arch[m2o_(x.product_id)] = true; });
   arch = Object.keys(arch).map(Number);
-  if (arch.length) odoo_('product.product', 'read', [arch], { fields: champs.concat(['type']), context: { active_test: false } })
-    .forEach(function (a) { if (a.type === 'consu') poser(a); });
-  var c = conds || conditionnements_();
+  lot = odooLot_([arch.length ? ['product.product', 'read', [arch], { fields: champs.concat(['type']), context: { active_test: false } }] : null, demUnites_(lignes.map(function (x) { return m2o_(x.uom_id); }))]);
+  lu_(lot[0]).forEach(function (a) { if (a.type === 'consu') poser(a); });
+  var c = conditionnementsDe_(lignes, lu_(lot[1]));
   Object.keys(c).forEach(function (k) { if (p[c[k].p] && c[k].u > 0) codes[k] = [c[k].p, c[k].u]; });
-  return { produits: p, codes: codes };
+  return { produits: p, codes: codes, conds: c };
 }
 
 /* ===================== Comptage ===================== */
@@ -316,21 +317,25 @@ function lacTotal_(parts, mvts, odoo) {
 }
 
 /** Stock Odoo d'un emplacement : {pid: {q, ids: [lignes de stock]}}. */
-function lacStock_(loc) {
+function demStock_(loc) { return ['stock.quant', 'search_read', [[['location_id', 'in', [Number(loc)]]]], { fields: ['product_id', 'quantity'], order: 'quantity desc' }]; }
+function lacStock_(loc) { return stockDe_(lu_(odooLot_([demStock_(loc)])[0])); }
+function stockDe_(lignes) {
   var r = {};
-  odoo_('stock.quant', 'search_read', [[['location_id', 'in', [Number(loc)]]]], { fields: ['product_id', 'quantity'], order: 'quantity desc' }).forEach(function (x) {
+  lignes.forEach(function (x) {
     var p = m2o_(x.product_id), a = r[p] || (r[p] = { q: 0, ids: [] });
     a.q = Math.round((a.q + Number(x.quantity || 0)) * 1000) / 1000; a.ids.push(x.id);
   });
   return r;
 }
 /** Entrées et sorties validées d'un emplacement depuis une date (ajustements d'inventaire exclus) : {pid: [{t, q, sens}]}. */
-function lacMouvements_(loc, pids, depuis) {
-  var r = {};
-  if (!pids.length || !isFinite(depuis)) return r;
-  odoo_('stock.move.line', 'search_read', [[['state', '=', 'done'], ['move_id.is_inventory', '=', false], ['product_id', 'in', pids],
+function demEntreesSorties_(loc, pids, depuis) {
+  return !pids.length || !isFinite(depuis) ? null : ['stock.move.line', 'search_read', [[['state', '=', 'done'], ['move_id.is_inventory', '=', false], ['product_id', 'in', pids],
     ['date', '>=', new Date(depuis).toISOString().replace('T', ' ').slice(0, 19)], '|', ['location_id', '=', Number(loc)], ['location_dest_id', '=', Number(loc)]]],
-    { fields: ['product_id', 'quantity_product_uom', 'location_id', 'location_dest_id', 'date'] }).forEach(function (x) {
+    { fields: ['product_id', 'quantity_product_uom', 'location_id', 'location_dest_id', 'date'] }];
+}
+function entreesSortiesDe_(loc, lignes) {
+  var r = {};
+  lignes.forEach(function (x) {
     var de = m2o_(x.location_id) === Number(loc), vers = m2o_(x.location_dest_id) === Number(loc);
     if (de === vers) return;
     var p = m2o_(x.product_id);
@@ -338,10 +343,18 @@ function lacMouvements_(loc, pids, depuis) {
   });
   return r;
 }
+var LAC_CHAMPS_ARTICLE = ['default_code', 'name', 'type', 'standard_price'];
+function demArticles_(pids) { return ['product.product', 'read', [pids], { fields: LAC_CHAMPS_ARTICLE, context: { active_test: false } }]; }
+/** Réponse de demArticles_ ; si Odoo l'a refusée (coût interdit au compte), relue comme avant, sans le coût. */
+function articlesLus_(x, pids) { return x.e ? lacArticles_(pids) : articlesDe_(x.r); }
 /** Nom, référence et coût des articles. */
 function lacArticles_(pids) {
-  var r = {}, lire = function (ch) { return pids.length ? odoo_('product.product', 'read', [pids], { fields: ch, context: { active_test: false } }) : []; }, l;
-  try { l = lire(['default_code', 'name', 'type', 'standard_price']); } catch (e) { l = lire(['default_code', 'name', 'type']); }
+  var lire = function (ch) { return pids.length ? odoo_('product.product', 'read', [pids], { fields: ch, context: { active_test: false } }) : []; }, l;
+  try { l = lire(LAC_CHAMPS_ARTICLE); } catch (e) { l = lire(['default_code', 'name', 'type']); }
+  return articlesDe_(l);
+}
+function articlesDe_(l) {
+  var r = {};
   l.forEach(function (p) { r[p.id] = { ref: p.default_code || '', nom: p.name || '', type: p.type, cout: Number(p.standard_price || 0) }; });
   return r;
 }
@@ -359,7 +372,7 @@ function lacCalcul_(c, comptes) {
     autres.forEach(function (a) { if (a.c[p] && a.c[p].q > 0) parts[p].push({ q: a.c[p].q, t: a.c[p].t, v: a.v }); });
     parts[p].forEach(function (x) { t0 = Math.min(t0, x.t); });
   });
-  var stock = lacStock_(c.loc), mv = lacMouvements_(c.loc, pids, t0);
+  var lot = odooLot_([demStock_(c.loc), demEntreesSorties_(c.loc, pids, t0)]), stock = stockDe_(lu_(lot[0])), mv = entreesSortiesDe_(c.loc, lu_(lot[1]));
   return pids.map(function (p) {
     var s = stock[p] || { q: 0, ids: [] }, total = lacTotal_(parts[p], mv[p], s.q);
     return { pid: p, zone: comptes[p].q, total: total, odoo: s.q, ids: s.ids, ecart: Math.round((total - s.q) * 1000) / 1000, note: comptes[p].n || '' };
@@ -477,7 +490,7 @@ function lacIntrouvables_(mode) {
   lacZones_().forEach(function (z) { if (z.loc === LAC_LOC && der[z.k]) { var c = lacJson_(der[z.k].comptes, {}); Object.keys(c).forEach(function (p) { if (c[p].q > 0) vus[p] = true; }); } });
   lire_('LacIntrouvables').forEach(function (x) { if (x.mode === mode && Number(x.tour) === t.n) vus[x.pid] = true; });
   var stock = lacStock_(LAC_LOC), pids = Object.keys(stock).filter(function (p) { return stock[p].q > 0 && !vus[p]; }).map(Number);
-  var mv = lacMouvements_(LAC_LOC, pids, new Date(t.debut).getTime()), arts = lacArticles_(pids);
+  var mv = entreesSortiesDe_(LAC_LOC, lu_(odooLot_([demEntreesSorties_(LAC_LOC, pids, new Date(t.debut).getTime())])[0])), arts = lacArticles_(pids);
   var r = pids.filter(function (p) { return arts[p] && arts[p].type === 'consu' && !(mv[p] || []).some(function (v) { return v.sens > 0; }); })
     .map(function (p) { return { pid: p, ref: arts[p].ref, nom: arts[p].nom, cout: arts[p].cout, q: stock[p].q, ids: stock[p].ids, tour: t.n }; })
     .sort(function (a, b) { return String(a.ref).localeCompare(String(b.ref)); });
@@ -578,7 +591,7 @@ function lacNbProduits_() {
   var c = CacheService.getScriptCache(), n = Number(c.get('lac_nb_produits') || 0), vus = {};
   if (n) return n;
   try {
-    [LAC_LOC, LAC_INSSPA].forEach(function (loc) { var s = lacStock_(loc); Object.keys(s).forEach(function (p) { if (s[p].q !== 0) vus[p] = true; }); });
+    odooLot_([demStock_(LAC_LOC), demStock_(LAC_INSSPA)]).forEach(function (x) { var s = stockDe_(lu_(x)); Object.keys(s).forEach(function (p) { if (s[p].q !== 0) vus[p] = true; }); });
     n = Object.keys(vus).length; c.put('lac_nb_produits', String(n), 21600);
     return n || null;
   } catch (e) { return null; }
@@ -701,9 +714,9 @@ function lacTourCompter_(m, q) {
   if (!x) throw new Error('Ce produit n\'est plus dans la liste : reviens à la liste');
   if (q.q === null || q.q === undefined || !isFinite(n) || n < 0 || n > 9999999) throw new Error('Tape la quantité');
   if (!n && !q.zero) throw new Error('Confirme 0 avant d\'enregistrer');
-  var s = lacStock_(LAC_LOC)[pid] || { q: 0, ids: [] }, ecart = Math.round((n - s.q) * 1000) / 1000;
+  var lot = odooLot_([demStock_(LAC_LOC), demArticles_([pid])]), s = stockDe_(lu_(lot[0]))[pid] || { q: 0, ids: [] }, ecart = Math.round((n - s.q) * 1000) / 1000;
   if (ecart && !(q.second && x.q1 !== '')) { majLigne_('LacTournant', 'cle', x.cle, { q1: n }); return { recompter: true }; }
-  var arts = lacArticles_([pid]), odoo = 'essai', erreur = '';
+  var arts = articlesLus_(lot[1], [pid]), odoo = 'essai', erreur = '';
   if (mode === 'reel') {
     try { var an = lacEcrire_(LAC_LOC, [{ pid: pid, total: n, ids: s.ids }], m, arts); odoo = an.length ? 'anomalie' : 'envoye'; erreur = an.join(' ; ').slice(0, 2000); }
     catch (e) { throw new Error('Odoo ne répond pas : rien n\'est enregistré, réessaie (' + (e.message || e) + ')'); }
