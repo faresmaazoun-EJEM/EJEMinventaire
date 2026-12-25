@@ -1,0 +1,1000 @@
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&amp;display=swap">
+<style>
+/* Vue de l'auditeur : tout est sous .q ; le reste de l'appli est sous #ges (Index.html). */
+.q{--v:#714B67;--vf:#4d2f43;--vc:#f1e9ef;--ink:#2a1f27;--g:#62575f;--l:#d9cfd6;--r:#714B67;--m:#0b6470;--p:#7a5200;--ok:#1d6b3a;--ko:#a63f00;background:#f7f5f8;color:var(--ink);font:400 17px/1.5 "IBM Plex Sans","Segoe UI",Roboto,sans-serif;min-height:100vh}
+.q *,.q *:before,.q *:after{box-sizing:border-box;min-width:0}
+.q button,.q input{font:inherit;color:inherit}
+.q button{cursor:pointer;background:none;border:0;text-align:left;padding:0}
+.si{display:contents}
+.q[hidden]{display:none}
+.q h1:focus{outline:0}
+.q button:disabled{opacity:.6;cursor:default}
+.q button:focus-visible,.q input:focus-visible{outline:3px solid #017E84;outline-offset:2px;border-radius:4px}
+.q h1,.q h2,.q h3,.q p,.q ul{margin:0}
+.w{max-width:1240px;margin:0 auto;padding:0 24px}
+.top{background:var(--vf);color:#fff}
+.top .w{display:flex;align-items:center;gap:6px 14px;flex-wrap:wrap;padding-top:10px;padding-bottom:10px}
+.logo{display:flex!important;align-items:center;gap:12px;min-height:46px}
+.logo img{width:42px;height:44px;border-radius:50%;background:#fff;flex:none}
+.logo strong{font-size:18px;font-weight:600;white-space:nowrap}
+.nav{display:flex;gap:4px;margin-left:auto}
+.nav button{flex:none;min-height:46px;padding:0 14px;border-radius:8px;color:#f6ecf3;white-space:nowrap}
+.nav button:hover{background:#ffffff1a}
+.nav .on,.nav .on:hover{background:#fff;color:var(--vf);font-weight:600}
+.here{background:#fff;border-bottom:1px solid var(--l)}
+.here .w{display:flex;align-items:center;gap:4px 14px;min-height:54px;flex-wrap:wrap;padding-top:4px;padding-bottom:4px}
+.bk{min-height:44px;font-weight:600!important;color:var(--vf)!important;display:inline-flex!important;align-items:center;gap:8px}
+.bk:before{content:"";width:9px;height:9px;border:solid currentColor;border-width:0 0 2.5px 2.5px;transform:rotate(45deg)}
+.fil{display:flex;flex-wrap:wrap;align-items:center;color:var(--g)}
+.fil>span{margin-right:8px}
+.fil button{min-height:44px;color:var(--m);text-decoration:underline;text-underline-offset:3px}
+.fil div{display:flex;align-items:center}
+.fil div+div:before{content:"";width:7px;height:7px;border:solid #8b7f87;border-width:2px 2px 0 0;transform:rotate(45deg);margin:0 12px 0 8px;flex:none}
+.fil .fin{color:var(--ink);font-weight:600;text-decoration:none!important;cursor:default!important}
+.main{padding-top:34px;padding-bottom:110px}
+.side{display:grid;grid-template-columns:290px minmax(0,1fr);gap:44px;align-items:start}
+.q h1{font-size:clamp(28px,3.6vw,38px);line-height:1.13;font-weight:600;letter-spacing:-.012em;text-wrap:balance}
+.lead{color:var(--g);margin-top:10px!important;max-width:62ch;font-size:18px}
+.q h2{font-size:22px;line-height:1.25;font-weight:600}
+.q h3{font-size:18px;line-height:1.3;font-weight:600}
+.sec{margin-top:38px}
+.not{color:var(--g);font-size:15.5px;margin-top:12px!important;max-width:70ch}
+/* symboles des trois familles */
+.k{display:inline-block;flex:none;width:22px;height:22px;background:currentColor;-webkit-mask:var(--i) center/contain no-repeat;mask:var(--i) center/contain no-repeat;vertical-align:-4px}
+.kr{color:var(--r);--i:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2'%3E%3Cpath d='M5 3h10l4 4v14H5zM9 11h6M9 15h6'/%3E%3C/svg%3E")}
+.km{color:var(--m);--i:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.4'%3E%3Cpath d='M3 21h18M6 17v-5M12 17V5M18 17V9'/%3E%3C/svg%3E")}
+.kp{color:var(--p);--i:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2'%3E%3Cpath d='M3 7h5l2-2h4l2 2h5v12H3z'/%3E%3Cpath d='m8 13 3 3 5-6'/%3E%3C/svg%3E")}
+/* plan */
+.plan{margin-top:30px}
+.niv{display:grid;grid-template-columns:200px 300px minmax(0,1fr);column-gap:44px;color:var(--g);font-size:15.5px;margin-bottom:12px}
+.niv b{display:block;color:var(--ink);font-size:17px}
+.niv>div:last-child{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.niv .k{margin-right:7px}
+.arb{display:grid;grid-template-columns:200px minmax(0,1fr);column-gap:44px;align-items:stretch}
+.rac{align-self:center;background:var(--vf);color:#fff;border-radius:14px;padding:20px 18px;position:relative}
+.rac b{font-size:24px;display:block;line-height:1.2}
+.rac p{font-size:15.5px;color:#eadfe6;margin-top:6px;line-height:1.4}
+.rac button{margin-top:14px;color:#fff;text-decoration:underline;text-underline-offset:3px;min-height:44px}
+.rac:after{content:"";position:absolute;left:100%;top:50%;width:22px;height:2px;background:#a98d9f}
+.br{display:grid;gap:12px}
+.li{display:grid;grid-template-columns:300px minmax(0,1fr);column-gap:44px;align-items:stretch;position:relative}
+.li:before{content:"";position:absolute;left:-22px;top:-6px;bottom:-6px;width:2px;background:#a98d9f}
+.li:first-child:before{top:50%}
+.li:last-child:before{bottom:50%}
+.li:after{content:"";position:absolute;left:-22px;top:50%;width:22px;height:2px;background:#a98d9f}
+.act{background:#fff!important;border:2px solid var(--v)!important;border-radius:12px;padding:14px 18px!important;position:relative}
+.act:hover,.fe:hover{background:var(--vc)!important}
+.act b{display:block;font-size:20px;line-height:1.25;font-weight:600}
+.act>span{display:block;font-size:15.5px;line-height:1.35;color:var(--g);margin-top:3px}
+.act:after{content:"";position:absolute;left:100%;top:50%;width:46px;height:2px;background:#cbbac5;margin-left:2px}
+.fes{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;position:relative}
+.fe{background:#fff!important;border:1px solid var(--l)!important;border-radius:9px;padding:10px 14px!important;display:flex!important;flex-direction:column;justify-content:center;position:relative;min-height:74px}
+.fe b{font-weight:600;font-size:17px;line-height:1.25}
+.fe>i{display:none;font-style:normal;font-size:15px;line-height:1.3;color:var(--g)}
+.fe>span{font-size:15px;line-height:1.3;color:var(--g)}
+.fr{border-left:5px solid var(--r)!important}.fm{border-left:5px solid var(--m)!important}.fp{border-left:5px solid var(--p)!important}
+.apr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin-top:38px}
+.bx{background:#fff!important;border:1px solid var(--l)!important;border-radius:12px;padding:18px 20px!important}
+.bx:hover{border-color:var(--v)!important}
+.bx b{display:block;font-size:19px;font-weight:600}
+.bx>span{color:var(--g);display:block;margin-top:2px}
+.act1{display:flex;gap:12px;flex-wrap:wrap;margin-top:20px;align-items:center}
+.bt{display:inline-flex!important;align-items:center;justify-content:center;min-height:50px;padding:0 20px!important;border-radius:9px;background:var(--v)!important;color:#fff!important;font-weight:600!important}
+.bt:hover{background:var(--vf)!important}
+.bt.s{background:#fff!important;color:var(--vf)!important;border:2px solid var(--v)!important}
+.bt.s:hover{background:var(--vc)!important}
+.sea{display:block;position:relative;flex:1 1 320px;max-width:520px}
+.sea input{width:100%;height:50px;border:2px solid #a78fa0;border-radius:9px;padding:0 16px;background:#fff}
+.sea>span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+/* arbre latéral */
+.tree{position:sticky;top:18px;font-size:16px;max-height:calc(100vh - 36px);overflow-y:auto;padding:2px 4px 90px 2px}
+.tree>p{font-weight:600;margin-bottom:6px!important}
+.t1,.t2,.t3{display:flex!important;align-items:center;gap:9px;width:100%;line-height:1.3;border-radius:7px!important}
+.t1{min-height:44px;padding:4px 10px!important;font-weight:500!important}
+.t1:before{content:"";width:8px;height:8px;border:solid var(--g);border-width:0 2px 2px 0;transform:rotate(-45deg);flex:none}
+.t1.o{font-weight:600!important}.t1.o:before{transform:rotate(45deg)}
+.t2{min-height:40px;padding:4px 8px!important}
+.t2 .k{width:19px;height:19px}
+.t3{min-height:36px;padding:5px 8px 5px 10px!important;font-size:15.5px}
+.s2{margin-left:13px;border-left:2px solid var(--l);padding-left:9px}
+.s3{margin-left:17px;border-left:2px solid var(--l);padding-left:7px}
+.t1:hover,.t2:hover,.t3:hover{background:#ebe3e9}
+.tree .ici{background:var(--v)!important;color:#fff!important}
+.tree .ici .k{color:#fff}.tree .ici:before{border-color:#fff}
+.mob{display:none!important}.mob:before{display:none}
+/* lignes */
+.rows{display:grid;gap:9px;margin-top:14px}
+.row{display:grid!important;grid-template-columns:minmax(0,1fr) auto;gap:2px 18px;align-items:center;width:100%;background:#fff!important;border:1px solid var(--l)!important;border-radius:9px;padding:13px 18px!important;min-height:64px}
+button.row:hover{border-color:var(--v)!important;background:#fdfbfd!important}
+.row b{font-weight:600;line-height:1.3;overflow-wrap:anywhere}
+.row small{font-size:15.5px;color:var(--g);grid-column:1;line-height:1.38;overflow-wrap:anywhere}
+.row em{font-style:normal;font-size:15.5px;font-weight:600;grid-column:2;grid-row:1/span 2;text-align:right;max-width:200px;line-height:1.3}
+.row em i{font-style:normal;display:block;font-size:22px;font-weight:600;color:var(--ink);font-variant-numeric:tabular-nums}
+.st:before{content:"";display:inline-block;width:10px;height:10px;border-radius:50%;background:currentColor;margin-right:7px}
+.st.ko:before{border-radius:0;transform:rotate(45deg)}
+.st.na:before{background:none;border:2px solid currentColor}
+.ok{color:var(--ok)}.ko{color:var(--ko)}.na{color:var(--g)}
+.eta{display:flex;gap:13px;align-items:flex-start;scroll-margin-top:14px}
+.eta .k{width:34px;height:34px;margin-top:0}
+.eta p{color:var(--g);margin-top:2px}
+.pil{display:inline-block;margin-top:14px;color:var(--g)}
+/* résultat */
+.ver{display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px 26px;align-items:center;margin-top:20px}
+.ver>b{font-size:clamp(46px,7vw,68px);line-height:1;font-weight:600;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.ver .st{font-size:19px;font-weight:600}
+.ver div>span{display:block}
+.phr{font-size:21px;line-height:1.42;margin-top:18px!important;max-width:52ch}
+.fra{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr) auto auto;gap:14px;align-items:center;margin-top:16px}
+.fra button{background:#fff!important;border:2px solid var(--m)!important;border-radius:11px;padding:13px 18px!important;min-height:104px}
+.fra button:hover{background:#eaf4f5!important}
+.fra b{display:block;font-size:32px;line-height:1.1;font-weight:600;font-variant-numeric:tabular-nums}
+.fra button u{display:block;font-size:15px;color:var(--m);text-underline-offset:3px;margin-top:4px}
+.fra>i{font-style:normal;color:var(--g);font-size:18px;text-align:center}
+.fra>strong{font-size:32px;font-weight:600;white-space:nowrap}
+.duo{display:grid;grid-template-columns:1fr 1fr;gap:12px 34px;margin-top:20px}
+.duo ul{padding:0;list-style:none;margin-top:4px}
+.duo li{padding:5px 0 5px 27px;position:relative}
+.duo li:before{content:"";position:absolute;left:4px;top:12px;width:13px;height:7px;border:solid var(--ok);border-width:0 0 2.5px 2.5px;transform:rotate(-45deg)}
+.duo .no li:before{border:0;background:var(--g);height:2.5px;top:17px;transform:none}
+.dl{display:grid;grid-template-columns:220px minmax(0,1fr);margin-top:14px;border-top:1px solid var(--l)}
+.dl>span{padding:10px 0;border-bottom:1px solid var(--l);overflow-wrap:anywhere}
+.dl>span:nth-child(odd){color:var(--g);padding-right:14px}
+.qt{background:#fff6cf;border-radius:9px;padding:15px 18px;margin-top:14px!important;max-width:75ch}
+.bts{display:flex;gap:10px;flex-wrap:wrap;margin-top:18px}
+.chips{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.chip,.tab{border:1px solid #a78fa0!important;border-radius:8px;padding:6px 14px!important;min-height:46px;background:#fff!important}
+.chip:hover{background:var(--vc)!important}
+.tab{border-radius:23px}
+.tab.on{background:var(--v)!important;color:#fff!important;border-color:var(--v)!important}
+.sam{background:#e2f1f1;color:#0a4246;border-radius:10px;padding:14px 18px;margin-top:16px!important}
+.rt{min-height:44px;color:var(--m)!important;font-weight:600!important;text-decoration:underline;text-underline-offset:3px}
+/* document */
+.cod{display:flex;gap:8px;flex-wrap:wrap;margin-top:18px}
+.cod div{background:var(--vc);border-radius:9px;padding:9px 16px}
+.cod b{display:block;font-size:19px;color:var(--vf);font-weight:600}
+.cod div>span{font-size:15.5px}
+.sta{background:#e6f2ea;color:#14522b;border-radius:10px;padding:14px 18px;margin-top:18px}
+.pen{background:#fdf0e3;color:#6b3000;border-radius:10px;padding:14px 18px;margin-top:10px}
+.sta b,.pen b{display:block}
+.doc{margin-top:18px}
+.doc iframe{display:block;width:100%;height:max(560px,calc(100vh - 170px));border:1px solid var(--l);border-radius:8px;background:#fff}
+/* questions */
+.cl{background:#fff;border:1px solid var(--l);border-radius:12px;margin-top:10px;overflow:hidden}
+.cl>button{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 18px;align-items:center;width:100%;padding:15px 20px!important;min-height:68px}
+.cl>button:hover{background:#fdfbfd}
+.cl>button b{font-size:18px;font-weight:600;line-height:1.35}
+.cl>button small{color:var(--g);font-size:15.5px;grid-column:1}
+.cl>button em{font-style:normal;font-weight:600;font-size:15.5px;grid-column:2;grid-row:1/span 2}
+.cb{padding:0 20px 22px}
+.lxq{display:grid;grid-template-columns:200px minmax(0,1fr);margin-top:14px;border-top:1px solid var(--l)}
+.lxq>*{padding:12px 0;border-bottom:1px solid var(--l)}
+.lxq b{font-weight:600;padding-right:14px}
+
+/* graphiques */
+.g{background:#fff;border:1px solid var(--l);border-radius:12px;padding:20px 22px 16px;margin:0;min-width:0}
+.gs{display:grid;gap:16px;margin-top:16px;grid-template-columns:minmax(0,1fr)}
+.gs.d{grid-template-columns:repeat(2,minmax(0,1fr));align-items:start}
+.gs.d>.g.l{grid-column:1/-1}
+.g .gt{font-size:18px;font-weight:600;line-height:1.3}
+.g .gd{color:var(--g);font-size:15.5px;line-height:1.4;margin-top:3px;max-width:70ch}
+.gl{display:flex;flex-wrap:wrap;gap:4px 18px;font-size:15.5px;margin-top:10px}
+.gl span{display:inline-flex;align-items:center;gap:7px}
+.gl i{width:13px;height:13px;border-radius:3px}
+.c-ok{background:var(--m)!important}.c-ko{background:#c25e00!important}.c-nul{background:#b9adb5!important}
+.gb{display:grid;gap:4px;margin-top:14px;position:relative}
+.gr{display:grid!important;grid-template-columns:minmax(120px,210px) minmax(0,1fr) 78px;gap:0 14px;align-items:center;min-height:38px;width:100%;position:relative;border-radius:6px}
+.gr>.n{font-size:15.5px;line-height:1.25;overflow-wrap:anywhere}
+.gr>.b{height:18px;position:relative;align-self:center}
+.gr>.b>i{position:absolute;left:0;top:0;bottom:0;border-radius:0 4px 4px 0;min-width:3px}
+.gr>.b.tr{background:#e4eeef;border-radius:0 4px 4px 0}
+.gr>.b>u{position:absolute;top:-6px;bottom:-6px;width:0;border-left:3px solid var(--ink)}
+.gr>.v{font-weight:600;font-variant-numeric:tabular-nums;font-size:16px;white-space:nowrap}
+button.gr:hover{background:#f3edf1}button.gr:hover .n{text-decoration:underline;text-underline-offset:3px}
+.gobj{display:flex;align-items:center;gap:9px;font-size:15.5px;margin-top:10px;color:var(--g)}
+.gobj:before{content:"";width:0;height:18px;border-left:3px solid var(--ink)}
+.gc{position:relative;margin-top:34px;padding-right:84px}
+.gc.p0{padding-right:0}
+.gc .p{display:flex;align-items:flex-end;height:170px;border-bottom:1px solid #8b7f87;position:relative}
+.gc .c{flex:1 1 0;display:flex!important;flex-direction:column;justify-content:flex-end;align-items:center;height:100%;padding:0 1px!important;position:relative}
+.gc .c>i{display:block;width:100%;max-width:24px;border-radius:4px 4px 0 0;min-height:0}
+.gc .c>i+i{margin-top:0}.gc .c>i.x{border-radius:0;margin-bottom:0}.gc .c>i.hh{margin-bottom:2px}
+.gc .c>b{font-size:15px;font-weight:600;line-height:1.2;margin-bottom:3px;padding:0 2px;background:#fff;position:relative;z-index:3;white-space:nowrap;font-variant-numeric:tabular-nums}
+.gc button.c:hover,.gc button.c:focus-visible{background:#f3edf1!important}
+.gc .li0{position:absolute;left:0;right:0;border-top:1.5px dashed var(--g);pointer-events:none;z-index:2}
+.gc .li0 span{position:absolute;left:100%;top:-.7em;width:80px;padding-left:8px;font-size:14.5px;line-height:1.25;color:var(--ink)}
+.gc .a{display:flex}.gc .a span{flex:1 1 0;text-align:center;font-size:14.5px;color:var(--g);padding-top:5px;white-space:nowrap}
+.gc .a.e{justify-content:space-between}.gc .a.e span{flex:none}
+.tp{position:absolute;bottom:calc(100% + 6px);left:50%;transform:translateX(-50%);background:var(--ink);color:#fff;font-size:15px;line-height:1.35;font-weight:400;border-radius:7px;padding:8px 12px;width:max-content;max-width:250px;z-index:9;pointer-events:none;display:none!important;text-align:left}
+.tp.g0{left:0;transform:none}.tp.d0{left:auto;right:0;transform:none}
+.gr>.tp{left:130px;transform:none;bottom:calc(100% - 4px)}
+*:hover>.tp,*:focus-visible>.tp,*:focus>.tp{display:block!important}
+.gu{position:relative;display:grid;grid-template-columns:repeat(auto-fill,minmax(44px,1fr));gap:6px;margin-top:14px;max-width:470px}
+.gu button{aspect-ratio:1;min-height:44px;border-radius:6px}.gu .tp{left:0;right:auto;transform:none}
+.gu button:hover{outline:3px solid var(--ink);outline-offset:1px}
+.g details{margin-top:12px;font-size:15.5px}
+.g summary{cursor:pointer;min-height:44px;display:inline-flex;align-items:center;color:var(--m);text-decoration:underline;text-underline-offset:3px}
+.g table{border-collapse:collapse;width:100%}
+.g td,.g th{border-bottom:1px solid var(--l);padding:6px 10px 6px 0;text-align:left;font-weight:400;vertical-align:top}.g th{color:var(--g)}
+.g td+td,.g th+th{text-align:right;white-space:nowrap}
+.man{background:#fdf0e3;color:#6b3000;border-radius:10px;padding:13px 18px;margin-top:16px!important;max-width:70ch}
+.jau{margin-top:22px;max-width:620px}
+.jau .j{height:20px;background:#d5e6e8;border-radius:0 5px 5px 0;position:relative}
+.jau .j>i{position:absolute;left:0;top:0;bottom:0;border-radius:0 5px 5px 0;min-width:4px}
+.jau .j>u{position:absolute;top:-7px;bottom:-7px;border-left:3px solid var(--ink)}
+.jau .e{position:relative;height:28px;font-size:15.5px;margin-top:9px}
+.jau .e span{position:absolute;white-space:nowrap}
+.bil{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-top:26px}
+.bil div{background:#fff;border:1px solid var(--l);border-top:6px solid;border-radius:10px;padding:14px 18px}
+.bil b{display:block;font-size:40px;font-weight:600;line-height:1.1;color:var(--ink)}.bil span{color:var(--ink)}
+.bil .z1{border-top-color:var(--m)}.bil .z2{border-top-color:#c25e00}.bil .z3{border-top-color:#b9adb5}
+@media print{.tp,.g details{display:none}}
+/* visite */
+.vis{position:fixed;left:0;right:0;bottom:0;z-index:50;background:#103f46;color:#fff;box-shadow:0 -4px 20px #0003}
+.vis .w{display:flex;align-items:center;gap:10px 24px;padding-top:14px;padding-bottom:14px;flex-wrap:wrap}
+.vis p{flex:1 1 380px;line-height:1.42}
+.vis p b{display:block;font-weight:600}
+.vis div div{display:flex;gap:10px;flex-wrap:wrap}
+.vis .bt{background:#fff!important;color:#103f46!important}
+.vis .lk{min-height:50px;padding:0 10px;color:#fff;text-decoration:underline;text-underline-offset:3px}
+.tst{pointer-events:none;position:fixed;left:50%;bottom:110px;transform:translateX(-50%);z-index:60;background:#1f3d2a;color:#fff;border-radius:10px;padding:14px 20px;max-width:calc(100% - 32px);width:max-content}
+@media(max-width:1080px){
+ .side{grid-template-columns:minmax(0,1fr);gap:0}
+ .gs.d{grid-template-columns:minmax(0,1fr)}
+ .tree{display:none;position:static;max-height:none;background:#fff;border:1px solid var(--l);border-radius:12px;padding:14px;margin-bottom:26px}
+ .tree.v{display:block}.mob{display:inline-flex!important;margin-left:auto}
+ .niv{display:none}
+ .arb{grid-template-columns:minmax(0,1fr);row-gap:16px}
+ .rac:after{left:17px;top:100%;width:2px;height:16px}
+ .br{padding-left:38px;gap:16px}
+ .li{grid-template-columns:minmax(0,1fr);row-gap:8px}
+ .li:before{left:-21px;top:-16px;bottom:-16px}
+ .li:first-child:before{top:-2px}.li:last-child:before{bottom:auto;height:62px}
+ .li:after{left:-21px;top:44px}
+ .act:after{display:none}
+ .fe>i{display:block}
+ .fe{padding:8px 14px!important}
+}
+@media(max-width:700px){
+ .q{font-size:16.5px}.w{padding-left:16px;padding-right:16px}
+ .main{padding-top:24px;padding-bottom:150px}
+ .nav{margin-left:-6px;flex-basis:100%;overflow-x:auto}.nav button{padding:0 11px;min-height:44px}
+ .br{padding-left:26px}.li:before,.li:after{left:-15px}.li:after{width:15px}
+ .fes{grid-template-columns:minmax(0,1fr);gap:6px}
+ .fe{min-height:60px;display:grid!important;grid-template-columns:104px minmax(0,1fr);gap:0 10px;align-content:center}
+ .fe>i{grid-row:1/span 2;align-self:center;color:var(--ink);font-weight:600}.fe>b{font-weight:500;font-size:16px}
+ .apr,.duo{grid-template-columns:minmax(0,1fr)}
+ .fra{grid-template-columns:minmax(0,1fr);gap:8px}.fra button{min-height:0}.fra>i{text-align:left;padding-left:18px}.fra>strong{padding-left:18px}
+ .dl{grid-template-columns:128px minmax(0,1fr)}.row{padding:12px 14px!important}.row em{max-width:124px}
+ .g{padding:16px 14px 10px}.gr{grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;padding:7px 0!important}.gr>.n{grid-column:1}.gr>.v{grid-column:2;grid-row:1}.gr>.b{grid-column:1/-1;margin:3px 0}.gr>.tp{left:0}
+ .gc{padding-right:0;margin-top:44px}.gc .li0 span{left:auto;right:0;top:-1.55em;width:auto;background:#fffffff0;padding:0 4px}.gc.fw .li0 span{display:none}.tp{max-width:215px}.gc .a span{font-size:11.5px}.nav{gap:0}.nav button{padding:0 6px!important;font-size:14.5px}.gc .c>b{font-size:12px}.bil b{font-size:32px}.bil div{padding:10px 12px}.bil span{font-size:15px;line-height:1.3;display:block}
+ .lxq{grid-template-columns:minmax(0,1fr)}.lxq b{border:0;padding-bottom:0}.lxq span{padding-top:2px}
+ .cl>button{grid-template-columns:minmax(0,1fr)}.cl>button em{grid-column:1;grid-row:auto}
+ .fil{order:3;flex-basis:100%}.fil>span,.fil .fin{display:none}.fil div:has(.fin){display:none}
+}
+</style>
+<template id="gab-aud">
+ <header class="top"><div class="w">
+  <button class="logo" aria-label="EJEM Qualité, revenir au plan" onClick="{{ goPlan }}"><img src="{{ logo }}" alt=""><strong>EJEM Qualité</strong></button>
+  <nav class="nav" aria-label="Menu"><sc-for list="{{ nav }}" as="n"><button class="{{ n.cls }}" onClick="{{ n.go }}">{{ n.t }}</button></sc-for></nav>
+ </div></header>
+ <sc-if value="{{ deep }}">
+ <div class="here"><div class="w"><button class="bk" onClick="{{ back }}">Retour</button>
+  <nav class="fil" aria-label="Vous êtes ici"><span>Vous êtes ici :</span><sc-for list="{{ fil }}" as="f"><div><button class="{{ f.cls }}" onClick="{{ f.go }}">{{ f.t }}</button></div></sc-for></nav>
+  <button class="bk mob" aria-expanded="{{ arbO }}" onClick="{{ togArb }}">{{ arbT }}</button></div></div>
+ </sc-if>
+
+ <main class="w main">
+ <sc-if value="{{ isPlan }}">
+  <h1>La qualité chez EJEM, sur une page</h1>
+  <sc-if value="{{ hasErr }}"><p class="man">Les chiffres ne sont pas lisibles pour le moment : {{ err }}</p></sc-if>
+  <p class="lead">EJEM a cinq activités. Pour chacune, on écrit la règle, on mesure le résultat et on garde la preuve. Touchez une case pour l’ouvrir.</p>
+  <div class="act1"><button class="bt" onClick="{{ goVis }}">Suivre un exemple en 5 étapes</button>
+   <label class="sea"><span>Rechercher</span><input type="search" id="rech" placeholder="Chercher un mot ou un nom" value="{{ q }}" onChange="{{ setQ }}"></label></div>
+  <sc-if value="{{ hasQ }}"><section class="sec"><h2>{{ resTitre }}</h2><div class="rows"><sc-for list="{{ res }}" as="r"><button class="row" onClick="{{ r.go }}"><b>{{ r.t }}</b><small>{{ r.s }}</small><em>{{ r.v }}</em></button></sc-for></div></section></sc-if>
+  <sc-if value="{{ noQ }}">
+  <section class="plan" aria-label="Plan du système qualité">
+   <div class="niv"><div><b>L’entreprise</b></div><div><b>Ses activités</b></div><div><div><b><span class="k kr"></span>La règle</b>ce qui est écrit</div><div><b><span class="k km"></span>Le résultat</b>ce qui est mesuré</div><div><b><span class="k kp"></span>La preuve</b>ce qui est gardé</div></div></div>
+   <div class="arb">
+    <div class="rac"><b>EJEM</b><p>Vend des emballages alimentaires aux professionnels.</p><button onClick="{{ goBase }}">Lire les 2 manuels</button></div>
+    <div class="br"><sc-for list="{{ acts }}" as="a">
+     <div class="li"><button class="act" onClick="{{ a.go }}"><b>{{ a.n }}</b><span>{{ a.x }}</span></button>
+      <div class="fes"><button class="fe fr" onClick="{{ a.gr }}"><i>La règle</i><b>{{ a.r }}</b><span>{{ a.rs }}</span></button><button class="fe fm" onClick="{{ a.gm }}"><i>Le résultat</i><b>{{ a.m }}</b><span>{{ a.ms }}</span></button><button class="fe fp" onClick="{{ a.gp }}"><i>La preuve</i><b>{{ a.p }}</b><span>{{ a.ps }}</span></button></div></div>
+    </sc-for></div>
+   </div>
+  </section>
+  <div class="apr"><button class="bx" onClick="{{ goGraph }}" style="grid-column:1/-1"><b>Où en est EJEM ?</b><span>Ouvrez les résultats en graphiques : {{ bil.ok }} objectifs atteints, {{ bil.ko }} à améliorer, {{ bil.na }} à mesurer.</span></button><button class="bx" onClick="{{ goQues }}"><b>Vous préparez un audit ?</b><span>Ouvrez les 16 questions de l’auditeur, avec les réponses.</span></button><button class="bx" onClick="{{ goLex }}"><b>Un mot ou un code vous bloque ?</b><span>Ouvrez le lexique : chaque mot, chaque code, en une phrase.</span></button></div>
+  <div class="act1"><p class="not" style="margin-top:0">{{ etP }}</p><button class="rt" onClick="{{ recalc }}">Recalculer maintenant</button></div>
+  </sc-if>
+ </sc-if>
+
+ <sc-if value="{{ isGraph }}">
+  <h1>Les résultats en graphiques</h1><p class="lead">Touchez une barre pour lire son détail, ou un nom d’indicateur pour ouvrir son calcul.</p>
+  <div class="bil"><div class="z1"><b>{{ bil.ok }}</b><span>à l’objectif</span></div><div class="z2"><b>{{ bil.ko }}</b><span>pas encore à l’objectif</span></div><div class="z3"><b>{{ bil.na }}</b><span>pas encore mesurés</span></div></div>
+  {{ gGap }}
+  <section class="sec"><h2>Ce qu’il faut regarder en premier</h2><div class="rows"><sc-for list="{{ prio }}" as="r"><button class="row" onClick="{{ r.go }}"><b>{{ r.t }}</b><small>{{ r.s }}</small><em class="{{ r.cls }}">{{ r.v }}</em></button></sc-for></div></section>
+  <section class="sec"><h2>Acheter</h2>{{ gAch }}</section>
+  <section class="sec"><h2>Servir les clients</h2>{{ gCom }}</section>
+  <section class="sec"><h2>Corriger et prévoir</h2>{{ gDir }}</section>
+ </sc-if>
+
+ <sc-if value="{{ isQues }}">
+  <h1>Les questions de l’auditeur</h1><p class="lead">Touchez une question : la règle, le résultat et la preuve sont dessous.</p>
+  <section class="sec"><h2>Il demande souvent à voir</h2><div class="chips"><sc-for list="{{ qs }}" as="x"><button class="chip" onClick="{{ x.go }}">{{ x.t }}</button></sc-for></div></section>
+  <section class="sec"><h2>Les questions de la norme ISO 9001</h2><sc-for list="{{ clauses }}" as="c">
+   <div class="cl"><button aria-expanded="{{ c.exp }}" onClick="{{ c.go }}"><b>{{ c.q }}</b><small>{{ c.t }}</small><em class="{{ c.scls }}">{{ c.stt }}</em></button>
+    <sc-if value="{{ c.open }}"><div class="cb">
+     <sc-if value="{{ c.g }}"><p class="pen">{{ c.g }}</p></sc-if>
+     <sc-for list="{{ c.f }}" as="f"><div class="eta" style="margin-top:22px"><span class="{{ f.i }}"></span><div><h3>{{ f.t }}</h3></div></div><div class="rows"><sc-for list="{{ f.r }}" as="r"><button class="row" onClick="{{ r.go }}"><b>{{ r.t }}</b><small>{{ r.s }}</small><em class="{{ r.cls }}">{{ r.v }}</em></button></sc-for></div></sc-for>
+    </div></sc-if></div></sc-for></section>
+ </sc-if>
+
+ <sc-if value="{{ isLex }}">
+  <h1>Le lexique</h1><p class="lead">Les mots et les codes que vous verrez dans l’application.</p>
+  <section class="sec"><h2>Lire un code</h2><p class="not">Chaque document porte un code en trois morceaux. Exemple :</p>
+   <div class="cod"><div><b>PRO</b><span>une procédure</span></div><div><b>LOG</b><span>de la logistique</span></div><div><b>01</b><span>la première</span></div></div>
+   <div class="lxq"><sc-for list="{{ lxc }}" as="x"><b>{{ x.a }}</b><span>{{ x.b }}</span></sc-for></div></section>
+  <section class="sec"><h2>Les mots</h2><div class="lxq"><sc-for list="{{ lxm }}" as="x"><b>{{ x.a }}</b><span>{{ x.b }}</span></sc-for></div></section>
+ </sc-if>
+
+ <sc-if value="{{ isDos }}">
+  <h1>Mon dossier d’audit</h1><p class="lead">Mettez de côté ce que vous voulez garder. À la fin, tout part dans un seul PDF.</p>
+  <sc-if value="{{ dVide }}"><p class="sam">Le dossier est vide. Ouvrez un résultat, une preuve ou un document, puis touchez « Mettre dans mon dossier ».</p></sc-if>
+  <sc-if value="{{ dPlein }}"><div class="rows"><sc-for list="{{ ditems }}" as="r"><div class="row"><b>{{ r.t }}</b><small>{{ r.s }}</small><em><button class="rt" onClick="{{ r.rm }}">Retirer</button></em></div></sc-for></div>
+  <div class="bts"><button class="bt" onClick="{{ pdf }}">Préparer le PDF</button></div></sc-if>
+ </sc-if>
+
+ <sc-if value="{{ inTree }}">
+ <div class="side">
+  <nav class="{{ treeCls }}" aria-label="Arborescence"><p>Plan du système qualité</p>
+   <sc-for list="{{ tree }}" as="a"><button class="{{ a.cls }}" onClick="{{ a.go }}">{{ a.n }}</button>
+    <sc-if value="{{ a.open }}"><div class="s2"><sc-for list="{{ a.f }}" as="f"><button class="{{ f.cls }}" onClick="{{ f.go }}"><span class="{{ f.i }}"></span><span>{{ f.t }}</span></button>
+     <sc-if value="{{ f.open }}"><div class="s3"><sc-for list="{{ f.r }}" as="r"><button class="{{ r.cls }}" onClick="{{ r.go }}">{{ r.t }}</button></sc-for></div></sc-if></sc-for></div></sc-if></sc-for>
+  </nav>
+  <div>
+
+  <sc-if value="{{ vAct }}">
+   <h1>{{ a.n }}</h1><p class="lead">{{ a.x }}</p><span class="pil">{{ a.w }}</span>
+   <sc-for list="{{ a.f }}" as="f"><section class="sec"><div class="eta" id="{{ f.id }}"><span class="{{ f.i }}"></span><div><h2>{{ f.t }}</h2><p>{{ f.s }}</p></div></div>
+    {{ f.g }}
+    <div class="rows"><sc-for list="{{ f.r }}" as="r"><button class="row" onClick="{{ r.go }}"><b>{{ r.t }}</b><small>{{ r.s }}</small><em class="{{ r.cls }}">{{ r.v }}</em></button></sc-for><sc-for list="{{ f.x }}" as="r"><div class="row"><b>{{ r.t }}</b><small>{{ r.s }}</small><em class="na">À déposer</em></div></sc-for></div></section></sc-for>
+  </sc-if>
+
+  <sc-if value="{{ vKpi }}">
+   <h1>{{ c.nom }}</h1>
+   <div class="ver"><b>{{ c.big }}</b><div><span class="{{ c.scls }}">{{ c.stt }}</span><span>Objectif : {{ c.cib }}</span></div></div>
+   {{ c.jau }}
+   <p class="phr">{{ c.ph }}</p>
+   <sc-if value="{{ c.hasMan }}"><p class="man">{{ c.man }}</p></sc-if>
+   {{ c.gr }}
+   <div class="bts"><button class="bt s" onClick="{{ add }}">{{ addT }}</button></div>
+   <section class="sec"><div class="eta"><span class="k km"></span><div><h2>Comment ce chiffre est calculé</h2><p>{{ c.quand }}</p></div></div>
+    <sc-if value="{{ c.mes }}"><div class="fra"><button onClick="{{ c.goN }}"><b>{{ c.n }}</b>{{ c.nl }}<u>Voir</u></button><i>sur</i><button onClick="{{ c.goT }}"><b>{{ c.t }}</b>{{ c.tl }}<u>Voir</u></button><i>donne</i><strong>{{ c.v }}</strong></div></sc-if>
+    <sc-if value="{{ c.hasF }}"><p class="not">Un fournisseur est en classe A quand sa note atteint 80 sur 100. La note se compose ainsi :</p><div class="dl"><sc-for list="{{ c.calc }}" as="x"><span>{{ x.a }}</span><span>{{ x.b }}</span></sc-for></div></sc-if>
+    <div class="duo"><div><h3>On compte</h3><ul><sc-for list="{{ c.oui }}" as="x"><li>{{ x }}</li></sc-for></ul></div><sc-if value="{{ c.hasNon }}"><div class="no"><h3>À part, ou compté autrement</h3><ul><sc-for list="{{ c.non }}" as="x"><li>{{ x }}</li></sc-for></ul></div></sc-if></div>
+    <div class="dl"><span>Le chiffre vient de</span><span>{{ c.src }}</span><span>Qui le remplit</span><span>{{ c.qui }}</span></div></section>
+   <section class="sec"><div class="eta"><span class="k kp"></span><div><h2>Les preuves de ce chiffre</h2><p>{{ c.pw }}</p></div></div>
+    <div class="rows"><sc-for list="{{ c.pr }}" as="r"><button class="row" onClick="{{ r.go }}"><b>{{ r.t }}</b><small>{{ r.s }}</small><em class="{{ r.cls }}">{{ r.v }}</em></button></sc-for></div>
+    <sc-if value="{{ c.hasL }}"><div class="bts"><button class="bt" onClick="{{ c.goL }}">{{ c.goLT }}</button></div></sc-if></section>
+   <section class="sec"><div class="eta"><span class="k kr"></span><div><h2>La règle écrite de ce chiffre</h2><p>Extrait du document « Tableau de bord KPI » (EN-QUA-05).</p></div></div>
+    <p class="qt">{{ c.q }}</p><sc-if value="{{ c.hasQn }}"><p class="not">{{ c.qn }}</p></sc-if><div class="chips"><button class="chip" onClick="{{ c.goR }}">Ouvrir le document EN-QUA-05</button><sc-for list="{{ c.d }}" as="x"><button class="chip" onClick="{{ x.go }}">{{ x.l }}</button></sc-for></div></section>
+   <section class="sec"><h2>Les questions de l’auditeur liées</h2><div class="chips"><sc-for list="{{ c.iso }}" as="x"><button class="chip" onClick="{{ x.go }}">{{ x.l }}</button></sc-for></div></section>
+  </sc-if>
+
+  <sc-if value="{{ vList }}">
+   <h1>{{ l.n }}</h1><p class="lead">{{ l.w }}</p>
+   <sc-if value="{{ l.ex }}"><p class="not">{{ l.ex }}</p></sc-if>
+   {{ l.gr }}
+   <sc-if value="{{ l.tir }}"><div class="bts"><button class="bt" onClick="{{ l.goS }}">Tirer 5 preuves au hasard</button><sc-if value="{{ l.sam }}"><button class="bt s" onClick="{{ l.addS }}">Mettre ces 5 dans mon dossier</button></sc-if></div></sc-if>
+   <sc-if value="{{ l.sam }}"><p class="sam">Voici 5 preuves choisies au hasard. La procédure d’audit (PRO-MAN-03) en demande au moins 5 par sujet important.</p></sc-if>
+   <sc-if value="{{ l.hasT }}"><div class="chips"><sc-for list="{{ l.tabs }}" as="t"><button class="{{ t.cls }}" onClick="{{ t.go }}">{{ t.t }}</button></sc-for></div></sc-if>
+   <div class="rows"><sc-for list="{{ l.r }}" as="r"><button class="row" onClick="{{ r.go }}"><b>{{ r.t }}</b><small>{{ r.s }}</small><em class="{{ r.cls }}">{{ r.v }}</em></button></sc-for></div>
+   <sc-if value="{{ l.more }}"><div class="bts"><button class="bt s" onClick="{{ l.goM }}">{{ l.moreT }}</button></div></sc-if>
+   <sc-if value="{{ l.hasK }}"><section class="sec"><div class="eta"><span class="k km"></span><div><h2>À quel chiffre servent ces preuves</h2></div></div><div class="rows"><sc-for list="{{ l.k }}" as="r"><button class="row" onClick="{{ r.go }}"><b>{{ r.t }}</b><small>{{ r.s }}</small><em class="{{ r.cls }}">{{ r.v }}</em></button></sc-for></div></section></sc-if>
+  </sc-if>
+
+  <sc-if value="{{ vRec }}">
+   <h1>{{ r.t }}</h1><p class="lead">{{ r.s }}</p>
+   <div class="dl"><sc-for list="{{ r.f }}" as="x"><span>{{ x.a }}</span><span>{{ x.b }}</span></sc-for></div>
+   {{ r.gr }}
+   <sc-if value="{{ r.hasP }}"><section class="sec"><h2>Les fichiers et les fiches d’origine</h2><div class="chips"><sc-for list="{{ r.p }}" as="x"><button class="chip" onClick="{{ x.go }}">{{ x.t }}</button></sc-for></div></section></sc-if>
+   <div class="bts"><button class="bt s" onClick="{{ add }}">{{ addT }}</button></div>
+   <section class="sec"><div class="eta"><span class="k kr"></span><div><h2>La règle à suivre dans ce cas</h2></div></div><div class="rows"><sc-for list="{{ r.d }}" as="r"><button class="row" onClick="{{ r.go }}"><b>{{ r.t }}</b><small>{{ r.s }}</small><em class="{{ r.cls }}">{{ r.v }}</em></button></sc-for></div></section>
+  </sc-if>
+
+  <sc-if value="{{ vDoc }}">
+   <h1>{{ d.t }}</h1><p class="lead">{{ d.w }}</p>
+   <div class="cod"><sc-for list="{{ d.cod }}" as="x"><div><b>{{ x.a }}</b><span>{{ x.b }}</span></div></sc-for></div>
+   <sc-if value="{{ d.ok }}"><div class="sta"><b>Approuvé, à appliquer</b>{{ d.app }}</div></sc-if><sc-if value="{{ d.neuf }}"><div class="pen"><b>Pas encore approuvé</b>Cette première version attend l’accord de la direction.</div></sc-if>
+   <sc-if value="{{ d.pen }}"><div class="pen"><b>{{ d.pt }}</b>{{ d.px }}</div></sc-if>
+   <div class="bts"><button class="bt" onClick="{{ d.tel }}">Télécharger le PDF</button><button class="bt s" onClick="{{ d.voir }}">Ouvrir en grand</button><button class="bt s" onClick="{{ add }}">{{ addT }}</button><button class="bt s" aria-expanded="{{ d.voT }}" onClick="{{ d.goV }}">{{ d.vt }}</button></div>
+   <sc-if value="{{ d.vo }}"><div class="rows"><sc-for list="{{ d.h }}" as="x"><div class="row"><b>{{ x.a }}</b><small>{{ x.b }}</small><em>{{ x.c }}</em></div></sc-for></div></sc-if>
+   <sc-if value="{{ d.hl }}"><p class="qt">Dans ce document, cherchez la ligne « {{ d.hl }} ».</p></sc-if>
+   <div class="doc"><iframe title="Le document" src="{{ d.src }}"></iframe></div>
+   <sc-if value="{{ d.hasK }}"><section class="sec"><div class="eta"><span class="k km"></span><div><h2>Les résultats liés à cette règle</h2></div></div><div class="rows"><sc-for list="{{ d.k }}" as="r"><button class="row" onClick="{{ r.go }}"><b>{{ r.t }}</b><small>{{ r.s }}</small><em class="{{ r.cls }}">{{ r.v }}</em></button></sc-for></div></section></sc-if>
+  </sc-if>
+  </div>
+ </div>
+ </sc-if>
+ </main>
+ <sc-if value="{{ visO }}"><div class="vis" role="region" aria-label="Visite guidée"><div class="w"><p><b>{{ visT }}</b>{{ visX }}</p><div><button class="lk" onClick="{{ visStop }}">Arrêter</button><button class="bt" onClick="{{ visNext }}">{{ visB }}</button></div></div></div></sc-if>
+ <sc-if value="{{ msg }}"><div class="tst" role="status">{{ msg }}</div></sc-if>
+</template>
+<script>
+/**
+ * Parcours de l'auditeur (maquette validée par Fares le 25/12/2026) : l'entreprise, ses activités, puis pour chacune la règle, le résultat et la preuve.
+ * Tout chiffre vient d'etat() (indicateurs, documents, échéances) ou de preuves() (listes lues par EJEM Stock) ; ici, seulement les phrases et les dessins.
+ * Aucun nom de fournisseur, d'employé ou de client dans ce fichier : le dépôt GitHub est public.
+ */
+var Auditeur = (function () {
+var P = null, R = null, RE = '', RC = false, D = null;   // P : etat() ; R : preuves() ; RE : erreur de lecture ; RC : lecture en cours
+const PV = () => R || {};
+const by = (a, k, v) => a.find((x) => x[k] === v);
+const ab = (l) => l.map((x) => ({ a: x[0], b: x[1] }));
+const nf = (x) => String(Math.round(x)).replace(/\B(?=(\d{3})+$)/g, '\u00a0');
+const pl = (n, s, p) => nf(n) + ' ' + (n > 1 ? p : s);
+const vf = (x) => String(Math.round(x * 100) / 100).replace('.', ',');
+const ty = (s) => String(s === null || s === undefined ? '' : s).replace(/'/g, '’');
+const MO = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'], ML = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
+const maj = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+/** Date enregistrée (UTC) → heure de Tunis (UTC+1 toute l'année). */
+function dt(s) {
+  if (!s) return { j: '', c: '', h: '', i: '', t: 0 };
+  s = String(s); const t = Date.parse(s.length === 10 ? s + 'T11:00:00Z' : s.slice(0, 19).replace(' ', 'T') + 'Z'), i = new Date(t + 3600000).toISOString();
+  return { t, i: i.slice(0, 10), j: i.slice(8, 10) + '/' + i.slice(5, 7) + '/' + i.slice(0, 4), c: i.slice(8, 10) + '/' + i.slice(5, 7), h: i.slice(11, 13) + 'h' + i.slice(14, 16) };
+}
+const lej = (i) => i.split('-').reverse().join('/');
+const STT = { ok: 'Objectif atteint', ko: 'Objectif pas atteint', na: 'Pas encore mesuré' };
+const FAM = { r: ['La règle', 'Ce qui est écrit et approuvé.', 'k kr'], m: ['Le résultat', 'Ce qui est mesuré, comparé à l’objectif.', 'k km'], p: ['La preuve', 'Ce qui est gardé pour vérifier les chiffres.', 'k kp'] };
+const TYP = { MAN: ['MAN', 'un manuel'], PCS: ['PCS', 'une fiche de processus'], PRO: ['PRO', 'une procédure'], FOR: ['FOR', 'un formulaire'], EN: ['EN', 'un registre'] };
+const DOM = { ACH: 'des achats', LOG: 'de la logistique', COM: 'du commercial', GRH: 'des ressources humaines', RH: 'des ressources humaines', DIR: 'de la direction', MAN: 'du système qualité', QUA: 'de la qualité', HACCP: 'de l’hygiène des emballages' };
+const VIS = [
+  ['Le plan', 'Voici tout le système : l’entreprise, ses activités, puis les trois parties de chacune. Prenons « Acheter ».', { t: 'plan' }],
+  ['L’activité', 'Chaque activité a toujours les trois mêmes parties : la règle, le résultat, la preuve. Ouvrons un résultat.', { t: 'act', p: 'ach' }],
+  ['Le résultat', 'Le chiffre, l’objectif, puis le calcul. Chaque nombre du calcul s’ouvre. Regardons les fiches qui sont derrière.', { t: 'kpi', id: 'conf', p: 'ach' }],
+  ['La preuve', 'Voici les vraies fiches. L’auditeur peut en ouvrir une, ou en tirer 5 au hasard. Il reste à lire la règle.', { t: 'list', id: 'recep', p: 'ach', f: 'tous', m: 25 }],
+  ['La règle', 'Le document qui dit comment faire. C’est la fin de l’exemple : toutes les activités se lisent pareil.', { t: 'doc', id: 'PRO-ACH-01', p: 'ach' }]
+];
+/* ---------- Textes fixes ---------- */
+const DOCS = {
+  "MAN-01": "Présente l’entreprise, sa politique qualité et la façon dont elle est organisée.",
+  "MAN-HACCP-01": "Liste les dangers pour l’hygiène des emballages et la façon de les maîtriser.",
+  "PCS-ACH-01": "Résume l’activité Achats sur une fiche : qui, quoi, avec quels objectifs.",
+  "PRO-ACH-01": "Explique comment on choisit un fournisseur et comment on le note.",
+  "PCS-LOG-01": "Résume l’activité Logistique sur une fiche : qui, quoi, avec quels objectifs.",
+  "PRO-LOG-01": "Explique comment on contrôle une livraison avant de la ranger.",
+  "PRO-LOG-02": "Explique comment on range, on nettoie et on éloigne les nuisibles.",
+  "PRO-LOG-03": "Explique comment on retrouve d’où vient un produit et à qui il est parti.",
+  "PRO-LOG-04": "Explique comment on récupère un produit déjà livré s’il y a un danger.",
+  "PCS-COM-01": "Résume l’activité Commercial sur une fiche : qui, quoi, avec quels objectifs.",
+  "PCS-GRH-01": "Résume l’activité Ressources humaines sur une fiche : qui, quoi, avec quels objectifs.",
+  "EN-RH-01": "Décrit le travail attendu des responsables Achats et Commercial.",
+  "PCS-DIR-01": "Résume le travail de la direction sur une fiche : qui, quoi, avec quels objectifs.",
+  "PRO-MAN-01": "Explique comment un document est écrit, approuvé, changé et gardé.",
+  "PRO-MAN-02": "Explique quoi faire quand un produit a un défaut ou qu’un client se plaint.",
+  "PRO-MAN-03": "Explique comment l’entreprise se contrôle elle-même.",
+  "PRO-MAN-04": "Explique comment la direction fait le point une fois par an.",
+  "PRO-MAN-05": "Explique comment on suit les changements de la loi et des normes.",
+  "FOR-MAN-01": "Le modèle de fiche qui raconte un problème, sa cause et sa solution.",
+  "FOR-MAN-02": "La liste des lois et des normes que l’entreprise doit respecter.",
+  "EN-QUA-03": "La liste des risques trouvés et ce que l’on fait pour chacun.",
+  "EN-QUA-05": "La liste des indicateurs : comment chacun se calcule, et son objectif."
+};
+const LW = {
+  "recep": "Une fiche remplie au quai à chaque livraison contrôlée.",
+  "cmd": "Chaque commande livrée, avec la date promise et la date réelle.",
+  "tick": "Chaque plainte d’un client, et le jour où elle a été réglée.",
+  "err": "Les cas étudiés pour savoir si EJEM s’est trompée.",
+  "photos": "Une photo de chaque endroit du dépôt, tous les mois.",
+  "anos": "Les défauts de propreté vus au dépôt, avec leur correction.",
+  "nuis": "Les visites de l’entreprise qui lutte contre les rongeurs et les insectes.",
+  "att": "Chaque article, avec ou sans attestation : le papier officiel qui dit que l’emballage peut toucher un aliment.",
+  "fourn": "La note de chaque fournisseur : qualité, délais, papiers.",
+  "actions": "Ce que l’on a décidé de faire contre les risques, et pour quand.",
+  "audits": "Les contrôles que l’entreprise fait sur elle-même.",
+  "revue": "La réunion annuelle où la direction fait le point.",
+  "form": "Les formations faites et celles qui sont prévues.",
+  "emp": "La liste des employés, et ceux qui dirigent ou pilotent.",
+  "qa": "Chaque produit avec un défaut, sa cause et sa solution.",
+  "obj": "Tous les indicateurs, avec leur objectif.",
+  "recl": "Les plaintes de clients sur un produit abîmé chez nous ou en route."
+};
+const LU = {"att": ["article", "articles"], "emp": ["employé", "employés"], "fourn": ["fournisseur", "fournisseurs"], "actions": ["action", "actions"], "audits": ["audit", "audits"], "revue": ["réunion", "réunions"], "form": ["formation", "formations"], "obj": ["indicateur", "indicateurs"], "cmd": ["commande", "commandes"], "recep": ["fiche", "fiches"], "tick": ["réclamation", "réclamations"], "qa": ["alerte", "alertes"], "photos": ["photo", "photos"], "nuis": ["passage", "passages"], "anos": ["anomalie", "anomalies"], "err": ["cas", "cas"], "recl": ["réclamation", "réclamations"]};
+const ACT = [
+  { id: 'ach', n: 'Acheter', o: 'Achats', x: 'Choisir les fournisseurs et vérifier ce qu’ils livrent.', d: ['PCS-ACH-01', 'PRO-ACH-01'], l: ['recep', 'fourn', 'att'] },
+  { id: 'log', n: 'Stocker et livrer', o: 'Logistique', x: 'Recevoir, ranger, garder propre, préparer et livrer.', d: ['PCS-LOG-01', 'PRO-LOG-01', 'PRO-LOG-02', 'PRO-LOG-03', 'PRO-LOG-04', 'FOR-LOG-02', 'FOR-LOG-13', 'FOR-LOG-14'], l: ['recep', 'photos', 'anos', 'nuis', 'err', 'recl'] },
+  { id: 'com', n: 'Servir les clients', o: 'Commercial', x: 'Tenir ce qui est promis et régler les réclamations.', d: ['PCS-COM-01'], l: ['cmd', 'tick'] },
+  { id: 'rh', n: 'Former l’équipe', o: 'Ressources humaines', x: 'Savoir qui fait quoi, et former chacun à son poste.', d: ['PCS-GRH-01', 'EN-RH-01'], l: ['form', 'emp'] },
+  { id: 'dir', n: 'Diriger et améliorer', o: 'Direction', x: 'Fixer les objectifs, contrôler, corriger.', d: ['PCS-DIR-01', 'PRO-MAN-01', 'PRO-MAN-02', 'PRO-MAN-03', 'PRO-MAN-04', 'PRO-MAN-05', 'FOR-MAN-01', 'FOR-MAN-02', 'EN-QUA-03', 'EN-QUA-05', 'EN-QUA-06'], l: ['qa', 'actions', 'audits', 'revue'] },
+  { id: 'base', n: 'Textes de base', o: '', x: 'Les deux manuels qui valent pour toute l’entreprise.', d: ['MAN-01', 'MAN-HACCP-01'], l: [] }
+];
+const ABS = { 'FOR-LOG-02': ['Fiche de réception', 'Le modèle vit dans EJEM Stock ; le PDF du modèle reste à déposer.'], 'FOR-LOG-13': ['Formulaire HACCP du dépôt', 'Pas encore déposé.'], 'FOR-LOG-14': ['Formulaire HACCP du dépôt', 'Pas encore déposé.'], 'EN-QUA-06': ['Enregistrement de la Direction', 'Pas encore déposé.'] };
+/** Un indicateur : k = sa clé dans etat() ; li, lt = listes derrière ses deux nombres ; ph = la phrase, faite avec les vrais nombres. */
+const KPI = [
+  { id: 'conf', k: 'conformite', p: 'ach', li: 'recep', nl: ['fiche conforme', 'fiches conformes'], tl: ['fiche remplie', 'fiches remplies'], ph: (k) => pl(k.n, 'fiche', 'fiches') + ' de réception sur ' + nf(k.t) + (k.n > 1 ? ' ont' : ' a') + ' un score de 70 % ou plus.', b: (x, t) => 'il faut ' + pl(x, 'fiche conforme', 'fiches conformes') + ' de plus.',
+    oui: ['Chaque réception contrôlée avec la fiche FOR-LOG-02', 'Conforme veut dire : score de 70 % ou plus'], non: ['Les réceptions sans fiche'], src: 'EJEM Stock, fiches remplies au quai', qui: 'Les magasiniers', freq: 'Tous les mois', d: ['PRO-ACH-01', 'PRO-LOG-01', 'PCS-ACH-01'], iso: ['8.4', '8.6'], g: ['conf'] },
+  { id: 'classe', k: 'classesA', p: 'ach', li: 'fourn', nl: ['réception de fournisseurs A', 'réceptions de fournisseurs A'], tl: ['réception de fournisseurs notés', 'réceptions de fournisseurs notés'], ph: (k) => pl(k.n, 'réception', 'réceptions') + ' sur ' + nf(k.t) + (k.n > 1 ? ' viennent' : ' vient') + ' d’un fournisseur classé A.', b: (x) => 'il faut ' + pl(x, 'réception', 'réceptions') + ' de plus chez des fournisseurs classés A.',
+    oui: ['Chaque réception de l’année, pour les articles en vente', 'Classe A : score de 80 ou plus'], non: ['Les prestataires (nuisibles, extincteurs), évalués à part', 'Les achats ponctuels qui ne sont pas revendus'], src: 'EJEM Stock, évaluation des fournisseurs', qui: 'Calcul automatique', freq: 'Tous les ans', d: ['PRO-ACH-01', 'PCS-ACH-01'], iso: ['8.4'], g: ['classe'],
+    calc: [['50 %', 'Qualité à la réception'], ['25 %', 'Respect des délais'], ['25 %', 'Certificats sanitaires'], ['− 5 points', 'Par non-conformité du fournisseur, 20 au plus']] },
+  { id: 'ponct', k: 'ponctualite', p: 'ach', li: 'fourn', nl: ['unité reçue à l’heure', 'unités reçues à l’heure'], tl: ['unité commandée', 'unités commandées'], ph: (k) => 'Sur 100 unités commandées, ' + vf(k.v) + ' sont arrivées au plus tard le jour prévu.',
+    oui: ['La quantité reçue au plus tard le jour prévu', 'Les commandes dont la date prévue est passée, depuis le 1er janvier'], non: ['Une quantité reçue après la date : elle compte comme en retard', 'Un reste commandé de nouveau chez le même fournisseur : il compte une seule fois, à sa première date prévue'], src: 'Odoo, commandes d’achat', qui: 'Les responsables Achats fixent la date prévue', freq: 'Tous les mois', d: ['PRO-ACH-01', 'PCS-ACH-01'], iso: ['8.4'], g: ['ponct', 'psup'] },
+  { id: 'attest', k: 'attestations', p: 'ach', li: 'att', nl: ['article avec attestation', 'articles avec attestation'], tl: ['article alimentaire en stock', 'articles alimentaires en stock'], ph: (k) => pl(k.n, 'article alimentaire', 'articles alimentaires') + ' en stock sur ' + nf(k.t) + (k.n > 1 ? ' ont leur' : ' a son') + ' attestation. Il en manque ' + nf(k.t - k.n) + '.', b: (x, t) => 'il faut ' + pl(x, 'attestation', 'attestations') + ' de plus sur les ' + nf(t) + ' articles.',
+    oui: ['Les articles cochés « Article alimentaire » dans Odoo', 'Ceux qui ont du stock aujourd’hui'], non: ['Les articles non alimentaires', 'Les articles sans stock'], src: 'Odoo, fiche de chaque article', qui: 'Les responsables Achats', freq: 'Tous les mois', d: ['PRO-ACH-01', 'PCS-ACH-01', 'FOR-MAN-02'], iso: ['8.4', 'HACCP'], g: ['attest'] },
+  { id: 'lrec', k: 'logReceptions', p: 'log', li: 'recep', nl: ['fiche conforme', 'fiches conformes'], tl: ['fiche remplie', 'fiches remplies'], ph: (k) => pl(k.n, 'fiche', 'fiches') + ' de réception sur ' + nf(k.t) + (k.n > 1 ? ' ont' : ' a') + ' un score de 70 % ou plus.', b: (x) => 'il faut ' + pl(x, 'fiche conforme', 'fiches conformes') + ' de plus.',
+    oui: ['Chaque réception contrôlée avec la fiche FOR-LOG-02', 'Conforme veut dire : score de 70 % ou plus'], non: ['Les réceptions sans fiche'], src: 'EJEM Stock, fiches remplies au quai', qui: 'Les magasiniers', freq: 'Tous les mois', d: ['PRO-LOG-01', 'PCS-LOG-01'], iso: ['8.6'], g: ['conf'] },
+  { id: 'bph', k: 'logBph', p: 'log', li: 'photos', nl: ['point photographié', 'points photographiés'], tl: ['point à contrôler', 'points à contrôler'], ph: (k, m) => (k.n >= k.t ? 'Les ' + nf(k.t) + ' points du dépôt ont été photographiés en ' : pl(k.n, 'point', 'points') + ' du dépôt sur ' + nf(k.t) + (k.n > 1 ? ' ont été photographiés en ' : ' a été photographié en ')) + m + '.', b: (x) => 'il faut encore photographier ' + pl(x, 'point', 'points') + ' ce mois-ci.',
+    oui: ['Un point est fait dès qu’une photo du mois existe', 'Si un point a deux photos, il compte une fois'], non: ['Le showroom, hors du périmètre de certification'], src: 'EJEM Stock, photos HACCP', qui: 'L’équipe du dépôt', freq: 'Tous les mois', d: ['PRO-LOG-02', 'MAN-HACCP-01', 'PCS-LOG-01'], iso: ['8.5', 'HACCP'], g: ['bph'] },
+  { id: 'hyg', k: 'logHygiene', p: 'log', li: 'anos', lt: 'photos', nl: ['point sans anomalie', 'points sans anomalie'], tl: ['point photographié', 'points photographiés'], ph: (k) => 'Le contrôle qualité n’a rien relevé sur ' + nf(k.n) + (k.n > 1 ? ' points' : ' point') + ' photographié' + (k.n > 1 ? 's' : '') + ' sur ' + nf(k.t) + '.', b: (x) => 'il faut ' + pl(x, 'point', 'points') + ' sans anomalie de plus.',
+    oui: ['Les anomalies relevées par le contrôle qualité'], non: ['Les anomalies trouvées et corrigées par l’équipe elle-même : elles montrent que l’équipe surveille'], src: 'EJEM Stock, photos et anomalies', qui: 'Fares pour le contrôle, l’équipe pour la correction', freq: 'Tous les mois', d: ['PRO-LOG-02', 'PCS-LOG-01'], iso: ['8.5', 'HACCP'], g: ['hyg'] },
+  { id: 'nuis', k: 'logNuisibles', p: 'log', li: 'nuis', nl: ['constat de nuisibles', 'constats de nuisibles'], tl: ['passage avec réponse', 'passages avec réponse'], ph: (k) => 'Le prestataire est passé ' + (k.t > 1 ? nf(k.t) + ' fois' : 'une fois') + (k.n ? ' et a constaté des nuisibles ' + (k.n > 1 ? nf(k.n) + ' fois.' : 'une fois.') : ' et n’a constaté aucun nuisible.'),
+    oui: ['Chaque « Oui » à la question « Nuisibles constatés ? » compte pour 1'], non: ['Les passages d’avant la question, sans réponse notée'], src: 'EJEM Stock, passages du prestataire', qui: 'Riadh Sassi', freq: 'Tous les trimestres', d: ['PRO-LOG-02', 'MAN-HACCP-01'], iso: ['8.5', 'HACCP'], g: [] },
+  { id: 'err', k: 'logErreurs', p: 'log', li: 'err', nl: ['erreur d’EJEM', 'erreurs d’EJEM'], tl: ['bon de livraison du dépôt', 'bons de livraison du dépôt'], ph: (k) => (k.n ? pl(k.n, 'erreur', 'erreurs') : 'Aucune erreur') + ' d’EJEM sur ' + pl(k.t, 'bon de livraison', 'bons de livraison') + '.',
+    oui: ['Les alertes d’origine « Préparation »', 'Les tickets « Mauvais article » ou « Quantité manquante »'], non: ['Un ticket dont la cause est chez le fournisseur', 'Un ticket déjà suivi par une alerte, pour ne pas compter deux fois'], src: 'Odoo, alertes qualité et tickets', qui: 'L’équipe commerciale et Fares', freq: 'Tous les mois', d: ['PCS-LOG-01', 'PRO-MAN-02'], iso: ['8.5', '8.7'], g: [] },
+  { id: 'recl', k: 'logReclamations', p: 'log', li: 'recl', nl: ['réclamation', 'réclamations'], tl: ['bon de livraison du dépôt', 'bons de livraison du dépôt'], ph: (k) => (k.n ? pl(k.n, 'réclamation', 'réclamations') : 'Aucune réclamation') + ' de ce type sur ' + pl(k.t, 'bon de livraison', 'bons de livraison') + '.',
+    oui: ['Les alertes d’origine « Stockage » ou « Chargement »', 'Les tickets « Abîmé au transport »'], non: ['Les défauts de fabrication'], src: 'Odoo, alertes qualité et tickets', qui: 'L’équipe commerciale et Fares', freq: 'Tous les mois', d: ['PCS-LOG-01', 'PRO-MAN-02'], iso: ['8.5'], g: [] },
+  { id: 'cmd', k: 'comConformes', p: 'com', li: 'cmd', nl: ['commande conforme', 'commandes conformes'], tl: ['commande livrée', 'commandes livrées'], ph: (k) => pl(k.n, 'commande', 'commandes') + ' sur ' + nf(k.t) + (k.n > 1 ? ' sont livrées' : ' est livrée') + ' en une fois, à la date annoncée et sans réclamation.', b: (x) => 'il faut ' + pl(x, 'commande conforme', 'commandes conformes') + ' de plus.',
+    oui: ['Livrée en un seul bon de livraison', 'Au plus tard à la première date annoncée au client', 'Sans réclamation du client'], non: ['Les commandes dont la date annoncée n’était pas encore notée'], src: 'Odoo, bons de livraison du dépôt', qui: 'L’équipe commerciale annonce la date', freq: 'Tous les mois', d: ['PCS-COM-01'], iso: ['8.2', '8.5'], g: ['cmd', 'cmdw'] },
+  { id: 'res', k: 'comResolues', p: 'com', li: 'tick', nl: ['réclamation résolue', 'réclamations résolues'], tl: ['réclamation comptée', 'réclamations comptées'], ph: (k) => pl(k.n, 'réclamation', 'réclamations') + ' sur ' + nf(k.t) + (k.n > 1 ? ' sont résolues.' : ' est résolue.'), b: (x) => 'il reste ' + pl(x, 'réclamation', 'réclamations') + ' à résoudre.',
+    oui: ['Tous les tickets résolus de l’année', 'Un ticket encore ouvert après 30 jours compte comme non résolu'], non: ['Les tickets ouverts depuis moins de 30 jours'], src: 'Odoo Assistance', qui: 'L’équipe commerciale', freq: 'Tous les mois', d: ['PCS-COM-01', 'PRO-MAN-02'], iso: ['8.2', '9.1', '10.2'], g: ['res', 'delai'] },
+  { id: 'sat', k: 'comSatisfaction', p: 'com', na: 'Le chiffre viendra des réponses à l’enquête annuelle envoyée aux clients. Pas de chiffre avant leurs réponses.', oui: ['« Très satisfait » et « Satisfait » à la question 1'], non: ['Les notes données après une réclamation, montrées pour information'], src: 'Odoo Sondages, enquête annuelle', qui: 'L’équipe commerciale', freq: 'Tous les ans', d: ['PCS-COM-01'], iso: ['9.1'], g: [] },
+  { id: 'plan', k: 'rhPlan', p: 'rh', li: 'form', nl: ['formation faite', 'formations faites'], tl: ['formation à faire à ce jour', 'formations à faire à ce jour'], ph: (k) => pl(k.n, 'formation faite', 'formations faites') + ' sur ' + nf(k.t) + ' à faire à ce jour.', na: 'Le chiffre arrive dès que la première formation du plan est faite, ou quand sa date est passée.', oui: ['Les formations faites', 'Les formations dont la date est passée'], non: ['Les formations d’avant le plan 2027'], src: 'EJEM Qualité, plan de formation', qui: 'Houda Tezi', freq: 'Tous les ans', d: ['PCS-GRH-01'], iso: ['7.2'], g: ['cal'], ec: ['formation'] },
+  { id: 'eff', k: 'rhEfficacite', p: 'rh', li: 'form', nl: ['formation efficace', 'formations efficaces'], tl: ['formation évaluée', 'formations évaluées'], ph: (k) => pl(k.n, 'formation jugée efficace', 'formations jugées efficaces') + ' sur ' + nf(k.t) + '.', na: 'L’équipe est vérifiée à son poste quelques semaines après la formation. Le chiffre arrive après cette vérification.', oui: ['Les formations jugées efficaces'], non: ['Les formations pas encore évaluées'], src: 'EJEM Qualité, plan de formation', qui: 'Houda Tezi et Fares', freq: 'Tous les ans', d: ['PCS-GRH-01'], iso: ['7.2'], g: [] },
+  { id: 'enc', k: 'rhEncadrement', p: 'rh', li: 'emp', nl: ['direction et pilotes', 'direction et pilotes'], tl: ['employé actif', 'employés actifs'], ph: (k) => pl(k.n, 'employé', 'employés') + ' sur ' + nf(k.t) + (k.n > 1 ? ' dirigent' : ' dirige') + ' l’entreprise ou pilote' + (k.n > 1 ? 'nt' : '') + ' un processus.', b: (x) => 'il faut ' + pl(x, 'personne', 'personnes') + ' de plus dans l’encadrement.', oui: ['La direction', 'Les pilotes des cinq processus'], non: ['Une personne qui pilote deux processus compte une seule fois'], src: 'Odoo Employés', qui: 'Houda Tezi', freq: 'Tous les ans', d: ['PCS-GRH-01', 'MAN-01', 'EN-RH-01'], iso: ['5.3', '7.2'], g: ['enc'] },
+  { id: 'obj', k: 'dirObjectifs', p: 'dir', li: 'obj', nl: ['indicateur à l’objectif', 'indicateurs à l’objectif'], tl: ['indicateur mesuré', 'indicateurs mesurés'], ph: (k) => pl(k.n, 'indicateur', 'indicateurs') + ' sur les ' + nf(k.t) + ' déjà mesurés ' + (k.n > 1 ? 'sont à leur objectif.' : 'est à son objectif.'), b: (x) => pl(x, 'indicateur', 'indicateurs') + ' de plus ' + (x > 1 ? 'doivent arriver à leur objectif.' : 'doit arriver à son objectif.'), oui: ['Tous les indicateurs des cinq processus qui ont un chiffre'], non: ['Les indicateurs encore à mesurer', 'Celui-ci, pour ne pas se compter lui-même'], src: 'EJEM Qualité', qui: 'Calcul automatique', freq: 'Tous les ans', d: ['EN-QUA-05', 'PCS-DIR-01'], iso: ['6.2', '9.1'], g: ['gap'] },
+  { id: 'rev', k: 'dirRevue', p: 'dir', li: 'revue', nl: ['revue faite', 'revues faites'], tl: ['revue à faire à ce jour', 'revues à faire à ce jour'], ph: (k) => k.n ? 'La revue de direction est faite.' : 'La date de la revue est passée et elle n’est pas encore faite.', na: 'Le chiffre arrive quand la revue est faite, ou quand sa date est passée.', oui: ['La revue faite dans l’année, avec son compte rendu'], src: 'EJEM Qualité, échéances', qui: 'Jamel Maazoun', freq: 'Tous les ans', d: ['PRO-MAN-04', 'PCS-DIR-01'], iso: ['9.3'], g: ['cal'] },
+  { id: 'act', k: 'dirActions', p: 'dir', li: 'actions', nl: ['action faite', 'actions faites'], tl: ['action à faire à ce jour', 'actions à faire à ce jour'], ph: (k) => pl(k.n, 'action faite', 'actions faites') + ' sur ' + nf(k.t) + ' à faire à ce jour.', na: 'Aucune date n’est encore passée : le chiffre arrive avec la première action faite.', b: (x) => 'il faut terminer ' + pl(x, 'action', 'actions') + ' de plus.', oui: ['Les actions faites', 'Les actions dont la date est passée'], non: ['Les actions dont la date n’est pas passée'], src: 'EJEM Qualité, plan d’actions', qui: 'Fares Maazoun', freq: 'Tous les 6 mois', d: ['EN-QUA-03', 'PCS-DIR-01'], iso: ['6.1', '10.2'], g: ['cal'] },
+  { id: 'aud', k: 'dirAudits', p: 'dir', li: 'audits', nl: ['audit fait', 'audits faits'], tl: ['audit à faire à ce jour', 'audits à faire à ce jour'], ph: (k) => pl(k.n, 'audit interne fait', 'audits internes faits') + ' sur ' + nf(k.t) + ' à faire à ce jour.', na: 'Le chiffre arrive avec le premier audit fait, ou quand la date est passée.', b: (x) => 'il reste ' + pl(x, 'audit', 'audits') + ' à faire.', oui: ['Les audits faits, avec leur rapport'], non: ['Les audits dont la date n’est pas passée'], src: 'EJEM Qualité, échéances', qui: 'Belkis Ibn Fraj et Fares Maazoun', freq: 'Tous les ans', d: ['PRO-MAN-03'], iso: ['9.2'], g: ['cal'] },
+  { id: 'for', k: 'dirFormes', p: 'dir', li: 'form', nl: ['personne présente', 'personnes présentes'], tl: ['personne attendue', 'personnes attendues'], ph: (k) => pl(k.n, 'personne formée', 'personnes formées') + ' sur ' + nf(k.t) + ' attendues.', na: 'Le chiffre arrive quand la séance est faite et que le nombre de présents est noté.', oui: ['Les personnes présentes, sur la feuille signée'], src: 'EJEM Qualité, plan de formation', qui: 'Houda Tezi', freq: 'Tous les ans', d: ['PCS-GRH-01', 'PRO-LOG-02'], iso: ['7.2', 'HACCP'], g: ['cal'], ec: ['formation'] }
+];
+/** Méthode de mesure écrite dans EN-QUA-05 : [nom de la ligne, texte]. À changer en même temps que le document. */
+const REGLE = {
+  "conf": [
+   "Taux de conformité des achats à la réception",
+   "Réceptions conformes / réceptions avec fiche ; conforme = fiche FOR-LOG-02 v08 avec un score ≥ 70 % (appli EJEM Stock)"
+  ],
+  "classe": [
+   "Taux de fournisseurs classés A",
+   "Réceptions de l’année venant de fournisseurs classés A / réceptions de l’année des fournisseurs notés (pondéré par le nombre de réceptions) ; classe A : score ≥ 80 ; B ≥ 60 ; C en dessous, dès 1 réception ; période = année civile (01/01 au 31/12) ; périmètre = fournisseurs ayant une réception d’achat d’articles en vente au dépôt dans l’année ; score = 50 % fiches de réception FOR-LOG-02 de l’année + 25 % délais de l’année (quantité reçue au plus tard le jour prévu / quantité commandée, un reste non livré puis recommandé au même fournisseur compte une seule fois, à sa première date prévue ; le taux Odoo 12 mois glissants est affiché pour information) + 25 % conformité au certificat sanitaire ((articles alimentaires certifiés + articles non alimentaires) / articles livrés dans l’année) ; critère sans donnée retiré ; moins un malus de 5 points par alerte qualité de cause fournisseur (Défaut de fabrication, Erreur de conditionnement fournisseur) dans l’année, 20 points au plus ; calcul automatique : admin EJEM Stock › KPI › Évaluation des fournisseurs (filtres Année et Fournisseur, bilan annuel PDF). Prestataires HACCP : évaluation annuelle séparée"
+  ],
+  "ponct": [
+   "Taux de livraisons fournisseurs dans les délais",
+   "Quantité reçue au plus tard le jour prévu / quantité commandée, tous fournisseurs, depuis le 1er janvier, sur les commandes dont la date prévue est passée ; un reste non livré puis recommandé au même fournisseur compte une seule fois, à sa première date prévue ; calcul automatique d’EJEM Stock à partir des commandes d’achat Odoo ; délais 20 j local / 90 j import"
+  ],
+  "attest": [
+   "Taux de couverture des attestations sanitaires",
+   "Articles alimentaires actifs, en vente, en stock ou en arrivage, avec attestation / articles alimentaires actifs, en vente, en stock ou en arrivage ; fiches article Odoo, filtres « Alimentaire certifié » et « Alimentaire sans attestation » (20/12/2026 : 40 % le matin, 79 % le soir)"
+  ],
+  "lrec": [
+   "Taux de conformité des réceptions",
+   "Réceptions conformes / réceptions avec fiche ; conforme = fiche FOR-LOG-02 v08 avec un score ≥ 70 % (appli EJEM Stock), depuis le 1er janvier"
+  ],
+  "bph": [
+   "Taux de réalisation des contrôles BPH",
+   "Contrôles BPH réalisés / contrôles BPH planifiés dans le mois (photos prises / 23 points) ; registre Hygiène / HACCP (appli EJEM Stock)"
+  ],
+  "hyg": [
+   "Taux de conformité hygiène des locaux de stockage",
+   "Points conformes / points contrôlés × 100, dans le mois (photos HACCP sans anomalie relevée / photos prises, appli EJEM Stock)"
+  ],
+  "nuis": [
+   "Nombre de constats de présence de nuisibles",
+   "Une question à chaque passage du prestataire, dans EJEM Stock : « Nuisibles constatés ? Oui / Non ». Chaque Oui compte pour 1, depuis le 1er janvier. La fiche signée du prestataire, photographiée, sert de preuve"
+  ],
+  "err": [
+   "Taux d’erreur de préparation / livraison",
+   "Commandes livrées avec erreur d’article / commandes livrées ; erreurs = alertes qualité Odoo (Qualité › Contrôle qualité › Alertes qualité) d’Origine « Préparation », et étiquettes « Mauvais article » ou « Quantité manquante » des tickets. Un ticket déjà suivi par une alerte est compté une seule fois ; il n’est pas compté si l’alerte donne une cause fournisseur ; livraisons = BL du dépôt validés depuis le 1er janvier"
+  ],
+  "recl": [
+   "Taux de réclamations liées au stockage / transport",
+   "Alertes qualité d’Origine « Stockage » ou « Chargement » + tickets d’étiquette « Abîmé au transport » / BL du dépôt validés depuis le 1er janvier ; Odoo Qualité › Analyse › Analyse alertes qualité"
+  ],
+  "cmd": [
+   "Taux de conformité des commandes livrées",
+   "Commandes conformes / commandes livrées depuis le 1er janvier. Conforme = livrée en un seul BL, au plus tard à la première date annoncée au client (« Date planifiée » du BL, notée le jour de sa création), et sans réclamation du client. BL du dépôt ; calcul automatique : appli EJEM Qualité. Mesuré à partir du 24/12/2026"
+  ],
+  "res": [
+   "Taux de résolution des réclamations clients",
+   "Tickets « Résolu » / tickets reçus depuis le 1er janvier (Odoo Assistance, équipe Service Clientèle). Un ticket encore ouvert compte comme non résolu après 30 jours ; avant 30 jours, il n’entre pas dans le calcul ; suivi complémentaire : alertes qualité clôturées avec Efficacité « Efficace » / alertes clôturées (registre unique des NC, PRO-MAN-02, fiche FOR-MAN-01)"
+  ],
+  "sat": [
+   "Taux de satisfaction client",
+   "Enquête annuelle auprès des clients principaux (QCM de 3 questions, Odoo Sondages) : clients « Très satisfait » ou « Satisfait » / clients qui ont répondu. Les notes données par les clients après une réclamation sont affichées à côté, pour information"
+  ],
+  "enc": [
+   "Taux d’encadrement du personnel",
+   "(Direction et pilotes des processus / effectif total) × 100 ; employés actifs dans Odoo, calcul automatique : appli EJEM Qualité"
+  ],
+  "plan": [
+   "Taux de réalisation du plan de formation",
+   "Formations faites / formations du plan dont la date est passée (ou déjà faites), année civile. Le plan et les formations faites sont notés dans l’appli EJEM Qualité, menu Ressources humaines, onglet Formations"
+  ],
+  "eff": [
+   "Efficacité des formations",
+   "Formations jugées efficaces / formations évaluées, année civile. Efficace = l’équipe applique ce qu’elle a appris, vérifié au poste quelques semaines après ; réponse Oui / Non dans l’appli EJEM Qualité"
+  ],
+  "obj": [
+   "Taux de réalisation des objectifs SMI",
+   "Indicateurs à la cible / indicateurs mesurés, tous processus, sans compter celui-ci ; calcul automatique : appli EJEM Qualité"
+  ],
+  "rev": [
+   "Réalisation de la Revue de Direction",
+   "Revue faite / revue prévue, année civile ; 2027 : au plus tard le 15/09/2027 ; notée dans l’appli EJEM Qualité, menu Direction, onglet Échéances"
+  ],
+  "act": [
+   "Taux de réalisation du plan d’actions d’amélioration",
+   "Actions faites / actions dont la date est passée (ou déjà faites) ; 2027 : les 12 actions du registre des risques EN-QUA-03 ; appli EJEM Qualité, menu Direction, onglet Plan d’actions"
+  ],
+  "aud": [
+   "Taux de réalisation du programme d’audit interne",
+   "Audits faits / audits du programme dont la date est passée (ou déjà faits), année civile ; 2027 : 5 audits au plus tard le 30/06/2027 ; appli EJEM Qualité, menu Direction, onglet Échéances"
+  ],
+  "for": [
+   "Personnel formé à l’hygiène / HACCP",
+   "Personnes présentes à la formation de l’année / personnes concernées (équipe du dépôt et des livraisons : 6 en 2027) ; feuille de présence signée ; nombre noté dans l’appli EJEM Qualité, menu Ressources humaines, onglet Formations"
+  ]
+};
+/** Questions de l'auditeur : [chapitre, thème, question, règles, résultats, preuves]. Ce qui reste à faire est calculé dans reste(). */
+const QUES = [
+  ['4', 'Contexte et processus', 'Quel est votre métier, votre périmètre, et comment travaillez-vous ?', ['MAN-01', 'PCS-ACH-01', 'PCS-LOG-01', 'PCS-COM-01', 'PCS-GRH-01', 'PCS-DIR-01'], [], []],
+  ['5.3', 'Rôles et responsabilités', 'Qui est responsable de quoi ?', ['MAN-01', 'EN-RH-01'], ['enc'], ['emp']],
+  ['6.1', 'Risques et opportunités', 'Quels risques avez-vous trouvés, et que faites-vous ?', ['EN-QUA-03'], ['act'], ['actions']],
+  ['6.2', 'Objectifs qualité', 'Quels sont vos objectifs, et où en êtes-vous ?', ['EN-QUA-05'], ['obj'], ['obj']],
+  ['7.2', 'Compétences', 'Comment savez-vous que vos équipes sont formées ?', ['PCS-GRH-01', 'EN-RH-01'], ['plan', 'eff', 'for'], ['form']],
+  ['7.5', 'Documents', 'Comment gérez-vous vos documents et leurs versions ?', ['PRO-MAN-01'], [], []],
+  ['8.2', 'Exigences des clients', 'Comment tenez-vous ce que vous promettez au client ?', ['PCS-COM-01'], ['cmd', 'res'], ['cmd', 'tick']],
+  ['8.4', 'Fournisseurs', 'Comment choisissez-vous et notez-vous vos fournisseurs ?', ['PRO-ACH-01', 'PCS-ACH-01'], ['classe', 'conf', 'ponct', 'attest'], ['fourn', 'recep', 'att']],
+  ['8.5', 'Stockage, hygiène et traçabilité', 'Comment protégez-vous et retrouvez-vous les produits ?', ['PRO-LOG-02', 'PRO-LOG-03', 'PRO-LOG-04'], ['bph', 'hyg', 'nuis', 'err', 'recl'], ['photos', 'anos', 'nuis']],
+  ['8.6', 'Contrôle à la réception', 'Comment vérifiez-vous une livraison avant de la ranger ?', ['PRO-LOG-01'], ['lrec'], ['recep']],
+  ['8.7', 'Produits non conformes', 'Où vont les produits non conformes ?', ['PRO-MAN-02', 'FOR-MAN-01'], ['err'], ['qa']],
+  ['9.1', 'Mesure et satisfaction', 'Que mesurez-vous, et vos clients sont-ils satisfaits ?', ['EN-QUA-05', 'PCS-COM-01'], ['obj', 'sat', 'res'], ['obj', 'tick']],
+  ['9.2', 'Audits internes', 'Qui vous audite, et quand ?', ['PRO-MAN-03'], ['aud'], ['audits']],
+  ['9.3', 'Revue de direction', 'La direction fait-elle le point sur le système ?', ['PRO-MAN-04'], ['rev'], ['revue']],
+  ['10.2', 'Actions correctives', 'Que faites-vous quand un problème arrive ?', ['PRO-MAN-02', 'FOR-MAN-01'], ['res', 'act'], ['qa', 'tick', 'actions']],
+  ['HACCP', 'Sécurité des emballages alimentaires', 'Quels sont les dangers, et comment les maîtrisez-vous ?', ['MAN-HACCP-01', 'PRO-LOG-02', 'PRO-LOG-04', 'FOR-MAN-02'], ['bph', 'hyg', 'nuis', 'attest', 'for'], ['photos', 'anos', 'nuis', 'att']]
+];
+/* ---------- Des données lues aux pages ---------- */
+/** Fichier joint : Drive (même compte que l'appli), fiche Odoo ou attestation d'un article. */
+const drv = (t, id) => ({ t, drive: id }), odo = (t, m, id) => ({ t, url: R.odoo + '/odoo/' + m + '/' + id });
+function listes() {
+  const L = {}, mois = R ? ML[Number(R.mois.slice(5)) - 1] : '', oui = (x) => R && Array.isArray(x);
+  const ajoute = (id, n, on, off, src, r, plus) => { L[id] = Object.assign({ n, on, off, w: LW[id], u: LU[id], r: r || [], lu: src === 'q' || oui(src), g: [] }, plus); };
+  const al = {}; ((R && R.alertes) || []).forEach((a) => { if (a.ticket) (al[a.ticket] = al[a.ticket] || []).push(a.nom); });
+  const lie = (id) => (al[id] || []).join(', ') || 'Aucune';
+  const Rq = R || {};
+  ajoute('recep', 'Fiches de réception', 'Conformes', 'Non conformes', Rq.fiches, (Rq.fiches || []).map((x) => { const d = dt(x.le); return { t: ty(x.f), s: d.j + (x.bon ? ', ' + x.bon : ''), v: vf(x.score) + ' %', ok: x.ok, le: d.c, num: x.score,
+    f: [['Fournisseur', x.f], ['Contrôlée le', d.j + ' à ' + d.h], ['Contrôlée par', x.par], ['Réception Odoo', x.bon || 'Non rattachée'], ['Points obtenus', String(x.points || '').replace('/', ' sur ')], ['Score', vf(x.score) + ' % (il faut 70 %)'], ['Résultat', x.ok ? 'Conforme' : 'Non conforme'], ['Articles contrôlés', x.arts.join(', ') || 'Voir la fiche'], ['Points non conformes', x.nc.length ? x.nc.map(ty).join(' ; ') : 'Aucun']],
+    p: [].concat(x.pdf ? [drv('Fiche de réception (PDF)', x.pdf)] : [], x.bon_id ? [odo('Réception dans Odoo', 'stock.picking', x.bon_id)] : []), d: ['PRO-LOG-01', 'PRO-ACH-01'] }; }), { g: ['conf'] });
+  ajoute('fourn', 'Fournisseurs évalués', 'Classe A', 'Classes B et C', Rq.fournisseurs, (Rq.fournisseurs || []).slice().sort((a, b) => b.nRec - a.nRec).map((x) => {
+    const c = [['Qualité à la réception', 50, x.rec, x.nFiches ? pl(x.nFiches, 'fiche', 'fiches') : 'aucune fiche'], ['Respect des délais', 25, x.delai, nf(x.qOk) + ' unités à l’heure sur ' + nf(x.qTot)], ['Certificats sanitaires', 25, x.att, x.tAtt ? nf(x.nAtt) + ' articles sur ' + nf(x.tAtt) : 'aucun article']];
+    return { t: ty(x.nom), s: pl(x.nRec, 'réception', 'réceptions') + ' cette année', v: x.score === null ? 'Pas noté' : vf(x.score) + ' : classe ' + x.classe, ok: x.classe === 'A' ? true : x.classe ? false : null, src: x,
+      f: c.map((y) => [y[0] + ' (' + y[1] + ' %)', y[2] === null ? 'Pas de donnée : critère retiré du calcul' : vf(y[2]) + ' sur 100 (' + y[3] + ')']).concat([['Total avant malus', x.base === null ? 'Pas noté' : vf(x.base)], ['Malus', x.malus ? vf(x.malus) + ' points : ' + (x.nc || []).map((z) => z.nom || z.name || z).join(', ') : 'Aucun'], ['Note finale', x.score === null ? 'Pas noté' : vf(x.score) + ' sur 100'], ['Classe', x.classe === 'A' ? 'A : 80 ou plus' : x.classe === 'B' ? 'B : entre 60 et 79' : x.classe ? 'C : moins de 60' : 'Aucune']]),
+      crit: c.filter((y) => y[2] !== null), p: [], d: ['PRO-ACH-01'] }; }), { g: ['classe', 'psup'] });
+  ajoute('att', 'Articles alimentaires en stock', 'Avec attestation', 'Sans attestation', Rq.articles, (Rq.articles || []).map((x) => ({ t: ty(x.nom) || x.ref, s: x.ref + (x.fam ? ', ' + ty(x.fam) : ''), v: x.ok ? 'Avec attestation' : 'Manquante', ok: x.ok, fam: ty(x.fam) || 'Sans famille',
+    f: [['Référence', x.ref || 'Sans référence'], ['Famille', x.fam || 'Sans famille'], ['Attestation sanitaire', x.ok ? x.num || 'Le PDF est sur la fiche article' : 'Aucun PDF sur la fiche article'], ['Dans le calcul', x.ok ? 'Compté, avec attestation' : 'Compté, sans attestation']], p: (x.ok ? [{ t: 'Attestation sanitaire (PDF)', att: x.id }] : []).concat([odo('Article dans Odoo', 'product.template', x.id)]), d: x.ok ? ['PRO-ACH-01'] : ['PRO-ACH-01', 'EN-QUA-03'] })), { g: ['attest'] });
+  ajoute('photos', 'Points de contrôle photographiés', 'Faits', 'Manquants', Rq.points, (Rq.points || []).map((x) => { const d = dt(x.le); return { t: ty(x.nom), s: x.ok ? 'Photo de ' + x.par : 'Pas encore de photo ce mois-ci', v: x.ok ? d.c + ' à ' + d.h : 'À faire', ok: x.ok, f: [['Point de contrôle', x.nom], ['Ce qu’il faut voir', x.regle], ['Mois contrôlé', maj(mois) + ' ' + R.mois.slice(0, 4)]].concat(x.ok ? [['Photo prise par', x.par], ['Date', d.j + ' à ' + d.h]] : []), p: x.photo ? [drv('Photo du point de contrôle', x.photo)] : [], d: ['PRO-LOG-02', 'MAN-HACCP-01'] }; }), { g: ['bph'] });
+  ajoute('anos', 'Anomalies d’hygiène' + (mois ? (/^[ao]/.test(mois) ? ' d’' : ' de ') + mois : ''), '', 'Relevées par la qualité', Rq.anomalies, (Rq.anomalies || []).map((x) => { const a = dt(x.le), c = dt(x.corrige_le); return { t: ty(x.note) || 'Anomalie', s: ty(x.zone), v: c.j ? 'Corrigée le ' + c.c : 'Pas encore corrigée', ok: x.qualite ? false : null, min: c.t ? Math.round((c.t - a.t) / 60000) : null, a, c,
+    f: [['Zone', x.zone], ['Relevée par', x.par + (x.qualite ? ' (contrôle qualité)' : ' (équipe du dépôt)')], ['Relevée le', a.j + ' à ' + a.h], ['Corrigée par', x.corrige_par || 'Pas encore corrigée'], ['Corrigée le', c.j ? c.j + ' à ' + c.h : 'Pas encore corrigée'], ['Dans le calcul', x.qualite ? 'Compte : relevée par le contrôle qualité' : 'Ne compte pas : relevée par l’équipe elle-même']], p: [].concat(x.avant ? [drv('Photo avant', x.avant)] : [], x.apres ? [drv('Photo après', x.apres)] : []), d: ['PRO-LOG-02', 'PRO-MAN-02'] }; }), { g: ['hyg'], vide: 'Aucune anomalie relevée ce mois-ci.', nul: 'Relevées par l’équipe' });
+  ajoute('nuis', 'Passages du prestataire', 'Sans nuisible', 'Avec nuisible', Rq.passages, (Rq.passages || []).map((x) => ({ t: 'Passage du ' + dt(x.le).j, s: x.technicien ? 'Technicien : ' + x.technicien : 'Technicien pas noté', v: x.constat === 'non' ? 'Aucun nuisible' : x.constat === 'oui' ? 'Nuisibles constatés' : 'Réponse pas notée', ok: x.constat === 'non' ? true : x.constat === 'oui' ? false : null,
+    f: [['Prestation', 'Lutte contre les nuisibles'], ['Technicien', x.technicien || 'Pas noté'], ['Nuisibles constatés ?', x.constat === 'non' ? 'Non' : x.constat === 'oui' ? 'Oui' : 'Pas noté'], ['Passage noté par', x.par], ['Prochain passage prévu', dt(x.prochain).j]], p: [].concat(x.pdf ? [drv('Fiche signée du prestataire (PDF)', x.pdf)] : x.pages.map((y, i) => drv('Fiche signée du prestataire' + (x.pages.length > 1 ? ', page ' + (i + 1) : ''), y)), x.photos.map((y, i) => drv('Photo ' + (i + 1), y))), d: ['PRO-LOG-02'] })), { vide: 'Aucun passage noté cette année.' });
+  const cas = (k) => ((Rq.cas || {})[k] || []).map((x) => ({ t: x.nom, s: ty(x.objet) || 'Sans titre', v: x.compte ? 'Compté' : 'Pas compté', ok: x.compte ? false : null, f: [['Objet', x.objet || 'Sans titre'], ['Reçu le', dt(x.date).j], ['Dans le calcul', x.compte ? 'Compté' : 'Pas compté'], ['Pourquoi', x.pourquoi]].concat(x.type === 'ticket' ? [['Alerte qualité liée', lie(x.id)]] : []), p: [odo(x.type === 'ticket' ? 'Réclamation dans Odoo' : 'Alerte dans Odoo', x.type === 'ticket' ? 'helpdesk.ticket' : 'quality.alert', x.id)], d: ['PRO-MAN-02', 'EN-QUA-05'] }));
+  const casL = Rq.cas ? [] : null, bl = 'Les bons de livraison eux-mêmes sont dans Odoo.';
+  ajoute('err', 'Cas examinés pour les erreurs', '', 'Erreurs d’EJEM', casL, cas('err'), { nul: 'Pas comptés', ex: bl, vide: 'Aucun cas à examiner cette année.' });
+  ajoute('recl', 'Réclamations stockage et transport', '', 'Comptées', casL, cas('rec'), { nul: 'Pas comptées', ex: bl, vide: 'Aucune réclamation de ce type cette année : il n’y a rien à ouvrir.' });
+  const C = Rq.commandes, ret = C ? (Rq.tickets || []).filter((t) => dt(t.le).i >= C.debut) : [];
+  ajoute('cmd', 'Commandes livrées', 'Conformes', 'Écarts', C ? C.liste : null, !C ? [] : ret.map((t) => ({ t: 'Ticket ' + t.ref, s: 'Réclamation reçue le ' + dt(t.le).j, v: '1 commande retirée', ok: false, x: 1, f: [['Objet', t.objet], ['Effet sur le calcul', 'Une commande conforme est retirée du total'], ['Pourquoi', 'Une commande avec réclamation du client n’est pas conforme'], ['Alerte qualité liée', lie(t.id)]], p: [odo('Réclamation dans Odoo', 'helpdesk.ticket', t.id)], d: ['PRO-MAN-02'] })).concat(C.liste.map((x) => ({ t: 'Commande ' + x.nom, s: x.bl.map((b) => b.nom).join(', '), v: 'Livrée le ' + lej(x.bl[x.bl.length - 1].livre).slice(0, 5), ok: x.ok, why: ty(x.pourquoi),
+    f: [['Bons de livraison', x.bl.map((b) => b.nom).join(', ')], ['Date annoncée au client', lej(x.bl[0].annonce)], ['Livrée le', x.bl.map((b) => lej(b.livre)).join(', ')], ['Résultat', x.ok ? 'Conforme' : 'Non conforme'], ['Pourquoi', x.pourquoi || 'Un seul bon de livraison, livré au plus tard à la date annoncée']], p: [odo('Commande dans Odoo', 'sale.order', x.id)].concat(x.bl.map((b) => odo('Bon ' + b.nom, 'stock.picking', b.id))), d: ['PCS-COM-01'] }))),
+    { g: ['cmd', 'cmdw'], tot: C ? C.t : 0, ex: C ? pl(C.n, 'commande est conforme', 'commandes sont conformes') + ' sur ' + nf(C.t) + ', depuis le ' + lej(C.debut) + '.' + (ret.length ? ' ' + pl(ret.length, 'réclamation en retire', 'réclamations en retirent') + ' ' + ret.length + ' : il en reste ' + nf(Math.max(0, C.n - ret.length)) + '.' : '') + (C.liste.length < C.t ? ' La liste montre tous les écarts et les dernières commandes conformes.' : '') : '' });
+  ajoute('tick', 'Réclamations clients', 'Résolues', 'Non résolues', Rq.tickets, (Rq.tickets || []).map((x) => { const a = dt(x.le), c = dt(x.clos); return { t: 'Ticket ' + x.ref, s: ty(x.objet), v: c.j ? 'Résolu le ' + c.c : 'Ouvert depuis le ' + a.c, ok: c.j ? true : x.compte ? false : null, a, c, f: [['Objet', x.objet], ['Reçu le', a.j], ['Étape', x.etape], ['Résolu le', c.j || 'Encore ouvert'], ['Alerte qualité liée', lie(x.id)], ['Dans le calcul', c.j ? 'Compté, résolu' : x.compte ? 'Compté, non résolu : ouvert depuis plus de 30 jours' : 'Pas compté : ouvert depuis moins de 30 jours']], p: [odo('Réclamation dans Odoo', 'helpdesk.ticket', x.id)], d: ['PRO-MAN-02', 'FOR-MAN-01'] }; }), { g: ['res', 'delai'], nul: 'Récentes, pas encore comptées' });
+  ajoute('qa', 'Alertes qualité' + (R ? ' ' + R.annee : ''), 'Clôturées', 'Ouvertes', Rq.alertes, (Rq.alertes || []).map((x) => { const ok = !!x.clos || /^Cl[oô]tur/.test(x.etape); return { t: ty(x.objet) || 'Alerte sans titre', s: x.nom + (x.f ? ', ' + ty(x.f) : ''), v: ty(x.etape), ok, cause: ty(x.cause), four: ty(x.f), nom: x.nom, f: [['Alerte', x.nom], ['Fournisseur', x.f || 'Aucun'], ['Ouverte le', dt(x.le).j], ['Origine', x.origine || 'Pas renseignée'], ['Gravité', x.gravite || 'Pas renseignée'], ['Étape', x.etape], ['Cause', x.cause || 'Pas renseignée'], ['Clôturée le', dt(x.clos).j || (ok ? 'Date pas notée' : 'Encore ouverte')]], p: [odo('Alerte dans Odoo', 'quality.alert', x.id)], d: ['PRO-MAN-02', 'FOR-MAN-01'] }; }), { g: ['cause', 'afour'] });
+  const ech = (g, doc) => P.echeances.filter((e) => e.g === g).map((e) => ({ t: ty(e.txt), s: e.qui, v: e.fait ? 'Fait le ' + e.fait.slice(0, 10) : e.j < 0 ? 'En retard' : 'Avant le ' + e.date, ok: e.fait ? true : e.j < 0 ? false : null, f: [['Responsable', e.qui], ['À faire avant le', e.date], ['État', e.fait ? 'Fait le ' + e.fait : e.j < 0 ? 'En retard' : 'À faire, date pas encore passée'], ['Dans le calcul', e.fait || e.j < 0 ? 'Compté' : 'Pas encore compté : la date n’est pas passée']], p: [], d: [doc] }));
+  ajoute('actions', 'Actions du registre des risques', 'Faites', 'En retard', 'q', ech('dirActions', 'EN-QUA-03'), { nul: 'À venir', g: ['cal'] });
+  ajoute('audits', 'Audits internes', 'Faits', 'En retard', 'q', ech('dirAudits', 'PRO-MAN-03'), { nul: 'À venir' });
+  ajoute('revue', 'Revue de direction', 'Faite', 'En retard', 'q', ech('dirRevue', 'PRO-MAN-04'), { nul: 'À venir' });
+  ajoute('form', 'Formations', 'Faites', 'En retard', 'q', P.formations.map((x) => ({ t: ty(x.txt), s: ty(x.pers).replace(/ · /g, ', '), v: x.fait ? 'Faite le ' + x.fait.slice(0, 10) : 'Avant le ' + x.date, ok: !x.k ? null : x.fait ? true : x.j < 0 ? false : null, f: [['Personnes', x.pers.replace(/ · /g, ', ')]].concat(x.qui ? [['Responsable', x.qui]] : [], [x.fait ? ['Faite le', x.fait] : ['À faire avant le', x.date]], x.k && x.n ? [['Présents', x.presents === null ? 'Pas encore noté' : x.presents + ' sur ' + x.n], ['Efficace ?', x.efficace === 'oui' ? 'Oui' : x.efficace === 'non' ? 'Non' : 'Pas encore vérifié']] : [], [['Dans le calcul', !x.k ? 'Pas comptée : faite avant le plan' : x.fait || x.j < 0 ? 'Comptée' : 'Pas encore comptée : la date n’est pas passée']]), p: [], d: ['PCS-GRH-01'] })), { nul: 'Autres' });
+  const pil = {}; P.processus.forEach((x) => { if (!x.transverse) x.pilote.split(' et ').forEach((n) => { const k = n.split(' ')[0]; (pil[k] = pil[k] || []).push(x.nom); }); });
+  ajoute('emp', 'Employés actifs', 'Encadrement', '', Rq.employes, (Rq.employes || []).map((n) => { const q = pil[n.split(' ')[0]], a = P.approbateur.split(' ')[0] === n.split(' ')[0], r = q ? 'Pilote ' + q.join(' et ') : a ? 'Direction' : ''; return { t: n, s: r || 'Employé', v: r ? 'Compté' : 'Effectif', ok: r ? true : null, f: [['Rôle', r || 'Hors encadrement'], ['Dans le calcul', r ? 'Compté en haut et en bas de la division' : 'Compté dans l’effectif seulement']], p: [], d: ['PCS-GRH-01', 'MAN-01'] }; }).sort((a, b) => (b.ok ? 1 : 0) - (a.ok ? 1 : 0)), { nul: 'Autres employés', g: ['enc'] });
+  return L;
+}
+/** Indicateurs : la valeur vient d'etat(), les phrases de KPI. */
+function indicateurs() {
+  const m = ML[Number(P.kpis.mois.slice(5)) - 1], q5 = D.docs.find((x) => x.c === 'EN-QUA-05');
+  return KPI.map((x) => {
+    const e = by(P.kpis.liste, 'k', x.k), u = e.u === '' ? '' : ' %', st = { atteint: 'ok', sous: 'ko', vide: 'na' }[e.etat], o = Object.assign({ non: [], calc: [], nom: ty(e.nom), st, n: e.n, t: e.t, v: e.v === null ? 'À mesurer' : vf(e.v) + u, cib: e.max ? (e.cible ? vf(e.cible) + u + ' ou moins' : '0') : x.id === 'rev' ? '1 par an' : e.cible === 100 ? '100 %' : e.cible + ' % ou plus' }, x);
+    const N = { n: e.n, t: e.t, v: e.v }; o.pv = e.v;
+    if (st !== 'na') { if (e.max) o.mx = e.cible; else o.tg = e.cible; }
+    o.ph = st === 'na' ? x.na || 'Ce chiffre n’est pas lisible pour le moment.' : x.ph(N, m); o.man = '';
+    if (st === 'ko' && x.b && !e.max && e.t) { const b = Math.ceil(e.cible / 100 * e.t - 1e-9) - e.n; if (b > 0) o.man = 'Pour atteindre ' + e.cible + ' %, ' + x.b(b, e.t); }
+    if (e.note) o.man = ty(e.note);
+    o.row = REGLE[x.id][0]; o.q = REGLE[x.id][1]; o.qn = (x.id === 'ponct' || x.id === 'classe') && q5 && q5.pend && Number(q5.v) < 5 ? 'Texte de la version ' + q5.pend.v + ' d’EN-QUA-05, qui attend encore son approbation.' : '';
+    o.em = x.ec || ['rev', 'act', 'aud'].includes(x.id) ? [...new Set(P.echeances.filter((y) => x.ec ? x.ec.includes(y.k) : y.g === x.k).map((y) => Number(y.date.slice(3, 5))))] : null;
+    if (P.kpis.historique.filter((h) => h.kpi === x.k && h.valeur !== null).length) o.g = x.g.concat(['h-' + x.k]);
+    return o;
+  });
+}
+/** Documents : la version approuvée est en vigueur ; une version en attente est signalée à côté. */
+function documents() {
+  const par = {}; P.histo.forEach((d) => { (par[d.code] = par[d.code] || []).push(d); });
+  return Object.keys(par).sort().map((c) => {
+    const l = par[c].slice().sort((a, b) => Number(b.version) - Number(a.version)), a = l.find((d) => d.statut === 'approuve'), w = l.find((d) => d.statut === 'attente'), x = a || w; if (!x) return null;
+    return { c, id: x.id, fid: x.fichier_id, v: x.version, t: ty(x.titre), w: DOCS[c] || '', neuf: !a, par: x.approuve_par, app: x.approuve_le, e: x.empreinte, pend: a && w ? { v: w.version, dep: w.depose_le, id: w.id } : null,
+      h: l.map((d) => ({ a: 'Version ' + d.version, b: 'Déposée le ' + d.depose_le + (d.approuve_le ? ', approuvée le ' + d.approuve_le : '') + ', empreinte ' + d.empreinte.slice(0, 12) + '…', c: d.statut === 'approuve' ? 'En vigueur' : d.statut === 'attente' ? 'Attend l’accord' : d.approuve_le ? 'Remplacée' : 'Remplacée avant approbation' })) };
+  }).filter(Boolean);
+}
+function reste() {
+  const E = P.echeances, f = (g) => E.filter((e) => g(e) && !e.fait), un = {}, dm = (l) => l.slice().sort((a, b) => a.j - b.j)[0], r = {};
+  const ac = f((e) => e.g === 'dirActions'), au = f((e) => e.g === 'dirAudits'), rv = dm(f((e) => e.g === 'dirRevue')), fo = dm(f((e) => e.k === 'formation')), ra = dm(f((e) => e.k === 'rappel'));
+  if (ac.length && by(D.K, 'id', 'act').st === 'na') r['6.1'] = pl(ac.length, 'action est planifiée', 'actions sont planifiées') + '. La première date tombe le ' + dm(ac).date + '.';
+  if (fo) r['7.2'] = 'La formation hygiène et HACCP n’a pas encore eu lieu : elle est prévue avant le ' + fo.date + '.';
+  if (ra) r['8.5'] = 'Le premier exercice de rappel de produit est prévu avant le ' + ra.date + '.';
+  if (by(D.K, 'id', 'sat').st === 'na') r['9.1'] = 'La satisfaction des clients n’est pas encore mesurée : elle attend l’enquête annuelle.';
+  if (au.length) r['9.2'] = pl(au.length, 'audit interne reste', 'audits internes restent') + ' à faire au plus tard le ' + au.sort((a, b) => b.j - a.j)[0].date + '.';
+  if (rv) r['9.3'] = 'La revue de direction est prévue au plus tard le ' + rv.date + '.';
+  return r;
+}
+/** Dessins, seulement avec des données lues. */
+function dessins() {
+  const G = {}, L = D.L, comp = (l, f) => { const o = {}; l.forEach((x) => { const k = f(x); o[k] = (o[k] || 0) + 1; }); return o; }, mx = (r) => Math.max(1, ...r.map((x) => x[1]));
+  P.kpis.liste.forEach((k) => {
+    const h = P.kpis.historique.filter((x) => x.kpi === k.k && x.valeur !== null).slice(-11).map((x) => [x.mois, x.valeur]); if (!h.length) return; if (k.v !== null) h.push([P.kpis.mois, k.v]);
+    const u = k.u === '' ? '' : ' %', m = k.max ? Math.max(k.cible * 2, ...h.map((x) => x[1]), 1) : 100;
+    G['h-' + k.k] = { y: 'cols', t: 'Évolution, mois par mois', s: 'Valeur relevée à la fin de chaque mois ; la dernière barre est la valeur d’aujourd’hui.', max: m, tg: k.cible || undefined, tl: 'Objectif ' + vf(k.cible) + u, h: ['Mois', 'Valeur'], r: h.map((x) => [MO[Number(x[0].slice(5)) - 1], x[1], vf(x[1]) + u, (k.max ? x[1] <= k.cible : x[1] >= k.cible) ? 'ok' : 'ko', maj(ML[Number(x[0].slice(5)) - 1]) + ' ' + x[0].slice(0, 4) + ' : ' + vf(x[1]) + u]) };
+  });
+  const e = {}; P.echeances.forEach((x) => { if (!x.fait) e[x.k] = [x.date, ty(x.txt)]; });
+  if (R && R.passages && R.passages[0]) e.presta = [dt(R.passages[0].prochain).j, 'Passage du prestataire contre les nuisibles'];
+  const ev = Object.keys(e).map((k) => e[k]), an = ev.map((x) => Number(x[0].slice(6))).sort()[Math.floor(ev.length / 2)];
+  if (ev.length) { const r = MO.map((m, i) => { const l = ev.filter((x) => Number(x[0].slice(6)) === an && Number(x[0].slice(3, 5)) === i + 1).map((x) => x[1]); return [m, l.length, l.length ? String(l.length) : '', 'ok', maj(ML[i]) + ' : ' + (l.join(' ; ') || 'rien de prévu')]; }); G.cal = { y: 'cols', t: 'Ce qui est prévu en ' + an + ', mois par mois', s: 'Nombre de dates limites : actions, audits, formation, revue et prestataire.', max: mx(r), h: ['Mois', 'Dates limites'], r }; }
+  if (!R) return G;
+  const M = R.ponctMois || {}, mk = Object.keys(M).sort(), cible = (id) => by(P.kpis.liste, 'k', by(KPI, 'id', id).k).cible, tp = cible('ponct');
+  if (mk.length) G.ponct = { y: 'cols', t: 'Livraisons fournisseurs à l’heure, mois par mois', s: 'Part des unités arrivées au plus tard le jour prévu, en ' + R.annee + '.', max: 100, tg: tp, tl: 'Objectif ' + tp + ' %', h: ['Mois', 'À l’heure'], r: mk.filter((k) => M[k][1] > 0).map((k) => { const v = Math.round(M[k][0] / M[k][1] * 1000) / 10, i = Number(k.slice(5)) - 1; return [MO[i], v, vf(v) + ' %', v >= tp ? 'ok' : 'ko', maj(ML[i]) + ' : ' + nf(M[k][0]) + ' unités à l’heure sur ' + nf(M[k][1])]; }) };
+  const F = L.fourn.r.map((x, i) => Object.assign({ i }, x.src)), top = F.filter((x) => x.qTot > 0).sort((a, b) => b.qTot - a.qTot).slice(0, 8).sort((a, b) => b.delai - a.delai);
+  if (top.length) G.psup = { y: 'bars', t: 'Les ' + top.length + ' plus gros fournisseurs, à l’heure ou non', s: 'Classés du plus ponctuel au moins ponctuel. ' + R.annee + ', en quantités.', max: 100, tg: tp, tl: 'Objectif ' + tp + ' %', h: ['Fournisseur', 'À l’heure'], r: top.map((x) => [ty(x.nom), x.delai, vf(x.delai) + ' %', x.delai >= tp ? 'ok' : 'ko', nf(x.qOk) + ' unités à l’heure sur ' + nf(x.qTot), { l: 'fourn', i: x.i }]) };
+  if (F.length) { const c = ['A', 'B', 'C'].map((k) => { const l = F.filter((x) => x.classe === k), n = l.reduce((s, x) => s + x.nRec, 0); return ['Classe ' + k + (k === 'A' ? ', 80 ou plus' : k === 'B' ? ', de 60 à 79' : ', moins de 60'), n, nf(n), k === 'A' ? 'ok' : 'ko', pl(l.length, 'fournisseur', 'fournisseurs') + ' en classe ' + k]; }); G.classe = { y: 'bars', t: 'Les réceptions de l’année, par classe de fournisseur', s: 'L’objectif demande qu’une réception sur deux au moins vienne de la classe A.', max: mx(c), h: ['Classe', 'Réceptions'], r: c }; }
+  const am = L.att.r.filter((x) => !x.ok), at = comp(L.att.r, (x) => x.fam), ac = Object.entries(comp(am, (x) => x.fam)).sort((a, b) => b[1] - a[1]);
+  if (am.length) { const r = ac.slice(0, 9).map((x) => [x[0], x[1], String(x[1]), 'ko', pl(x[1], 'article', 'articles') + ' sans attestation sur ' + at[x[0]] + ' en stock']), n = am.length - r.reduce((s, x) => s + x[1], 0); if (n) r.push(['Autres familles', n, String(n), 'nul', pl(n, 'article', 'articles') + ' sans attestation dans ' + pl(ac.length - 9, 'autre famille', 'autres familles')]); G.attest = { y: 'bars', t: am.length > 1 ? 'Où manquent les ' + am.length + ' attestations' : 'Où manque l’attestation', s: 'Nombre d’articles sans attestation, par famille.', max: mx(r), h: ['Famille', 'Sans attestation'], r }; }
+  const rl = L.recep.r.slice(0, 40).map((x, i) => [x.t.slice(0, 28) + ', ' + x.le, x.num, x.v, x.ok ? 'ok' : 'ko', x.t + ', le ' + x.le + ' : ' + x.v, { l: 'recep', i }]).reverse();
+  if (rl.length) G.conf = { y: 'cols', t: 'Le score de chaque réception', s: (L.recep.r.length > 40 ? 'Les 40 dernières fiches' : 'Une barre par fiche') + ', de la plus ancienne à la plus récente. Le trait marque 70 %, le score demandé. Touchez une barre pour ouvrir la fiche.', max: 100, tg: 70, tl: 'Conforme dès 70 %', h: ['Réception', 'Score'], few: 1, ends: [L.recep.r[rl.length - 1].le, L.recep.r[0].le], r: rl };
+  const np = L.photos.r.filter((x) => x.ok).length;
+  if (L.photos.r.length) G.bph = { y: 'units', t: 'Les ' + L.photos.r.length + ' points du dépôt, un par un', s: 'Un carré par point de contrôle. Touchez un carré pour ouvrir le point et sa photo.', lg: [['ok', 'Photographié (' + np + ')']].concat(np < L.photos.r.length ? [['ko', 'Pas encore (' + (L.photos.r.length - np) + ')']] : []), h: ['Point', 'Photo'], r: L.photos.r.map((x, i) => [x.t, x.ok ? 'ok' : 'ko', x.v, { l: 'photos', i }]) };
+  const du = L.anos.r.map((x, i) => [x, i]).filter((x) => x[0].ok === false && x[0].min !== null).map(([x, i]) => { const j = Math.floor(x.min / 1440), hm = Math.floor(x.min / 60) + ' h ' + ('0' + x.min % 60).slice(-2); return [x.t + ' (' + x.s + ')', x.min, j > 1 ? j + ' jours' : hm, 'ok', 'Relevée le ' + x.a.c + ' à ' + x.a.h + ', corrigée le ' + x.c.c + ' à ' + x.c.h, { l: 'anos', i }]; }).sort((a, b) => b[1] - a[1]);
+  if (du.length) G.hyg = { y: 'bars', t: 'Le temps mis pour corriger ' + (du.length > 1 ? 'les ' + du.length + ' anomalies' : 'l’anomalie'), s: 'Du signalement par le contrôle qualité jusqu’à la correction.', max: mx(du), h: ['Anomalie', 'Temps'], r: du };
+  const C = R.commandes;
+  if (C && C.t) {
+    const js = Object.keys(C.jours).sort().slice(-14); G.cmd = { y: 'stack', t: 'Commandes livrées chaque jour', s: js.length < Object.keys(C.jours).length ? 'Les 14 derniers jours de livraison.' : 'Depuis le ' + lej(C.debut) + ', premier jour où la date annoncée au client est notée.', h: ['Jour', 'Conformes', 'Écarts'], lg: [['ok', 'Conformes'], ['ko', 'Écarts']], r: js.map((j) => [lej(j).slice(0, 5), C.jours[j][0], C.jours[j][1]]) };
+    const w = Object.entries(comp(L.cmd.r.filter((x) => !x.ok), (x) => x.x ? 'Réclamation du client' : x.why)).sort((a, b) => b[1] - a[1]).map((x) => [x[0], x[1], String(x[1]), 'ko', x[1] + ' sur ' + nf(C.t)]), n = w.reduce((s, x) => s + x[1], 0);
+    if (n) G.cmdw = { y: 'bars', t: n > 1 ? 'Pourquoi ' + n + ' commandes ne comptent pas comme conformes' : 'Pourquoi une commande ne compte pas comme conforme', s: nf(Math.max(0, C.t - n)) + ' commandes conformes sur ' + nf(C.t) + '.', max: mx(w), h: ['Raison', 'Commandes'], r: w };
+  }
+  const T = L.tick.r.filter((x) => x.a.i.slice(0, 4) === String(R.annee)), rs = T.filter((x) => x.c.j);
+  if (T.length) {
+    const d = Math.min(...T.map((x) => Number(x.a.i.slice(5, 7)))), f = Math.max(...T.map((x) => Number(x.a.i.slice(5, 7)))), r = []; for (let m = d; m <= f; m++) { const l = T.filter((x) => Number(x.a.i.slice(5, 7)) === m), o = l.filter((x) => x.c.j).length; r.push([MO[m - 1], o, l.length - o]); }
+    G.res = { y: 'stack', t: 'Réclamations reçues chaque mois', s: pl(T.length, 'réclamation reçue', 'réclamations reçues') + ' en ' + R.annee + '. Une réclamation encore ouverte est en orange.', h: ['Mois', 'Résolues', 'Encore ouvertes'], lg: [['ok', 'Résolues'], ['ko', 'Encore ouvertes']], r };
+  }
+  if (rs.length) { const B = [['Le jour même', 0], ['1 à 7 jours', 0], ['8 à 30 jours', 0], ['Plus de 30 jours', 0]]; rs.forEach((x) => { const n = Math.round((Date.parse(x.c.i) - Date.parse(x.a.i)) / 86400000); B[n < 1 ? 0 : n <= 7 ? 1 : n <= 30 ? 2 : 3][1]++; }); G.delai = { y: 'bars', t: 'En combien de temps une réclamation est résolue', s: 'Les réclamations déjà résolues : ' + rs.length + '.', max: mx(B), h: ['Délai', 'Réclamations'], r: B.map((x, i) => [x[0], x[1], String(x[1]), i === 3 ? 'ko' : 'ok', pl(x[1], 'réclamation', 'réclamations') + ' sur ' + rs.length]) }; }
+  const Em = L.emp.r, en = Em.filter((x) => x.ok).length; if (Em.length) G.enc = { y: 'units', t: 'Les ' + Em.length + ' employés, un par un', s: 'Un carré par personne. Touchez un carré pour voir son rôle.', lg: [['ok', 'Direction ou pilote (' + en + ')'], ['nul', 'Autres employés (' + (Em.length - en) + ')']], h: ['Employé', 'Rôle'], r: Em.map((x, i) => [x.t, x.ok ? 'ok' : 'nul', x.s, { l: 'emp', i }]) };
+  const Q = L.qa.r, nq = pl(Q.length, 'alerte', 'alertes');
+  if (Q.length) {
+    const c = Object.entries(comp(Q, (x) => x.cause.replace(/ \(.*/, '') || 'Pas renseignée')).sort((a, b) => (a[0] === 'Pas renseignée') - (b[0] === 'Pas renseignée') || b[1] - a[1]).map((x) => [x[0], x[1], String(x[1]), x[0] === 'Pas renseignée' ? 'nul' : 'ok', pl(x[1], 'alerte', 'alertes') + ' sur ' + Q.length]);
+    G.cause = { y: 'bars', t: 'La cause des ' + nq + ' qualité', s: 'Les alertes ouvertes dans Odoo en ' + R.annee + '.', max: mx(c), h: ['Cause', 'Alertes'], r: c };
+    const o = Object.entries(comp(Q.filter((x) => x.four), (x) => x.four)).sort((a, b) => b[1] - a[1]), un = o.filter((x) => x[1] === 1), r = o.filter((x) => x[1] > 1).map((x) => [x[0], x[1], String(x[1]), 'ok', Q.filter((y) => y.four === x[0]).map((y) => y.nom).join(', ')]).concat(un.length ? [['Une seule alerte chacun', un.length, String(un.length), 'nul', un.map((x) => x[0]).join(', ')]] : []);
+    if (r.length) G.afour = { y: 'bars', t: 'Les fournisseurs concernés par ces alertes', s: 'Nombre d’alertes par fournisseur en ' + R.annee + '.', max: mx(r), h: ['Fournisseur', 'Alertes'], r };
+  }
+  return G;
+}
+function construire() {
+  const emp = (R && R.employes) || [], nom = (s) => s.split(' et ').map((n) => n.includes(' ') ? n : emp.find((x) => x.split(' ')[0] === n) || n).join(' et ');
+  D = {}; D.docs = documents(); const connus = D.docs.map((d) => d.c), places = [].concat(...ACT.map((a) => a.d));
+  D.P = ACT.map((a) => { const p = P.processus.find((x) => x.id === a.id), plus = connus.filter((c) => !places.includes(c) && (a.id === 'dir' ? !/-(ACH|LOG|COM|GRH|RH)-/.test(c) : c.includes('-' + { ach: 'ACH', log: 'LOG', com: 'COM', rh: 'RH' }[a.id] + '-')));
+    return Object.assign({}, a, { w: nom(p ? p.pilote : P.processus.find((x) => x.id === 'dir').pilote), d: a.d.concat(plus).filter((c) => connus.includes(c)), a: a.d.filter((c) => !connus.includes(c)) }); });
+  D.L = listes(); D.K = indicateurs();
+  const PN = {}; P.processus.forEach((x) => { PN[x.id] = x.nom; });
+  const c = (l) => (l || []).filter((x) => connus.includes(x));
+  D.L.obj = { n: 'Indicateurs', on: 'À l’objectif', off: 'Sous l’objectif', nul: 'À mesurer', w: LW.obj, u: LU.obj, lu: true, g: ['gap'], r: D.K.filter((k) => k.id !== 'obj').sort((a, b) => ['ko', 'ok', 'na'].indexOf(a.st) - ['ko', 'ok', 'na'].indexOf(b.st)).map((k) => ({ t: k.nom, s: PN[k.p] + ', objectif ' + k.cib, v: k.v, ok: { ok: true, ko: false, na: null }[k.st], k: k.id, f: [], p: [], d: [] })) };
+  D.K.forEach((k) => { k.d = c(k.d); }); Object.values(D.L).forEach((l) => l.r.forEach((x) => { x.d = c(x.d); }));
+  const G = reste(); D.N = QUES.map((q) => ({ c: q[0], t: q[1], q: q[2], d: c(q[3]), k: q[4], l: q[5], g: G[q[0]] || '' }));
+  D.G = dessins();
+}
+/* ---------- Petit moteur : le gabarit #gab-aud décrit l'écran ({{ valeur }}, sc-if, sc-for), noeuds() le remplit, fondre() ne change que ce qui a bougé ---------- */
+const lit = (c, s) => c.trim().split('.').reduce((o, k) => (o === null || o === undefined ? o : o[k]), s);
+function noeuds(src, s, dans) {
+  src.childNodes.forEach((n) => {
+    if (n.nodeType === 3) {
+      n.data.split(/(\{\{[^}]+\}\})/).forEach((x) => { if (!x) return; if (x.slice(0, 2) !== '{{') { if (x.trim() || !x.includes('\n')) dans.appendChild(document.createTextNode(x)); return; } const v = lit(x.slice(2, -2), s); if (v && v.nodeType) dans.appendChild(v); else dans.appendChild(document.createTextNode(v === null || v === undefined || v === false ? '' : String(v))); });
+      return;
+    }
+    if (n.nodeType !== 1) return;
+    const t = n.nodeName.toLowerCase(), a = (k) => n.getAttribute(k).replace(/[{}]/g, '');
+    if (t === 'sc-for') { (lit(a('list'), s) || []).forEach((x) => { const q = Object.create(s); q[n.getAttribute('as')] = x; noeuds(n, q, dans); }); return; }
+    if (t === 'sc-if') { const e = document.createElement('div'); e.className = 'si'; if (lit(a('value'), s)) noeuds(n, s, e); dans.appendChild(e); return; }
+    const e = document.createElement(t);
+    [...n.attributes].forEach((x) => { const m = /^\{\{([^}]+)\}\}$/.exec(x.value); if (x.name === 'onclick') e.onclick = lit(m[1], s); else if (x.name === 'onchange') e.oninput = lit(m[1], s); else { const v = x.value.replace(/\{\{([^}]+)\}\}/g, (z, c) => { const y = lit(c, s); return y === null || y === undefined ? '' : y; }); if (x.name === 'value') e.value = v; else if (v || x.name === 'alt') e.setAttribute(x.name, v); } });
+    noeuds(n, s, e); dans.appendChild(e);
+  });
+  return dans;
+}
+function fondre(vieux, neuf) {
+  const A = [...vieux.childNodes], B = [...neuf.childNodes];
+  B.forEach((b, i) => {
+    const a = A[i]; if (!a) { vieux.appendChild(b); return; }
+    if (a.nodeName !== b.nodeName) { vieux.replaceChild(b, a); return; }
+    if (a.nodeType === 3) { if (a.data !== b.data) a.data = b.data; return; }
+    [...a.attributes].forEach((x) => { if (!b.hasAttribute(x.name) && x.name !== 'open') a.removeAttribute(x.name); }); [...b.attributes].forEach((x) => { if (a.getAttribute(x.name) !== x.value) a.setAttribute(x.name, x.value); });
+    a.onclick = b.onclick; a.oninput = b.oninput; if ('value' in b && a !== document.activeElement && a.value !== b.value) a.value = b.value; fondre(a, b);
+  });
+  A.slice(B.length).forEach((x) => x.remove());
+}
+const E = (t, p, ...k) => { const e = document.createElement(t); Object.keys(p || {}).forEach((x) => { const v = p[x]; if (v === undefined || v === null || x === 'key') return; if (x === 'className') e.className = v; else if (x === 'onClick') e.onclick = v; else if (x === 'tabIndex') e.tabIndex = v; else if (x === 'style') Object.assign(e.style, v); else e.setAttribute(x, v); }); k.flat(3).forEach((x) => { if (x !== null && x !== undefined && x !== false && x !== '') e.append(x); }); return e; };
+/* ---------- Graphiques : une seule famille de dessins, lisible sans couleur (texte et valeurs toujours écrits) ---------- */
+const pct = (v, m) => Math.max(0, Math.min(100, (v / m) * 100)) + '%';
+const Tab = (h, r) => E('details', { key: 'd' }, E('summary', null, 'Voir les nombres'), E('table', null, E('thead', null, E('tr', null, h.map((x, i) => E('th', { key: i, scope: 'col' }, x)))), E('tbody', null, r.map((l, i) => E('tr', { key: i }, l.map((c, j) => E('td', { key: j }, c)))))));
+function dessin(id, C, em) {   // id : nom d'un dessin de D.G, ou le dessin lui-même
+  const go = (g) => (g ? (g.k ? () => C.kpi(g.k) : () => C.rec(g.l, g.i)) : undefined), g = typeof id === 'string' ? D.G[id] : id; if (!g) return null;
+  const box = (t, s, kids, large) => E('figure', { key: id, className: 'g' + (large ? ' l' : ''), 'aria-label': t }, E('div', { className: 'gt' }, t), s && E('div', { className: 'gd' }, s), ...kids);
+  const leg = (l) => E('div', { key: 'l', className: 'gl' }, l.map((x) => E('span', { key: x[1] }, E('i', { className: 'c-' + x[0] }), x[1])));
+  const tip = (t, i, n) => t && E('span', { className: 'tp' + (i < n * 0.34 ? ' g0' : i > n * 0.66 ? ' d0' : '') }, t);
+  if (g.y === 'bars') return box(g.t, g.s, [E('div', { key: 'b', className: 'gb' }, g.r.map((r, i) => { const G2 = go(r[5]); return E(G2 ? 'button' : 'div', { key: i, className: 'gr', onClick: G2, tabIndex: 0 }, E('span', { className: 'n' }, r[0]), E('span', { className: 'b' + (g.max === 100 ? ' tr' : '') }, r[1] > 0 && E('i', { className: 'c-' + r[3], style: { width: pct(r[1], g.max) } }), g.tg && E('u', { style: { left: pct(g.tg, g.max) } })), E('span', { className: 'v' }, r[2]), E('span', { className: 'tp' }, r[4])); })), g.tl && E('div', { key: 'o', className: 'gobj' }, 'Trait noir : ' + g.tl.toLowerCase()), Tab(g.h, g.r.map((r) => [r[0], r[2]]))]);
+  if (g.y === 'cols') { const n = g.r.length; return box(g.t, g.s, [E('div', { key: 'c', className: 'gc' + (g.tg ? '' : ' p0') + (g.few ? ' fw' : '') }, E('div', { className: 'p' }, g.r.map((r, i) => { const st = em ? (em.includes(i + 1) ? 'ok' : 'nul') : r[3]; return E('button', { key: i, className: 'c', onClick: go(r[5]), 'aria-label': r[4] }, (!g.few || r[3] === 'ko') && r[2] && E('b', null, r[2].replace(' %', '')), r[1] > 0 && E('i', { className: 'c-' + st, style: { height: pct(r[1], g.max * (g.tg ? 1 : 1.18)) } }), tip(r[4], i, n)); }), g.tg && E('div', { className: 'li0', style: { bottom: pct(g.tg, g.max) } }, E('span', null, g.tl))), g.ends ? E('div', { className: 'a e' }, g.ends.map((x) => E('span', { key: x }, x))) : E('div', { className: 'a' }, g.r.map((r) => E('span', { key: r[0] }, r[0])))), g.tg && leg([['ok', g.few ? 'Conforme' : 'À l’objectif'], ['ko', g.few ? 'Non conforme' : 'Sous l’objectif']]), em && leg([['ok', 'Mois à suivre pour cet indicateur'], ['nul', 'Autres dates']]), Tab(g.h, g.r.map((r) => [r[0], r[2] || '0']))], id === 'cal' || id === 'ponct'); }
+  if (g.y === 'stack') { const m = Math.max(...g.r.map((r) => r[1] + r[2])), n = g.r.length; return box(g.t, g.s, [leg(g.lg), E('div', { key: 'c', className: 'gc p0' }, E('div', { className: 'p' }, g.r.map((r, i) => E('button', { key: i, className: 'c', 'aria-label': r[0] + ' : ' + r[1] + ' et ' + r[2] }, E('b', null, r[1] + r[2]), r[2] > 0 && E('i', { className: 'c-ko hh', style: { height: pct(r[2], m * 1.16) } }), r[1] > 0 && E('i', { className: 'c-ok' + (r[2] ? ' x' : ''), style: { height: pct(r[1], m * 1.16) } }), tip(r[0] + ' : ' + g.lg[0][1].toLowerCase() + ' ' + r[1] + ', ' + g.lg[1][1].toLowerCase() + ' ' + r[2], i, n)))), E('div', { className: 'a' }, g.r.map((r) => E('span', { key: r[0] }, r[0])))), Tab(g.h, g.r)]); }
+  if (g.y === 'units') return box(g.t, g.s, [leg(g.lg), E('div', { key: 'u', className: 'gu' }, g.r.map((r, i) => E('button', { key: i, className: 'c-' + r[1], onClick: go(r[3]), 'aria-label': r[0] + ' : ' + r[2] }, tip(r[0] + ' : ' + r[2], i % 8, 8)))), Tab(g.h, g.r.map((r) => [r[0], r[2]]))]);
+  return null;
+}
+function ecart(C, ks) {
+  const r = ks.filter((k) => k.tg).sort((a, b) => a.pv - a.tg - (b.pv - b.tg)); if (r.length < 2) return null;
+  return E('figure', { key: 'gap', className: 'g l', 'aria-label': 'Résultat et objectif' }, E('div', { className: 'gt' }, 'Résultat et objectif, côte à côte'), E('div', { className: 'gd' }, 'La barre est le résultat, le trait noir est l’objectif. Le plus loin de son objectif est en haut.'),
+    E('div', { className: 'gl' }, E('span', null, E('i', { className: 'c-ok' }), 'Objectif atteint'), E('span', null, E('i', { className: 'c-ko' }), 'Objectif pas atteint')),
+    E('div', { className: 'gb' }, r.map((k) => E('button', { key: k.id, className: 'gr', onClick: () => C.kpi(k.id) }, E('span', { className: 'n' }, k.nom), E('span', { className: 'b tr' }, E('i', { className: 'c-' + k.st, style: { width: pct(k.pv, 100) } }), E('u', { style: { left: pct(k.tg, 100) } })), E('span', { className: 'v' }, k.v), E('span', { className: 'tp' }, k.v + ' pour un objectif de ' + k.cib)))),
+    Tab(['Indicateur', 'Résultat', 'Objectif'], r.map((k) => [k.nom, k.v, k.cib])));
+}
+function jauge(k) {
+  const m = k.tg ? 100 : k.mx ? k.mx * 2 : 0; if (!m) return null; const t = k.tg || k.mx, p = (t / m) * 100;
+  return E('div', { className: 'jau', role: 'img', 'aria-label': 'Résultat ' + k.v + ', objectif ' + k.cib }, E('div', { className: 'j' }, E('i', { className: 'c-' + k.st, style: { width: pct(k.pv || 0, m) } }), E('u', { style: { left: p + '%' } })), E('div', { className: 'e' }, E('span', { style: p > 60 ? { right: 100 - p + '%' } : { left: p + '%' } }, 'Objectif')));
+}
+const grille = (l, d) => { const x = l.filter(Boolean); return x.length ? E('div', { className: 'gs' + (d ? ' d' : '') }, x) : null; };
+/* ---------- Dossier PDF ---------- */
+/** Polices standard du PDF : seulement les caractères d'Europe de l'Ouest. */
+const pur = (s) => String(s === null || s === undefined ? '' : s).replace(/[\u00a0\u202f]/g, ' ').replace(/≥/g, 'au moins').replace(/≤/g, 'au plus').replace(/−/g, '-').replace(/[^\x20-\x7e\u00a1-\u00ff’‘“”–—…•œŒ€]/g, (c) => { const x = c.normalize('NFD').replace(/[\u0300-\u036f]/g, ''); return /^[\x20-\x7e]+$/.test(x) ? x : ' '; });
+async function dossierPdf(items, dire) {
+  const L = PDFLib, pdf = await L.PDFDocument.create(), f = await pdf.embedFont(L.StandardFonts.Helvetica), g = await pdf.embedFont(L.StandardFonts.HelveticaBold), gris = L.rgb(0.35, 0.31, 0.34), noir = L.rgb(0.13, 0.1, 0.12), pr = L.rgb(0.44, 0.29, 0.4); let p, y, rates = 0;
+  const page = () => { p = pdf.addPage([595, 842]); y = 790; }, mots = (t, po, s, w) => { const r = []; let l = ''; pur(t).split(/\s+/).forEach((m) => { while (po.widthOfTextAtSize(m, s) > w) { let n = m.length; while (po.widthOfTextAtSize(m.slice(0, n), s) > w) n--; if (l) { r.push(l); l = ''; } r.push(m.slice(0, n)); m = m.slice(n); } const x = l ? l + ' ' + m : m; if (po.widthOfTextAtSize(x, s) > w) { r.push(l); l = m; } else l = x; }); if (l) r.push(l); return r; };
+  const ecrit = (t, o) => { o = Object.assign({ s: 10.5, x: 50, w: 495, po: f, c: noir, a: 4 }, o); mots(t, o.po, o.s, o.w).forEach((l) => { if (y < 60) page(); p.drawText(l, { x: o.x, y, size: o.s, font: o.po, color: o.c }); y -= o.s * 1.4; }); y -= o.a; };
+  const paire = (a, b) => { const l = mots(a, g, 10, 150), r = mots(b, f, 10, 330); if (y - Math.max(l.length, r.length) * 14 < 50 && y < 700) page(); const n = y; l.forEach((x, i) => p.drawText(x, { x: 50, y: n - i * 14, size: 10, font: g, color: gris })); r.forEach((x, i) => { if (y < 50) { page(); } p.drawText(x, { x: 215, y, size: 10, font: f, color: noir }); y -= 14; }); y = Math.min(y, n - l.length * 14 > 40 ? n - l.length * 14 : y) - 5; };
+  const joindre = async (nom, fichier) => {
+    try {
+      const x = await fichier(), o = octets(x.base64);
+      if (x.type === 'application/pdf') { const s = await L.PDFDocument.load(o, { ignoreEncryption: true }); (await pdf.copyPages(s, s.getPageIndices())).forEach((q) => pdf.addPage(q)); }
+      else { const im = o[0] === 0x89 ? await pdf.embedPng(o) : await pdf.embedJpg(o), k = Math.min(495 / im.width, 680 / im.height, 1); page(); ecrit(nom, { po: g, s: 12 }); p.drawImage(im, { x: 50, y: y - im.height * k, width: im.width * k, height: im.height * k }); }
+    } catch (e) { rates++; page(); ecrit(nom, { po: g, s: 12 }); ecrit('Ce fichier n’a pas pu être joint : ' + (e.message || e)); }
+  };
+  page(); ecrit('Dossier d’audit EJEM', { po: g, s: 22, c: pr, a: 6 }); ecrit('Préparé le ' + new Date().toLocaleDateString('fr-FR') + ' avec EJEM Qualité. ' + pl(items.length, 'élément choisi', 'éléments choisis') + ' :', { c: gris, a: 10 });
+  items.forEach((x, i) => { ecrit((i + 1) + '. ' + x.t, { po: g, a: 0 }); ecrit(x.s, { x: 66, w: 479, c: gris, a: 6 }); });
+  for (let i = 0; i < items.length; i++) {
+    const x = items[i]; dire('Préparation ' + (i + 1) + ' sur ' + items.length + '…');
+    if (x.doc) { await joindre(x.t, () => serveur('telecharger', [x.doc])); continue; }
+    page(); ecrit((i + 1) + '. ' + x.t, { po: g, s: 15, c: pr, a: 2 }); ecrit(x.s, { c: gris, a: 10 }); (x.f || []).forEach((z) => paire(z[0], z[1]));
+    for (const z of x.p || []) if (z.url) paire(z.t, z.url); 
+    for (const z of x.p || []) if (z.drive) await joindre(x.t + ' : ' + z.t, () => serveur('piece', [z.drive])); else if (z.att) await joindre(x.t + ' : ' + z.t, () => serveur('attestation', [z.att]));
+  }
+  const n = pdf.getPages(); n.forEach((q, i) => q.drawText((i + 1) + ' / ' + n.length, { x: q.getWidth() - 60, y: 14, size: 8, font: f, color: gris }));
+  return { fichier: { nom: 'Dossier_audit_EJEM_' + new Date().toISOString().slice(0, 10) + '.pdf', type: 'application/pdf', base64: base64(await pdf.save()) }, rates };
+}
+class Vue {
+  constructor() { this.state = { h: [{ t: 'plan' }], q: '', cl: '', dos: [], msg: '', arb: false, vis: -1 }; }
+  setState(o) { Object.assign(this.state, typeof o === 'function' ? o(this.state) : o); this.rendre(); }
+  /** Nouvelle page : tout est redessiné, retour en haut. Même page : seul ce qui a changé bouge (la recherche garde le curseur, l'aperçu PDF ne se recharge pas). */
+  rendre() {
+    if (!D) return; const z = document.getElementById('aud'), n = noeuds(document.getElementById('gab-aud').content, this.renderVals(), document.createDocumentFragment());
+    if (this.mv) { z.replaceChildren(n); this.componentDidUpdate(); } else fondre(z, n);
+  }
+  componentDidUpdate() {
+    if (!this.mv) return; const m = this.mv; this.mv = null;
+    const h = document.querySelector('#aud h1'); if (h) { h.tabIndex = -1; h.focus({ preventScroll: true }); }
+    setTimeout(() => { const e = m === 'top' ? null : document.getElementById(m); if (e) e.scrollIntoView({ block: 'start' }); else window.scrollTo(0, 0); const i = document.querySelector('.tree .ici'), t = document.querySelector('.tree'); if (i && t && t.scrollHeight > t.clientHeight) t.scrollTop = i.offsetTop - 120; }, 30);
+  }
+  say(m) { clearTimeout(this.tm); this.setState({ msg: m }); this.tm = setTimeout(() => this.setState({ msg: '' }), 2600); }
+  go(v, at) { this.mv = at || 'top'; this.setState((o) => ({ h: [...o.h, v], q: '', arb: false, msg: '' })); }
+  top(v) { this.setState((o) => ({ h: [...o.h.slice(0, -1), { ...o.h[o.h.length - 1], ...v }] })); }
+  cur() { return this.state.h[this.state.h.length - 1]; }
+  home(k, id) { const c = this.cur().p, h = (p) => p && (k === 'doc' ? p.d.includes(id) : k === 'list' ? p.l.includes(id) : by(D.K, 'id', id).p === p.id), a = c && by(D.P, 'id', c); return h(a) ? c : (D.P.find(h) || { id: 'dir' }).id; }
+  act(p, f) { this.go({ t: 'act', p, f }, f ? 'f-' + f : 'top'); }
+  kpi(id) { this.go({ t: 'kpi', id, p: this.home('kpi', id) }); }
+  list(id, f) { this.go({ t: 'list', id, f: f || 'tous', m: 25, p: this.home('list', id) }); }
+  doc(id, hl) { this.go({ t: 'doc', id, hl, p: this.home('doc', id) }); }
+  rec(l, i) { const r = D.L[l].r[i]; if (r.k) this.kpi(r.k); else this.go({ t: 'rec', l, i, p: this.home('list', l) }); }
+  add(items) { this.setState((o) => ({ dos: [...o.dos, ...items.filter((x) => !o.dos.some((y) => y.k === x.k))] })); this.say(items.length > 1 ? items.length + ' preuves mises dans votre dossier' : 'Mis dans votre dossier'); }
+  rk(id) { const k = by(D.K, 'id', id); return { t: k.nom, s: k.st === 'na' ? 'Objectif : ' + k.cib : k.v + ' aujourd’hui, objectif ' + k.cib, v: STT[k.st], cls: 'st ' + k.st, go: () => this.kpi(id) }; }
+  rd(c) { const d = by(D.docs, 'c', c); return { t: d.t, l: d.t + ' (' + c + ')', s: d.w + (d.pend ? ' Une mise à jour attend l’accord de la direction.' : d.neuf ? ' Ce document attend l’accord de la direction.' : ''), v: c, cls: 'na', go: () => this.doc(c) }; }
+  rl(id) { const l = D.L[id], n = l.tot || l.r.length; return { t: l.n, s: l.w, v: n ? pl(n, l.u[0], l.u[1]) : etatListe(l) || 'Aucune', cls: 'na', go: () => this.list(id) }; }
+  rr(l, i) { const r = D.L[l].r[i]; return { t: r.t, s: r.s, v: r.v, cls: r.ok === true ? 'ok' : r.ok === false ? 'ko' : 'na', go: () => this.rec(l, i) }; }
+  key(v) { return v.t === 'kpi' ? this.kk(by(D.K, 'id', v.id)) : v.t === 'doc' ? { k: 'd' + v.id, t: by(D.docs, 'c', v.id).t, s: 'Règle ' + v.id + ', version ' + by(D.docs, 'c', v.id).v, doc: by(D.docs, 'c', v.id).id } : v.t === 'rec' ? this.kr(v.l, v.i) : null; }
+  kr(l, i) { const r = D.L[l].r[i]; return { k: 'r' + l + r.t + r.s, t: r.t, s: 'Preuve : ' + D.L[l].n + ', ' + r.s, f: r.f, p: r.p }; }
+  kk(k) { return { k: 'c' + k.id, t: k.nom + ' : ' + k.v, s: 'Résultat et son calcul', f: [['Résultat', k.v], ['Objectif', k.cib], ['État', STT[k.st]], ['En clair', k.ph]].concat(k.st === 'na' ? [] : [['Calcul', nf(k.n) + ' ' + k.nl[k.n > 1 ? 1 : 0] + ' sur ' + nf(k.t) + ' ' + k.tl[k.t > 1 ? 1 : 0]], ['Mesuré le', mesure()]], [['On compte', k.oui.join(' ; ')]], k.non.length ? [['À part', k.non.join(' ; ')]] : [], [['Vient de', k.src], ['Rempli par', k.qui], ['Règle écrite', k.q]]) }; }
+  fam(p) {
+    const k = D.K.filter((x) => x.p === p.id).map((x) => this.rk(x.id));
+    return [['r', p.d.map((x) => this.rd(x))], ['m', k], ['p', p.l.map((x) => this.rl(x))]].filter((x) => x[1].length).map((x) => ({ k: x[0], g: x[0] === 'm' && this.cur().t === 'act' ? grille([ecart(this, D.K.filter((q) => q.p === p.id))]) : null, t: FAM[x[0]][0], s: FAM[x[0]][1], i: FAM[x[0]][2], id: 'f-' + x[0], r: x[1], x: x[0] === 'r' ? p.a.map((c) => { const y = ABS[c] || [c, 'Pas encore déposé.']; return { t: y[0] + ' (' + c + ')', s: y[1] }; }) : [] }));
+  }
+  search(q) {
+    const n = (x) => String(x).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, ''), w = n(q).split(/\s+/).filter(Boolean), ok = (x) => { const y = n(x); return w.every((z) => y.includes(z)); }, o = [];
+    D.K.forEach((k) => { if (ok(k.nom)) o.push({ ...this.rk(k.id), s: 'Résultat de l’activité « ' + by(D.P, 'id', k.p).n + ' »', v: k.v }); });
+    D.docs.forEach((d) => { if (ok(d.c + ' ' + d.t + ' ' + d.w)) o.push({ ...this.rd(d.c), s: 'Règle. ' + d.w }); });
+    Object.keys(D.L).forEach((l) => { if (l !== 'obj') D.L[l].r.forEach((r, i) => { if (ok(r.t + ' ' + r.s)) o.push({ ...this.rr(l, i), s: 'Preuve, ' + D.L[l].n + '. ' + r.s }); }); });
+    return o;
+  }
+  renderVals() {
+    const S = this.state, v = this.cur(), self = this, V = {}, P = v.p && by(D.P, 'id', v.p);
+    ['plan', 'graph', 'ques', 'lex', 'dos'].forEach((x) => { V['is' + x[0].toUpperCase() + x.slice(1)] = v.t === x; });
+    V.inTree = !!P; V.deep = !!P;
+    const nv = (t) => () => { if (v.t !== t) self.go({ t }); };
+    V.logo = document.querySelector('#ges header img').src; V.goPlan = nv('plan'); V.goQues = nv('ques'); V.goGraph = nv('graph'); V.goLex = nv('lex'); V.goBase = () => self.act('base');
+    V.nav = [['plan', 'Plan'], ['graph', 'Graphiques'], ['ques', 'Questions'], ['lex', 'Lexique'], ['dos', 'Dossier (' + S.dos.length + ')'], ['ges', 'Gérer' + (aGerer() ? ' (' + aGerer() + ')' : '')]].map((x) => ({ t: x[1], cls: v.t === x[0] || (x[0] === 'plan' && P) ? 'on' : '', go: x[0] === 'ges' ? gerer : nv(x[0]) }));
+    V.back = () => { self.mv = 'top'; self.setState((o) => ({ h: o.h.length > 1 ? o.h.slice(0, -1) : [{ t: 'plan' }], arb: false })); };
+    V.q = S.q; V.setQ = (e) => self.setState({ q: e.target.value }); V.hasQ = S.q.trim().length > 1; V.noQ = !V.hasQ;
+    const R = V.hasQ ? this.search(S.q.trim()) : []; V.res = R.slice(0, 20); V.resTitre = !R.length ? 'Rien trouvé. Essayez un autre mot, par exemple hygiène ou attestation.' + (RC ? ' Les preuves se chargent encore.' : '') : R.length > 20 ? 'Les 20 premiers résultats sur ' + R.length : pl(R.length, 'résultat', 'résultats');
+    V.acts = v.t !== 'plan' ? [] : D.P.filter((p) => p.id !== 'base').map((p) => {
+      const k = D.K.filter((x) => x.p === p.id), o = k.filter((x) => x.st === 'ok').length, n = k.filter((x) => x.st === 'na').length, m = k.length - n;
+      return { n: p.n, x: p.x, go: () => self.act(p.id), r: pl(p.d.length, 'document', 'documents'), rs: ((a) => a + (a > 1 ? ' approuvés' : ' approuvé'))(p.d.filter((c) => !by(D.docs, 'c', c).neuf).length) + (p.a.length ? ', ' + p.a.length + ' à déposer' : ''), gr: () => self.act(p.id, 'r'),
+        m: pl(k.length, 'indicateur', 'indicateurs'), ms: (m ? o + ' sur ' + m + (m > 1 ? ' atteints' : ' atteint') : 'Aucun encore mesuré') + (n && m ? ', ' + n + ' à mesurer' : ''), gm: () => self.act(p.id, 'm'), p: pl(p.l.length, 'dossier', 'dossiers'), ps: 'de preuves', gp: () => self.act(p.id, 'p') };
+    });
+    const Q = D.K.filter((k) => k.id !== 'obj'), nb = (s) => Q.filter((k) => k.st === s).length; V.bil = { ok: nb('ok'), ko: nb('ko'), na: nb('na') }; V.gGap = V.gAch = V.gCom = V.gDir = null; V.prio = [];
+    V.err = P0().kpis.erreur; V.hasErr = !!V.err; V.mes = mesure(); V.etP = RC ? 'Les preuves se chargent, encore quelques secondes…' : RE ? 'Les preuves ne sont pas lisibles pour le moment : ' + RE : (PV().erreurs || []).length ? 'Une partie des preuves n’est pas lisible : ' + PV().erreurs.join(' ; ') : 'Chiffres mesurés le ' + mesure() + '. Preuves lues le ' + dt(PV().calcule_le).j + ' à ' + dt(PV().calcule_le).h + '.'; V.recalc = recalculer;
+    if (v.t === 'graph') { const G = (l) => grille(l.map((x) => dessin(x, self)), true); V.gGap = grille([ecart(self, Q)]); V.gAch = G(['ponct', 'psup', 'attest']); V.gCom = G(['cmd', 'cmdw', 'res', 'delai']); V.gDir = G(['cause', 'afour', 'cal']);
+      V.prio = Q.filter((k) => k.st === 'ko').sort((a, b) => (a.tg ? a.pv - a.tg : 0) - (b.tg ? b.pv - b.tg : 0)).map((k) => ({ ...self.rk(k.id), s: k.man || k.ph, v: k.v })); }
+    V.goVis = () => { self.setState({ vis: 0 }); self.mv = 'top'; };
+    V.visO = S.vis >= 0; const vi = VIS[S.vis] || ['', '']; V.visT = 'Étape ' + (S.vis + 1) + ' sur 5 : ' + vi[0].toLowerCase(); V.visX = vi[1]; V.visB = S.vis === 4 ? 'Terminer' : 'Étape suivante';
+    V.visStop = () => self.setState({ vis: -1 }); V.visNext = () => { if (S.vis >= 4) { self.setState({ vis: -1 }); self.go({ t: 'plan' }); } else { const n = S.vis + 1; self.setState({ vis: n }); self.go(VIS[n][2]); } };
+    V.qs = v.t !== 'ques' ? [] : [['Où en sont vos objectifs ?', () => self.kpi('obj')], ...(D.L.fourn.r.length ? [['La note d’un fournisseur', () => self.rec('fourn', 0)]] : []), ...(D.L.att.r.length ? [['5 attestations sanitaires', () => self.sample('att', true)]] : []), ['Les dernières réceptions', () => self.list('recep')], ['Les photos d’hygiène du mois', () => self.list('photos')], ...(D.L.nuis.r.length ? [['Le dernier passage contre les nuisibles', () => self.rec('nuis', 0)]] : [])].map((x) => ({ t: x[0], go: x[1] }));
+    V.clauses = v.t !== 'ques' ? [] : D.N.map((n) => { const o = S.cl === n.c; return { q: n.q, t: n.t + (n.c === 'HACCP' ? ' (méthode HACCP)' : ' (norme ISO 9001, § ' + n.c + ')'), g: n.g, open: o, exp: o ? 'true' : 'false', scls: 'st ' + (n.g ? 'na' : 'ok'), stt: n.g ? 'Reste à faire' : 'Réponse prête', go: () => self.setState({ cl: o ? '' : n.c }), f: !o ? [] : [['r', n.d.map((x) => self.rd(x))], ['m', n.k.map((x) => self.rk(x))], ['p', n.l.map((x) => self.rl(x))]].filter((x) => x[1].length).map((x) => ({ t: FAM[x[0]][0], i: FAM[x[0]][2], r: x[1] })) }; });
+    V.lxc = [['MAN', 'Manuel : présente toute l’entreprise ou toute une méthode.'], ['PCS', 'Fiche de processus : résume une activité sur une page.'], ['PRO', 'Procédure : explique comment faire, étape par étape.'], ['FOR', 'Formulaire : le modèle à remplir.'], ['EN', 'Enregistrement, ou registre : une liste tenue à jour.'], ['ACH, LOG, COM, GRH, DIR', 'L’activité : achats, logistique, commercial, ressources humaines, direction.'], ['v01, v02…', 'La version. Le nombre monte à chaque changement approuvé.']].map((x) => ({ a: x[0], b: x[1] }));
+    V.lxm = [['Alerte qualité', 'La fiche ouverte dans Odoo quand un produit a un défaut.'], ['Attestation sanitaire', 'Le papier officiel qui dit qu’un emballage peut toucher un aliment.'], ['Audit', 'Une visite pour vérifier que l’on fait bien ce qui est écrit.'], ['BL', 'Bon de livraison : le papier qui accompagne la marchandise.'], ['EJEM Stock', 'L’application utilisée au dépôt : réceptions, hygiène, chargements.'], ['Empreinte', 'Un numéro calculé à partir du fichier. S’il change, le fichier a été modifié.'], ['HACCP', 'Une méthode pour repérer les dangers pour les aliments et les éviter.'], ['Indicateur, ou KPI', 'Un chiffre suivi dans le temps et comparé à un objectif.'], ['ISO 9001', 'La norme internationale de la qualité. L’auditeur vérifie qu’EJEM la respecte.'], ['Non-conformité', 'Quelque chose qui n’est pas comme prévu.'], ['Odoo', 'Le logiciel de gestion d’EJEM : achats, stock, ventes, réclamations.'], ['Pilote', 'La personne responsable d’une activité.'], ['Processus', 'Une activité de l’entreprise, avec ses règles et ses objectifs.'], ['Revue de direction', 'La réunion où la direction fait le point sur la qualité.'], ['Ticket', 'La fiche ouverte dans Odoo quand un client se plaint.']].map((x) => ({ a: x[0], b: x[1] }));
+    V.dVide = !S.dos.length; V.dPlein = !V.dVide; V.ditems = S.dos.map((x) => ({ t: x.t, s: x.s, rm: () => self.setState((o) => ({ dos: o.dos.filter((y) => y.k !== x.k) })) }));
+    V.pdf = (e) => { const b = e.currentTarget, t = b.textContent; b.disabled = true; dossierPdf(S.dos.slice(), (x) => { b.textContent = x; }).then((x) => { enregistrer(x.fichier); self.say(x.rates ? 'PDF prêt, mais ' + pl(x.rates, 'fichier n’a', 'fichiers n’ont') + ' pas pu être joint' + (x.rates > 1 ? 's' : '') + '.' : 'PDF prêt et téléchargé.'); }, (x) => self.say('PDF impossible : ' + (x.message || x))).then(() => { b.disabled = false; b.textContent = t; }); };
+    V.msg = S.msg; V.togArb = () => self.setState({ arb: !S.arb }); V.arbO = S.arb ? 'true' : 'false'; V.arbT = S.arb ? 'Cacher le plan' : 'Voir le plan'; V.treeCls = 'tree' + (S.arb ? ' v' : '');
+    V.a = V.c = V.l = V.r = V.d = {}; V.fil = []; V.tree = []; V.vAct = V.vKpi = V.vList = V.vRec = V.vDoc = false; V.add = () => {}; V.addT = '';
+    if (!P) return V;
+    const F = { kpi: 'm', list: 'p', rec: 'p', doc: 'r' }[v.t], cid = v.t === 'rec' ? v.l : v.id, nm = v.t === 'kpi' ? by(D.K, 'id', v.id).nom : v.t === 'doc' ? by(D.docs, 'c', v.id).t : v.t === 'act' ? '' : D.L[cid].n;
+    const fil = [['Plan', V.goPlan], [P.n, () => self.act(P.id)]]; if (F) fil.push([FAM[F][0], () => self.act(P.id, F)], [nm, v.t === 'rec' ? () => self.list(v.l) : null]); if (v.t === 'rec') fil.push([D.L[v.l].r[v.i].t, null]);
+    V.fil = fil.map((x, i) => ({ t: x[0], cls: i === fil.length - 1 ? 'fin' : 'ln', go: i === fil.length - 1 ? () => {} : x[1] }));
+    V.tree = D.P.map((p) => { const o = p.id === P.id; return { n: p.n, open: o, cls: 't1' + (o ? ' o' : '') + (o && v.t === 'act' ? ' ici' : ''), go: () => self.act(p.id), f: !o ? [] : self.fam(p).map((f) => { const g = F === f.k, ids = f.k === 'r' ? p.d : f.k === 'p' ? p.l : D.K.filter((x) => x.p === p.id).map((x) => x.id); return { t: f.t + ' (' + f.r.length + ')', i: f.i, cls: 't2', open: g, go: () => self.act(p.id, f.k), r: g ? f.r.map((r, i) => ({ t: r.t, go: r.go, cls: 't3' + (ids[i] === cid ? ' ici' : '') })) : [] }; }) }; });
+    const me = this.key(v), inD = me && S.dos.some((x) => x.k === me.k); V.add = () => (inD ? self.go({ t: 'dos' }) : self.add([me])); V.addT = inD ? 'Dans mon dossier, l’ouvrir' : 'Mettre dans mon dossier';
+    if (v.t === 'act') { V.vAct = true; V.a = { n: P.n, x: P.x, w: (P.o ? 'Nom officiel : processus ' + P.o + '. ' : '') + (P.w.includes(' et ') ? 'Pilotes : ' : 'Pilote : ') + P.w + '.', f: this.fam(P) }; }
+    if (v.t === 'kpi') {
+      const k = by(D.K, 'id', v.id), m = k.st !== 'na', L = k.li && D.L[k.li], idx = L ? L.r.map((r, i) => i).sort((a, b) => (L.r[a].ok === false ? 0 : 1) - (L.r[b].ok === false ? 0 : 1)).slice(0, 3) : [], n = L ? L.tot || L.r.length : 0;
+      V.vKpi = true; V.c = { ...k, n: nf(k.n || 0), t: nf(k.t || 0), nl: k.nl ? k.nl[k.n > 1 ? 1 : 0] : '', tl: k.tl ? k.tl[k.t > 1 ? 1 : 0] : '', hasQn: !!k.qn, jau: m ? jauge(k) : null, hasMan: !!k.man, man: k.man || '', gr: grille(k.g.map((x) => (x === 'gap' ? ecart(self, D.K.filter((q) => q.id !== 'obj')) : dessin(x, self, k.em)))), big: m ? k.v : '–', mes: m, scls: 'st ' + k.st, stt: STT[k.st], hasF: k.calc.length > 0, calc: ab(k.calc), hasNon: k.non.length > 0, quand: (m ? 'Dernière mesure le ' + mesure() + '. ' : '') + 'Mesuré ' + k.freq.toLowerCase() + '.',
+        pw: !L ? 'Pas encore de preuve : ce chiffre n’est pas encore mesuré.' : etatListe(L) || (L.r.length ? L.w : L.vide || L.w), pr: idx.map((i) => self.rr(k.li, i)), hasL: n > 3, goL: () => self.list(k.li), goLT: 'Voir les ' + nf(n) + ' ' + (L ? L.u[1] : ''),
+        goN: () => self.list(k.li, k.li === 'fourn' && k.id !== 'classe' ? 'tous' : D.L[k.li].on && D.L[k.li].r.some((r) => r.ok === true) ? 'on' : 'tous'), goT: () => self.list(k.lt || k.li), goR: () => self.doc('EN-QUA-05', k.row),
+        d: k.d.filter((x) => x !== 'EN-QUA-05').map((x) => self.rd(x)), iso: k.iso.map((c) => ({ l: by(D.N, 'c', c).q, go: () => { self.setState({ cl: c }); self.go({ t: 'ques' }); } })) };
+    }
+    if (v.t === 'list') {
+      const l = D.L[v.id], sel = { tous: () => true, on: (r) => r.ok === true, off: (r) => r.ok === false, nul: (r) => r.ok === null }, cnt = (f) => l.r.filter(sel[f]).length;
+      let idx = l.r.map((r, i) => i).filter((i) => (v.sam ? v.sam.includes(i) : sel[v.f](l.r[i]))); const tot = idx.length; idx = idx.slice(0, v.m);
+      const tabs = [['tous', 'Tout voir'], ['on', l.on], ['off', l.off], ['nul', l.nul || 'Hors calcul']].filter((x) => x[0] === 'tous' || (x[1] && cnt(x[0]))), kk = D.K.filter((k) => k.li === v.id || k.lt === v.id);
+      V.vList = true; V.l = { gr: v.sam ? null : grille((l.g || []).map((x) => (x === 'gap' ? ecart(self, D.K.filter((q) => q.id !== 'obj')) : dessin(x, self)))), n: l.n, w: l.w, ex: etatListe(l) || (l.r.length ? l.ex || '' : l.vide || 'Rien à montrer pour le moment.'), tir: l.r.length > 9 && v.id !== 'obj', sam: !!v.sam, goS: () => self.sample(v.id), addS: () => self.add(v.sam.map((i) => self.kr(v.id, i))), hasT: tabs.length > 1, hasK: kk.length > 0, k: kk.map((k) => self.rk(k.id)),
+        tabs: tabs.map((x) => ({ t: x[1] + ' (' + nf(cnt(x[0])) + ')', cls: 'tab' + (!v.sam && v.f === x[0] ? ' on' : ''), go: () => self.top({ f: x[0], sam: null, m: 25 }) })), r: idx.map((i) => self.rr(v.id, i)), more: tot > idx.length, moreT: 'Montrer la suite (' + nf(tot - idx.length) + ')', goM: () => self.top({ m: v.m + 50 }) };
+    }
+    if (v.t === 'rec') { const r = D.L[v.l].r[v.i]; V.vRec = true; V.r = { t: r.t, s: r.s, f: ab(r.f), hasP: r.p.length > 0, gr: r.crit && r.crit.length ? grille([dessin({ y: 'bars', t: 'La note, critère par critère', s: 'Note de 0 à 100 pour chaque critère.', max: 100, h: ['Critère', 'Note'], r: r.crit.map((x) => [x[0], x[2], vf(x[2]), x[2] >= 80 ? 'ok' : 'ko', x[3]]) }, self)]) : null, p: r.p.map((x) => ({ t: x.t, go: () => ouvrir(x, self) })), d: r.d.map((x) => self.rd(x)) }; }
+    if (v.t === 'doc') {
+      const d = by(D.docs, 'c', v.id), kk = D.K.filter((k) => k.d.includes(d.c)), c = d.c.split('-'), T = TYP[c[0]], mid = c.length > 2 ? c[1] : '';
+      V.vDoc = true; V.d = { t: d.t, w: d.w, cod: [{ a: T[0], b: T[1] }, ...(mid ? [{ a: mid, b: DOM[mid] }] : []), { a: c[c.length - 1], b: 'son numéro' }, { a: 'v' + d.v, b: 'sa version' }], ok: !d.neuf, neuf: d.neuf, app: 'Par ' + d.par + ', le ' + d.app + '. Empreinte du fichier déposé : ' + d.e.slice(0, 16) + '…', pen: !!d.pend, pt: d.pend ? 'La version ' + d.pend.v + ' attend l’accord de ' + P0().approbateur : '', px: d.pend ? 'Déposée le ' + d.pend.dep + '. En attendant, la version ' + d.v + ' ci-dessous s’applique.' : '',
+        hl: v.hl || '', src: 'https://drive.google.com/file/d/' + encodeURIComponent(d.fid) + '/preview?authuser=' + COMPTE, voir: () => ouvrir({ drive: d.fid }), tel: (e) => prendre(e, 'telecharger', d.id, self),
+        vo: !!v.vo, voT: v.vo ? 'true' : 'false', vt: v.vo ? 'Cacher l’historique' : 'Voir l’historique (' + d.h.length + ')', goV: () => self.top({ vo: !v.vo }), h: d.h, hasK: kk.length > 0, k: kk.map((k) => self.rk(k.id)) };
+    }
+    return V;
+  }
+  sample(id, onlyOk) {
+    const n = D.L[id].r.map((r, i) => i).filter((i) => !onlyOk || D.L[id].r[i].ok), s = []; while (s.length < 5 && n.length) s.push(n.splice(Math.floor(Math.random() * n.length), 1)[0]);
+    const c = this.cur(), v = { t: 'list', id, f: 'tous', m: 25, sam: s.sort((a, b) => a - b) }; if (c.t === 'list' && c.id === id) this.top(v); else this.go({ ...v, p: this.home('list', id) });
+  }
+}
+/* ---------- Liens avec le reste de l'appli ---------- */
+const vue = new Vue();
+const P0 = () => P, mesure = () => (P.kpis.mesure_le || '').replace(' ', ' à ').replace(':', 'h'), aGerer = () => P.notifs.length;
+/** Pourquoi une liste est vide : lecture en cours, ou illisible. '' si elle est lue. */
+const etatListe = (l) => (l.lu ? '' : RC ? 'Chargement des preuves…' : 'Pas lisible pour le moment');
+function ouvrir(x, v) { if (x.att) { v.say('Ouverture de l’attestation…'); serveur('attestation', [x.att]).then(enregistrer, (e) => v.say('Attestation illisible : ' + (e.message || e))); return; } window.open(x.url || 'https://drive.google.com/file/d/' + encodeURIComponent(x.drive) + '/view?authuser=' + COMPTE, '_blank', 'noopener'); }
+function prendre(e, fn, id, v) { const b = e.currentTarget, t = b.textContent; b.disabled = true; b.textContent = 'Préparation…'; serveur(fn, [id]).then(enregistrer).catch((x) => v.say('Téléchargement impossible : ' + (x.message || x))).then(() => { b.disabled = false; b.textContent = t; }); }
+function lirePreuves(forcer) { RC = true; RE = ''; serveur('preuves', [!!forcer]).then((r) => { R = r; }, (e) => { RE = e.message || String(e); if (!R) R = null; }).then(() => { RC = false; construire(); vue.rendre(); }); }
+function recalculer(e) { const b = e.currentTarget; b.disabled = true; b.textContent = 'Calcul en cours…'; appel('etat', [true], () => { b.disabled = false; b.textContent = 'Recalculer maintenant'; }); lirePreuves(true); }
+function gerer() { document.getElementById('aud').hidden = true; document.getElementById('ges').hidden = false; window.scrollTo(0, 0); }
+return {
+  /** Appelé à chaque nouvel état reçu du serveur ; les preuves se lisent une fois, après le premier affichage. */
+  maj(etat) { const premier = !P; P = etat; if (premier) RC = true; construire(); vue.rendre(); if (premier) lirePreuves(); },
+  retour() { document.getElementById('ges').hidden = true; document.getElementById('aud').hidden = false; window.scrollTo(0, 0); }
+};
+})();
+</script>

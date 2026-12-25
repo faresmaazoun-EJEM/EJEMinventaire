@@ -4,14 +4,22 @@ Appli de pilotage ISO 9001 / HACCP de la direction d'EJEM : menu par processus (
 
 - `apps-script/` : projet Google Apps Script (compte contact@ejem.tn). Appli web « Exécuter en tant que : moi », accès « Moi uniquement » : la connexion Google sert de porte.
 - Aucune clé Odoo ici. Les indicateurs sont demandés au relais EJEM Stock (action `kpi_qualite`), avec la clé `QUALITE_KEY`.
-- `tests/` : `node --test tests/logique.test.js tests/bilan.test.js` et `node tests/ecran.js`.
+- `tests/` : `node --test tests/logique.test.js tests/bilan.test.js` `node tests/ecran.js` (écrans de gestion) et `node tests/auditeur.js` (parcours de l'auditeur, trois tailles d'écran).
 
 ## Mise en place (une fois)
 
-1. Créer un projet Apps Script « EJEM Qualité » avec le compte contact@ejem.tn ; y coller `Code.gs`, `Logique.gs`, `Index.html`, `PdfLib.html` (bibliothèque pdf-lib 1.17.1, licence MIT, qui écrit la mention d'approbation dans le PDF), `appsscript.json`.
+1. Créer un projet Apps Script « EJEM Qualité » avec le compte contact@ejem.tn ; y coller `Code.gs`, `Logique.gs`, `Index.html`, `Auditeur.html`, `PdfLib.html` (bibliothèque pdf-lib 1.17.1, licence MIT, qui écrit la mention d'approbation dans le PDF), `appsscript.json`.
 2. Exécuter `installer()` : crée le classeur « EJEM Qualité – registre », le dossier Drive « EJEM Qualité – documents » (non partagé) avec son sous-dossier « À déposer », et les déclencheurs (bilan le 1er du mois à 8 h, ramassage des dépôts chaque heure, rappels des échéances chaque jour à 8 h).
 3. Propriétés du script : `STOCK_URL` (adresse /exec du relais EJEM Stock), `QUALITE_KEY` (la même valeur dans les deux projets, jamais dans le code), `APP_URL` (adresse de l'appli, pour les e-mails), `EMAILS` (facultatif, défaut contact@ejem.tn).
 4. Déployer › Nouveau déploiement › Application Web.
+
+## Vue de l'auditeur
+
+L'appli s'ouvre sur `Auditeur.html` : un plan (activité, puis la règle, le résultat, la preuve). Chaque chiffre s'ouvre sur son calcul, puis sur les fiches qui le composent, puis sur le document. « Gérer » ouvre les écrans d'approbation et de saisie d'`Index.html`.
+
+- Les listes viennent de l'action `preuves_qualite` du relais (`preuves_` dans `relais/Qualite.gs`), lue après le premier affichage et gardée 30 minutes. Une lecture en erreur donne « pas lisible », jamais une liste vide.
+- « Mon dossier » assemble un PDF dans le navigateur (documents, calculs, preuves, pièces jointes). Rien n'est enregistré.
+- Les textes des calculs (`KPI`, `QUES`) suivent EN-QUA-05 : à corriger ensemble. Le relais doit être mis en ligne avant EJEM Qualité.
 
 ## Déposer un document
 

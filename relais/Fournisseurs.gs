@@ -162,7 +162,7 @@ function delaisAnnee_(P, partenaires) {
 }
 
 function evaluationFournisseurs_(annee, maintenant) {
-  var P = anneeFournisseurs_(annee, maintenant), erreurs = [], S = societes_();
+  var P = anneeFournisseurs_(annee, maintenant), erreurs = [], S = societes_(), mois = {};
   // 1. Périmètre : réceptions de l'année, regroupées par société.
   var recs = receptionsAnnee_(P);
   S.charger(recs.map(function (p) { return m2o_(p.partner_id); }));
@@ -191,7 +191,8 @@ function evaluationFournisseurs_(annee, maintenant) {
   try {
     var L = delaisAnnee_(P, com);
     S.charger(L.map(function (l) { return m2o_(l.partner_id); }));
-    L.forEach(function (l) { var f = F[S.de(m2o_(l.partner_id))]; if (!f) return; f.qOk += l.aLHeure; f.qTot += l.qteComptee; });
+    L.forEach(function (l) { var f = F[S.de(m2o_(l.partner_id))]; if (!f) return; f.qOk += l.aLHeure; f.qTot += l.qteComptee;
+      var j = jourTunis_(l.date_planned).slice(0, 7), x = mois[j] || (mois[j] = [0, 0]); x[0] += l.aLHeure; x[1] += l.qteComptee; });
     com.forEach(function (c) { var f = F[c]; f.delai = pct1_(f.qOk, f.qTot); });
   } catch (e) { erreurs.push('Délais de l\'année illisibles : ' + e.message); }
   try {
@@ -223,20 +224,20 @@ function evaluationFournisseurs_(annee, maintenant) {
   var recA = notes.filter(function (f) { return f.classe === 'A'; }).reduce(function (s, f) { return s + f.nRec; }, 0);
   var recT = notes.reduce(function (s, f) { return s + f.nRec; }, 0);
   return {
-    annee: P.annee, fournisseurs: l, erreurs: erreurs, calcule_le: new Date(P.t0).toISOString(), poids: EVAL_FOURNISSEUR.poids, classes: EVAL_FOURNISSEUR.classes,
+    annee: P.annee, fournisseurs: l, mois: mois, erreurs: erreurs, calcule_le: new Date(P.t0).toISOString(), poids: EVAL_FOURNISSEUR.poids, classes: EVAL_FOURNISSEUR.classes,
     kpi: { v: pct1_(recA, recT), recA: recA, recT: recT, receptions: recs.length, a: nb('A'), b: nb('B'), c: nb('C'), t: notes.length, sans: l.length - notes.length }
   };
 }
 
-/** Admin : évaluation d'une année, gardée 30 min (forcer = recalculer). */
-function adminFournisseurs(cle, forcer, annee) {
-  admin_(cle);
-  var P = anneeFournisseurs_(annee), cache = CacheService.getScriptCache(), k = 'eval_four_v3_' + P.annee, x = forcer ? null : cache.get(k);
+/** Évaluation d'une année, gardée 30 min (forcer = recalculer). mois = { « aaaa-MM » : [quantité à l'heure, quantité commandée] }. */
+function evaluationGardee_(annee, forcer, maintenant) {
+  var P = anneeFournisseurs_(annee, maintenant), cache = CacheService.getScriptCache(), k = 'eval_four_v4_' + P.annee, x = forcer ? null : cache.get(k);
   if (x) return JSON.parse(x);
-  var r = evaluationFournisseurs_(P.annee);
+  var r = evaluationFournisseurs_(P.annee, maintenant);
   try { cache.put(k, JSON.stringify(r), 1800); } catch (e) { /* trop gros pour le cache : sans cache */ }
   return r;
 }
+function adminFournisseurs(cle, forcer, annee) { admin_(cle); return evaluationGardee_(annee, forcer); }
 
 /** Détail d'un fournisseur pour une année : ses réceptions (à l'heure ?, fiche, NC) et ses articles livrés. */
 function detailFournisseur_(id, annee, maintenant) {
