@@ -72,6 +72,12 @@ Ajouter une rubrique qui ouvre le lien admin de l'étape 2.7, visible seulement 
 5. Admin › **Réglages** › « Destinataires des alertes qualité » : direction et acheteuses (Mariem, Houda).
 6. Admin › **Alertes qualité** : la liste, avec le n° Odoo (QA…) de chaque alerte. En mode ESSAI rien n'est créé dans Odoo.
 
+### Version 6.4 : alerte conforme ISO 9001 (§ 8.7, § 10.2)
+
+1. **Dans Odoo d'abord** (avec l'accord de Fares) : champ `x_studio_gravite` « Gravité » sur l'alerte qualité (sélection `Majeure`, `Mineure`), affiché dans « Suivi de la non-conformité » et sur la fiche FOR-MAN-01. Sans ce champ, l'alerte est créée quand même : la gravité reste dans la description et le mail.
+2. Coller `relais/projet-google/Code.gs`, puis **Nouvelle version** du déploiement, AVANT de publier la page. Une page d'avant la 6.4 encore ouverte continue d'envoyer ses alertes.
+3. Les précisions et les emplacements sont dans `AQ_PRECISIONS` et `AQ_EMPLACEMENTS`, à changer dans `AlerteQualite.gs` ET `app.js` (un test vérifie qu'ils sont identiques).
+
 ## 9. Magasin Lac et connexion par visage (v6.0)
 
 1. Coller `relais/projet-google/Code.gs` (il contient `Lac.gs`), puis **Nouvelle version** du déploiement (même lien /exec).
