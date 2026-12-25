@@ -24,7 +24,7 @@ function etatFaux(){ var ech=echeances_(FAITS,'2026-12-22',ACTIONS), form=format
  var S={dir:kpiDir_(ech,form,2027)}; k.forEach(function(x){ var c=x.p==='ach'?'achats':x.p; (S[c]=S[c]||{})[x.k]={v:x.v}; }); S.dir.dirObjectifs=objectifs_(S);
  PROCESSUS.filter(function(P){return P.id==='dir'})[0].kpi.forEach(function(d){ var x=S.dir[d.k]; k.push(Object.assign({p:'dir',processus:'Direction',v:x.v,n:x.n,t:x.t,etat:etatKpi_(x.v,d.cible),avant:null,moisAvant:'',variation:null},d)); });
  var d=DOCS.filter(function(x){return x.statut!=='remplace'});
- return {processus:PROCESSUS,docs:d,kpis:{liste:k,mois:'2027-03',historique:HIST,erreur:'',erreurs:[],alertesAnciennes:3,mesure_le:'22/12/2026 18:40'},echeances:ech,formations:form,notifs:notifications_(d,k,3,ech),approbateur:'Jamel Maazoun'}; }
+ return {processus:PROCESSUS,docs:d,histo:DOCS,kpis:{liste:k,mois:'2027-03',historique:HIST,erreur:'',erreurs:[],alertesAnciennes:3,mesure_le:'22/12/2026 18:40'},echeances:ech,formations:form,notifs:notifications_(d,k,3,ech),approbateur:'Jamel Maazoun'}; }
 var google={script:{run:(function(){ function R(){ this.ok=null; }
  R.prototype.withSuccessHandler=function(f){ var r=new R(); r.ok=f; return r; }; R.prototype.withFailureHandler=function(){ return this; };
  R.prototype.etat=function(){ var s=this; setTimeout(function(){ s.ok(etatFaux()); },0); };
@@ -34,17 +34,25 @@ var google={script:{run:(function(){ function R(){ this.ok=null; }
  R.prototype.heure=function(){ var s=this; setTimeout(function(){ s.ok('22/12/2026 à 18h45'); },0); };
  R.prototype.pdf=function(){ var s=this; setTimeout(function(){ s.ok(PDF_ESSAI); },0); };
  R.prototype.approuverUn=function(id,quand,b64){ var s=this; window.RECUS=window.RECUS||{}; window.RECUS[id]=b64; DOCS.forEach(function(d){ if(d.id===id){ d.statut='approuve'; d.approuve_le=quand; d.approuve_par='Jamel Maazoun'; } }); setTimeout(function(){ s.ok(true); },0); };
+ R.prototype.preuves=function(){ var s=this; setTimeout(function(){ s.ok(preuvesExemple()); },0); };
+ R.prototype.piece=R.prototype.attestation=function(id){ this.telecharger(id); };
  R.prototype.cloturer=function(){ this.etat(); };
  R.prototype.archive=function(){ var s=this; setTimeout(function(){ s.ok({nom:'dossier.zip',type:'application/zip',n:2,base64:btoa('PK-essai')}); },0); };
  R.prototype.telecharger=function(id){ var s=this; setTimeout(function(){ s.ok({nom:id+'.pdf',type:'application/pdf',base64:PDF_ESSAI}); },0); };
  return new R(); })()}};`;
-(async () => {
+const lire = (f) => fs.readFileSync(__dirname + '/../apps-script/' + f, 'utf8');
+/** Page complète, comme la sert Apps Script, avec un faux serveur. */
+const page = () => html.replace("<?!= HtmlService.createHtmlOutputFromFile('PdfLib').getContent() ?>", () => lire('PdfLib.html')).replace("<?!= HtmlService.createHtmlOutputFromFile('Auditeur').getContent() ?>", () => lire('Auditeur.html')).replace('<script>\nvar E', () => '<script>' + lire('Logique.gs') + fs.readFileSync(__dirname + '/preuves-exemple.js', 'utf8') + faux + '</script><script>\nvar E');
+module.exports = { page };
+if (require.main === module) (async () => {
   const b = await chromium.launch(), erreurs = [];
   for (const [nom, vp] of [['pc', { width: 1280, height: 860 }], ['tel', { width: 390, height: 844 }]]) {
     const p = await b.newPage({ viewport: vp, deviceScaleFactor: out ? 2 : 1 });
     p.on('pageerror', (e) => erreurs.push(nom + ' : ' + e.message)); p.on('console', (m) => { if (m.type() === 'error' && !/drive\.google|ERR_/.test(m.text())) erreurs.push(nom + ' : ' + m.text()); });
     await p.route('**/drive.google.com/**', (r) => r.fulfill({ body: '<p>PDF</p>', contentType: 'text/html' }));
-    await p.setContent(html.replace("<?!= HtmlService.createHtmlOutputFromFile('PdfLib').getContent() ?>", fs.readFileSync(__dirname + '/../apps-script/PdfLib.html', 'utf8')).replace('<script>\nvar E', '<script>' + fs.readFileSync(__dirname + '/../apps-script/Logique.gs', 'utf8') + faux + '</script><script>\nvar E'));
+    await p.route('**/fonts.googleapis.com/**', (r) => r.abort());
+    await p.setContent(page());
+    await p.waitForSelector('#aud .act'); if (await p.isVisible('#ges')) erreurs.push(nom + ' : l’appli doit s’ouvrir sur la vue auditeur'); await p.click('#aud .nav button:last-child');
     const shot = async (n) => { if (out) await p.screenshot({ path: path.join(out, nom + '-' + n + '.png'), fullPage: true }); };
     await p.waitForSelector('.carte'); if ((await p.locator('.carte').count()) !== 4) erreurs.push(nom + ' : 4 KPI attendus');
     if ((await p.textContent('#nb')) !== '8') erreurs.push(nom + ' : cloche = ' + await p.textContent('#nb'));

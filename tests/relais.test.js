@@ -1032,6 +1032,30 @@ test('KPI Commercial : date annoncée notée une seule fois, une seule livraison
   assert.deepEqual([r.comConformes.v, r.comResolues.v], [null, null], 'illisible = à mesurer'); assert.match(r.erreurs[0], /Accès refusé/);
 });
 
+test('Preuves pour EJEM Qualité : route fermée sans clé, mêmes nombres que les indicateurs, gardées 30 min', () => {
+  const { g, riadh } = pret(), appel = g.appel, d = '2026-12-05 09:00:00', q = (x) => appel({ action: 'preuves_qualite', cle: 'cle-qualite', annee: 2026, mois: '2026-12', ...x });
+  assert.equal(q().ok, false, 'pas de clé définie : fermé');
+  g.props.QUALITE_KEY = 'cle-qualite'; assert.equal(q({ cle: 'mauvaise' }).erreur, 'Accès refusé'); assert.equal(appel({ action: 'attestation_qualite', id: 101, cle: 'mauvaise' }).erreur, 'Accès refusé');
+  assert.ok(appel(ficheComplete(g, riadh, 'REC-20261219-101500-preu')).ok);
+  g.odoo.blAnnee = 400;
+  g.odoo.alertesLog = [{ id: 1, name: 'QA00001', title: 'Mauvais article', create_date: d, stage_id: [2, 'Déclarée'], x_studio_origine_de_la_nc: 'Préparation', reason_id: false, x_studio_ticket_assistance: [10, 'T'] }];
+  g.odoo.tickets = [{ id: 10, name: 'A', create_date: d, close_date: false, tags: ['Mauvais article'] }, { id: 12, name: 'B', create_date: d, close_date: '2026-12-06 09:00:00', tags: ['Quantité manquante'] }];
+  const p = g.preuves_(2026, '2026-12', '2026-12-20T12:00:00Z');
+  assert.deepEqual([...p.erreurs], [], 'aucune lecture en erreur');
+  const a = g.kpiAchats_(2026, '2026-12-20T12:00:00Z'), l = g.kpiLogistique_(2026, '2026-12', a.conformite, '2026-12-20T12:00:00Z');
+  assert.deepEqual([p.fiches.filter((x) => x.ok).length, p.fiches.length], [a.conformite.n, a.conformite.t]);
+  assert.deepEqual([p.articles.filter((x) => x.ok).length, p.articles.length], [a.attestations.n, a.attestations.t]);
+  assert.deepEqual([p.points.filter((x) => x.ok).length, p.points.length], [l.logBph.n, l.logBph.t]);
+  assert.equal(p.cas.err.filter((x) => x.compte).length, l.logErreurs.n); assert.equal(p.cas.err.find((x) => x.type === 'ticket' && x.id === 10).compte, false, 'déjà compté par son alerte');
+  assert.equal(p.alertes[0].etape, 'Déclarée'); assert.equal(p.tickets.length, 2); assert.equal(p.commandes, null, 'aucune date notée');
+  assert.equal(JSON.stringify(p).includes('undefined'), false);
+  const un = q({ forcer: true }); assert.equal(un.ok, true); g.odoo.alertesLog = []; assert.equal(q().alertes.length, 1, 'gardées'); assert.equal(q({ forcer: true }).alertes.length, 0);
+  g.odoo.pasTickets = true; const e = q({ forcer: true }); assert.equal(e.tickets, null, 'illisible : null, jamais une liste vide'); assert.match(e.erreurs.join(), /Réclamations clients/);
+  const id = Number(Object.keys(g.odoo.produits)[0]); Object.assign(g.odoo.produits[id], { x_studio_article_alimentaire: true, x_studio_attestation_sanitaire: 'JVBERi0=', default_code: 'REF/1' });
+  const att = appel({ action: 'attestation_qualite', cle: 'cle-qualite', id }); assert.deepEqual([att.nom, att.base64], ['Attestation_REF-1.pdf', 'JVBERi0=']);
+  g.odoo.produits[id].x_studio_article_alimentaire = false; assert.equal(appel({ action: 'attestation_qualite', cle: 'cle-qualite', id }).ok, false, 'article non alimentaire : rien');
+});
+
 test('photos : toutes les miniatures d’un écran en une seule lecture Odoo', () => {
   const { g, riadh } = pret();
   const ids = Object.keys(g.odoo.produits).map(Number).slice(0, 3);

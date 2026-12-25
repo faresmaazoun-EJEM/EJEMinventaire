@@ -183,6 +183,23 @@ function kpiStock_(forcer, annee, mois) {
     return r;
   } catch (e) { return { erreur: 'EJEM Stock injoignable : ' + e.message }; }
 }
+/** Appel d'une route d'EJEM Stock ; erreur claire si elle ne répond pas. */
+function stock_(corps) {
+  var p = props_(); corps.cle = p.getProperty('QUALITE_KEY');
+  var r = JSON.parse(UrlFetchApp.fetch(p.getProperty('STOCK_URL'), { method: 'post', contentType: 'text/plain', muteHttpExceptions: true, payload: JSON.stringify(corps) }).getContentText());
+  if (!r.ok) throw new Error('EJEM Stock : ' + r.erreur);
+  return r;
+}
+/** Preuves derrière les indicateurs (parcours de l'auditeur). Lues après le premier affichage : EJEM Stock les garde 30 min. */
+function preuves(forcer) { return stock_({ action: 'preuves_qualite', forcer: !!forcer }); }
+/** PDF de l'attestation sanitaire d'un article. */
+function attestation(id) { var r = stock_({ action: 'attestation_qualite', id: Number(id) }); return { nom: r.nom, type: r.type, base64: r.base64 }; }
+/** Fichier Drive joint à une preuve, pour le dossier PDF de l'auditeur : PDF ou image seulement. */
+function piece(id) {
+  var b = DriveApp.getFileById(String(id)).getBlob(), t = b.getContentType();
+  if (!/^(application\/pdf|image\/(jpeg|png))$/.test(t)) throw new Error('Type de fichier non prévu');
+  return { nom: b.getName(), type: t, base64: Utilities.base64Encode(b.getBytes()) };
+}
 function historique_() {
   var v = classeur_().getSheetByName('Historique').getDataRange().getValues(); v.shift();
   return v.map(function (l) { return { mois: String(l[0]), kpi: String(l[1]), valeur: l[2] === '' ? null : Number(l[2]) }; });
@@ -274,8 +291,8 @@ function rappelsEcheances() {
 
 /** Tout ce que l'écran affiche. */
 function etat(forcer) {
-  var docs = lireDocs_().filter(function (d) { return d.statut !== 'remplace'; }), K = kpis_(forcer), ech = echeancesDuJour_();
-  return { processus: PROCESSUS, docs: docs, kpis: K, echeances: ech, formations: formationsDuJour_(ech), notifs: notifications_(docs, K.liste, K.alertesAnciennes, ech), approbateur: APPROBATEUR };
+  var tous = lireDocs_(), docs = tous.filter(function (d) { return d.statut !== 'remplace'; }), K = kpis_(forcer), ech = echeancesDuJour_();
+  return { processus: PROCESSUS, docs: docs, histo: tous, kpis: K, echeances: ech, formations: formationsDuJour_(ech), notifs: notifications_(docs, K.liste, K.alertesAnciennes, ech), approbateur: APPROBATEUR };
 }
 
 /** Le 1er du mois à 8 h : relève les valeurs du mois écoulé, puis envoie le bilan avec la variation. */

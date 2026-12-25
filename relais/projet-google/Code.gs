@@ -67,6 +67,8 @@ function doPost(e) {
     else if (a === 'connexion_visage') r = connexionVisage_(q);
     else if (a === 'admin') r = adminAppel_(q);
     else if (a === 'kpi_qualite') r = kpiQualite_(q);
+    else if (a === 'preuves_qualite') r = preuvesQualite_(q);
+    else if (a === 'attestation_qualite') r = attestationQualite_(q);
     else {
       var m = session_(q.jeton);
       if (siteDe_(m) === 'lac') r = actionLac_(m, a, q);
@@ -4506,7 +4508,7 @@ function delaisAnnee_(P, partenaires) {
 }
 
 function evaluationFournisseurs_(annee, maintenant) {
-  var P = anneeFournisseurs_(annee, maintenant), erreurs = [], S = societes_();
+  var P = anneeFournisseurs_(annee, maintenant), erreurs = [], S = societes_(), mois = {};
   // 1. Périmètre : réceptions de l'année, regroupées par société.
   var recs = receptionsAnnee_(P);
   S.charger(recs.map(function (p) { return m2o_(p.partner_id); }));
@@ -4535,7 +4537,8 @@ function evaluationFournisseurs_(annee, maintenant) {
   try {
     var L = delaisAnnee_(P, com);
     S.charger(L.map(function (l) { return m2o_(l.partner_id); }));
-    L.forEach(function (l) { var f = F[S.de(m2o_(l.partner_id))]; if (!f) return; f.qOk += l.aLHeure; f.qTot += l.qteComptee; });
+    L.forEach(function (l) { var f = F[S.de(m2o_(l.partner_id))]; if (!f) return; f.qOk += l.aLHeure; f.qTot += l.qteComptee;
+      var j = jourTunis_(l.date_planned).slice(0, 7), x = mois[j] || (mois[j] = [0, 0]); x[0] += l.aLHeure; x[1] += l.qteComptee; });
     com.forEach(function (c) { var f = F[c]; f.delai = pct1_(f.qOk, f.qTot); });
   } catch (e) { erreurs.push('Délais de l\'année illisibles : ' + e.message); }
   try {
@@ -4567,20 +4570,20 @@ function evaluationFournisseurs_(annee, maintenant) {
   var recA = notes.filter(function (f) { return f.classe === 'A'; }).reduce(function (s, f) { return s + f.nRec; }, 0);
   var recT = notes.reduce(function (s, f) { return s + f.nRec; }, 0);
   return {
-    annee: P.annee, fournisseurs: l, erreurs: erreurs, calcule_le: new Date(P.t0).toISOString(), poids: EVAL_FOURNISSEUR.poids, classes: EVAL_FOURNISSEUR.classes,
+    annee: P.annee, fournisseurs: l, mois: mois, erreurs: erreurs, calcule_le: new Date(P.t0).toISOString(), poids: EVAL_FOURNISSEUR.poids, classes: EVAL_FOURNISSEUR.classes,
     kpi: { v: pct1_(recA, recT), recA: recA, recT: recT, receptions: recs.length, a: nb('A'), b: nb('B'), c: nb('C'), t: notes.length, sans: l.length - notes.length }
   };
 }
 
-/** Admin : évaluation d'une année, gardée 30 min (forcer = recalculer). */
-function adminFournisseurs(cle, forcer, annee) {
-  admin_(cle);
-  var P = anneeFournisseurs_(annee), cache = CacheService.getScriptCache(), k = 'eval_four_v3_' + P.annee, x = forcer ? null : cache.get(k);
+/** Évaluation d'une année, gardée 30 min (forcer = recalculer). mois = { « aaaa-MM » : [quantité à l'heure, quantité commandée] }. */
+function evaluationGardee_(annee, forcer, maintenant) {
+  var P = anneeFournisseurs_(annee, maintenant), cache = CacheService.getScriptCache(), k = 'eval_four_v4_' + P.annee, x = forcer ? null : cache.get(k);
   if (x) return JSON.parse(x);
-  var r = evaluationFournisseurs_(P.annee);
+  var r = evaluationFournisseurs_(P.annee, maintenant);
   try { cache.put(k, JSON.stringify(r), 1800); } catch (e) { /* trop gros pour le cache : sans cache */ }
   return r;
 }
+function adminFournisseurs(cle, forcer, annee) { admin_(cle); return evaluationGardee_(annee, forcer); }
 
 /** Détail d'un fournisseur pour une année : ses réceptions (à l'heure ?, fiche, NC) et ses articles livrés. */
 function detailFournisseur_(id, annee, maintenant) {
@@ -6215,6 +6218,24 @@ function kpiAchats_(annee, maintenant) {
   return r;
 }
 
+/** Alertes et tickets examinés pour « erreurs » (err) et « réclamations » (rec) : chacun avec compte = vrai s'il entre dans le calcul, et pourquoi. */
+function casQualite_(P) {
+  var per = [['create_date', '>=', utcOdoo_(P.debut)], ['create_date', '<', utcOdoo_(P.fin)]], r = { err: [], rec: [] };
+  var al = odoo_('quality.alert', 'search_read', [per], { fields: ['name', 'title', 'create_date', 'x_studio_origine_de_la_nc', 'reason_id', 'x_studio_ticket_assistance'] });
+  // Un ticket déjà suivi par une alerte n'est compté qu'une fois ; si l'alerte accuse le fournisseur, il n'est pas une erreur d'EJEM.
+  var regle = {};
+  al.forEach(function (a) {
+    var o = a.x_studio_origine_de_la_nc, k = o === 'Préparation' ? 'err' : o === 'Stockage' || o === 'Chargement' ? 'rec' : '', cause = Array.isArray(a.reason_id) ? a.reason_id[1] : '';
+    if (k) r[k].push({ type: 'alerte', id: a.id, nom: a.name || '', objet: a.title || '', date: a.create_date, compte: true, pourquoi: 'Alerte d’origine « ' + o + ' »' });
+    if (Array.isArray(a.x_studio_ticket_assistance) && (k || (cause && !CAUSE_EJEM.test(cause)))) regle[a.x_studio_ticket_assistance[0]] = k ? 'Déjà compté avec l’alerte ' + (a.name || '') : 'Cause chez le fournisseur : ' + cause + ' (' + (a.name || '') + ')';
+  });
+  [['err', ETIQUETTES_ERREUR], ['rec', [ETIQUETTE_TRANSPORT]]].forEach(function (g) {
+    odoo_('helpdesk.ticket', 'search_read', [per.concat([['tag_ids.name', 'in', g[1]]])], { fields: ['name', 'ticket_ref', 'create_date'] }).forEach(function (t) {
+      r[g[0]].push({ type: 'ticket', id: t.id, nom: 'Ticket ' + (t.ticket_ref || t.id), objet: t.name || '', date: t.create_date, compte: !regle[t.id], pourquoi: regle[t.id] || 'Étiquette du ticket : ' + g[1].join(' ou ') });
+    });
+  });
+  return r;
+}
 /**
  * Les 6 indicateurs Logistique d'EN-QUA-05 (Fares, 23/12/2026). Contrôles et hygiène = photos HACCP du mois demandé ;
  * réceptions, nuisibles, erreurs et réclamations = depuis le 1er janvier. Une valeur illisible reste à null et l'erreur est notée.
@@ -6233,19 +6254,9 @@ function kpiLogistique_(annee, mois, conformite, maintenant) {
   var oui = pas.filter(function (p) { return p.constat === 'oui'; }).length;
   r.logNuisibles = { v: pas.length ? oui : null, n: oui, t: pas.length };
   try {
-    var per = [['create_date', '>=', utcOdoo_(P.debut)], ['create_date', '<', utcOdoo_(P.fin)]];
     var bl = Number(odoo_('stock.picking', 'search_count', [domaineBL_().concat([['state', '=', 'done'], ['date_done', '>=', utcOdoo_(P.debut)], ['date_done', '<', utcOdoo_(P.fin)]])])) || 0;
-    var al = odoo_('quality.alert', 'search_read', [per], { fields: ['x_studio_origine_de_la_nc', 'reason_id', 'x_studio_ticket_assistance'] });
-    var tickets = function (noms) { return odoo_('helpdesk.ticket', 'search_read', [per.concat([['tag_ids.name', 'in', noms]])], { fields: ['id'] }).map(function (x) { return x.id; }); };
-    // Un ticket déjà suivi par une alerte n'est compté qu'une fois ; si l'alerte accuse le fournisseur, il n'est pas une erreur d'EJEM.
-    var origine = {}, regle = {};
-    al.forEach(function (a) {
-      var o = a.x_studio_origine_de_la_nc, k = o === 'Préparation' ? 'err' : o === 'Stockage' || o === 'Chargement' ? 'rec' : '', cause = Array.isArray(a.reason_id) ? a.reason_id[1] : '';
-      if (k) origine[k] = (origine[k] || 0) + 1;
-      if (Array.isArray(a.x_studio_ticket_assistance) && (k || (cause && !CAUSE_EJEM.test(cause)))) regle[a.x_studio_ticket_assistance[0]] = true;
-    });
-    var compte = function (k, noms) { return (origine[k] || 0) + tickets(noms).filter(function (id) { return !regle[id]; }).length; };
-    var nE = compte('err', ETIQUETTES_ERREUR), nR = compte('rec', [ETIQUETTE_TRANSPORT]), pct2 = function (n) { return bl ? Math.round(n / bl * 10000) / 100 : null; };
+    var cas = casQualite_(P), compte = function (k) { return cas[k].filter(function (x) { return x.compte; }).length; };
+    var nE = compte('err'), nR = compte('rec'), pct2 = function (n) { return bl ? Math.round(n / bl * 10000) / 100 : null; };
     r.logErreurs = { v: pct2(nE), n: nE, t: bl }; r.logReclamations = { v: pct2(nR), n: nR, t: bl };
   } catch (e) { r.logErreurs = vide(); r.logReclamations = vide(); erreurs.push('Erreurs et réclamations : ' + e.message); }
   r.erreurs = erreurs;
@@ -6271,6 +6282,24 @@ function noterDates_(maintenant) {
   return neufs.length;
 }
 
+/** Commandes du dépôt livrées dans l'année, depuis le premier BL noté : { debut, liste: [{ id, nom, ok, pourquoi, bl: [{ id, nom, annonce, livre }] }] } ; null si aucune date n'est notée. */
+function commandesAnnee_(P) {
+  var ann = {}, debut = '', par = {}, jour = function (d) { return jourTunis_(d.slice(0, 19)); }, dom = function (l) { return domaineBL_().concat([['sale_id', '!=', false]], l); };
+  lire_('DatesBL').forEach(function (x) { ann[x.bl] = x.annonce; if (!debut || x.cree < debut) debut = x.cree; });
+  if (!debut) return null;
+  odoo_('stock.picking', 'search_read', [dom([['state', '=', 'done'], ['date_done', '>=', utcOdoo_(P.debut)], ['date_done', '<', utcOdoo_(P.fin)]])], { fields: ['name', 'sale_id', 'backorder_id', 'create_date', 'date_done'] }).forEach(function (b) {
+    var cree = jour(b.create_date), livre = jour(b.date_done), annonce = ann[b.id] || cree, c = par[b.sale_id[0]] || (par[b.sale_id[0]] = { id: b.sale_id[0], nom: b.sale_id[1], ok: true, pourquoi: '', bl: [] });
+    if (cree < debut) { c.avant = true; return; }
+    if (c.bl.length || b.backorder_id) { c.ok = false; c.pourquoi = 'Livrée en plusieurs bons de livraison'; }
+    else if (livre > annonce) { c.ok = false; c.pourquoi = 'Livrée après la date annoncée'; }
+    c.bl.push({ id: b.id, nom: b.name, annonce: annonce, livre: livre });
+  });
+  odoo_('stock.picking', 'search_read', [dom([['state', '!=', 'done'], ['backorder_id', '!=', false]])], { fields: ['sale_id'] }).forEach(function (b) {
+    var c = par[b.sale_id[0]]; if (c && c.ok) { c.ok = false; c.pourquoi = 'Un reste n’est pas encore livré'; }
+  });
+  return { debut: debut, liste: Object.keys(par).map(function (k) { return par[k]; }).filter(function (c) { return !c.avant; }) };
+}
+
 /** Les 3 indicateurs Commercial d'EN-QUA-05 (Fares, 23/12/2026), depuis le 1er janvier. Une valeur illisible reste à null et l'erreur est notée. */
 function kpiCommercial_(annee, maintenant) {
   var P = anneeFournisseurs_(annee, maintenant), erreurs = [], r = {}, vide = function () { return { v: null, n: 0, t: 0 }; };
@@ -6281,20 +6310,11 @@ function kpiCommercial_(annee, maintenant) {
   // shortcut: un ticket n'est pas relié à sa commande dans Odoo, il est donc retiré du total ; à relier si le champ « Commande client » est un jour rempli.
   r.comConformes = vide();
   if (tk) try {
-    var ann = {}, debut = '';
-    lire_('DatesBL').forEach(function (x) { ann[x.bl] = x.annonce; if (!debut || x.cree < debut) debut = x.cree; });
-    if (debut) {
-      var dom = function (l) { return domaineBL_().concat([['sale_id', '!=', false]], l); }, cmd = {}, jour = function (d) { return jourTunis_(d.slice(0, 19)); };
-      odoo_('stock.picking', 'search_read', [dom([['state', '=', 'done']].concat(per('date_done')))], { fields: ['sale_id', 'backorder_id', 'create_date', 'date_done'] }).forEach(function (b) {
-        var k = b.sale_id[0], cree = jour(b.create_date);
-        if (cree < debut) { cmd[k] = null; return; }
-        if (cmd[k] === null) return;
-        cmd[k] = cmd[k] === undefined && !b.backorder_id && jour(b.date_done) <= (ann[b.id] || cree);
-      });
-      odoo_('stock.picking', 'search_read', [dom([['state', '!=', 'done'], ['backorder_id', '!=', false]])], { fields: ['sale_id'] }).forEach(function (b) { if (cmd[b.sale_id[0]]) cmd[b.sale_id[0]] = false; });
-      var ids = Object.keys(cmd).filter(function (k) { return cmd[k] !== null; }), rec = tk.filter(function (x) { return x.create_date >= utcOdoo_(P.debut) && jour(x.create_date) >= debut; }).length;
-      var n = Math.max(0, ids.filter(function (k) { return cmd[k]; }).length - rec);
-      r.comConformes = { v: pct1_(n, ids.length), n: n, t: ids.length };
+    var C = commandesAnnee_(P);
+    if (C) {
+      var rec = tk.filter(function (x) { return x.create_date >= utcOdoo_(P.debut) && jourTunis_(x.create_date.slice(0, 19)) >= C.debut; }).length;
+      var n = Math.max(0, C.liste.filter(function (x) { return x.ok; }).length - rec);
+      r.comConformes = { v: pct1_(n, C.liste.length), n: n, t: C.liste.length };
     }
   } catch (e) { erreurs.push('Commandes livrées conformes : ' + e.message); }
   // 2. Réclamations résolues : un ticket encore ouvert compte seulement après 30 jours.
@@ -6325,6 +6345,79 @@ function kpiQualite_(q) {
   var r = { achats: kpiAchats_(P.annee) }; r.log = kpiLogistique_(P.annee, mois, r.achats.conformite); r.com = kpiCommercial_(P.annee); r.rh = kpiRh_();
   try { cache.put(k, JSON.stringify(r), 1800); } catch (e) { /* sans cache */ }
   return r;
+}
+
+/**
+ * Preuves derrière les indicateurs, pour le parcours de l'auditeur d'EJEM Qualité (Fares, 25/12/2026) : mêmes périmètres que les KPI ci-dessus.
+ * Chaque liste est lue à part : une liste illisible vaut null et l'erreur est notée. Dates telles qu'enregistrées (UTC), mises en forme par l'appli.
+ */
+var PREUVES_CMD_MAX = 300;   // commandes conformes détaillées : les plus récentes ; le total et le compte par jour couvrent toute l'année
+function preuves_(annee, mois, maintenant) {
+  var P = anneeFournisseurs_(annee, maintenant), r = { annee: P.annee, mois: mois, calcule_le: new Date(P.t0).toISOString(), odoo: String(PropertiesService.getScriptProperties().getProperty('ODOO_URL') || '').replace(/\/+$/, ''), erreurs: [] };
+  var dans = function (d) { var t = new Date(d).getTime(); return t >= P.debut && t < P.fin; }, m2n = function (v) { return Array.isArray(v) ? v[1] : ''; };
+  var lire = function (k, nom, f) { try { r[k] = f(); } catch (e) { r[k] = null; r.erreurs.push(nom + ' : ' + e.message); } };
+  lire('fiches', 'Fiches de réception', function () {
+    return lire_('Receptions').filter(function (x) { return x.score !== '' && x.score !== undefined && dans(x.fin); }).map(function (x) {
+      var arts = []; try { arts = JSON.parse(x.detail || '[]').map(function (d) { return d.ref || d.nom || ''; }).filter(String); } catch (e) { /* ancienne fiche sans détail */ }
+      return { id: x.id, f: x.fournisseur, par: x.nom, le: x.fin, bon: x.reception, bon_id: x.reception_id, score: Number(x.score), points: x.points, ok: Number(x.score) >= SEUIL_RECEPTION_CONFORME, nc: lignesNC_(x.reponses), arts: arts, pdf: x.pdf_id };
+    }).reverse();
+  });
+  lire('fournisseurs', 'Évaluation des fournisseurs', function () {
+    var ev = evaluationGardee_(P.annee, false, maintenant); r.ponctMois = ev.mois;
+    return ev.fournisseurs.map(function (f) { return { nom: f.nom, id: f.id, nRec: f.nRec, rec: f.rec, nFiches: f.nFiches, delai: f.delai, qOk: Math.round(f.qOk), qTot: Math.round(f.qTot), att: f.att, nAtt: f.nAtt, tAtt: f.tAtt, nc: f.nc, malus: f.malus, base: f.scoreBase, score: f.score, classe: f.classe }; });
+  });
+  lire('articles', 'Attestations sanitaires', function () {
+    var base = [['x_studio_article_alimentaire', '=', true], ['qty_available', '>', 0]], a = {};
+    odoo_('product.template', 'search_read', [base.concat([['x_studio_attestation_sanitaire', '!=', false]])], { fields: ['id'] }).forEach(function (x) { a[x.id] = 1; });
+    return odoo_('product.template', 'search_read', [base], { fields: ['default_code', 'name', 'categ_id', 'description_sale'], order: 'default_code asc' })
+      .map(function (x) { return { id: x.id, ref: x.default_code || '', nom: x.name || '', fam: m2n(x.categ_id), num: attestationTexte_(x.description_sale), ok: !!a[x.id] }; });
+  });
+  lire('points', 'Photos HACCP', function () {
+    var pp = photosDuMois_(mois, hNow_());
+    return pointsIso_().map(function (p) { var e = pp[p[0]], d = e && e.derniere.eff === 'v' ? e.derniere : null; return { nom: p[1] + ', ' + p[2].charAt(0).toLowerCase() + p[2].slice(1), regle: p[3], ok: !!d, par: d ? d.nom : '', le: d ? d.date : '', photo: d ? d.drive_id : '' }; });
+  });
+  lire('anomalies', 'Anomalies d’hygiène', function () {
+    return lire_('HaccpAnomalies').filter(function (a) { return a.mois === mois; }).map(function (a) { return { id: a.id, zone: a.zone, note: a.note, qualite: a.source === 'qualite', par: a.signale_nom, le: a.date, avant: a.avant_id, corrige_par: a.corrige_nom, corrige_le: a.corrige_le, apres: a.apres_id }; }).reverse();
+  });
+  lire('passages', 'Passages du prestataire', function () {
+    return passagesActifs_('nuisibles').filter(function (p) { return dans(p.date); }).map(function (p) { return { le: p.date, technicien: p.technicien || '', constat: p.constat || '', par: p.nom, prochain: echeancePassage_(p), pages: pagesPassage_(p), photos: listeIds_(p.photos), pdf: p.pdf_id || '' }; }).reverse();
+  });
+  lire('cas', 'Erreurs et réclamations', function () { return casQualite_(P); });
+  lire('alertes', 'Alertes qualité', function () {
+    return odoo_('quality.alert', 'search_read', [[['create_date', '>=', utcOdoo_(P.debut)], ['create_date', '<', utcOdoo_(P.fin)]]], { fields: ['name', 'title', 'partner_id', 'create_date', 'stage_id', 'reason_id', 'x_studio_origine_de_la_nc', 'x_studio_gravite', 'x_studio_ticket_assistance', 'date_close'], order: 'id desc' })
+      .map(function (a) { return { id: a.id, nom: a.name || '', objet: a.title || '', f: m2n(a.partner_id), le: a.create_date, etape: m2n(a.stage_id), cause: m2n(a.reason_id), origine: a.x_studio_origine_de_la_nc || '', gravite: a.x_studio_gravite || '', ticket: m2o_(a.x_studio_ticket_assistance), clos: a.date_close || '' }; });
+  });
+  lire('tickets', 'Réclamations clients', function () {
+    var lim = utcOdoo_(P.jusqua - 30 * 86400000);
+    return odoo_('helpdesk.ticket', 'search_read', [[['create_date', '<', utcOdoo_(P.fin)], '|', ['create_date', '>=', utcOdoo_(P.debut)], ['close_date', '=', false]]], { fields: ['name', 'ticket_ref', 'create_date', 'close_date', 'stage_id'], order: 'id desc' })
+      .map(function (t) { return { id: t.id, ref: t.ticket_ref || String(t.id), objet: t.name || '', le: t.create_date, clos: t.close_date || '', etape: m2n(t.stage_id), compte: !!t.close_date || t.create_date < lim }; });
+  });
+  lire('commandes', 'Commandes livrées', function () {
+    var C = commandesAnnee_(P); if (!C) return null;
+    var fin = function (c) { return c.bl[c.bl.length - 1].livre; }, jours = {}, l = C.liste.sort(function (a, b) { return fin(a) < fin(b) ? 1 : fin(a) > fin(b) ? -1 : b.id - a.id; });
+    l.forEach(function (c) { var j = jours[fin(c)] || (jours[fin(c)] = [0, 0]); j[c.ok ? 0 : 1]++; });
+    return { debut: C.debut, n: l.filter(function (c) { return c.ok; }).length, t: l.length, jours: jours, liste: l.filter(function (c) { return !c.ok; }).concat(l.filter(function (c) { return c.ok; }).slice(0, PREUVES_CMD_MAX)) };
+  });
+  lire('employes', 'Employés', function () { return odoo_('hr.employee.public', 'search_read', [[['active', '=', true]]], { fields: ['name'] }).map(function (e) { return e.name.trim(); }).sort(); });
+  return r;
+}
+
+/** Route « preuves_qualite » : gardée 30 min, compressée (100 Ko au plus par entrée de cache). */
+function preuvesQualite_(q) {
+  cleQualite_(q.cle);
+  var annee = anneeFournisseurs_(q.annee).annee, mois = /^\d{4}-\d{2}$/.test(q.mois || '') ? q.mois : moisCourant_(), cache = CacheService.getScriptCache(), k = 'preuves_qualite1_' + annee + '_' + mois, x = q.forcer ? null : cache.get(k);
+  if (x) return JSON.parse(Utilities.ungzip(Utilities.newBlob(Utilities.base64Decode(x), 'application/x-gzip')).getDataAsString('UTF-8'));
+  var r = preuves_(annee, mois);
+  if (!r.erreurs.length) try { cache.put(k, Utilities.base64Encode(Utilities.gzip(Utilities.newBlob(JSON.stringify(r), 'application/json')).getBytes()), 1800); } catch (e) { /* trop gros : sans cache */ }
+  return r;
+}
+
+/** Route « attestation_qualite » : le PDF de l'attestation sanitaire d'un article alimentaire, et rien d'autre. */
+function attestationQualite_(q) {
+  cleQualite_(q.cle);
+  var a = odoo_('product.template', 'search_read', [[['id', '=', Number(q.id) || 0], ['x_studio_article_alimentaire', '=', true]]], { fields: ['default_code', 'x_studio_attestation_sanitaire'] })[0];
+  if (!a || !a.x_studio_attestation_sanitaire) throw new Error('Attestation introuvable');
+  return { nom: 'Attestation_' + String(a.default_code || a.id).replace(/[^\w.-]+/g, '-') + '.pdf', type: 'application/pdf', base64: a.x_studio_attestation_sanitaire };
 }
 
 /** À lancer une fois dans l'éditeur : crée la clé QUALITE_KEY et l'affiche dans le journal, pour la recopier dans les propriétés du projet EJEM Qualité. */

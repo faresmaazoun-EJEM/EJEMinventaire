@@ -66,6 +66,8 @@ function doPost(e) {
     else if (a === 'connexion_visage') r = connexionVisage_(q);
     else if (a === 'admin') r = adminAppel_(q);
     else if (a === 'kpi_qualite') r = kpiQualite_(q);
+    else if (a === 'preuves_qualite') r = preuvesQualite_(q);
+    else if (a === 'attestation_qualite') r = attestationQualite_(q);
     else {
       var m = session_(q.jeton);
       if (siteDe_(m) === 'lac') r = actionLac_(m, a, q);
