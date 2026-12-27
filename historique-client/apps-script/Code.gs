@@ -150,9 +150,10 @@ function client(jeton, id) {
   return JSON.stringify(f);
 }
 
-/** PDF d'origine, en base64 : seuls ses octets sont lus dans le zip rangé sur Drive. */
-function pdf(jeton, id, ref) {
-  qui_(jeton);
+/** PDF d'origine, en base64. */
+function pdf(jeton, id, ref) { qui_(jeton); return Utilities.base64Encode(lirePdf_(id, ref)); }
+/** Seuls les octets de la facture sont lus dans le zip rangé sur Drive. */
+function lirePdf_(id, ref) {
   var x = fiche_(Number(id)).f.filter(function (f) { return f[0] === ref; })[0];
   if (!x) throw new Error('Facture introuvable');
   var fichier = x[5] && idFichier_(index_().zips[x[5][0]]);
@@ -161,7 +162,7 @@ function pdf(jeton, id, ref) {
     headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken(), Range: 'bytes=' + x[5][1] + '-' + (x[5][1] + x[5][2] - 1) }, muteHttpExceptions: true });
   var b = r.getContent();
   if (r.getResponseCode() !== 206 || b.length !== x[5][2] || b[0] !== 37 || b[1] !== 80) throw new Error('Le PDF n\'a pas pu être lu, réessayez');
-  return Utilities.base64Encode(b);
+  return b;
 }
 
 /** À exécuter dans l'éditeur avant la mise en ligne : vérifie les accès et les fichiers, sans rien afficher de secret. */
@@ -170,5 +171,13 @@ function verifierInstallation() {
   console.log('Clients : ' + i.clients.length);
   console.log('Accès : ' + l.map(function (p) { return p.nom; }).join(', '));
   console.log('Zips absents : ' + (i.zips.filter(function (z) { return !idFichier_(z); }).join(', ') || 'aucun'));
+  i.zips.forEach(function (z, k) {   // une facture lue dans chaque zip présent
+    if (!idFichier_(z)) return;
+    for (var n = 0; n < i.clients.length; n++) {
+      if (!i.clients[n][10]) continue;
+      var f = fiche_(i.clients[n][0]).f.filter(function (x) { return x[5] && x[5][0] === k; })[0];
+      if (f) { console.log(z + ' : ' + f[0] + ', ' + lirePdf_(i.clients[n][0], f[0]).length + ' octets lus'); return; }
+    }
+  });
   journal_('', 'Vérification de l\'installation');
 }
