@@ -5,7 +5,7 @@ const { chromium } = require('playwright'), fs = require('fs'), path = require('
 const src = fs.readFileSync(path.join(__dirname, '../apps-script/Auditeur.html'), 'utf8'), bloc = (n, f) => new Function('return ' + src.split('const ' + n + ' = ')[1].split('\n' + f + ';')[0] + '\n' + f)();
 const CIRCUITS = bloc('CIRCUITS', '}'), ACT = bloc('ACT', ']'), KP = [...src.matchAll(/^ *\{ id: '(\w+)', k: '\w+', p: '(\w+)'/gm)].map((m) => ({ id: m[1], p: m[2] })), manque = [];
 for (const a of ACT.filter((x) => x.id !== 'base')) {
-  const c = CIRCUITS[a.id], tous = (f) => c.e.flatMap((e) => e[f]), docs = new Set(ACT.flatMap((x) => x.d)), listes = new Set(ACT.flatMap((x) => x.l)), ABSENTS = ['FOR-LOG-02', 'FOR-LOG-13', 'FOR-LOG-14', 'EN-QUA-06'];
+  const c = CIRCUITS[a.id], tous = (f) => c.e.flatMap((e) => e[f]), docs = new Set(ACT.flatMap((x) => x.d)), listes = new Set(ACT.flatMap((x) => x.l)), ABSENTS = ['FOR-LOG-02', 'FOR-LOG-13', 'FOR-LOG-14'];
   a.d.filter((d) => d !== c.c && !ABSENTS.includes(d) && !tous('d').includes(d)).forEach((d) => manque.push(a.n + ' : ' + d + ' sans étape')); a.l.filter((l) => !tous('l').includes(l)).forEach((l) => manque.push(a.n + ' : preuve ' + l + ' sans étape')); KP.filter((k) => k.p === a.id && !tous('k').includes(k.id)).forEach((k) => manque.push(a.n + ' : résultat ' + k.id + ' sans étape'));
   tous('d').filter((d) => !docs.has(d)).concat(tous('l').filter((l) => !listes.has(l)), tous('k').filter((k) => !KP.some((x) => x.id === k))).forEach((x) => manque.push(a.n + ' : ' + x + ' inconnu'));
 }
@@ -25,7 +25,7 @@ if (KP.length !== 21) manque.push(KP.length + ' résultats lus au lieu de 21'); 
     };
     const nav = (i) => p.click('#aud .nav button:nth-child(' + (i + 1) + ')'), titre = () => p.textContent('#aud h1');
     await controle('plan'); await nav(1); await controle('graphiques'); await nav(2); await controle('questions');
-    const nq = await p.locator('#aud .cl > button').count(); if (nq !== 16) err(nq + ' questions'); for (let i = 0; i < nq; i++) { await p.locator('#aud .cl > button').nth(i).click(); await controle('question ' + i); }
+    const nq = await p.locator('#aud .cl > button').count(); if (nq !== 18) err(nq + ' questions'); for (let i = 0; i < nq; i++) { await p.locator('#aud .cl > button').nth(i).click(); await controle('question ' + i); }
     await nav(3); await controle('lexique'); await nav(4); await controle('dossier vide'); await nav(0);
     // chaque activité, puis chaque règle, résultat et dossier de preuves, et la première preuve de chaque dossier
     for (let a = 0; a < 6; a++) {
