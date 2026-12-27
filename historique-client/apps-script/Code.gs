@@ -1,5 +1,5 @@
 /**
- * EJEM Historique client : clients et factures de l'ancien Dolibarr (juin 2012 à mars 2026), en lecture seule.
+ * Historique Dolibarr de 2012 à mars 2026 : clients et factures de l'ancien Dolibarr (juin 2012 à mars 2026), en lecture seule.
  * Propriétés du script :
  *   DOSSIER       dossier Drive privé : index.json, clients-00..11.json et les zips des factures PDF
  *   STOCK_SHEET   classeur d'EJEM Stock, onglet Magasiniers : empreintes des CIN et départs (jamais les CIN eux-mêmes)
@@ -11,7 +11,7 @@ var NB_FICHIERS = 12, MAX_RESULTATS = 15;
 var ESSAIS = 5, ESSAIS_TOUS = 25, BLOCAGE_S = 15 * 60, SESSION_S = 6 * 3600;
 
 function doGet() {
-  return HtmlService.createHtmlOutputFromFile('Index').setTitle('Historique client EJEM')
+  return HtmlService.createHtmlOutputFromFile('Index').setTitle('Historique Dolibarr de 2012 à mars 2026')
     .addMetaTag('viewport', 'width=device-width, initial-scale=1');
 }
 
