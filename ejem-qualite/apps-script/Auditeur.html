@@ -493,7 +493,6 @@ const DOCS = {
   "PRO-LOG-01": "Explique comment on contrôle une livraison avant de la ranger.",
   "PRO-LOG-02": "Explique comment on range, on nettoie et on éloigne les nuisibles.",
   "PRO-LOG-03": "Explique comment on retrouve d’où vient un produit et à qui il est parti.",
-  "PRO-LOG-04": "Explique comment on récupère un produit déjà livré s’il y a un danger.",
   "PCS-COM-01": "Résume l’activité Commercial sur une fiche : qui, quoi, avec quels objectifs.",
   "PCS-GRH-01": "Résume l’activité Ressources humaines sur une fiche : qui, quoi, avec quels objectifs.",
   "EN-RH-01": "Décrit le travail attendu des responsables Achats et Commercial.",
@@ -534,7 +533,7 @@ const LW = {
 const LU = {"att": ["article", "articles"], "emp": ["employé", "employés"], "fourn": ["fournisseur", "fournisseurs"], "actions": ["action", "actions"], "audits": ["audit", "audits"], "revue": ["réunion", "réunions"], "form": ["formation", "formations"], "obj": ["indicateur", "indicateurs"], "cmd": ["commande", "commandes"], "recep": ["fiche", "fiches"], "tick": ["réclamation", "réclamations"], "qa": ["alerte", "alertes"], "photos": ["photo", "photos"], "nuis": ["passage", "passages"], "anos": ["anomalie", "anomalies"], "err": ["cas", "cas"], "recl": ["réclamation", "réclamations"]};
 const ACT = [
   { id: 'ach', n: 'Acheter', o: 'Achats', x: 'Valider les fournisseurs, commander et vérifier ce qu’ils livrent.', d: ['PCS-ACH-01', 'PRO-ACH-02', 'PRO-ACH-01', 'FOR-ACH-01', 'FOR-ACH-07'], l: ['recep', 'fourn', 'att'] },
-  { id: 'log', n: 'Stocker et livrer', o: 'Logistique', x: 'Recevoir, ranger, garder propre, préparer et livrer.', d: ['PCS-LOG-01', 'PRO-LOG-01', 'PRO-LOG-02', 'PRO-LOG-03', 'PRO-LOG-04', 'FOR-LOG-02', 'FOR-LOG-13', 'FOR-LOG-14'], l: ['recep', 'photos', 'anos', 'nuis', 'err', 'recl'] },
+  { id: 'log', n: 'Stocker et livrer', o: 'Logistique', x: 'Recevoir, ranger, garder propre, préparer et livrer.', d: ['PCS-LOG-01', 'PRO-LOG-01', 'PRO-LOG-02', 'PRO-LOG-03', 'FOR-LOG-02', 'FOR-LOG-13', 'FOR-LOG-14'], l: ['recep', 'photos', 'anos', 'nuis', 'err', 'recl'] },
   { id: 'com', n: 'Servir les clients', o: 'Commercial', x: 'Tenir ce qui est promis et régler les réclamations.', d: ['PCS-COM-01'], l: ['cmd', 'tick'] },
   { id: 'rh', n: 'Former l’équipe', o: 'Ressources humaines', x: 'Savoir qui fait quoi, et former chacun à son poste.', d: ['PCS-GRH-01', 'EN-RH-01'], l: ['form', 'emp'] },
   { id: 'dir', n: 'Diriger et améliorer', o: 'Direction', x: 'Fixer les objectifs, contrôler, corriger.', d: ['PCS-DIR-01', 'PRO-MAN-01', 'PRO-MAN-02', 'PRO-MAN-03', 'PRO-MAN-04', 'PRO-MAN-05', 'FOR-MAN-01', 'FOR-MAN-02', 'EN-QUA-01', 'EN-QUA-02', 'EN-QUA-03', 'EN-QUA-04', 'EN-QUA-05', 'EN-QUA-06'], l: ['qa', 'actions', 'audits', 'revue'] },
@@ -677,14 +676,14 @@ const QUES = [
   ['7.5', 'Documents', 'Comment gérez-vous vos documents et leurs versions ?', ['PRO-MAN-01'], [], []],
   ['8.2', 'Exigences des clients', 'Comment tenez-vous ce que vous promettez au client ?', ['PCS-COM-01'], ['cmd', 'res'], ['cmd', 'tick']],
   ['8.4', 'Fournisseurs', 'Comment choisissez-vous et notez-vous vos fournisseurs ?', ['PRO-ACH-02', 'PRO-ACH-01', 'FOR-ACH-07', 'PCS-ACH-01'], ['classe', 'conf', 'ponct', 'attest'], ['fourn', 'recep', 'att']],
-  ['8.5', 'Stockage, hygiène et traçabilité', 'Comment protégez-vous et retrouvez-vous les produits ?', ['PRO-LOG-02', 'PRO-LOG-03', 'PRO-LOG-04'], ['bph', 'hyg', 'nuis', 'err', 'recl'], ['photos', 'anos', 'nuis']],
+  ['8.5', 'Stockage, hygiène et traçabilité', 'Comment protégez-vous et retrouvez-vous les produits ?', ['PRO-LOG-02', 'PRO-LOG-03', 'PRO-MAN-02'], ['bph', 'hyg', 'nuis', 'err', 'recl'], ['photos', 'anos', 'nuis']],
   ['8.6', 'Contrôle à la réception', 'Comment vérifiez-vous une livraison avant de la ranger ?', ['PRO-LOG-01'], ['lrec'], ['recep']],
   ['8.7', 'Produits non conformes', 'Où vont les produits non conformes ?', ['PRO-MAN-02', 'FOR-MAN-01'], ['err'], ['qa']],
   ['9.1', 'Mesure et satisfaction', 'Que mesurez-vous, et vos clients sont-ils satisfaits ?', ['EN-QUA-05', 'PCS-COM-01'], ['obj', 'sat', 'res'], ['obj', 'tick']],
   ['9.2', 'Audits internes', 'Qui vous audite, et quand ?', ['PRO-MAN-03'], ['aud'], ['audits']],
   ['9.3', 'Revue de direction', 'La direction fait-elle le point sur le système ?', ['PRO-MAN-04'], ['rev'], ['revue']],
   ['10.2', 'Actions correctives', 'Que faites-vous quand un problème arrive ?', ['PRO-MAN-02', 'FOR-MAN-01'], ['res', 'act'], ['qa', 'tick', 'actions']],
-  ['HACCP', 'Sécurité des emballages alimentaires', 'Quels sont les dangers, et comment les maîtrisez-vous ?', ['MAN-HACCP-01', 'PRO-LOG-02', 'PRO-LOG-04', 'FOR-MAN-02'], ['bph', 'hyg', 'nuis', 'attest', 'for'], ['photos', 'anos', 'nuis', 'att']]
+  ['HACCP', 'Sécurité des emballages alimentaires', 'Quels sont les dangers, et comment les maîtrisez-vous ?', ['MAN-HACCP-01', 'PRO-LOG-02', 'PRO-MAN-02', 'FOR-MAN-02'], ['bph', 'hyg', 'nuis', 'attest', 'for'], ['photos', 'anos', 'nuis', 'att']]
 ];
 /* ---------- Des données lues aux pages ---------- */
 /** Fichier joint : Drive (même compte que l'appli), fiche Odoo ou attestation d'un article. */
@@ -760,7 +759,7 @@ function reste() {
   if (ac.length && by(D.K, 'id', 'act').st === 'na') r['6.1'] = pl(ac.length, 'action est planifiée', 'actions sont planifiées') + '. La première date tombe le ' + dm(ac).date + '.';
   QUES.forEach((q) => { const n = q[3].filter((x) => (by(D.docs, 'c', x) || {}).neuf).length; if (n && !q[4].length && !q[5].length) r[q[0]] = pl(n, 'document attend', 'documents attendent') + ' l’accord de la direction.'; });
   if (fo) r['7.2'] = 'La formation hygiène et HACCP n’a pas encore eu lieu : elle est prévue avant le ' + fo.date + '.';
-  if (ra) r['8.5'] = 'Le premier exercice de rappel de produit est prévu avant le ' + ra.date + '.';
+  if (ra) r['8.5'] = 'Le test annuel de traçabilité est prévu au plus tard le ' + ra.date + '.';
   if (by(D.K, 'id', 'sat').st === 'na') r['9.1'] = 'La satisfaction des clients n’est pas encore mesurée : elle attend l’enquête annuelle.';
   if (au.length) r['9.2'] = pl(au.length, 'audit interne reste', 'audits internes restent') + ' à faire au plus tard le ' + au.sort((a, b) => b.j - a.j)[0].date + '.';
   if (rv) r['9.3'] = 'La revue de direction est prévue au plus tard le ' + rv.date + '.';
@@ -1025,7 +1024,7 @@ const CIRCUITS = {
     { t: "Ranger et garder propre", q: "Magasinier, cariste", x: "Rien au sol, cartons fermés, nettoyage et nuisibles suivis.", a: [["EJEM Stock", "Inventaires, photos du dépôt, passages des prestataires"], ["Odoo", "Quantités comptées, appliquées par le DO"]], d: ["PRO-LOG-02"], k: ["bph", "hyg", "nuis"], l: ["photos", "anos", "nuis"], o: "Rapports d’inventaire", p: "pour un écart de stock, deuxième comptage obligatoire." },
     { t: "Préparer", q: "Magasinier", x: "Prendre exactement l’article commandé.", a: [["Odoo", "Bon de préparation et bon de livraison"]], d: ["PRO-LOG-03"], k: ["err"], l: ["err"], o: "", p: "jamais de remplacement par un autre article." },
     { t: "Charger et livrer", q: "Magasinier, chauffeur", x: "Vérifier la propreté du camion, charger, faire signer le bon de livraison.", a: [["EJEM Stock", "Pointage BL : scan des cartons chargés"], ["Odoo", "Bon de livraison du client"]], d: ["PRO-LOG-03"], k: ["recl"], l: ["recl"], o: "Bons de livraison signés", p: "le contrôle ne se termine pas tant que le chargement n’est pas complet." },
-    { t: "Suivre et corriger", q: "Responsable Logistique et Stock", x: "Traiter les anomalies et regarder les résultats du mois.", a: [["EJEM Stock", "Le bouton « Alerte qualité » crée l’alerte"], ["Odoo", "Registre des alertes qualité"], ["EJEM Qualité", "Les résultats de la Logistique"]], d: ["PRO-MAN-02", "PRO-LOG-04", "FOR-MAN-01"], k: [], l: ["qa"], o: "", p: "pour un danger de santé, retrait ou rappel du produit." }
+    { t: "Suivre et corriger", q: "Responsable Logistique et Stock", x: "Traiter les anomalies et regarder les résultats du mois.", a: [["EJEM Stock", "Le bouton « Alerte qualité » crée l’alerte"], ["Odoo", "Registre des alertes qualité"], ["EJEM Qualité", "Les résultats de la Logistique"]], d: ["PRO-MAN-02", "FOR-MAN-01"], k: [], l: ["qa"], o: "", p: "pour un danger de santé, le produit est bloqué et les clients livrés sont prévenus." }
   ] },
   ach: { c: "PCS-ACH-01", v: [6], e: [
     { t: "Prévoir", q: "Direction, Responsable Achat", x: "Budget de l’année, puis besoins du mois selon les prévisions de ventes.", a: [], d: ["PCS-ACH-01"], k: [], l: [], o: "Planning des achats (FOR-ACH-09)", p: "" },
@@ -1038,7 +1037,7 @@ const CIRCUITS = {
     { t: "Proposer", q: "Commerciale", x: "Comprendre l’usage prévu, puis envoyer l’offre.", a: [["Odoo", "Demande du client et devis"]], d: ["PCS-COM-01"], k: [], l: [], o: "Devis et fiches techniques", p: "" },
     { t: "Confirmer", q: "Commerciale", x: "Vérifier stock, code produit et exigences, puis annoncer la date.", a: [["Odoo", "Commande confirmée, « Date planifiée » du bon de livraison"]], d: ["PCS-COM-01"], k: ["cmd"], l: ["cmd"], o: "", p: "un écart entre l’offre et la commande est réglé avant d’accepter." },
     { t: "Transmettre", q: "Commerciale", x: "Passer la commande validée à la Logistique.", a: [["Odoo", "N° d’attestation sanitaire sur la facture"]], d: ["PCS-LOG-01"], k: [], l: [], o: "Bons de commande, factures", p: "si la commande change, prévenir la Logistique et le client." },
-    { t: "Écouter et résoudre", q: "Commerciale", x: "Répondre aux réclamations et mesurer la satisfaction.", a: [["Odoo", "Ticket Assistance : réponse sous 24 h, solution sous 48 h"], ["EJEM Qualité", "Les résultats du Commercial"]], d: ["PRO-MAN-02", "PRO-LOG-04"], k: ["res", "sat"], l: ["tick"], o: "", p: "le bouton « Créer la NC » du ticket ouvre une alerte qualité." }
+    { t: "Écouter et résoudre", q: "Commerciale", x: "Répondre aux réclamations et mesurer la satisfaction.", a: [["Odoo", "Ticket Assistance : accusé de réception automatique, résolution en 30 jours au plus"], ["EJEM Qualité", "Les résultats du Commercial"]], d: ["PRO-MAN-02"], k: ["res", "sat"], l: ["tick"], o: "", p: "le bouton « Créer la NC » du ticket ouvre une alerte qualité." }
   ] },
   rh: { c: "PCS-GRH-01", v: [3], e: [
     { t: "Recruter", q: "Responsable du service, Direction", x: "Exprimer le besoin, puis choisir selon la fiche de poste.", a: [["Odoo", "Liste des employés actifs"]], d: ["EN-RH-01"], k: ["enc"], l: ["emp"], o: "Dossiers du personnel", p: "" },

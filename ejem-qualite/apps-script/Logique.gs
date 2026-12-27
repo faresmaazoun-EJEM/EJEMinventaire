@@ -31,7 +31,7 @@ var PROCESSUS = [
       { k: 'logNuisibles', court: 'Nuisibles', nom: 'Constats de nuisibles', cible: 0, max: true, u: '', src: 'EJEM Stock, passages du prestataire' },
       { k: 'logErreurs', court: 'Erreurs', nom: 'Erreurs de préparation et de livraison', cible: 0.5, max: true, src: 'Odoo, alertes qualité et tickets ÷ BL du dépôt' },
       { k: 'logReclamations', court: 'Réclam.', nom: 'Réclamations liées au stockage ou au transport', cible: 1, max: true, src: 'Odoo, alertes qualité et tickets ÷ BL du dépôt' }],
-    docs: ['PCS-LOG-01', 'PRO-LOG-01', 'PRO-LOG-02', 'PRO-LOG-03', 'PRO-LOG-04', 'FOR-LOG-02'],
+    docs: ['PCS-LOG-01', 'PRO-LOG-01', 'PRO-LOG-02', 'PRO-LOG-03', 'FOR-LOG-02'],
     enr: [['Fiches de réception', 'EJEM Stock', 'en service'], ['Inventaires', 'EJEM Stock', 'en service']] },
   { id: 'com', nom: 'Commercial', code: 'PCS-COM-01', pilote: 'Asma et Ibtissem',
     // Règles et cibles 2027 : Fares, 23/12/2026.
@@ -58,7 +58,7 @@ var ECHEANCES = [
   { k: 'diagramme', p: 'haccp', txt: 'Vérifier le diagramme sur place et valider les notes de l\'analyse des dangers', qui: 'Équipe HACCP', date: '2027-03-31' },
   { k: 'contrats', p: 'haccp', txt: 'Enregistrer dans EJEM Stock les contrats des prestataires nuisibles et extincteurs', qui: 'Riadh Sassi', date: '2027-03-31' },
   { k: 'pieges', p: 'haccp', txt: 'Obtenir du prestataire le plan numéroté des pièges et les fiches de sécurité', qui: 'Riadh Sassi', date: '2027-03-31' },
-  { k: 'rappel', p: 'haccp', txt: 'Faire le premier exercice de rappel de produit', qui: 'Fares Maazoun', date: '2027-03-31' },
+  { k: 'rappel', p: 'haccp', txt: 'Faire le test de traçabilité pendant l\'audit interne Logistique', qui: 'Fares Maazoun', date: '2027-06-30' },
   { k: 'formation', p: 'haccp', txt: 'Faire la formation annuelle hygiène et HACCP et garder la feuille de présence', qui: 'Houda Tezi', date: '2027-03-31' },
   { k: 'audit27log', p: 'dir', g: 'dirAudits', txt: 'Audit interne Logistique et HACCP', qui: 'Belkis Ibn Fraj', date: '2027-06-30' },
   { k: 'audit27rh', p: 'dir', g: 'dirAudits', txt: 'Audit interne Ressources humaines', qui: 'Belkis Ibn Fraj', date: '2027-06-30' },

@@ -73,7 +73,7 @@ test('rappels d\'échéances : un e-mail à J-60, J-30 et J-15, un seul par pali
     if (new Date(d).toISOString().slice(0, 10) === '2027-02-15') a.c.marquerEcheance('contrats', true);
     a.c.rappelsEcheances(); a.c.rappelsEcheances();
   }
-  assert.deepEqual(a.mails.map((m) => m.subject), ['J-60 : 5', 'J-30 : 4', 'J-15 : 4'].map((x) => 'EJEM Qualité – rappel ' + x + ' actions à faire'));
+  assert.deepEqual(a.mails.map((m) => m.subject), ['J-60 : 4', 'J-30 : 3', 'J-15 : 3'].map((x) => 'EJEM Qualité – rappel ' + x + ' actions à faire'));
   assert.ok(a.mails.every((m) => m.to === 'contact@ejem.tn'));
   assert.match(a.mails[0].htmlBody, /prestataires nuisibles/); assert.doesNotMatch(a.mails[1].htmlBody, /prestataires nuisibles/);
   assert.throws(() => a.c.marquerEcheance('inconnue', true), /introuvable/);
@@ -99,7 +99,7 @@ test('formations : « Faite », « Efficace ? », « Annuler », et KPI RH avec 
 
 test('Direction : actions du classeur, présents, rappel unique, EJEM Stock injoignable', () => {
   let panne = false;
-  const a = appli('2027-03-10T07:30:00Z', () => panne ? { ok: false, erreur: 'panne' } : { ok: true, achats: { conformite: { v: 90, n: 9, t: 10 } } }, [['rappel', 'Exercice', 'DO', '2027-03-31'], ['a2', 'Autre', 'Achats', new Date('2027-06-30T10:00:00Z')]]);
+  const a = appli('2027-03-10T07:30:00Z', () => panne ? { ok: false, erreur: 'panne' } : { ok: true, achats: { conformite: { v: 90, n: 9, t: 10 } } }, [['pieges', 'Plan des pièges', 'DO', '2027-03-31'], ['a2', 'Autre', 'Achats', new Date('2027-06-30T10:00:00Z')]]);
   const v = () => [...a.c.kpis_(true).liste.filter((k) => k.p === 'dir').map((k) => k.v)];
   assert.deepEqual(v(), [100, null, null, null, null]);
   a.c.marquerEcheance('a2', true); a.c.marquerEcheance('formation', true);
@@ -108,7 +108,7 @@ test('Direction : actions du classeur, présents, rappel unique, EJEM Stock injo
   panne = true; assert.equal(v()[0], null); panne = false;
   a.c.noterPresents('formation', ''); assert.equal(v()[4], null); a.c.noterPresents('formation', '6');
   a.c.marquerEcheance('formation', false); a.c.marquerEcheance('formation', true); assert.equal(v()[4], null, '« Annuler » efface aussi les présents');
-  a.c.rappelsEcheances(); assert.match(a.mails[0].subject, /: 4 actions/); assert.match(a.mails[0].htmlBody, /exercice de rappel/);
+  a.c.rappelsEcheances(); assert.match(a.mails[0].subject, /: 3 actions/); assert.match(a.mails[0].htmlBody, /plan numéroté des pièges/);
 });
 
 test('onglet Actions absent : l\'appli marche, plan vide', () => {
