@@ -495,7 +495,8 @@ const DOCS = {
   "PRO-LOG-03": "Explique comment on retrouve d’où vient un produit et à qui il est parti.",
   "PCS-COM-01": "Résume l’activité Commercial sur une fiche : qui, quoi, avec quels objectifs.",
   "PCS-GRH-01": "Résume l’activité Ressources humaines sur une fiche : qui, quoi, avec quels objectifs.",
-  "EN-RH-01": "Décrit le travail attendu des responsables Achats et Commercial.",
+  "EN-RH-02": "Rassemble les règles du dépôt, la sécurité et le règlement intérieur. Toute l’équipe le signe chaque année.",
+  "EN-RH-01": "Décrit en une page chacun des cinq postes qui touchent la qualité.",
   "PCS-DIR-01": "Résume le travail de la direction sur une fiche : qui, quoi, avec quels objectifs.",
   "PRO-MAN-01": "Explique comment un document est écrit, approuvé, changé et gardé.",
   "PRO-MAN-02": "Explique quoi faire quand un produit a un défaut ou qu’un client se plaint.",
@@ -535,7 +536,7 @@ const ACT = [
   { id: 'ach', n: 'Acheter', o: 'Achats', x: 'Valider les fournisseurs, commander et vérifier ce qu’ils livrent.', d: ['PCS-ACH-01', 'PRO-ACH-02', 'PRO-ACH-01', 'FOR-ACH-01', 'FOR-ACH-07'], l: ['recep', 'fourn', 'att'] },
   { id: 'log', n: 'Stocker et livrer', o: 'Logistique', x: 'Recevoir, ranger, garder propre, préparer et livrer.', d: ['PCS-LOG-01', 'PRO-LOG-01', 'PRO-LOG-02', 'PRO-LOG-03', 'FOR-LOG-02', 'FOR-LOG-13', 'FOR-LOG-14'], l: ['recep', 'photos', 'anos', 'nuis', 'err', 'recl'] },
   { id: 'com', n: 'Servir les clients', o: 'Commercial', x: 'Tenir ce qui est promis et régler les réclamations.', d: ['PCS-COM-01'], l: ['cmd', 'tick'] },
-  { id: 'rh', n: 'Former l’équipe', o: 'Ressources humaines', x: 'Savoir qui fait quoi, et former chacun à son poste.', d: ['PCS-GRH-01', 'EN-RH-01'], l: ['form', 'emp'] },
+  { id: 'rh', n: 'Former l’équipe', o: 'Ressources humaines', x: 'Savoir qui fait quoi, et former chacun à son poste.', d: ['PCS-GRH-01', 'EN-RH-01', 'EN-RH-02'], l: ['form', 'emp'] },
   { id: 'dir', n: 'Diriger et améliorer', o: 'Direction', x: 'Fixer les objectifs, contrôler, corriger.', d: ['PCS-DIR-01', 'PRO-MAN-01', 'PRO-MAN-02', 'PRO-MAN-03', 'PRO-MAN-04', 'PRO-MAN-05', 'FOR-MAN-01', 'FOR-MAN-02', 'EN-QUA-01', 'EN-QUA-02', 'EN-QUA-03', 'EN-QUA-04', 'EN-QUA-05', 'EN-QUA-06'], l: ['qa', 'actions', 'audits', 'revue'] },
   { id: 'base', n: 'Textes de base', o: '', x: 'Les deux manuels qui valent pour toute l’entreprise.', d: ['MAN-01', 'MAN-HACCP-01'], l: [] }
 ];
@@ -668,7 +669,7 @@ const REGLE = {
 const QUES = [
   ['4', 'Contexte et processus', 'Quel est votre métier, votre périmètre, et comment travaillez-vous ?', ['MAN-01', 'PCS-ACH-01', 'PCS-LOG-01', 'PCS-COM-01', 'PCS-GRH-01', 'PCS-DIR-01'], [], []],
   ['4.1', 'Enjeux et parties intéressées', 'Qu’est-ce qui peut aider ou gêner l’entreprise, et qui attend quoi de vous ?', ['EN-QUA-01', 'EN-QUA-02'], [], []],
-  ['5.3', 'Rôles et responsabilités', 'Qui est responsable de quoi ?', ['MAN-01', 'EN-RH-01'], ['enc'], ['emp']],
+  ['5.3', 'Rôles et responsabilités', 'Qui est responsable de quoi ?', ['MAN-01', 'EN-RH-01', 'EN-RH-02'], ['enc'], ['emp']],
   ['6.1', 'Risques et opportunités', 'Quels risques et quelles opportunités avez-vous trouvés, et que faites-vous ?', ['EN-QUA-03', 'EN-QUA-04'], ['act'], ['actions']],
   ['6.2', 'Objectifs qualité', 'Quels sont vos objectifs, et où en êtes-vous ?', ['EN-QUA-05'], ['obj'], ['obj']],
   ['7.1', 'Connaissances', 'Que se passe-t-il si une personne clé est absente ?', ['EN-QUA-06'], [], []],
@@ -1019,7 +1020,7 @@ class Vue {
 /* ---------- Le circuit de chaque activité ---------- */
 /* c : fiche résumée ; v : versions de cette fiche qui décrivent ces étapes. Une étape : t titre, q qui, x action, a applis (celles que citent les documents ISO), d règles, k résultats, l preuves, o autre preuve gardée, p si problème. */
 const CIRCUITS = {
-  log: { c: "PCS-LOG-01", v: [5, 6], e: [
+  log: { c: "PCS-LOG-01", v: [7], e: [
     { t: "Recevoir", q: "Magasinier", x: "Contrôler le camion, les cartons, les étiquettes et les quantités.", a: [["EJEM Stock", "Fiche de réception : photos, contrôles et score"], ["Odoo", "L’achat ou le DO valide la réception"]], d: ["PRO-LOG-01"], k: ["lrec"], l: ["recep"], o: "", p: "corriger sur place. Sinon, quarantaine, appel à l’achat, puis bouton « Alerte qualité »." },
     { t: "Ranger et garder propre", q: "Magasinier, cariste", x: "Rien au sol, cartons fermés, nettoyage et nuisibles suivis.", a: [["EJEM Stock", "Inventaires, photos du dépôt, passages des prestataires"], ["Odoo", "Quantités comptées, appliquées par le DO"]], d: ["PRO-LOG-02"], k: ["bph", "hyg", "nuis"], l: ["photos", "anos", "nuis"], o: "Rapports d’inventaire", p: "pour un écart de stock, deuxième comptage obligatoire." },
     { t: "Préparer", q: "Magasinier", x: "Prendre exactement l’article commandé.", a: [["Odoo", "Bon de préparation et bon de livraison"]], d: ["PRO-LOG-03"], k: ["err"], l: ["err"], o: "", p: "jamais de remplacement par un autre article." },
@@ -1033,18 +1034,18 @@ const CIRCUITS = {
     { t: "Commander et recevoir", q: "Responsable Achat, accord du DO à l’import", x: "Commander chez un fournisseur validé, au meilleur prix rendu au dépôt, puis lire la fiche du dépôt.", a: [["Odoo", "Commande, accord du DO à l’import et date prévue"], ["EJEM Stock", "Fiche de réception du dépôt, reçue par mail"]], d: ["PRO-LOG-01"], k: ["conf", "ponct"], l: ["recep"], o: "Commandes dans Odoo", p: "l’acheteuse évalue le défaut et décide." },
     { t: "Évaluer", q: "Responsable Achat, DO", x: "Noter chaque fournisseur sur 100 et le classer A, B ou C.", a: [["EJEM Stock", "Calcule la note et le bilan PDF"], ["Odoo", "Délais réels et alertes qualité"], ["EJEM Qualité", "Les résultats des Achats"]], d: ["PRO-ACH-01"], k: ["classe"], l: ["fourn"], o: "", p: "pour un fournisseur classé C, demande d’amélioration écrite." }
   ] },
-  com: { c: "PCS-COM-01", v: [4], e: [
-    { t: "Proposer", q: "Commerciale", x: "Comprendre l’usage prévu, puis envoyer l’offre.", a: [["Odoo", "Demande du client et devis"]], d: ["PCS-COM-01"], k: [], l: [], o: "Devis et fiches techniques", p: "" },
-    { t: "Confirmer", q: "Commerciale", x: "Vérifier stock, code produit et exigences, puis annoncer la date.", a: [["Odoo", "Commande confirmée, « Date planifiée » du bon de livraison"]], d: ["PCS-COM-01"], k: ["cmd"], l: ["cmd"], o: "", p: "un écart entre l’offre et la commande est réglé avant d’accepter." },
-    { t: "Transmettre", q: "Commerciale", x: "Passer la commande validée à la Logistique.", a: [["Odoo", "N° d’attestation sanitaire sur la facture"]], d: ["PCS-LOG-01"], k: [], l: [], o: "Bons de commande, factures", p: "si la commande change, prévenir la Logistique et le client." },
+  com: { c: "PCS-COM-01", v: [6], e: [
+    { t: "Proposer", q: "Commerciale", x: "Comprendre l’usage prévu et vérifier le stock, puis envoyer le devis.", a: [["Odoo", "Devis avec photo, colisage, prix et n° d’attestation"]], d: ["PCS-COM-01"], k: [], l: [], o: "Devis et fiches techniques", p: "si le stock manque, on ne fait pas de devis." },
+    { t: "Confirmer", q: "Commerciale", x: "Obtenir la confirmation écrite du client, revoir la commande, puis annoncer la date.", a: [["Odoo", "Commande confirmée, « Date planifiée » du bon de livraison"]], d: ["PCS-COM-01"], k: ["cmd"], l: ["cmd"], o: "Confirmation du client par mail ou WhatsApp", p: "un écart entre le devis et la commande est réglé avant d’accepter." },
+    { t: "Transmettre", q: "Commerciale", x: "Passer la commande confirmée à la Logistique.", a: [["Odoo", "N° d’attestation sanitaire sur le devis et la facture"]], d: ["PCS-LOG-01"], k: [], l: [], o: "Bons de commande, factures", p: "si la commande change, prévenir la Logistique et le client." },
     { t: "Écouter et résoudre", q: "Commerciale", x: "Répondre aux réclamations et mesurer la satisfaction.", a: [["Odoo", "Ticket Assistance : accusé de réception automatique, résolution en 30 jours au plus"], ["EJEM Qualité", "Les résultats du Commercial"]], d: ["PRO-MAN-02"], k: ["res", "sat"], l: ["tick"], o: "", p: "le bouton « Créer la NC » du ticket ouvre une alerte qualité." }
   ] },
-  rh: { c: "PCS-GRH-01", v: [3], e: [
+  rh: { c: "PCS-GRH-01", v: [4], e: [
     { t: "Recruter", q: "Responsable du service, Direction", x: "Exprimer le besoin, puis choisir selon la fiche de poste.", a: [["Odoo", "Liste des employés actifs"]], d: ["EN-RH-01"], k: ["enc"], l: ["emp"], o: "Dossiers du personnel", p: "" },
-    { t: "Accueillir", q: "Responsables RH", x: "Expliquer l’hygiène et la sécurité, visite médicale, tenue propre.", a: [], d: ["PCS-GRH-01"], k: [], l: [], o: "Fiches d’accueil signées", p: "une personne malade ou blessée est écartée des zones de stockage." },
+    { t: "Accueillir", q: "Responsables RH", x: "Lire et signer le livret d’accueil, puis donner les chaussures de sécurité.", a: [], d: ["EN-RH-02", "PCS-GRH-01"], k: [], l: [], o: "Livrets signés chaque année", p: "si une règle change, le livret est mis à jour et signé de nouveau." },
     { t: "Former", q: "Responsables RH", x: "Faire le plan de l’année et vérifier au poste que c’est acquis.", a: [["EJEM Qualité", "Plan, formations faites, efficacité"]], d: ["PCS-GRH-01"], k: ["plan", "eff"], l: ["form"], o: "", p: "" }
   ] },
-  dir: { c: "PCS-DIR-01", v: [4], e: [
+  dir: { c: "PCS-DIR-01", v: [5], e: [
     { t: "Fixer le cap", q: "Direction", x: "Revoir le contexte et la politique qualité chaque année.", a: [["EJEM Qualité", "Le Gérant approuve et signe les documents"], ["Odoo", "L’équipe lit les documents en vigueur"]], d: ["EN-QUA-01", "EN-QUA-02", "MAN-01", "PRO-MAN-01", "PRO-MAN-05", "FOR-MAN-02"], k: [], l: [], o: "Politique qualité signée", p: "" },
     { t: "Fixer les objectifs", q: "Direction, pilotes", x: "Un objectif chiffré par processus, et la liste des risques et des opportunités.", a: [["EJEM Qualité", "Chaque objectif et son résultat"]], d: ["EN-QUA-05", "EN-QUA-03", "EN-QUA-04"], k: ["obj"], l: [], o: "Registres des risques et des opportunités", p: "" },
     { t: "Donner les moyens", q: "Direction", x: "Nommer l’équipe HACCP et vérifier les compétences.", a: [["EJEM Qualité", "Qui a été formé, et quand"]], d: ["PCS-DIR-01", "EN-QUA-06"], k: ["for"], l: ["form"], o: "", p: "" },
