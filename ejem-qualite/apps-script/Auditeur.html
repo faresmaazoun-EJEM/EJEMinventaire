@@ -323,7 +323,7 @@ button.gr:hover{background:#f3edf1}button.gr:hover .n{text-decoration:underline;
     </sc-for></div>
    </div>
   </section>
-  <div class="apr"><button class="bx" onClick="{{ goGraph }}" style="grid-column:1/-1"><b>Où en est EJEM ?</b><span>Ouvrez les résultats en graphiques : {{ bil.ok }} objectifs atteints, {{ bil.ko }} à améliorer, {{ bil.na }} à mesurer.</span></button><button class="bx" onClick="{{ goQues }}"><b>Vous préparez un audit ?</b><span>Ouvrez les 16 questions de l’auditeur, avec les réponses.</span></button><button class="bx" onClick="{{ goLex }}"><b>Un mot ou un code vous bloque ?</b><span>Ouvrez le lexique : chaque mot, chaque code, en une phrase.</span></button></div>
+  <div class="apr"><button class="bx" onClick="{{ goGraph }}" style="grid-column:1/-1"><b>Où en est EJEM ?</b><span>Ouvrez les résultats en graphiques : {{ bil.ok }} objectifs atteints, {{ bil.ko }} à améliorer, {{ bil.na }} à mesurer.</span></button><button class="bx" onClick="{{ goQues }}"><b>Vous préparez un audit ?</b><span>Ouvrez les 18 questions de l’auditeur, avec les réponses.</span></button><button class="bx" onClick="{{ goLex }}"><b>Un mot ou un code vous bloque ?</b><span>Ouvrez le lexique : chaque mot, chaque code, en une phrase.</span></button></div>
   <div class="act1"><p class="not" style="margin-top:0">{{ etP }}</p><button class="rt" onClick="{{ recalc }}">Recalculer maintenant</button></div>
   </sc-if>
  </sc-if>
@@ -502,8 +502,12 @@ const DOCS = {
   "PRO-MAN-05": "Explique comment on suit les changements de la loi et des normes.",
   "FOR-MAN-01": "Le modèle de fiche qui raconte un problème, sa cause et sa solution.",
   "FOR-MAN-02": "La liste des lois et des normes que l’entreprise doit respecter.",
+  "EN-QUA-01": "Les forces, les faiblesses, les chances et les menaces de l’entreprise, sur une page.",
+  "EN-QUA-02": "Qui compte pour l’entreprise, ce que chacun attend, et comment on y répond.",
   "EN-QUA-03": "La liste des risques trouvés et ce que l’on fait pour chacun.",
-  "EN-QUA-05": "La liste des indicateurs : comment chacun se calcule, et son objectif."
+  "EN-QUA-04": "Les occasions de progresser, avec une action et une date pour chacune.",
+  "EN-QUA-05": "La liste des indicateurs : comment chacun se calcule, et son objectif.",
+  "EN-QUA-06": "Le savoir à garder : qui le possède, qui le remplace, et où c’est écrit."
 };
 const LW = {
   "recep": "Une fiche remplie au quai à chaque livraison contrôlée.",
@@ -530,10 +534,10 @@ const ACT = [
   { id: 'log', n: 'Stocker et livrer', o: 'Logistique', x: 'Recevoir, ranger, garder propre, préparer et livrer.', d: ['PCS-LOG-01', 'PRO-LOG-01', 'PRO-LOG-02', 'PRO-LOG-03', 'PRO-LOG-04', 'FOR-LOG-02', 'FOR-LOG-13', 'FOR-LOG-14'], l: ['recep', 'photos', 'anos', 'nuis', 'err', 'recl'] },
   { id: 'com', n: 'Servir les clients', o: 'Commercial', x: 'Tenir ce qui est promis et régler les réclamations.', d: ['PCS-COM-01'], l: ['cmd', 'tick'] },
   { id: 'rh', n: 'Former l’équipe', o: 'Ressources humaines', x: 'Savoir qui fait quoi, et former chacun à son poste.', d: ['PCS-GRH-01', 'EN-RH-01'], l: ['form', 'emp'] },
-  { id: 'dir', n: 'Diriger et améliorer', o: 'Direction', x: 'Fixer les objectifs, contrôler, corriger.', d: ['PCS-DIR-01', 'PRO-MAN-01', 'PRO-MAN-02', 'PRO-MAN-03', 'PRO-MAN-04', 'PRO-MAN-05', 'FOR-MAN-01', 'FOR-MAN-02', 'EN-QUA-03', 'EN-QUA-05', 'EN-QUA-06'], l: ['qa', 'actions', 'audits', 'revue'] },
+  { id: 'dir', n: 'Diriger et améliorer', o: 'Direction', x: 'Fixer les objectifs, contrôler, corriger.', d: ['PCS-DIR-01', 'PRO-MAN-01', 'PRO-MAN-02', 'PRO-MAN-03', 'PRO-MAN-04', 'PRO-MAN-05', 'FOR-MAN-01', 'FOR-MAN-02', 'EN-QUA-01', 'EN-QUA-02', 'EN-QUA-03', 'EN-QUA-04', 'EN-QUA-05', 'EN-QUA-06'], l: ['qa', 'actions', 'audits', 'revue'] },
   { id: 'base', n: 'Textes de base', o: '', x: 'Les deux manuels qui valent pour toute l’entreprise.', d: ['MAN-01', 'MAN-HACCP-01'], l: [] }
 ];
-const ABS = { 'FOR-LOG-02': ['Fiche de réception', 'Le modèle vit dans EJEM Stock ; le PDF du modèle reste à déposer.'], 'FOR-LOG-13': ['Formulaire HACCP du dépôt', 'Pas encore déposé.'], 'FOR-LOG-14': ['Formulaire HACCP du dépôt', 'Pas encore déposé.'], 'EN-QUA-06': ['Enregistrement de la Direction', 'Pas encore déposé.'] };
+const ABS = { 'FOR-LOG-02': ['Fiche de réception', 'Le modèle vit dans EJEM Stock ; le PDF du modèle reste à déposer.'], 'FOR-LOG-13': ['Formulaire HACCP du dépôt', 'Pas encore déposé.'], 'FOR-LOG-14': ['Formulaire HACCP du dépôt', 'Pas encore déposé.'] };
 /** Un indicateur : k = sa clé dans etat() ; li, lt = listes derrière ses deux nombres ; ph = la phrase, faite avec les vrais nombres. */
 const KPI = [
   { id: 'conf', k: 'conformite', p: 'ach', li: 'recep', nl: ['fiche conforme', 'fiches conformes'], tl: ['fiche remplie', 'fiches remplies'], ph: (k) => pl(k.n, 'fiche', 'fiches') + ' de réception sur ' + nf(k.t) + (k.n > 1 ? ' ont' : ' a') + ' un score de 70 % ou plus.', b: (x, t) => 'il faut ' + pl(x, 'fiche conforme', 'fiches conformes') + ' de plus.',
@@ -661,9 +665,11 @@ const REGLE = {
 /** Questions de l'auditeur : [chapitre, thème, question, règles, résultats, preuves]. Ce qui reste à faire est calculé dans reste(). */
 const QUES = [
   ['4', 'Contexte et processus', 'Quel est votre métier, votre périmètre, et comment travaillez-vous ?', ['MAN-01', 'PCS-ACH-01', 'PCS-LOG-01', 'PCS-COM-01', 'PCS-GRH-01', 'PCS-DIR-01'], [], []],
+  ['4.1', 'Enjeux et parties intéressées', 'Qu’est-ce qui peut aider ou gêner l’entreprise, et qui attend quoi de vous ?', ['EN-QUA-01', 'EN-QUA-02'], [], []],
   ['5.3', 'Rôles et responsabilités', 'Qui est responsable de quoi ?', ['MAN-01', 'EN-RH-01'], ['enc'], ['emp']],
-  ['6.1', 'Risques et opportunités', 'Quels risques avez-vous trouvés, et que faites-vous ?', ['EN-QUA-03'], ['act'], ['actions']],
+  ['6.1', 'Risques et opportunités', 'Quels risques et quelles opportunités avez-vous trouvés, et que faites-vous ?', ['EN-QUA-03', 'EN-QUA-04'], ['act'], ['actions']],
   ['6.2', 'Objectifs qualité', 'Quels sont vos objectifs, et où en êtes-vous ?', ['EN-QUA-05'], ['obj'], ['obj']],
+  ['7.1', 'Connaissances', 'Que se passe-t-il si une personne clé est absente ?', ['EN-QUA-06'], [], []],
   ['7.2', 'Compétences', 'Comment savez-vous que vos équipes sont formées ?', ['PCS-GRH-01', 'EN-RH-01'], ['plan', 'eff', 'for'], ['form']],
   ['7.5', 'Documents', 'Comment gérez-vous vos documents et leurs versions ?', ['PRO-MAN-01'], [], []],
   ['8.2', 'Exigences des clients', 'Comment tenez-vous ce que vous promettez au client ?', ['PCS-COM-01'], ['cmd', 'res'], ['cmd', 'tick']],
@@ -749,6 +755,7 @@ function reste() {
   const E = P.echeances, f = (g) => E.filter((e) => g(e) && !e.fait), un = {}, dm = (l) => l.slice().sort((a, b) => a.j - b.j)[0], r = {};
   const ac = f((e) => e.g === 'dirActions'), au = f((e) => e.g === 'dirAudits'), rv = dm(f((e) => e.g === 'dirRevue')), fo = dm(f((e) => e.k === 'formation')), ra = dm(f((e) => e.k === 'rappel'));
   if (ac.length && by(D.K, 'id', 'act').st === 'na') r['6.1'] = pl(ac.length, 'action est planifiée', 'actions sont planifiées') + '. La première date tombe le ' + dm(ac).date + '.';
+  QUES.forEach((q) => { const n = q[3].filter((x) => (by(D.docs, 'c', x) || {}).neuf).length; if (n && !q[4].length && !q[5].length) r[q[0]] = pl(n, 'document attend', 'documents attendent') + ' l’accord de la direction.'; });
   if (fo) r['7.2'] = 'La formation hygiène et HACCP n’a pas encore eu lieu : elle est prévue avant le ' + fo.date + '.';
   if (ra) r['8.5'] = 'Le premier exercice de rappel de produit est prévu avant le ' + ra.date + '.';
   if (by(D.K, 'id', 'sat').st === 'na') r['9.1'] = 'La satisfaction des clients n’est pas encore mesurée : elle attend l’enquête annuelle.';
@@ -1036,9 +1043,9 @@ const CIRCUITS = {
     { t: "Former", q: "Responsables RH", x: "Faire le plan de l’année et vérifier au poste que c’est acquis.", a: [["EJEM Qualité", "Plan, formations faites, efficacité"]], d: ["PCS-GRH-01"], k: ["plan", "eff"], l: ["form"], o: "", p: "" }
   ] },
   dir: { c: "PCS-DIR-01", v: [4], e: [
-    { t: "Fixer le cap", q: "Direction", x: "Revoir le contexte et la politique qualité chaque année.", a: [["EJEM Qualité", "Le Gérant approuve et signe les documents"], ["Odoo", "L’équipe lit les documents en vigueur"]], d: ["MAN-01", "PRO-MAN-01", "PRO-MAN-05", "FOR-MAN-02"], k: [], l: [], o: "Politique qualité signée", p: "" },
-    { t: "Fixer les objectifs", q: "Direction, pilotes", x: "Un objectif chiffré par processus, et la liste des risques.", a: [["EJEM Qualité", "Chaque objectif et son résultat"]], d: ["EN-QUA-05", "EN-QUA-03"], k: ["obj"], l: [], o: "Registre des risques", p: "" },
-    { t: "Donner les moyens", q: "Direction", x: "Nommer l’équipe HACCP et vérifier les compétences.", a: [["EJEM Qualité", "Qui a été formé, et quand"]], d: ["PCS-DIR-01"], k: ["for"], l: ["form"], o: "", p: "" },
+    { t: "Fixer le cap", q: "Direction", x: "Revoir le contexte et la politique qualité chaque année.", a: [["EJEM Qualité", "Le Gérant approuve et signe les documents"], ["Odoo", "L’équipe lit les documents en vigueur"]], d: ["EN-QUA-01", "EN-QUA-02", "MAN-01", "PRO-MAN-01", "PRO-MAN-05", "FOR-MAN-02"], k: [], l: [], o: "Politique qualité signée", p: "" },
+    { t: "Fixer les objectifs", q: "Direction, pilotes", x: "Un objectif chiffré par processus, et la liste des risques et des opportunités.", a: [["EJEM Qualité", "Chaque objectif et son résultat"]], d: ["EN-QUA-05", "EN-QUA-03", "EN-QUA-04"], k: ["obj"], l: [], o: "Registres des risques et des opportunités", p: "" },
+    { t: "Donner les moyens", q: "Direction", x: "Nommer l’équipe HACCP et vérifier les compétences.", a: [["EJEM Qualité", "Qui a été formé, et quand"]], d: ["PCS-DIR-01", "EN-QUA-06"], k: ["for"], l: ["form"], o: "", p: "" },
     { t: "Contrôler", q: "DO et Qualité, auditeurs", x: "Audits internes, puis au moins une revue de direction par an.", a: [["EJEM Qualité", "Dates des audits et de la revue"], ["EJEM Stock", "Contrôles d’hygiène à examiner"], ["Odoo", "Réclamations et alertes à examiner"]], d: ["PRO-MAN-03", "PRO-MAN-04"], k: ["aud", "rev"], l: ["audits", "revue"], o: "", p: "un écart trouvé en audit donne une action corrective." },
     { t: "Améliorer", q: "Direction", x: "Décider les actions importantes et vérifier leur effet.", a: [["EJEM Qualité", "Actions faites et en retard"], ["Odoo", "Alertes et actions correctives"]], d: ["PRO-MAN-02", "FOR-MAN-01"], k: ["act"], l: ["actions", "qa"], o: "", p: "" }
   ] }

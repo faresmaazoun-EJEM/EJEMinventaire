@@ -11,7 +11,7 @@ var PROCESSUS = [
       { k: 'dirActions', court: 'Actions', nom: 'Plan d\'actions tenu', cible: 85, src: 'EJEM Qualité, onglet Plan d\'actions' },
       { k: 'dirAudits', court: 'Audits', nom: 'Audits internes faits', cible: 100, src: 'EJEM Qualité, onglet Échéances' },
       { k: 'dirFormes', court: 'Formés', nom: 'Personnel formé à l\'hygiène et au HACCP', cible: 100, src: 'EJEM Qualité, menu Ressources humaines, onglet Formations' }],
-    docs: ['MAN-01', 'PCS-DIR-01', 'PRO-MAN-01', 'PRO-MAN-02', 'PRO-MAN-03', 'PRO-MAN-04', 'PRO-MAN-05', 'FOR-MAN-02', 'EN-QUA-03', 'EN-QUA-05', 'EN-QUA-06'],
+    docs: ['MAN-01', 'PCS-DIR-01', 'PRO-MAN-01', 'PRO-MAN-02', 'PRO-MAN-03', 'PRO-MAN-04', 'PRO-MAN-05', 'FOR-MAN-02', 'EN-QUA-01', 'EN-QUA-02', 'EN-QUA-03', 'EN-QUA-04', 'EN-QUA-05', 'EN-QUA-06'],
     enr: [['Plan d\'actions du registre des risques', 'EJEM Qualité, onglet Plan d\'actions', 'en service'], ['Revue de direction', 'Compte rendu annuel', 'à faire'], ['Audit interne', 'Rapport', 'à faire']] },
   { id: 'ach', nom: 'Achats', code: 'PCS-ACH-01', pilote: 'Mariem et Houda',
     kpi: [
