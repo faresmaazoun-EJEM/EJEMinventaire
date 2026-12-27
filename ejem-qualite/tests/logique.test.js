@@ -40,7 +40,7 @@ test('structure : 5 processus, 2 rubriques transverses, 4 KPI Achats avec les ci
   assert.deepEqual(L.PROCESSUS.filter((p) => !p.transverse).map((p) => p.nom), ['Direction', 'Achats', 'Logistique', 'Commercial', 'Ressources humaines']);
   assert.deepEqual(L.PROCESSUS.filter((p) => p.transverse).map((p) => p.nom), ['HACCP', 'Non-conformités']);
   const a = L.PROCESSUS.find((p) => p.id === 'ach');
-  assert.deepEqual(a.kpi.map((k) => [k.k, k.cible]), [['classesA', 51], ['conformite', 75], ['ponctualite', 75], ['attestations', 95]]);
+  assert.deepEqual(a.kpi.map((k) => [k.k, k.cible]), [['classesA', 51], ['conformite', 90], ['ponctualite', 75], ['attestations', 95]]);
 });
 
 test('échéances : compteur, paliers J-60, J-30, J-15, cloche', () => {

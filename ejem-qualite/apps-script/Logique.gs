@@ -16,16 +16,16 @@ var PROCESSUS = [
   { id: 'ach', nom: 'Achats', code: 'PCS-ACH-01', pilote: 'Mariem et Houda',
     kpi: [
       { k: 'classesA', court: 'Fournisseurs A', nom: 'Réceptions de fournisseurs classés A', cible: 51, src: 'EJEM Stock, Évaluation des fournisseurs' },
-      { k: 'conformite', court: 'Conformité', nom: 'Conformité des achats à la réception', cible: 75, src: 'EJEM Stock, fiches de réception FOR-LOG-02' },
+      { k: 'conformite', court: 'Conformité', nom: 'Conformité des achats à la réception', cible: 90, src: 'EJEM Stock, fiches de réception FOR-LOG-02' },
       { k: 'ponctualite', court: 'À l\'heure', nom: 'Livraisons fournisseurs à l\'heure', cible: 75, src: 'Odoo, commandes d\'achat de l\'année' },
       { k: 'attestations', court: 'Attestations', nom: 'Articles alimentaires en stock avec attestation sanitaire', cible: 95, src: 'Odoo, fiches articles' }],
-    docs: ['PCS-ACH-01', 'PRO-ACH-01'],
+    docs: ['PCS-ACH-01', 'PRO-ACH-02', 'PRO-ACH-01', 'FOR-ACH-01', 'FOR-ACH-07'],
     enr: [['Évaluation annuelle des fournisseurs', 'EJEM Stock, admin', 'en service'], ['Bilans annuels envoyés aux fournisseurs', 'PDF par fournisseur', 'janvier 2027'],
       ['Attestations sanitaires par article', 'Odoo, fiche article', 'en service']] },
   { id: 'log', nom: 'Logistique', code: 'PCS-LOG-01', pilote: 'Riadh Sassi',
     // max : la valeur doit rester sous la cible ; u : unité (« % » par défaut). Cibles 2027 : Fares, 23/12/2026.
     kpi: [
-      { k: 'logReceptions', court: 'Réceptions', nom: 'Réceptions conformes', cible: 75, src: 'EJEM Stock, fiches de réception FOR-LOG-02' },
+      { k: 'logReceptions', court: 'Réceptions', nom: 'Réceptions conformes', cible: 90, src: 'EJEM Stock, fiches de réception FOR-LOG-02' },
       { k: 'logBph', court: 'Contrôles', nom: 'Contrôles d\'hygiène faits dans le mois', cible: 80, src: 'EJEM Stock, photos HACCP' },
       { k: 'logHygiene', court: 'Hygiène', nom: 'Conformité hygiène du dépôt', cible: 70, src: 'EJEM Stock, photos HACCP sans anomalie' },
       { k: 'logNuisibles', court: 'Nuisibles', nom: 'Constats de nuisibles', cible: 0, max: true, u: '', src: 'EJEM Stock, passages du prestataire' },
