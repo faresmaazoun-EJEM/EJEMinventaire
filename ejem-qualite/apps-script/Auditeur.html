@@ -271,6 +271,27 @@ button.gr:hover{background:#f3edf1}button.gr:hover .n{text-decoration:underline;
  .cl>button{grid-template-columns:minmax(0,1fr)}.cl>button em{grid-column:1;grid-row:auto}
  .fil{order:3;flex-basis:100%}.fil>span,.fil .fin{display:none}.fil div:has(.fin){display:none}
 }
+/* circuit du processus : même lecture que le plan (la case à gauche, puis règle, résultat, preuve) */
+.ci{margin-top:18px}
+.ce{display:grid;grid-template-columns:220px minmax(0,1fr);column-gap:36px;position:relative;padding-bottom:34px}
+.ce:last-child{padding-bottom:0}
+.cg{background:#fff;border:2px solid var(--v);border-radius:12px;padding:13px 16px;position:relative;align-self:stretch}
+.cg b{display:block;font-size:19px;line-height:1.25;font-weight:600}.cg p{font-size:15.5px;line-height:1.38;margin-top:4px}.cg small{display:block;font-size:15px;line-height:1.35;color:var(--g);margin-top:6px}
+.ce:not(:last-child) .cg:after{content:"";position:absolute;left:50%;top:calc(100% + 4px);width:18px;height:27px;margin-left:-9px;background:var(--v);clip-path:polygon(38% 0,62% 0,62% 55%,100% 55%,50% 100%,0 55%,38% 55%)}
+.cg:before{content:"";position:absolute;left:100%;top:50%;width:36px;height:2px;background:#cbbac5}
+.cd{display:grid;gap:8px;align-content:center}
+.cap{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:8px}
+.cap>div{background:var(--vc);border-radius:9px;padding:8px 13px;font-size:15px;line-height:1.35}.cap b{display:block;font-weight:600;color:var(--vf);font-size:15.5px}
+.ctr{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.ctr>div{background:#fff;border:1px solid var(--l);border-radius:9px;padding:8px 12px;font-size:15px;line-height:1.35}
+.ctr h3{font-size:15.5px;margin-bottom:2px}.ctr .k{width:18px;height:18px;margin-right:6px}
+.ctr button{display:block;width:100%;min-height:44px;padding:4px 0;color:var(--m);text-decoration:underline;text-underline-offset:3px}
+.ctr div>span{display:block;padding:4px 0}.ctr .r0{color:var(--g)}
+.cpb{background:#fdf0e3;color:#6b3000;border-radius:9px;padding:8px 13px;font-size:15px;line-height:1.38}
+.cpb b{font-weight:600}
+@media(max-width:700px){.ce{grid-template-columns:minmax(0,1fr);row-gap:8px;padding-bottom:40px}.cg:before{display:none}
+ .ce:not(:last-child) .cg:after{display:none}.ce:not(:last-child):after{content:"";position:absolute;left:50%;bottom:7px;width:18px;height:27px;margin-left:-9px;background:var(--v);clip-path:polygon(38% 0,62% 0,62% 55%,100% 55%,50% 100%,0 55%,38% 55%)}
+ .cd{padding-left:20px;border-left:2px solid #cbbac5;margin-left:12px}.ctr{grid-template-columns:minmax(0,1fr)}}
 </style>
 <template id="gab-aud">
  <header class="top"><div class="w">
@@ -354,6 +375,11 @@ button.gr:hover{background:#f3edf1}button.gr:hover .n{text-decoration:underline;
 
   <sc-if value="{{ vAct }}">
    <h1>{{ a.n }}</h1><p class="lead">{{ a.x }}</p><span class="pil">{{ a.w }}</span>
+   <sc-if value="{{ a.hasC }}"><section class="sec"><h2>Le circuit, étape par étape</h2><p class="{{ a.ccl }}">{{ a.cet }}</p>
+    <div class="ci"><sc-for list="{{ a.c }}" as="e"><div class="ce"><div class="cg"><b>{{ e.t }}</b><p>{{ e.x }}</p><small>{{ e.q }}</small></div><div class="cd">
+     <sc-if value="{{ e.hasA }}"><div class="cap"><sc-for list="{{ e.a }}" as="y"><div><b>{{ y.a }}</b>{{ y.b }}</div></sc-for></div></sc-if>
+     <div class="ctr"><sc-for list="{{ e.f }}" as="f"><div><h3><span class="{{ f.i }}"></span>{{ f.t }}</h3><sc-for list="{{ f.r }}" as="r"><button onClick="{{ r.go }}">{{ r.t }}</button></sc-for><sc-if value="{{ f.x }}"><span class="{{ f.xc }}">{{ f.x }}</span></sc-if></div></sc-for></div>
+     <sc-if value="{{ e.pb }}"><p class="cpb"><b>Si problème : </b>{{ e.pb }}</p></sc-if></div></div></sc-for></div></section></sc-if>
    <sc-for list="{{ a.f }}" as="f"><section class="sec"><div class="eta" id="{{ f.id }}"><span class="{{ f.i }}"></span><div><h2>{{ f.t }}</h2><p>{{ f.s }}</p></div></div>
     {{ f.g }}
     <div class="rows"><sc-for list="{{ f.r }}" as="r"><button class="row" onClick="{{ r.go }}"><b>{{ r.t }}</b><small>{{ r.s }}</small><em class="{{ r.cls }}">{{ r.v }}</em></button></sc-for><sc-for list="{{ f.x }}" as="r"><div class="row"><b>{{ r.t }}</b><small>{{ r.s }}</small><em class="na">À déposer</em></div></sc-for></div></section></sc-for>
@@ -952,7 +978,7 @@ class Vue {
     V.fil = fil.map((x, i) => ({ t: x[0], cls: i === fil.length - 1 ? 'fin' : 'ln', go: i === fil.length - 1 ? () => {} : x[1] }));
     V.tree = D.P.map((p) => { const o = p.id === P.id; return { n: p.n, open: o, cls: 't1' + (o ? ' o' : '') + (o && v.t === 'act' ? ' ici' : ''), go: () => self.act(p.id), f: !o ? [] : self.fam(p).map((f) => { const g = F === f.k, ids = f.k === 'r' ? p.d : f.k === 'p' ? p.l : D.K.filter((x) => x.p === p.id).map((x) => x.id); return { t: f.t + ' (' + f.r.length + ')', i: f.i, cls: 't2', open: g, go: () => self.act(p.id, f.k), r: g ? f.r.map((r, i) => ({ t: r.t, go: r.go, cls: 't3' + (ids[i] === cid ? ' ici' : '') })) : [] }; }) }; });
     const me = this.key(v), inD = me && S.dos.some((x) => x.k === me.k); V.add = () => (inD ? self.go({ t: 'dos' }) : self.add([me])); V.addT = inD ? 'Dans mon dossier, l’ouvrir' : 'Mettre dans mon dossier';
-    if (v.t === 'act') { V.vAct = true; V.a = { n: P.n, x: P.x, w: (P.o ? 'Nom officiel : processus ' + P.o + '. ' : '') + (P.w.includes(' et ') ? 'Pilotes : ' : 'Pilote : ') + P.w + '.', f: this.fam(P) }; }
+    if (v.t === 'act') { V.vAct = true; V.a = { n: P.n, x: P.x, w: (P.o ? 'Nom officiel : processus ' + P.o + '. ' : '') + (P.w.includes(' et ') ? 'Pilotes : ' : 'Pilote : ') + P.w + '.', f: this.fam(P), ...circuit(P.id, this) }; }
     if (v.t === 'kpi') {
       const k = by(D.K, 'id', v.id), m = k.st !== 'na', L = k.li && D.L[k.li], idx = L ? L.r.map((r, i) => i).sort((a, b) => (L.r[a].ok === false ? 0 : 1) - (L.r[b].ok === false ? 0 : 1)).slice(0, 3) : [], n = L ? L.tot || L.r.length : 0;
       V.vKpi = true; V.c = { ...k, n: nf(k.n || 0), t: nf(k.t || 0), nl: k.nl ? k.nl[k.n > 1 ? 1 : 0] : '', tl: k.tl ? k.tl[k.t > 1 ? 1 : 0] : '', hasQn: !!k.qn, jau: m ? jauge(k) : null, hasMan: !!k.man, man: k.man || '', gr: grille(k.g.map((x) => (x === 'gap' ? ecart(self, D.K.filter((q) => q.id !== 'obj')) : dessin(x, self, k.em)))), big: m ? k.v : '–', mes: m, scls: 'st ' + k.st, stt: STT[k.st], hasF: k.calc.length > 0, calc: ab(k.calc), hasNon: k.non.length > 0, quand: (m ? 'Dernière mesure le ' + mesure() + '. ' : '') + 'Mesuré ' + k.freq.toLowerCase() + '.',
@@ -980,6 +1006,50 @@ class Vue {
     const n = D.L[id].r.map((r, i) => i).filter((i) => !onlyOk || D.L[id].r[i].ok), s = []; while (s.length < 5 && n.length) s.push(n.splice(Math.floor(Math.random() * n.length), 1)[0]);
     const c = this.cur(), v = { t: 'list', id, f: 'tous', m: 25, sam: s.sort((a, b) => a - b) }; if (c.t === 'list' && c.id === id) this.top(v); else this.go({ ...v, p: this.home('list', id) });
   }
+}
+/* ---------- Le circuit de chaque activité ---------- */
+/* c : fiche résumée ; v : versions de cette fiche qui décrivent ces étapes. Une étape : t titre, q qui, x action, a applis (celles que citent les documents ISO), d règles, k résultats, l preuves, o autre preuve gardée, p si problème. */
+const CIRCUITS = {
+  log: { c: "PCS-LOG-01", v: [5], e: [
+    { t: "Recevoir", q: "Magasinier", x: "Contrôler le camion, les cartons, les étiquettes et les quantités.", a: [["EJEM Stock", "Fiche de réception : photos, contrôles et score"], ["Odoo", "L’achat ou le DO valide la réception"]], d: ["PRO-LOG-01"], k: ["lrec"], l: ["recep"], o: "", p: "corriger sur place. Sinon, quarantaine, appel à l’achat, puis bouton « Alerte qualité »." },
+    { t: "Ranger et garder propre", q: "Magasinier, cariste", x: "Rien au sol, cartons fermés, nettoyage et nuisibles suivis.", a: [["EJEM Stock", "Inventaires, photos du dépôt, passages des prestataires"], ["Odoo", "Quantités comptées, appliquées par le DO"]], d: ["PRO-LOG-02"], k: ["bph", "hyg", "nuis"], l: ["photos", "anos", "nuis"], o: "Rapports d’inventaire", p: "pour un écart de stock, deuxième comptage obligatoire." },
+    { t: "Préparer", q: "Magasinier", x: "Prendre exactement l’article commandé.", a: [["Odoo", "Bon de préparation et bon de livraison"]], d: ["PRO-LOG-03"], k: ["err"], l: ["err"], o: "", p: "jamais de remplacement par un autre article." },
+    { t: "Charger et livrer", q: "Magasinier, chauffeur", x: "Vérifier la propreté du camion, charger, faire signer le bon de livraison.", a: [["EJEM Stock", "Pointage BL : scan des cartons chargés"], ["Odoo", "Bon de livraison du client"]], d: ["PRO-LOG-03"], k: ["recl"], l: ["recl"], o: "Bons de livraison signés", p: "le contrôle ne se termine pas tant que le chargement n’est pas complet." },
+    { t: "Suivre et corriger", q: "Responsable Logistique et Stock", x: "Traiter les anomalies et regarder les résultats du mois.", a: [["EJEM Stock", "Le bouton « Alerte qualité » crée l’alerte"], ["Odoo", "Registre des alertes qualité"], ["EJEM Qualité", "Les résultats de la Logistique"]], d: ["PRO-MAN-02", "PRO-LOG-04", "FOR-MAN-01"], k: [], l: ["qa"], o: "", p: "pour un danger de santé, retrait ou rappel du produit." }
+  ] },
+  ach: { c: "PCS-ACH-01", v: [4, 5], e: [
+    { t: "Prévoir", q: "Direction, Responsable Achat", x: "Budget de l’année, puis besoins du mois selon les prévisions de ventes.", a: [], d: ["PCS-ACH-01"], k: [], l: [], o: "Planning des achats (FOR-ACH-09)", p: "" },
+    { t: "Consulter", q: "Responsable Achat, DO", x: "Demander prix, échantillons et papiers sanitaires.", a: [["Odoo", "Fiche article : « Article alimentaire » et PDF de l’attestation"]], d: ["PCS-ACH-01"], k: ["attest"], l: ["att"], o: "Demandes de prix (FOR-COM-01)", p: "sans attestation, l’article alimentaire n’est pas mis en vente." },
+    { t: "Choisir", q: "Responsable Achat", x: "Comparer qualité, coût rendu Tunis, livraison et paiement.", a: [], d: ["PCS-ACH-01"], k: [], l: [], o: "Tableau comparatif (FOR-ACH-08)", p: "une offre non conforme au contact alimentaire est éliminée." },
+    { t: "Commander et recevoir", q: "Responsable Achat, accord du DO", x: "Faire approuver, commander, puis lire la fiche du dépôt.", a: [["Odoo", "Commande et date de livraison prévue"], ["EJEM Stock", "Fiche de réception du dépôt, reçue par mail"]], d: ["PRO-LOG-01"], k: ["conf", "ponct"], l: ["recep"], o: "Bons de commande (FOR-ACH-03)", p: "l’acheteuse évalue le défaut et décide." },
+    { t: "Évaluer", q: "Responsable Achat, DO", x: "Noter chaque fournisseur sur 100 et le classer A, B ou C.", a: [["EJEM Stock", "Calcule la note et le bilan PDF"], ["Odoo", "Délais réels et alertes qualité"], ["EJEM Qualité", "Les résultats des Achats"]], d: ["PRO-ACH-01"], k: ["classe"], l: ["fourn"], o: "", p: "pour un fournisseur classé C, demande d’amélioration écrite." }
+  ] },
+  com: { c: "PCS-COM-01", v: [4], e: [
+    { t: "Proposer", q: "Commerciale", x: "Comprendre l’usage prévu, puis envoyer l’offre.", a: [["Odoo", "Demande du client et devis"]], d: ["PCS-COM-01"], k: [], l: [], o: "Devis et fiches techniques", p: "" },
+    { t: "Confirmer", q: "Commerciale", x: "Vérifier stock, code produit et exigences, puis annoncer la date.", a: [["Odoo", "Commande confirmée, « Date planifiée » du bon de livraison"]], d: ["PCS-COM-01"], k: ["cmd"], l: ["cmd"], o: "", p: "un écart entre l’offre et la commande est réglé avant d’accepter." },
+    { t: "Transmettre", q: "Commerciale", x: "Passer la commande validée à la Logistique.", a: [["Odoo", "N° d’attestation sanitaire sur la facture"]], d: ["PCS-LOG-01"], k: [], l: [], o: "Bons de commande, factures", p: "si la commande change, prévenir la Logistique et le client." },
+    { t: "Écouter et résoudre", q: "Commerciale", x: "Répondre aux réclamations et mesurer la satisfaction.", a: [["Odoo", "Ticket Assistance : réponse sous 24 h, solution sous 48 h"], ["EJEM Qualité", "Les résultats du Commercial"]], d: ["PRO-MAN-02", "PRO-LOG-04"], k: ["res", "sat"], l: ["tick"], o: "", p: "le bouton « Créer la NC » du ticket ouvre une alerte qualité." }
+  ] },
+  rh: { c: "PCS-GRH-01", v: [3], e: [
+    { t: "Recruter", q: "Responsable du service, Direction", x: "Exprimer le besoin, puis choisir selon la fiche de poste.", a: [["Odoo", "Liste des employés actifs"]], d: ["EN-RH-01"], k: ["enc"], l: ["emp"], o: "Dossiers du personnel", p: "" },
+    { t: "Accueillir", q: "Responsables RH", x: "Expliquer l’hygiène et la sécurité, visite médicale, tenue propre.", a: [], d: ["PCS-GRH-01"], k: [], l: [], o: "Fiches d’accueil signées", p: "une personne malade ou blessée est écartée des zones de stockage." },
+    { t: "Former", q: "Responsables RH", x: "Faire le plan de l’année et vérifier au poste que c’est acquis.", a: [["EJEM Qualité", "Plan, formations faites, efficacité"]], d: ["PCS-GRH-01"], k: ["plan", "eff"], l: ["form"], o: "", p: "" }
+  ] },
+  dir: { c: "PCS-DIR-01", v: [4], e: [
+    { t: "Fixer le cap", q: "Direction", x: "Revoir le contexte et la politique qualité chaque année.", a: [["EJEM Qualité", "Le Gérant approuve et signe les documents"], ["Odoo", "L’équipe lit les documents en vigueur"]], d: ["MAN-01", "PRO-MAN-01", "PRO-MAN-05", "FOR-MAN-02"], k: [], l: [], o: "Politique qualité signée", p: "" },
+    { t: "Fixer les objectifs", q: "Direction, pilotes", x: "Un objectif chiffré par processus, et la liste des risques.", a: [["EJEM Qualité", "Chaque objectif et son résultat"]], d: ["EN-QUA-05", "EN-QUA-03"], k: ["obj"], l: [], o: "Registre des risques", p: "" },
+    { t: "Donner les moyens", q: "Direction", x: "Nommer l’équipe HACCP et vérifier les compétences.", a: [["EJEM Qualité", "Qui a été formé, et quand"]], d: ["PCS-DIR-01"], k: ["for"], l: ["form"], o: "", p: "" },
+    { t: "Contrôler", q: "DO et Qualité, auditeurs", x: "Audits internes, puis au moins une revue de direction par an.", a: [["EJEM Qualité", "Dates des audits et de la revue"], ["EJEM Stock", "Contrôles d’hygiène à examiner"], ["Odoo", "Réclamations et alertes à examiner"]], d: ["PRO-MAN-03", "PRO-MAN-04"], k: ["aud", "rev"], l: ["audits", "revue"], o: "", p: "un écart trouvé en audit donne une action corrective." },
+    { t: "Améliorer", q: "Direction", x: "Décider les actions importantes et vérifier leur effet.", a: [["EJEM Qualité", "Actions faites et en retard"], ["Odoo", "Alertes et actions correctives"]], d: ["PRO-MAN-02", "FOR-MAN-01"], k: ["act"], l: ["actions", "qa"], o: "", p: "" }
+  ] }
+};
+/** Circuit d'une activité : noms, liens et version viennent des données lues ; « à revoir » dès que la fiche approuvée a une version que le dessin ne connaît pas. */
+function circuit(id, self) {
+  const c = CIRCUITS[id]; if (!c) return { hasC: false };
+  const doc = by(D.docs, 'c', c.c), ok = doc && c.v.includes(Number(doc.v)), code = (x) => x.replace(/[A-Z]+(-[A-Z]+)*-\d+(?=\)$)/, (y) => y.replace(/-/g, '\u2011')), L = (r) => ({ t: code(r.l || r.t), go: r.go }), F = (k, r, x, xc) => ({ t: FAM[k][0], i: FAM[k][2], r: r.map(L), x, xc });
+  return { hasC: true, ccl: ok ? 'not' : 'man', cet: ok ? 'Ce circuit résume la fiche ' + c.c + ', version ' + doc.v + '. Chaque lien ouvre la règle, le résultat ou la preuve.' : doc ? 'Circuit à revoir : la fiche ' + c.c + ' a changé depuis ce dessin. La fiche signée fait foi.' : 'La fiche ' + c.c + ' n’est pas encore déposée.',
+    c: c.e.map((e) => ({ t: e.t, q: e.q, x: e.x, hasA: e.a.length > 0, a: e.a.map((y) => ({ a: y[0], b: y[1] })), pb: e.p,
+      f: [F('r', e.d.filter((x) => by(D.docs, 'c', x)).map((x) => self.rd(x)), e.d.some((x) => by(D.docs, 'c', x)) ? '' : 'Document à déposer', 'r0'), F('m', e.k.map((x) => self.rk(x)), e.k.length ? '' : 'Pas de mesure à cette étape', 'r0'), F('p', e.l.map((x) => self.rl(x)), e.o, '')] })) };
 }
 /* ---------- Liens avec le reste de l'appli ---------- */
 const vue = new Vue();

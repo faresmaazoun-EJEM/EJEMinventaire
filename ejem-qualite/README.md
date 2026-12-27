@@ -21,6 +21,14 @@ L'appli s'ouvre sur `Auditeur.html` : un plan (activité, puis la règle, le ré
 - « Mon dossier » assemble un PDF dans le navigateur (documents, calculs, preuves, pièces jointes). Rien n'est enregistré.
 - Les textes des calculs (`KPI`, `QUES`) suivent EN-QUA-05 : à corriger ensemble. Le relais doit être mis en ligne avant EJEM Qualité.
 
+## Le circuit de chaque activité
+
+En haut de chaque activité : les étapes, qui agit, avec quelle appli, puis la règle, le résultat et la preuve en liens. Données : `CIRCUITS` dans `Auditeur.html`, une ligne par étape, tirées des fiches PCS.
+
+- Noms, liens et versions viennent des données de l'appli. Si la version approuvée d'une fiche n'est pas dans `v`, l'écran affiche « Circuit à revoir » : relire la fiche, corriger les étapes, puis ajouter la version à `v`.
+- Applis montrées : seulement celles que citent les documents ISO (décision du 27/12/2026).
+- `tests/auditeur.js` refuse une règle, un résultat ou une preuve rattachés à aucune étape.
+
 ## Déposer un document
 
 Un PDF nommé `CODE_vNN_Titre.pdf` (ex. `PRO-ACH-01_v01_Selection des fournisseurs.pdf`), soit dans le dossier Drive « À déposer », soit par le bouton de la rubrique Approbations. Un nouveau dépôt du même code remplace la version en attente. À l'approbation, l'ancienne version approuvée est retirée.
