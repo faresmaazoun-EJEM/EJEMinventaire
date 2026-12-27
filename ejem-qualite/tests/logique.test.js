@@ -15,7 +15,7 @@ test('chaque document rangé dans un menu a un code que le dépôt accepte, sans
   const codes = L.PROCESSUS.flatMap((p) => [...p.docs]);
   codes.forEach((c) => assert.equal(L.lireNomFichier_(c + '_v01_Titre.pdf')?.code, c));
   assert.equal(new Set(codes).size, codes.length);
-  ['PRO-LOG-01', 'PRO-LOG-03', 'PRO-LOG-04', 'PRO-MAN-01', 'PRO-MAN-03', 'PRO-MAN-04', 'MAN-HACCP-01', 'EN-QUA-01', 'EN-QUA-02', 'EN-QUA-03', 'EN-QUA-04', 'EN-QUA-06', 'EN-RH-01'].forEach((c) => assert.ok(codes.includes(c), c));
+  ['PRO-LOG-01', 'PRO-LOG-03', 'PRO-MAN-01', 'PRO-MAN-03', 'PRO-MAN-04', 'MAN-HACCP-01', 'EN-QUA-01', 'EN-QUA-02', 'EN-QUA-03', 'EN-QUA-04', 'EN-QUA-06', 'EN-RH-01'].forEach((c) => assert.ok(codes.includes(c), c));
 });
 
 test('état, variation et libellés des indicateurs', () => {
@@ -40,7 +40,7 @@ test('structure : 5 processus, 2 rubriques transverses, 4 KPI Achats avec les ci
   assert.deepEqual(L.PROCESSUS.filter((p) => !p.transverse).map((p) => p.nom), ['Direction', 'Achats', 'Logistique', 'Commercial', 'Ressources humaines']);
   assert.deepEqual(L.PROCESSUS.filter((p) => p.transverse).map((p) => p.nom), ['HACCP', 'Non-conformités']);
   const a = L.PROCESSUS.find((p) => p.id === 'ach');
-  assert.deepEqual(a.kpi.map((k) => [k.k, k.cible]), [['classesA', 51], ['conformite', 75], ['ponctualite', 75], ['attestations', 95]]);
+  assert.deepEqual(a.kpi.map((k) => [k.k, k.cible]), [['classesA', 51], ['conformite', 90], ['ponctualite', 75], ['attestations', 95]]);
 });
 
 test('échéances : compteur, paliers J-60, J-30, J-15, cloche', () => {
@@ -49,7 +49,7 @@ test('échéances : compteur, paliers J-60, J-30, J-15, cloche', () => {
   assert.deepEqual([99, 61, 60, 31, 30, 16, 15, 0, -1].map(L.palier_), [0, 0, 60, 60, 30, 30, 15, 15, 0]);
   assert.deepEqual([99, 0, -2].map(L.compteur_), ['J-99', 'Aujourd\'hui', 'Retard de 2 j']);
   const n = (faits, jour) => L.notifications_([], [], 0, L.echeances_(faits, jour)).length;
-  assert.equal(n({}, '2026-12-22'), 0); assert.equal(n({}, '2027-02-10'), 5); assert.equal(n({ contrats: 'x' }, '2027-02-10'), 4);
+  assert.equal(n({}, '2026-12-22'), 0); assert.equal(n({}, '2027-02-10'), 4); assert.equal(n({ contrats: 'x' }, '2027-02-10'), 3);
   assert.equal(new Set(L.ECHEANCES.map((e) => e.k)).size, L.ECHEANCES.length);
   L.ECHEANCES.forEach((e) => assert.ok(L.PROCESSUS.some((p) => p.id === e.p)));
 });
@@ -66,11 +66,11 @@ test('KPI RH : plan, efficacité et encadrement', () => {
 });
 
 test('plan d\'actions : lignes du classeur, une ligne incomplète est ignorée, un même k partage le « Fait »', () => {
-  const a = L.actions_([['rappel', 'Exercice', 'DO', '2027-03-31'], ['', 'x', 'y', '2027-03-31'], ['z', 'x', 'y', '31/03/2027'], ['a2', 'Autre', 'Achats', '2027-06-30']]);
-  assert.deepEqual([...a.map((x) => x.k)], ['rappel', 'a2']);
-  const e = L.echeances_({ rappel: 'x' }, '2027-02-10', a);
-  assert.deepEqual([...e.filter((x) => x.k === 'rappel').map((x) => [x.p, x.fait].join())], ['haccp,x', 'actions,x']);
-  assert.equal(L.notifications_([], [], 0, L.echeances_({}, '2027-02-10', a)).length, 5, 'exercice de rappel : une seule notification');
+  const a = L.actions_([['pieges', 'Plan des pièges', 'DO', '2027-03-31'], ['', 'x', 'y', '2027-03-31'], ['z', 'x', 'y', '31/03/2027'], ['a2', 'Autre', 'Achats', '2027-06-30']]);
+  assert.deepEqual([...a.map((x) => x.k)], ['pieges', 'a2']);
+  const e = L.echeances_({ pieges: 'x' }, '2027-02-10', a);
+  assert.deepEqual([...e.filter((x) => x.k === 'pieges').map((x) => [x.p, x.fait].join())], ['haccp,x', 'actions,x']);
+  assert.equal(L.notifications_([], [], 0, L.echeances_({}, '2027-02-10', a)).length, 4, 'plan des pièges : une seule notification');
 });
 
 test('KPI Direction : à mesurer avant la date, retard compté, année suivante, présents sur 6', () => {

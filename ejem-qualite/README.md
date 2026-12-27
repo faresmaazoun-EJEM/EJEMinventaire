@@ -26,6 +26,7 @@ L'appli s'ouvre sur `Auditeur.html` : un plan (activité, puis la règle, le ré
 En haut de chaque activité : les étapes, qui agit, avec quelle appli, puis la règle, le résultat et la preuve en liens. Données : `CIRCUITS` dans `Auditeur.html`, une ligne par étape, tirées des fiches PCS.
 
 - Noms, liens et versions viennent des données de l'appli. Si la version approuvée d'une fiche n'est pas dans `v`, l'écran affiche « Circuit à revoir » : relire la fiche, corriger les étapes, puis ajouter la version à `v`.
+- Le circuit Achats (version 6 de la fiche) suit PRO-ACH-02 : à mettre en ligne après l’approbation de PCS-ACH-01 v06, PRO-ACH-02, FOR-ACH-01 et FOR-ACH-07.
 - Applis montrées : seulement celles que citent les documents ISO (décision du 27/12/2026).
 - `tests/auditeur.js` refuse une règle, un résultat ou une preuve rattachés à aucune étape.
 
