@@ -46,7 +46,8 @@ function preparerCodeAdmin() {
   p.deleteProperty('CODE_ADMIN'); cache_().remove('personnes');
 }
 
-function connecter(code, appareil) {
+function connecter(code, appareil, navigateur) {
+  var poste = poste_(appareil, navigateur);
   code = String(code || '').replace(/\D/g, ''); appareil = String(appareil || '').replace(/[^\w-]/g, '').slice(0, 40) || 'inconnu';
   if (code.length !== 8) return { erreur: 'Le code contient 8 chiffres.' };   // pas un essai : aucun code n'a été testé
   var v = LockService.getScriptLock(); v.waitLock(20000);
@@ -57,13 +58,13 @@ function connecter(code, appareil) {
     if (!p) {
       n++; tous++;
       c.put(k, String(n), BLOCAGE_S); c.put('essais_tous', String(tous), BLOCAGE_S);
-      journal_('', n >= ESSAIS ? 'Bloqué 15 minutes après 5 essais' : tous >= ESSAIS_TOUS ? 'Connexions bloquées 15 minutes, 25 essais au total' : 'Code refusé');
+      journal_('', n >= ESSAIS ? 'Bloqué 15 minutes après 5 essais' : tous >= ESSAIS_TOUS ? 'Connexions bloquées 15 minutes, 25 essais au total' : 'Code refusé', poste);
       return { erreur: n >= ESSAIS ? 'Trop d\'essais. Réessayez dans 15 minutes.' : 'Code non reconnu. Il reste ' + (ESSAIS - n) + (ESSAIS - n > 1 ? ' essais.' : ' essai.') };
     }
     c.remove(k);
     var j = Utilities.getUuid() + Utilities.getUuid();
     c.put('s_' + j, p.id, SESSION_S);
-    journal_(p.nom, 'Connexion');
+    journal_(p.nom, p.admin ? 'Connexion avec son code' : 'Connexion avec son CIN', poste);
     return { jeton: j, nom: p.nom, admin: !!p.admin };
   } finally { v.releaseLock(); }
 }
@@ -76,8 +77,16 @@ function qui_(jeton) {
 function reprendre(jeton) { var p = qui_(jeton); return { nom: p.nom, admin: !!p.admin }; }
 function quitter(jeton) { cache_().remove('s_' + String(jeton)); }
 
-function journal_(nom, action) {
-  try { SpreadsheetApp.openById(prop_('JOURNAL')).getSheets()[0].appendRow([new Date(), nom, action]); }
+/** Poste lisible : type d'appareil, navigateur et numéro stable propre à cette session de navigateur. */
+function poste_(appareil, navigateur) {
+  var u = String(navigateur || ''), a = String(appareil || '').replace(/[^a-z0-9]/gi, '');
+  var t = /iPhone/.test(u) ? 'iPhone' : /iPad/.test(u) ? 'iPad' : /Android/.test(u) ? 'Android' : /Windows/.test(u) ? 'PC Windows' : /Macintosh/.test(u) ? 'Mac' : 'Appareil';
+  var n = /Edg/.test(u) ? 'Edge' : /OPR\//.test(u) ? 'Opera' : /Firefox|FxiOS/.test(u) ? 'Firefox' : /Chrome|CriOS/.test(u) ? 'Chrome' : /Safari/.test(u) ? 'Safari' : '';
+  return t + (n ? ' ' + n : '') + (a ? ', poste ' + hash_('poste', a).replace(/[^a-z0-9]/gi, '').slice(0, 4).toUpperCase() : '');
+}
+/** Le CIN lui-même n'est jamais écrit : la personne qu'il désigne suffit. */
+function journal_(nom, action, poste) {
+  try { SpreadsheetApp.openById(prop_('JOURNAL')).getSheets()[0].appendRow([new Date(), nom, action, poste || '']); }
   catch (e) { console.error('journal : ' + e.message); }   // le journal ne doit jamais empêcher de travailler
 }
 /** Les 100 dernières lignes du journal, pour Fares seulement. */
@@ -85,7 +94,7 @@ function journal(jeton) {
   if (!qui_(jeton).admin) throw new Error('Réservé à Fares');
   var f = SpreadsheetApp.openById(prop_('JOURNAL')).getSheets()[0], n = f.getLastRow(), d = Math.max(2, n - 99);
   if (n < 2) return [];
-  return f.getRange(d, 1, n - d + 1, 3).getValues().reverse().map(function (r) { return [Utilities.formatDate(new Date(r[0]), 'Africa/Tunis', 'dd/MM/yyyy HH:mm'), r[1], r[2]]; });
+  return f.getRange(d, 1, n - d + 1, 4).getValues().reverse().map(function (r) { return [Utilities.formatDate(new Date(r[0]), 'Africa/Tunis', 'dd/MM/yyyy HH:mm'), r[1], r[2], r[3] || '']; });
 }
 
 // ───────── Données ─────────
