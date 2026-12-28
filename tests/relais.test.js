@@ -987,6 +987,7 @@ test('Attestations : en vente et en stock, sans le stock gardé à INSSPA ; la l
   o.quants.find((q) => q.product_id[0] === 103).location_id = [31, 'INSSPA']; assert.deepEqual(v(), [1, 3], 'tout le stock à INSSPA : pas compté');
   o.quants.push({ id: 990, product_id: [101, 'B'], location_id: [31, 'INSSPA'], quantity: 5 }); assert.deepEqual(v(), [1, 3], 'une partie à INSSPA : compté');
   assert.deepEqual([...g.articlesAttestation_()].map((x) => [x.ref, x.ok]), [['REF-A', true], ['REF-B', false], ['REF-E', false]]);
+  o.quants.find((q) => q.product_id[0] === 100).location_id = [21, 'LAC']; assert.deepEqual(v(), [1, 3], 'stock au Lac seulement : compté, même si le compte du relais est rattaché au dépôt');
 });
 
 test('KPI Logistique : erreurs et réclamations sans double compte, nuisibles, photos du mois', () => {

@@ -125,16 +125,19 @@ function odooFictif() {
     if (model === 'stock.location') return args[0].map((id) => o.locations[id]);
     if (model === 'product.uom') return o.codes.filter((c) => filtre(c, dom));
     if (model === 'uom.uom') return args[0].map((id) => ({ id, factor: o.uoms[id][0], name: o.uoms[id][1] }));
+    if (model === 'stock.quant' && dom[0][0] === 'location_id.usage') return o.quants.filter((q) => { const p = o.produits[q.product_id[0]] || {}; return q.quantity && p.x_studio_article_alimentaire && p.sale_ok !== false; }).map((q) => ({ product_tmpl_id: q.product_id, ...q }));
     if (model === 'stock.quant' && dom[0][0] === 'product_id') return o.quants.filter((q) => q.product_id[0] === dom[0][2] && q.quantity > 0);
     if (model === 'stock.quant') return o.quants.concat(dom[0][2].some((x) => x === 21 || x === 31) ? o.crees : []).filter((q) => dom[0][2].includes(q.location_id[0]) && dom.every((t) => t[0] !== 'product_id' || t[2].includes(q.product_id[0]))).map((q) => ({ product_tmpl_id: q.product_id, ...q }));
-    const enStock = (id) => o.quants.filter((q) => q.product_id[0] === Number(id)).reduce((s, q) => s + q.quantity, 0);
+    // Comme dans Odoo : pour le compte du relais, qty_available ne compte que le dépôt, et l'entrepôt du Lac (2) lui est refusé.
+    if ([].concat((kw && kw.context && kw.context.warehouse_id) || 1).some((w) => w !== 1)) throw new Error("Désolé, Riadh Sassi (id=13) n'a pas d'accès 'lire' à : Entrepôt");
+    const enStock = (id) => o.quants.filter((q) => q.product_id[0] === Number(id) && ![21, 31].includes(q.location_id[0])).reduce((s, q) => s + q.quantity, 0);
     if (model === 'quality.alert' && method === 'search_count' && dom[0][0] === 'product_tmpl_id') { o.domSemblables = dom; if (o.pasAlertes) throw new Error('Accès refusé'); return o.ncSemblables || 0; }
     if (model === 'quality.alert' && method === 'search_count') return (o.alertesAnciennes || 0);
     if (model === 'product.template' && method === 'search_read') {
       if (!dom.some((t) => t[0] === 'id' && t[1] === 'in')) { const seul = dom.find((t) => t[0] === 'id'); return Object.keys(o.produits).map(Number).filter((id) => (!seul || id === seul[2]) && o.produits[id].x_studio_article_alimentaire && (!dom.some((t) => t[0] === 'x_studio_attestation_sanitaire') || o.produits[id].x_studio_attestation_sanitaire) && (!dom.some((t) => t[0] === 'sale_ok') || o.produits[id].sale_ok !== false) && (!dom.some((t) => t[0] === 'qty_available') || enStock(id) > 0)).map((id) => ({ id, ...o.produits[id], qty_available: enStock(id) })); }
       const ids = (dom.find((t) => t[0] === 'id') || [])[2] || [], att = dom.some((t) => t[0] === 'x_studio_attestation_sanitaire');
       return ids.filter((id) => o.produits[id] && (!att || o.produits[id].x_studio_attestation_sanitaire))
-        .map((id) => ({ id, x_studio_article_alimentaire: !!o.produits[id].x_studio_article_alimentaire }));
+        .map((id) => ({ id, ...(kw && kw.order ? o.produits[id] : {}), x_studio_article_alimentaire: !!o.produits[id].x_studio_article_alimentaire }));
     }
     if (model === 'product.template') return args[0].map((id) => ({ id, uom_ids: (o.produits[id] || {}).uom_ids || [] }));
     if (model === 'purchase.order.line' && method === 'read') return args[0].map((id) => (o.lignesAchat || []).find((l) => l.id === id)).filter(Boolean);
