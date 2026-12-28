@@ -127,7 +127,9 @@ function odooFictif() {
     if (model === 'uom.uom') return args[0].map((id) => ({ id, factor: o.uoms[id][0], name: o.uoms[id][1] }));
     if (model === 'stock.quant' && dom[0][0] === 'product_id') return o.quants.filter((q) => q.product_id[0] === dom[0][2] && q.quantity > 0);
     if (model === 'stock.quant') return o.quants.concat(dom[0][2].some((x) => x === 21 || x === 31) ? o.crees : []).filter((q) => dom[0][2].includes(q.location_id[0]) && dom.every((t) => t[0] !== 'product_id' || t[2].includes(q.product_id[0]))).map((q) => ({ product_tmpl_id: q.product_id, ...q }));
-    const enStock = (id) => o.quants.filter((q) => q.product_id[0] === Number(id)).reduce((s, q) => s + q.quantity, 0);
+    // Comme dans Odoo : sans entrepôt demandé, qty_available ne compte que l'entrepôt par défaut du compte (le dépôt), pas le Lac.
+    const lacCompte = [].concat((kw && kw.context && kw.context.warehouse_id) || 1).includes(2);
+    const enStock = (id) => o.quants.filter((q) => q.product_id[0] === Number(id) && (lacCompte || ![21, 31].includes(q.location_id[0]))).reduce((s, q) => s + q.quantity, 0);
     if (model === 'quality.alert' && method === 'search_count' && dom[0][0] === 'product_tmpl_id') { o.domSemblables = dom; if (o.pasAlertes) throw new Error('Accès refusé'); return o.ncSemblables || 0; }
     if (model === 'quality.alert' && method === 'search_count') return (o.alertesAnciennes || 0);
     if (model === 'product.template' && method === 'search_read') {
