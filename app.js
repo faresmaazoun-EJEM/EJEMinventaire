@@ -250,11 +250,25 @@
   }
   const couleurScore = (v) => v === null || v === undefined ? '#bbb' : v >= 85 ? '#1e8449' : v >= 65 ? '#d68910' : '#c0392b';
   /** Les 4 scores d’équipe (provisoires) : une jauge chacun ; touche pour voir comment l’améliorer. */
-  function scoresHtml(l) {
+  function scoresHtml(l, kpi) {
+    // Règles de janvier 2027 : le chiffre, ce qui le fait bouger, puis « Nos progrès ». Avant (ou relais pas encore à jour) : les jauges.
+    if (l.some((j) => j.lignes)) return `<div class="c"><h3>Score d’équipe ce mois-ci</h3>${l.map((j) => `<button class="score" data-sc="${j.k}"><strong style="color:${couleurTexte(j.score)}">${j.score === null ? '–' : j.score}</strong><span><b>${esc(j.nom)}</b><small>${esc(j.res || '')}</small></span></button>`).join('')}
+      <small class="mut">Touche un score pour voir les points perdus et comment faire mieux.</small></div>
+      ${kpi ? `<div class="c"><h3>Nos progrès</h3>${kpi.map((k) => `<div class="row prog"><span>${esc(k.nom)}<small>${esc(k.aide)}</small></span><b>${k.v === null ? '–' : esc(k.v)}</b></div>`).join('')}</div>` : ''}`;
     return `<div class="c"><h3>Score d’équipe ce mois-ci</h3><div class="jauges">${l.map((j) => `<button class="jauge" data-sc="${j.k}">${jauge(j.score, null, couleurScore(j.score), '')}<b>${esc(j.nom)}</b>
       <small>Touche pour l’améliorer</small></button>`).join('')}</div><small class="mut">Scores provisoires : ils montent au fil du mois.</small></div>`;
   }
+  const couleurTexte = (v) => v === null || v === undefined ? '#5d6470' : v >= 85 ? '#1b7a3d' : v >= 65 ? '#8a5a00' : '#b3261e';
+  /** Détail d'un score (règles de janvier 2027) : chaque règle, les points, et comment faire mieux. */
+  function ecranScore(j) {
+    const c = { perte: '#b3261e', moyen: '#8a5a00', bon: '#1b7a3d' };
+    A.innerHTML = entete(j.nom, 'Score d’équipe', '<button id="ret">Accueil</button>') + `<div class="scr"><div class="c centre"><div class="note" style="color:${couleurTexte(j.score)}">${j.score === null ? '–' : j.score}</div><div class="mut">sur 100, provisoire</div></div>
+      <div class="c"><h3>Comment il est calculé</h3>${j.lignes.map((l) => `<div class="regle"><div><b>${esc(l.a)}</b><small>${esc(l.b)}</small>${l.d ? `<small>${esc(l.d)}</small>` : ''}</div><b style="color:${c[l.c] || '#5d6470'}">${esc(l.p)}</b></div>`).join('') || `<p class="mut">${esc(j.res)}</p>`}</div>
+      ${j.conseils.length ? `<div class="alert info"><b>Pour faire mieux</b><br>${j.conseils.map(esc).join('<br>')}</div>` : ''}<button class="btn grand" id="okS">Compris</button></div>`;
+    document.getElementById('ret').onclick = document.getElementById('okS').onclick = () => accueil(); window.scrollTo(0, 0);
+  }
   function detailScore(j) {
+    if (j.lignes) return ecranScore(j);
     const f = document.createElement('div'); f.className = 'modal';
     f.innerHTML = `<div class="boite"><b>Score d’équipe ${esc(j.nom)} : ${j.score === null ? '–' : j.score + '/100'}</b>
       ${(j.criteres || []).map((c) => `<div class="row"><span>${esc(c.lib)}</span><b>${c.v === null ? '–' : Math.round(c.v) + ' %'}</b></div>`).join('')}
@@ -268,10 +282,12 @@
       <div>Détecte et corrige les anomalies avant la venue de Fares : il sera fier de toi !</div><small class="mut">${ouvertes ? ouvertes + ' anomalie' + (ouvertes > 1 ? 's' : '') + ' encore ouverte' + (ouvertes > 1 ? 's' : '') : 'Aucune anomalie ouverte, bravo !'}</small></div></div>`;
   }
   function todoHtml(l) {
-    return `<div class="c"><h3>À faire</h3>${l.length ? l.map((x, i) => `<button class="todo ${x.retard ? 'retard' : ''}" data-td="${i}"><b>${x.qualite ? '⭐ ' : ''}${esc(x.titre)}</b><small>${esc(x.texte || '')}${x.par ? ' · ' + esc(x.par) : ''}${x.retard ? ' · en retard' : ''}</small></button>`).join('')
+    return `<div class="c"><h3>À faire</h3>${l.length ? l.map((x, i) => `<button class="todo ${x.retard ? 'retard' : ''} ${x.type === 'samedi' ? 'urgent' : ''}" data-td="${i}"><b>${x.qualite ? '⭐ ' : ''}${esc(x.titre)}</b><small>${esc(x.texte || '')}${x.par ? ' · ' + esc(x.par) : ''}${x.retard ? ' · en retard' : ''}</small></button>`).join('')
       : '<p class="mut">Rien à faire pour le moment. Bravo l’équipe !</p>'}</div>`;
   }
   async function ouvrirTodo(x) {
+    if (x.type === 'samedi') return SS3.samedi(accueilData.samedi);
+    if (x.type === 'fiche') return receptionDebut();
     if (x.type === 'inventaire') return ecranInventaire();
     if (x.type === 'presta') return ecranPresta(x.presta, true);
     try { await chargerH(true); } catch (e) { return erreurEcran(e, () => accueil(true)); }
@@ -303,7 +319,7 @@
       <button class="btn sec" id="verif">🔍 Vérificateur de code-barres</button>
       <button class="btn grand choix rougebtn" id="aq"><span>⚠</span>Alerte qualité<small>Casse ou défaut trouvé au stockage, à la préparation ou au chargement</small></button>
       ${samediHtml(eq.ouvertes)}${todoHtml(eq.todo)}
-      ${eq.scores ? scoresHtml(eq.scores) : ''}
+      ${eq.scores ? scoresHtml(eq.scores, eq.kpi) : ''}
       <button class="lien" id="maj">Actualiser</button></div>`;
     document.getElementById('inv').onclick = () => ecranInventaire();
     if (document.getElementById('cib')) document.getElementById('cib').onclick = () => SS3.cible(d.cible);
@@ -2374,7 +2390,7 @@
   });
 
   const outils = { A, L, api, attendre, esc, nf, stock, vignette, confirmer, approuverEnvoi, activerSon, activite, bipOk, bipAlerte, fete, demarrerCamera, arreterCamera, memoriser };
-  const SS3 = window.Lac({ ...outils, ss3: true, retour: () => ecranInventaire(true), fini: finiSs3, menu: () => accueil() });
+  const SS3 = window.Lac({ ...outils, ss3: true, retour: () => ecranInventaire(true), fini: finiSs3, menu: (recharger) => accueil(recharger) });
   const LAC = window.Lac({ ...outils,
     accueil: (recharger) => accueil(recharger), verificateur: () => ecranVerif(), quitter: () => { LAC.oublier(); jeton = null; stock.set('jeton', null); accueilData = null; pin = ''; err = ''; login(); } });
   const activer = () => { if (lireActivation(location.hash)) { history.replaceState(null, '', location.pathname); if (!jeton) login(); } };

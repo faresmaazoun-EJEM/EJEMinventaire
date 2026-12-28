@@ -47,7 +47,7 @@ function ccAttente_(m, loc, pid, mode, now) {
  * où odoo dit où est la quantité comptée : 'essai', 'envoye', 'rien' (0 compté sans ligne de stock) ou 'anomalie'.
  */
 function ccCompter_(m, q) {
-  var loc = Number(q.loc), lieu = ccLieux_(m).filter(function (l) { return l.id === loc; })[0];
+  var loc = Number(q.loc), lieu = ccLieux_(m).filter(function (l) { return l.id === loc; })[0] || (siteDe_(m) === 'lac' ? null : samediOuvert_(loc, q.pid));   // SS1, SS2, SS2 BIS : seulement un article du contrôle du samedi (Scores.gs)
   if (!lieu) throw new Error('Cet emplacement n\'est pas ouvert au comptage ciblé');
   var pid = parseInt(q.pid, 10), n = Math.round(Number(q.q) * 1000) / 1000;
   if (!(pid > 0)) throw new Error('Choisis un article');
