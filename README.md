@@ -30,15 +30,15 @@ Journal de bord du dépôt (FOR-LOG-03) le 1er du mois : scores d'équipe, comme
 
 ### Scores à partir de janvier 2027 (v6.7, `relais/Scores.gs`)
 
-Décembre 2026 et avant gardent l'ancien calcul. Ensuite chaque score part de 100, barèmes réglables (admin › Scores et primes, réglage `bareme_scores`) :
+Décembre 2026 et avant gardent l'ancien calcul. Ensuite chaque score part de 0 et se gagne, barèmes réglables (admin › Scores et primes, réglage `bareme_scores`) :
 
-- **Inventaire** : −15 par zone non comptée dans l'appli (un comptage à la main saisi dans Odoo ne compte pas), −10 par écart confirmé dont la cause choisie dans l'admin est le dépôt, −25 si un comptage ciblé le trouve alors que l'inventaire du mois disait l'article juste.
+- **Inventaire** : 100 × zones justes / zones du dépôt. Zone juste = comptée dans l'appli (un comptage à la main saisi dans Odoo ne compte pas), sans écart avec Odoo. Un écart met la zone à 0, quelle que soit la cause, jusqu'à un recomptage juste : bouton « À recompter » de l'accueil, même calcul et même mail que le comptage ciblé (`recomptages_`, `ccRecompter_`). Après le 27 : −15 par zone pas comptée ou avec écart. Si le stock d'Odoo est faux, la direction clique « Appliquer » avant le recomptage.
 - **Pointage BL**, trois tiers : BL clients pointés (−5 par oubli ; BL internes et BL revenus sous 2 jours exclus ; compte à partir du lendemain), erreurs chez le client (−15 par ticket Assistance d'origine Préparation ou Chargement, ou confirmé dans l'admin), part des quantités scannées.
 - **Réception** : −10 par réception fournisseur sans fiche à la fin du lendemain ouvré. Signaler un défaut ne coûte rien.
 - **HACCP** : inchangé.
 - **Prime stock** (admin seulement) : même calcul, limitée à 2 jours si le score d'inventaire est sous 50.
 
-Un écart sans cause ne coûte rien. Cause choisie après la clôture : la perte compte dans le mois en cours, une seule fois. L'appli ne choisit jamais d'article à compter : un comptage ciblé se fait seulement à la demande de la direction. Onglet `EcartsCauses`. Tests : `tests/scores.test.js`, parcours `tests/scores-ecran.js`.
+La cause d'un écart sert au suivi, pas au score. L'appli ne choisit jamais d'article à compter : un comptage ciblé se fait seulement à la demande de la direction. Onglet `EcartsCauses`. Tests : `tests/scores.test.js`, parcours `tests/scores-ecran.js`.
 
 Code : `relais/Haccp.gs`, `relais/Equipe.gs`, écrans dans `app.js`, onglets « Scores et primes » et « HACCP dépôt » de `admin.html`. Tests : `tests/haccp.test.js`, parcours `tests/haccp-ecran.js` et `tests/haccp-admin.js`.
 

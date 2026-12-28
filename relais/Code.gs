@@ -202,7 +202,7 @@ function accueil_(m) {
   return {
     magasinier: { id: m.id, nom: m.nom, qualite: m.role === 'qualite' }, push: pushAccueil_(m), essai: essai_(), manuel: manuelAutorise_(), equipe: equipeAccueil_(),
     compteurInventaire: (function () { try { return compteurInventaire_(); } catch (e) { return null; } })(),
-    cible: ccAccueil_(m),
+    cible: ccAccueil_(m), recompter: ccRecompter_(),
     emplacements: EMPLACEMENTS.map(function (z) {
       var enCours = invs.filter(function (i) { return Number(i.emplacement_id) === z.id && i.statut === 'en_cours' && i.zones; })[0];   // les comptages d'avant les zones (sans « zones ») sont ignorés
       var dernier = invs.filter(function (i) { return Number(i.emplacement_id) === z.id && i.statut === 'termine' && !essaiSs3_(i); }).pop();

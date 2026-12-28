@@ -567,10 +567,10 @@ function compteurInventaire_(mois) {
   lire_('Parts').forEach(function (p) {
     var i = invs[p.inventaire_id];
     if (p.statut !== 'terminee' || !p.fin || !i || i.statut === 'annule' || essaiSs3_(i) || moisDe_(p.fin) !== mois) return;
-    var k = i.emplacement + '|' + p.zone; if (!faites[k] || faites[k].date < p.fin) faites[k] = { nom: p.nom, date: p.fin };
+    var k = i.emplacement + '|' + p.zone; if (!faites[k] || faites[k].date < p.fin) faites[k] = { nom: p.nom, date: p.fin, ouvert: i.statut !== 'termine' };
   });
   var zones = [];
-  EMPLACEMENTS.forEach(function (z) { zonesDe_(z).forEach(function (zone) { var f = faites[z.code + '|' + zone]; zones.push({ code: z.code, zone: zone, fait: !!f, nom: f ? f.nom : '', date: f ? f.date : '' }); }); });
+  EMPLACEMENTS.forEach(function (z) { zonesDe_(z).forEach(function (zone) { var f = faites[z.code + '|' + zone]; zones.push({ code: z.code, zone: zone, fait: !!f, nom: f ? f.nom : '', date: f ? f.date : '', ouvert: !!f && f.ouvert }); }); });
   var n = zones.filter(function (x) { return x.fait; }).length;
   return { mois: mois, libelle: moisFr_(mois), faites: n, total: zones.length, zones: zones, limite: INVENTAIRE_LIMITE,
     joursRestants: moisDe_(hNow_()) === mois ? Math.max(0, joursDuMois_(mois) - jourDuMois_(hNow_())) : 0 };

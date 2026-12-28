@@ -203,7 +203,7 @@ function accueil_(m) {
   return {
     magasinier: { id: m.id, nom: m.nom, qualite: m.role === 'qualite' }, push: pushAccueil_(m), essai: essai_(), manuel: manuelAutorise_(), equipe: equipeAccueil_(),
     compteurInventaire: (function () { try { return compteurInventaire_(); } catch (e) { return null; } })(),
-    cible: ccAccueil_(m),
+    cible: ccAccueil_(m), recompter: ccRecompter_(),
     emplacements: EMPLACEMENTS.map(function (z) {
       var enCours = invs.filter(function (i) { return Number(i.emplacement_id) === z.id && i.statut === 'en_cours' && i.zones; })[0];   // les comptages d'avant les zones (sans « zones ») sont ignorés
       var dernier = invs.filter(function (i) { return Number(i.emplacement_id) === z.id && i.statut === 'termine' && !essaiSs3_(i); }).pop();
@@ -3671,10 +3671,10 @@ function compteurInventaire_(mois) {
   lire_('Parts').forEach(function (p) {
     var i = invs[p.inventaire_id];
     if (p.statut !== 'terminee' || !p.fin || !i || i.statut === 'annule' || essaiSs3_(i) || moisDe_(p.fin) !== mois) return;
-    var k = i.emplacement + '|' + p.zone; if (!faites[k] || faites[k].date < p.fin) faites[k] = { nom: p.nom, date: p.fin };
+    var k = i.emplacement + '|' + p.zone; if (!faites[k] || faites[k].date < p.fin) faites[k] = { nom: p.nom, date: p.fin, ouvert: i.statut !== 'termine' };
   });
   var zones = [];
-  EMPLACEMENTS.forEach(function (z) { zonesDe_(z).forEach(function (zone) { var f = faites[z.code + '|' + zone]; zones.push({ code: z.code, zone: zone, fait: !!f, nom: f ? f.nom : '', date: f ? f.date : '' }); }); });
+  EMPLACEMENTS.forEach(function (z) { zonesDe_(z).forEach(function (zone) { var f = faites[z.code + '|' + zone]; zones.push({ code: z.code, zone: zone, fait: !!f, nom: f ? f.nom : '', date: f ? f.date : '', ouvert: !!f && f.ouvert }); }); });
   var n = zones.filter(function (x) { return x.fait; }).length;
   return { mois: mois, libelle: moisFr_(mois), faites: n, total: zones.length, zones: zones, limite: INVENTAIRE_LIMITE,
     joursRestants: moisDe_(hNow_()) === mois ? Math.max(0, joursDuMois_(mois) - jourDuMois_(hNow_())) : 0 };
@@ -4271,23 +4271,23 @@ function adminPoids(cle, x) {
 /**
  * EJEM Stock – scores d'équipe à partir de janvier 2027 (règles choisies par la direction le 28/12/2026).
  * ------------------------------------------------------------------
- * Pointage BL, Réception et HACCP partent de 0 et se gagnent ; l'inventaire part de 100. Barème réglable dans l'admin.
+ * Les 4 scores partent de 0 et se gagnent. Barème réglable dans l'admin.
  *   Pointage BL : trois tiers. Part des BL clients pointés (−5 par oubli), même part moins les erreurs chez le client (−15 par erreur du dépôt),
  *                 part des quantités scannées ;
  *   Réception   : 50 × livraisons avec fiche à temps + 50 × codes-barres bipés sur les codes attendus, −10 par livraison sans fiche à la fin
  *                 du lendemain ouvré. Une livraison = toutes les réceptions Odoo du même fournisseur le même jour. Signaler un défaut ne coûte rien ;
- *   Inventaire  : −15 par zone non comptée dans l'appli, −10 par écart confirmé dû au dépôt, −25 si un comptage ciblé le trouve
- *                 alors que l'article était déclaré conforme ce mois-ci ;
+ *   Inventaire  : 100 × zones justes / zones du dépôt. Zone juste = comptée dans l'appli, sans écart. Un écart se rattrape par un recomptage juste
+ *                 (liste « À recompter » du téléphone). Après le 27 : −15 par zone pas comptée ou encore en écart, quelle que soit la cause ;
  *   HACCP       : +3 par photo, par anomalie corrigée en 7 jours et par économie, −5 par anomalie en retard, malus (Haccp.gs).
- * Un écart ne coûte rien tant que la direction n'a pas choisi sa cause. Avant janvier 2027 : ancien calcul (Equipe.gs).
+ * La cause d'un écart, choisie par la direction, sert au suivi et ne change pas le score. Avant janvier 2027 : ancien calcul (Equipe.gs).
  * Le stock d'Odoo ne va jamais au téléphone. Lecture seule dans Odoo.
  */
 
 var SCORES_DEPUIS = '2027-01', ECARTS_DEPUIS = '2026-12';
-var BAREME_DEFAUT = { zone: 15, ecart: 10, surprise: 25, bl: 5, client: 15, fiche: 10, photo: 3, ano: 3, eco: 3, retard: 5 };
+var BAREME_DEFAUT = { zone: 15, bl: 5, client: 15, fiche: 10, photo: 3, ano: 3, eco: 3, retard: 5 };
 var PRIME_PLAFOND_SOUS = 50, PRIME_PLAFOND_JOURS = 2, ECART_JOURS = 3;
-/** [clé, libellé, coûte des points à l'équipe] */
-var CAUSES_ECART = [['comptage', 'Dépôt : erreur de comptage', true], ['mouvement', 'Dépôt : mouvement non saisi', true], ['perte', 'Dépôt : casse ou perte', true],
+/** [clé, libellé, coûte des points à l'équipe]. Les écarts se paient par zone, jamais par cause. */
+var CAUSES_ECART = [['comptage', 'Dépôt : erreur de comptage', false], ['mouvement', 'Dépôt : mouvement non saisi', false], ['perte', 'Dépôt : casse ou perte', false],
   ['odoo', 'Odoo ou colisage faux', false], ['fournisseur', 'Livraison fournisseur', false], ['autre', 'Autre (à préciser)', false]];
 var CAUSES_CLIENT = [['depot', 'Erreur du dépôt', true], ['non', 'Pas une erreur du dépôt', false]];
 var ORIGINES_DEPOT = ['Préparation', 'Chargement'];   // champ « Origine de la NC » du ticket d'assistance
@@ -4393,12 +4393,10 @@ function ciblesDepot_() { return lire_('ComptagesCibles').filter(function (c) { 
 
 /** Les écarts avec leur cause, le mois où ils comptent et la date où ils sont réglés (cause choisie ET stock corrigé ou recompté juste). */
 function ecarts_(odoo) {
-  var d = decisions_(), b = bareme_(), justes = ciblesDepot_().filter(function (c) { return c.statut === 'conforme'; });
+  var d = decisions_(), justes = ciblesDepot_().filter(function (c) { return c.statut === 'conforme'; });
   return ecartsBruts_().map(function (e) {
     var x = d[e.cle] || {}, m = moisDe_(e.date);
     e.moisEcart = m; e.cause = x.cause || ''; e.note = x.texte || ''; e.mois = e.cause && x.mois ? x.mois : m;
-    e.tarif = regle2027_(m) ? (e.surprise ? b.surprise : b.ecart) : 0;
-    e.points = coute_(CAUSES_ECART, e.cause) ? e.tarif : 0;
     var cor = justes.filter(function (c) { return Number(c.loc) === e.loc && Number(c.pid) === e.pid && c.date > e.date; }).map(function (c) { return c.date; })
       .concat(((odoo && odoo.ajust) || []).filter(function (a) { return a.p === e.pid && a.l.indexOf(e.loc) >= 0 && a.d > e.date; }).map(function (a) { return a.d; })).sort()[0];
     e.corrige = cor || ''; e.regle = e.cause && cor ? (x.decide_le > cor ? x.decide_le : cor) : '';
@@ -4474,6 +4472,49 @@ function manqueOdoo_(codes, pcb, upp) {
   return codes.map(function (k) { return 'code ' + k; }).concat(Number(pcb) > 0 ? [] : ['unités par carton'], Number(upp) > 0 ? [] : ['unités par palette']);
 }
 
+/* ===================== À recompter ===================== */
+
+/**
+ * Articles du dépôt dont le DERNIER comptage est en écart avec Odoo, depuis janvier 2027 ou pour un seul mois.
+ * Un inventaire ou un comptage ciblé juste, plus récent, les enlève de la liste. Aucune quantité n'est renvoyée.
+ */
+function recomptages_(mois) {
+  var ev = [], etat = {}, dans = function (d) { var m = moisDe_(d); return mois ? m === mois : m >= SCORES_DEPUIS; };
+  lire_('Inventaires').forEach(function (i) {
+    if (i.statut !== 'termine' || !i.fin || essaiSs3_(i) || !dans(i.fin)) return;
+    var r = lacJson_(i.recap, {}), faux = {}, vus = {};
+    ['ecarts', 'manquants', 'hors'].forEach(function (k) { (r[k] || []).forEach(function (x) { if (k !== 'manquants' || Number(x.odooU) > 0) faux[x.pid] = x; }); });
+    [lacJson_(i.comptes, {}), lacJson_(i.comptes2, {})].forEach(function (c) { Object.keys(c).forEach(function (p) { if (Number(c[p].u) > 0) vus[p] = true; }); });
+    Object.keys(faux).forEach(function (p) { vus[p] = true; });
+    Object.keys(vus).forEach(function (p) { ev.push({ d: i.fin, loc: Number(i.emplacement_id), pid: Number(p), x: faux[p] || null, inv: i.id }); });
+  });
+  ciblesDepot_().filter(function (c) { return dans(c.date); }).forEach(function (c) { ev.push({ d: c.date, loc: Number(c.loc), pid: Number(c.pid), x: c.statut === 'ecart' ? c : null }); });
+  ev.sort(function (a, b) { return a.d < b.d ? -1 : a.d > b.d ? 1 : 0; }).forEach(function (e) {
+    var k = e.loc + '|' + e.pid, avant = etat[k];
+    if (e.x) etat[k] = { loc: e.loc, pid: e.pid, ref: e.x.ref || String(e.pid), nom: e.x.nom || '', date: e.d, inv: e.inv || (avant && avant.inv) || '' }; else delete etat[k];
+  });
+  var l = Object.keys(etat).map(function (k) { return etat[k]; }).filter(function (e) { return EMPLACEMENTS.some(function (z) { return z.id === e.loc; }); });
+  if (!l.length) return l;
+  // Zone de l'article : celle où il a été compté, sinon celle où il est rangé d'habitude (SS3).
+  var parts = lire_('Parts').map(function (p) { return { inv: p.inventaire_id, zone: p.zone, c: lacJson_(p.comptes, {}) }; }), memo = {};
+  l.forEach(function (e) {
+    var z = emplacement_(e.loc), u = 0; e.code = z.code; e.zone = '';
+    parts.forEach(function (p) { var n = p.inv === e.inv && p.c[e.pid] ? Number(p.c[e.pid].u) : 0; if (n > u) { u = n; e.zone = p.zone; } });
+    if (!e.zone) e.zone = (memo[e.loc] = memo[e.loc] || memoireZones_(e.loc))[e.pid] || '';
+  });
+  return l.sort(function (a, b) { return a.code + a.zone + a.ref < b.code + b.zone + b.ref ? -1 : 1; });
+}
+/** Les zones du mois avec leur état : juste (comptée, sans écart), ecart, ou ni l'un ni l'autre. */
+function zonesJustes_(ci, mois, fini) {
+  recomptages_(mois).forEach(function (e) {
+    var l = ci.zones.filter(function (z) { return z.code === e.code && z.fait; }), z = l.filter(function (x) { return x.zone === e.zone; })[0] || l[0];   // introuvable, zone inconnue : une zone de l'emplacement
+    if (z) (z.ecart = z.ecart || []).push(e.ref);
+  });
+  // Un inventaire jamais terminé ne montre pas ses écarts : après la date limite, ses zones ne comptent plus.
+  ci.zones.forEach(function (z) { z.juste = !!z.fait && !z.ecart && !(fini && z.ouvert); });
+  return ci.zones;
+}
+
 /* ===================== Les 4 scores ===================== */
 
 function borne_(v) { return Math.max(0, Math.min(100, Math.round(v))); }
@@ -4484,19 +4525,21 @@ function scores2027_(mois) {
   var B = bareme_(), odoo = odooScores_(mois), auj = jour_(hNow_()), res = { mois: mois, libelle: moisFr_(mois), regle: '2027', bareme: B, calcule_le: hNow_().toISOString(), odoo: !!odoo, metiers: [] };
   var perte = function (n) { return n ? 'perte' : 'neutre'; };
 
-  // Inventaire
-  var ci = compteurInventaire_(mois), libres = ci.zones.filter(function (z) { return !z.fait; }).map(function (z) { return z.code + ' ' + z.zone; });
-  var ec = ecarts_(odoo), duMois = ec.filter(function (e) { return e.mois === mois && e.points; }), normaux = duMois.filter(function (e) { return !e.surprise; }), surprises = duMois.filter(function (e) { return e.surprise; });
-  var attente = ec.filter(function (e) { return e.moisEcart === mois && !e.cause; }).length;
-  var cibles = ciblesDepot_().filter(function (c) { return moisDe_(c.date) === mois; });
-  var pz = B.zone * libres.length, pe = B.ecart * normaux.length, ps = B.surprise * surprises.length, refs = function (l) { return trois_(l.map(function (x) { return x.ref; })); };
-  res.metiers.push({ k: 'inventaire', nom: 'Inventaire', score: borne_(100 - pz - pe - ps),
-    res: (libres.length ? libres.length + ' zone' + s_(libres.length) + ' à compter' : 'Toutes les zones comptées') + (duMois.length ? ', ' + duMois.length + ' écart' + s_(duMois.length) : ''),
-    lignes: [ligneScore_('Zones non comptées : ' + libres.length, 'Chaque zone : ' + moins_(B.zone), moins_(pz), perte(pz), trois_(libres)),
-      ligneScore_('Écarts dus au dépôt : ' + normaux.length, 'Chaque écart : ' + moins_(B.ecart), moins_(pe), perte(pe), refs(normaux)),
-      ligneScore_('Écarts trouvés après un inventaire conforme : ' + surprises.length, 'Chaque écart : ' + moins_(B.surprise), moins_(ps), perte(ps), refs(surprises))]
-      .concat(attente ? [ligneScore_('Écarts en attente de la direction : ' + attente, 'Aucun point perdu pour le moment', '0', 'neutre')] : []),
-    conseils: conseils2027_([[pz, 'Comptez avec l\'appli les zones qui restent : ' + trois_(libres) + '. Jusqu\'à ' + Math.min(100, pz) + ' points à gagner.'], [pe + ps, 'Recomptez avant de terminer une zone, et saisissez chaque sortie de marchandise.']]) });
+  // Inventaire : rien n'est donné d'avance, seule une zone comptée ET sans écart fait monter le score.
+  var ci = compteurInventaire_(mois), fini = mois < moisDe_(hNow_()) || (mois === moisDe_(hNow_()) && jourDuMois_(hNow_()) > ci.limite), nomZ = function (z) { return z.code + ' ' + z.zone; };
+  var zj = zonesJustes_(ci, mois, fini), justes = zj.filter(function (z) { return z.juste; }), faux = zj.filter(function (z) { return z.fait && z.ecart; }), ouvertes = zj.filter(function (z) { return z.fait && !z.ecart && !z.juste; });
+  var libres = zj.filter(function (z) { return !z.fait; }).map(nomZ), ec = ecarts_(odoo), cibles = ciblesDepot_().filter(function (c) { return moisDe_(c.date) === mois; });
+  var refs = []; faux.forEach(function (z) { refs = refs.concat(z.ecart); });
+  var gz = ci.total ? 100 * justes.length / ci.total : 0, manque = ci.total - justes.length, pz = fini ? B.zone * manque : 0;
+  res.metiers.push({ k: 'inventaire', nom: 'Inventaire', score: borne_(gz - pz),
+    res: justes.length + ' zone' + s_(justes.length) + ' juste' + s_(justes.length) + ' sur ' + ci.total + (faux.length ? ', ' + refs.length + ' produit' + s_(refs.length) + ' à recompter' : ''),
+    lignes: [ligneScore_('Zones justes : ' + justes.length + ' sur ' + ci.total, 'Le score part de 0. Une zone comptée sans écart rapporte ' + Math.round(100 / (ci.total || 1)) + ' points', Math.round(gz) ? '+' + Math.round(gz) : '0', gz >= 85 ? 'bon' : gz >= 50 ? 'moyen' : fini ? 'perte' : 'neutre')]
+      .concat(faux.length ? [ligneScore_('Zones avec écart : ' + faux.length, 'Aucun point tant que le recomptage n\'est pas juste', '0', 'perte', trois_(faux.map(nomZ)))] : [],
+        libres.length ? [ligneScore_('Zones à compter : ' + libres.length, 'Avec l\'appli, avant le ' + ci.limite, '0', 'neutre', trois_(libres))] : [],
+        ouvertes.length ? [ligneScore_('Zones pas clôturées : ' + ouvertes.length, 'L\'inventaire de l\'emplacement n\'est pas terminé', '0', 'perte', trois_(ouvertes.map(nomZ)))] : [],
+        manque ? [ligneScore_('Après le ' + ci.limite, 'Chaque zone pas comptée ou avec écart : ' + moins_(B.zone), moins_(pz), perte(pz))] : []),
+    conseils: conseils2027_([[100 * libres.length / (ci.total || 1), 'Comptez avec l\'appli les zones qui restent : ' + trois_(libres) + (fini ? '.' : '. Limite : le ' + ci.limite + '.')],
+      [100 * faux.length / (ci.total || 1), 'Recomptez les produits en écart : ' + trois_(refs) + '. Touchez « À recompter » sur l\'accueil.'], [100 * ouvertes.length / (ci.total || 1), 'Terminez l\'inventaire commencé.']]) });
 
   // Pointage BL
   var ctl = derniersControles_(), debut = debutPointage_(ctl), T = 100 / 3, poi = { k: 'pointage', nom: 'Pointage BL', score: null, res: 'Odoo ne répond pas', lignes: [], conseils: [] }, cli = erreursClient_(odoo, mois);
@@ -4582,13 +4625,12 @@ function kpi2027_(mois, ec, cli, cibles) {
 
 /* ===================== Administration ===================== */
 
-/** Écarts à montrer pour un mois : les siens, ceux qui y comptent, et tous ceux qui attendent encore leur cause. */
+/** Écarts à montrer pour un mois : les siens, et tous ceux qui attendent encore leur cause. */
 function ecartsAdmin_(mois, odoo) {
   var fin = finDuMois_(mois);
-  return ecarts_(odoo).filter(function (e) { return e.moisEcart === mois || e.mois === mois || (!e.cause && jour_(e.date) <= fin); }).reverse()
+  return ecarts_(odoo).filter(function (e) { return e.moisEcart === mois || (!e.cause && jour_(e.date) <= fin); }).reverse()
     .sort(function (a, b) { return (a.cause ? 1 : 0) - (b.cause ? 1 : 0); }).map(function (e) {
-      return { cle: e.cle, ref: e.ref, nom: e.nom, lieu: e.lieu, date: e.date, texte: e.texte, bouge: !!e.bouge, cible: e.type === 'cible', surprise: !!e.surprise, cause: e.cause, note: e.note, points: e.points, tarif: e.tarif,
-        ailleurs: e.points && e.mois !== mois ? moisFr_(e.mois) : '', regle: e.regle, corrige: e.corrige };
+      return { cle: e.cle, ref: e.ref, nom: e.nom, lieu: e.lieu, date: e.date, texte: e.texte, bouge: !!e.bouge, cible: e.type === 'cible', surprise: !!e.surprise, cause: e.cause, note: e.note, regle: e.regle, corrige: e.corrige };
     });
 }
 /** Ce que l'admin reçoit en plus à partir de l'écran des nouvelles règles. */
@@ -4634,8 +4676,8 @@ function tableLignes_(tab, m) { return tab(['Règle', 'Calcul', 'Points'], m.lig
 /** Écarts et causes du mois. Sans prime. */
 function journal2027_(tab, mois) {
   var nom = {}; CAUSES_ECART.forEach(function (c) { nom[c[0]] = c[1]; });
-  var l = ecarts_(null).filter(function (e) { return e.moisEcart === mois || (e.mois === mois && e.points); });
-  return '<h3>Écarts confirmés et causes</h3>' + tab(['Article', 'Où et quand', 'Constat', 'Cause', 'Points'], l.map(function (e) { return [esc_(e.ref), esc_(e.lieu) + ', ' + dateIso_(e.date), e.surprise ? 'Écart après un inventaire conforme' : e.type === 'introuvable' ? 'Article introuvable' : 'Écart confirmé', e.cause ? esc_(nom[e.cause] + (e.note ? ' : ' + e.note : '')) : 'en attente', moins_(e.mois === mois ? e.points : 0)]; }));
+  var l = ecarts_(null).filter(function (e) { return e.moisEcart === mois; });
+  return '<h3>Écarts confirmés et causes</h3>' + tab(['Article', 'Où et quand', 'Constat', 'Cause'], l.map(function (e) { return [esc_(e.ref), esc_(e.lieu) + ', ' + dateIso_(e.date), e.surprise ? 'Écart après un inventaire conforme' : e.type === 'introuvable' ? 'Article introuvable' : 'Écart confirmé', e.cause ? esc_(nom[e.cause] + (e.note ? ' : ' + e.note : '')) : 'en attente']; }));
 }
 
 /* ===== Push.gs ===== */
@@ -4651,8 +4693,8 @@ function journal2027_(tab, mois) {
  *    à tous les magasiniers (date limite le 27). Les e-mails au bureau continuent.
  */
 
-var VERSION_APPLI = '6.8';
-var VERSION_NOTES = 'Réception : bipez un carton et une palette par produit. Pas de code ? Collez l\'étiquette EJEM et bipez-la. Dès janvier, fiches, BL et photos HACCP font gagner des points. Touchez un score pour voir le détail.';
+var VERSION_APPLI = '6.9';
+var VERSION_NOTES = 'Inventaire : aucun écart accepté dès janvier. Une zone rapporte ses points quand elle est comptée sans écart. S\'il y a un écart, touchez « À recompter » sur l\'accueil et recomptez le produit dans tout son emplacement. Score : départ à 0, chaque zone juste le fait monter.';
 var PUSH_MAX = 200, VERSION_MAX = 300, NOTIFS_JOURS = 90;
 var PUSH_API = 'https://api.onesignal.com/notifications';
 var PUSH_APPLI = 'https://faresmaazoun-ejem.github.io/EJEMinventaire/';
@@ -6949,6 +6991,15 @@ function ccLieux_(m) {
 }
 /** Pour l'accueil du téléphone : les emplacements proposés (« dans » finit la consigne « Compte … dans … ») et le mode. */
 function ccAccueil_(m) { return { essai: ccEssai_(), lieux: ccLieux_(m).map(function (l) { return { id: l.id, nom: l.nom, dans: l.dans }; }) }; }
+/** Produits en écart à recompter, pour l'accueil du dépôt : ni quantité, ni écart. */
+function ccRecompter_() {
+  try { return recomptages_().map(function (e) { return { loc: e.loc, lieu: ccLieuDepot_(e.loc), pid: e.pid, ref: e.ref, nom: e.nom, zone: e.zone, le: e.date }; }); } catch (e) { return []; }
+}
+/** Un emplacement du dépôt, ouvert seulement pour recompter un article en écart. pal = rangé en palettes. */
+function ccLieuDepot_(loc) {
+  var z = emplacement_(loc), s = ccLieux_({}).filter(function (l) { return l.id === z.id; })[0];
+  return s || { id: z.id, nom: z.code, ou: 'au ' + z.code, dans: 'le ' + z.code, odoo: 'SS/Stock (' + z.code + ')', pal: true };
+}
 /** contact@ et la boîte du site (choix de la direction du 24/12/2026), sans doublon. */
 function ccDestinataires_(m) {
   var site = siteDe_(m) === 'lac' ? reglage_('lac_destinataires', LAC_DESTINATAIRES) : reglage_('destinataires', DESTINATAIRES_DEFAUT), vus = {};
@@ -6977,6 +7028,7 @@ function ccAttente_(m, loc, pid, mode, now) {
  */
 function ccCompter_(m, q) {
   var loc = Number(q.loc), lieu = ccLieux_(m).filter(function (l) { return l.id === loc; })[0];
+  if (!lieu && siteDe_(m) !== 'lac' && recomptages_().some(function (e) { return e.loc === loc && e.pid === Number(q.pid); })) lieu = ccLieuDepot_(loc);
   if (!lieu) throw new Error('Cet emplacement n\'est pas ouvert au comptage ciblé');
   var pid = parseInt(q.pid, 10), n = Math.round(Number(q.q) * 1000) / 1000;
   if (!(pid > 0)) throw new Error('Choisis un article');
