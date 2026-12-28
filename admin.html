@@ -339,7 +339,7 @@ function afficher() {
       (a.erreur ? '<div class="aide rouge">' + esc(a.erreur) + '</div>' : '') + '</td></tr>';
   }).join('') || '<tr><td colspan="10" class="aide">Aucune alerte qualité.</td></tr>';
   $('r-zones').innerHTML = D.zones.map(function (z) { return '<div class="champ"><label><b>' + esc(z.code) + '</b>' + (z.rangement ? ' (articles rangés par zone)' : ' (zones pour partager le travail)') + '</label><input data-zc="' + esc(z.code) + '" value="' + esc(z.zones.join(', ')) + '"></div>'; }).join('');
-  var NOMS_DOCS = { reception: 'Réception', inventaire: 'Inventaire', pointage: 'Pointage BL', bilan: 'Bilan 16 h 55', haccp: 'Journal de bord du dépôt', passage: 'Fiche de passage prestataire', prestataires: 'Registre des prestataires' };
+  var NOMS_DOCS = { reception: 'Réception', inventaire: 'Inventaire', pointage: 'Pointage BL', bilan: 'Bilan 16 h 55', haccp: 'Journal de bord du dépôt', nettoyage: 'Fiche de nettoyage du dépôt', passage: 'Fiche de passage prestataire', prestataires: 'Registre des prestataires' };
   $('r-docs').innerHTML = (D.reglages.docs || []).map(function (d) {
     return '<tr><td>' + esc(NOMS_DOCS[d.cle] || d.cle) + '</td>' + ['titre', 'code', 'version', 'procedure', 'date'].map(function (k) {
       return '<td><input data-doc="' + esc(d.cle) + '" data-k="' + k + '" value="' + esc(d[k]) + '" style="width:100%"></td>'; }).join('') + '</tr>';
@@ -901,7 +901,7 @@ function afficherHaccp() {
   var anos = h.anomalies.filter(function (a) { return a.date.slice(0, 7) === h.mois || (a.corrige_le || '').slice(0, 7) === h.mois || a.statut === 'open'; });
   var annees = {}; h.rapports.forEach(function (r) { annees[r.mois.slice(0, 4)] = 1; });
   $('t-haccp').innerHTML =
-    '<div class="barre">' + sel + etat + ' <button class="btn sec" onclick="pdfHaccp()">Journal de bord FOR-LOG-03' + (h.rapport ? '' : ' (aperçu)') + '</button>' +
+    '<div class="barre">' + sel + etat + ' <button class="btn sec" onclick="pdfHaccp()">Journal de bord FOR-LOG-03' + (h.rapport ? '' : ' (aperçu)') + '</button> <button class="btn sec" onclick="pdfNettoyage()">Fiche de nettoyage FOR-LOG-16</button>' +
     (h.mois < h.courant ? ' <button class="btn" onclick="cloturerHaccp()">' + (h.rapport ? 'Refaire la clôture' : 'Clôturer ce mois') + '</button>' : '') +
     ' <span class="aide">Contrôle qualité : ' + (h.qualite.length ? esc(h.qualite.join(', ')) : '<span class="rouge">personne (onglet Magasiniers › Modifier › Profil)</span>') + '</span></div>' +
     '<div class="cartes"><div class="carte" style="text-align:center"><div class="aide">Score de l\'équipe</div><div style="font-size:44px;font-weight:700;color:var(--sarcelle)">' + s.score + '<small style="font-size:18px">/100</small></div>' +
@@ -949,6 +949,7 @@ function filtrerRapports() {
     return '<tr class="cl" onclick="haccp(\'' + r.mois + '\')"><td>' + esc(r.libelle) + '</td><td>' + jour(r.cloture_le) + '</td><td><span class="pill p-' + r.mode + '">' + (r.mode === 'essai' ? 'Essai' : 'Réel') + '</span></td><td><b>' + r.score + '/100</b></td><td>' + r.prime + ' j</td><td><button class="btn sec" onclick="event.stopPropagation();pdfHaccp(\'' + r.mois + '\')">PDF</button></td></tr>';
   }).join('') || '<tr><td colspan="6" class="aide">Aucun rapport clôturé pour ce filtre.</td></tr>') + '</table>';
 }
+function pdfNettoyage() { msg('Préparation du PDF…', true); appel('adminHaccpPdf', [HMOIS, 'nettoyage'], telecharger); }
 function pdfHaccp(mois) { msg('Préparation du PDF…', true); appel('adminHaccpPdf', [mois || HMOIS], telecharger); }
 function cloturerHaccp() {
   if (!confirm('Clôturer ' + moisLib(HMOIS) + ' ? Les scores d\'équipe et le journal de bord (PDF) sont calculés et le mail part aux deux adresses du dépôt.')) return;

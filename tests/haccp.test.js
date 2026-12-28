@@ -46,6 +46,42 @@ test('HACCP : photo de campagne comptée tout de suite, remplaçable jusqu’à 
   assert.equal(ok(g.appel({ action: 'haccp_accueil', jeton: fares })).aValider, undefined);
 });
 
+test('Fiche de nettoyage FOR-LOG-16 : prête à la 23e photo ISO sans le showroom, à jour après un remplacement, figée à la clôture', () => {
+  const { g, riadh, louay } = pret();
+  assert.match(g.appel({ action: 'haccp_pdf', jeton: riadh, nettoyage: '2026-12' }).erreur, /commence en janvier 2027/);
+  assert.equal(ok(g.appel({ action: 'haccp_accueil', jeton: riadh })).campagne.fiche, false);
+  g.FICHE_DEBUT = '2026-12';
+  const lire = (r) => Buffer.from(r.base64, 'base64').toString();
+  const fiche = (mois) => g.appel({ action: 'haccp_pdf', jeton: riadh, nettoyage: mois });
+  const photo = (jeton, point) => ok(g.appel({ action: 'haccp_photo', jeton, point, data: PHOTO }));
+  const iso = g.HACCP_POINTS.filter((p) => p[4]).map((p) => p[0]);
+  photo(riadh, 'showroom');
+  iso.slice(0, 22).forEach((p) => photo(riadh, p));
+  assert.match(fiche('2026-12').erreur, /23 endroits.*22/, 'le showroom ne remplace pas un endroit du dépôt');
+  assert.equal(ok(g.appel({ action: 'haccp_historique', jeton: riadh })).fiches.length, 0);
+  photo(riadh, iso[22]);
+  assert.equal(ok(g.appel({ action: 'haccp_historique', jeton: riadh })).fiches[0].mois, '2026-12');
+  let r = ok(fiche('2026-12')), h = lire(r);
+  assert.equal(r.nom, 'FOR-LOG-16_Fiche-de-nettoyage_2026-12_ESSAI.pdf');
+  assert.match(h, /FOR-LOG-16/); assert.match(h, /PRO-LOG-02/); assert.match(h, /23 sur 23/); assert.match(h, /10\/12\/2026/); assert.match(h, /Aucune anomalie/);
+  assert.match(h, /Vérifiée par le chef de site<br><b>Riadh Sassi/); assert.equal((h.match(/<img /g) || []).length, 23); assert.ok(!/Showroom|prime|score/i.test(h));
+  g.HACCP_POINTS.filter((p) => p[4]).forEach((p) => assert.ok(g.FICHE_POINTS[p[0]], 'nom court de ' + p[0]));
+  // anomalie ouverte puis photo remplacée le 20 : la fiche suit
+  const nc = ok(g.appel({ action: 'haccp_signaler', jeton: louay, zone: 'SS1', note: 'fuite', data: PHOTO })).anomalie;
+  horloge(g, '2026-12-20T09:00:00Z'); photo(louay, 'ss1a');
+  h = lire(ok(fiche('2026-12')));
+  assert.match(h, /0 sur 1/); assert.match(h, /20\/12 · Louay Ben Hareb/); assert.match(h, /20\/12\/2026/);
+  // clôture : une correction faite en janvier ne change plus la fiche de décembre
+  g.haccpQuotidien('2027-01-01T06:00:00Z');
+  const id = g.trouver_('HaccpRapports', 'mois', '2026-12').nettoyage_id; assert.ok(id, 'gardée dans Drive');
+  const figee = lire(ok(fiche('2026-12')));
+  ok(g.appel({ action: 'haccp_corriger', jeton: riadh, id: nc.id, data: PHOTO })); photo(riadh, 'ss1a');
+  assert.equal(lire(ok(fiche('2026-12'))), figee);
+  assert.match(figee, /0 sur 1/);
+  assert.match(fiche('2027-01').erreur, /1 pour le moment/); assert.match(fiche('x').erreur, /Mois invalide/);
+  assert.match(g.adminAppel_({ fn: 'haccpPdf', k: 'K', args: ['2026-12', 'nettoyage'] }).v.nom, /FOR-LOG-16/);
+});
+
 test('HACCP : la 24e photo termine la campagne', () => {
   const { g, riadh } = pret();
   let r;

@@ -10,8 +10,8 @@
  *    à tous les magasiniers (date limite le 27). Les e-mails au bureau continuent.
  */
 
-var VERSION_APPLI = '6.4';
-var VERSION_NOTES = 'Alerte qualité plus simple : tu coches, tu n\'écris plus. Choisis le défaut, sa précision, l\'emplacement et la réception (ou « Réception inconnue »). Si rien ne convient, coche « Autre » et écris en quelques mots.';
+var VERSION_APPLI = '6.5';
+var VERSION_NOTES = 'HACCP : nettoie d\'abord, puis prends la photo. La photo prouve que c\'est propre. Quand les 23 endroits du dépôt sont en photo, l\'appli crée toute seule la fiche de nettoyage du mois. Tu la trouves dans HACCP, bouton « Fiche de nettoyage ». Rien à écrire.';
 var PUSH_MAX = 200, VERSION_MAX = 300, NOTIFS_JOURS = 90;
 var PUSH_API = 'https://api.onesignal.com/notifications';
 var PUSH_APPLI = 'https://faresmaazoun-ejem.github.io/EJEMinventaire/';
