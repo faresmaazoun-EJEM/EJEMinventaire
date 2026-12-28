@@ -1,18 +1,20 @@
 /**
  * EJEM Stock – scores d'équipe à partir de janvier 2027 (règles choisies par la direction le 28/12/2026).
  * ------------------------------------------------------------------
- * Chaque score part de 100 et perd des points (barème réglable dans l'admin) :
+ * Pointage BL, Réception et HACCP partent de 0 et se gagnent ; l'inventaire part de 100. Barème réglable dans l'admin.
+ *   Pointage BL : trois tiers. Part des BL clients pointés (−5 par oubli), même part moins les erreurs chez le client (−15 par erreur du dépôt),
+ *                 part des quantités scannées ;
+ *   Réception   : 50 × livraisons avec fiche à temps + 50 × codes-barres bipés sur les codes attendus, −10 par livraison sans fiche à la fin
+ *                 du lendemain ouvré. Une livraison = toutes les réceptions Odoo du même fournisseur le même jour. Signaler un défaut ne coûte rien ;
  *   Inventaire  : −15 par zone non comptée dans l'appli, −10 par écart confirmé dû au dépôt, −25 si un comptage ciblé le trouve
  *                 alors que l'article était déclaré conforme ce mois-ci ;
- *   Pointage BL : trois tiers. BL clients pointés (−5 par oubli), erreurs chez le client (−15 par erreur du dépôt), part scannée ;
- *   Réception   : −10 par réception fournisseur sans fiche à la fin du lendemain ouvré. Signaler un défaut ne coûte rien ;
- *   HACCP       : barème inchangé (Haccp.gs).
+ *   HACCP       : +3 par photo, par anomalie corrigée en 7 jours et par économie, −5 par anomalie en retard, malus (Haccp.gs).
  * Un écart ne coûte rien tant que la direction n'a pas choisi sa cause. Avant janvier 2027 : ancien calcul (Equipe.gs).
  * Le stock d'Odoo ne va jamais au téléphone. Lecture seule dans Odoo.
  */
 
 var SCORES_DEPUIS = '2027-01', ECARTS_DEPUIS = '2026-12';
-var BAREME_DEFAUT = { zone: 15, ecart: 10, surprise: 25, bl: 5, client: 15, fiche: 10 };
+var BAREME_DEFAUT = { zone: 15, ecart: 10, surprise: 25, bl: 5, client: 15, fiche: 10, photo: 3, ano: 3, eco: 3, retard: 5 };
 var PRIME_PLAFOND_SOUS = 50, PRIME_PLAFOND_JOURS = 2, ECART_JOURS = 3;
 /** [clé, libellé, coûte des points à l'équipe] */
 var CAUSES_ECART = [['comptage', 'Dépôt : erreur de comptage', true], ['mouvement', 'Dépôt : mouvement non saisi', true], ['perte', 'Dépôt : casse ou perte', true],
@@ -31,6 +33,13 @@ function lendemain_(jour) { var j = ajouteJours_(jour, 1); return new Date(j + '
 function trois_(l) { return l.slice(0, 3).join(', ') + (l.length > 3 ? ' et ' + (l.length - 3) + ' autre' + s_(l.length - 3) : ''); }
 
 /* ===================== Lecture d'Odoo ===================== */
+
+/** Premier jour des fiches de réception en mode réel (AAAA-MM-JJ), ou '' : les réceptions d'avant ne pouvaient pas avoir de fiche. */
+function debutReception_() {
+  var d = '';
+  lire_('Receptions').forEach(function (f) { if (f.fin && f.mode === 'reel' && (!d || f.fin < d)) d = f.fin; });
+  return d ? jour_(d) : '';
+}
 
 /** BL, réceptions et tickets du mois, et ajustements de stock appliqués. Gardé 30 min pour le mois en cours. null si Odoo ne répond pas. */
 function odooScores_(mois) {
@@ -142,21 +151,57 @@ function erreursClient_(odoo, mois) {
 
 /* ===================== Réceptions sans fiche ===================== */
 
-/** Réceptions du mois sans fiche : manque (délai passé) ou à faire. Une fiche pas encore rattachée du même fournisseur, à 2 jours près, compte. */
+/**
+ * Livraisons du mois sans fiche : manque (délai passé) ou à faire. Une livraison = les réceptions Odoo du même fournisseur le même jour ;
+ * une seule fiche la couvre, même rattachée à une réception annulée ou pas encore rattachée (à 2 jours près).
+ * manque et afaire : la première réception de la livraison, avec ns = tous ses numéros. livraisons : toutes, avec leur situation.
+ */
 function sansFiche_(odoo) {
-  var fiches = lire_('Receptions').filter(function (r) { return r.fin; }), auj = jour_(hNow_()), prise = {}, r = { manque: [], afaire: [] };
-  // Plusieurs fiches pour la même réception (livraison en plusieurs fois) : la première compte.
-  var liee = {}; fiches.forEach(function (f) { var k = String(f.reception_id || ''); if (k && (!liee[k] || f.fin < liee[k].fin)) liee[k] = f; });
+  var fiches = lire_('Receptions').filter(function (r) { return r.fin; }).sort(function (a, b) { return a.fin < b.fin ? -1 : 1; }), auj = jour_(hNow_()), prise = {}, depuis = debutReception_();
+  var r = { manque: [], afaire: [], faites: 0, livraisons: [] }, groupes = {}, liste = [], connues = {};
   odoo.rec.slice().sort(function (a, b) { return a.d < b.d ? -1 : 1; }).forEach(function (p) {
-    var limite = lendemain_(jour_(p.d)), f = liee[String(p.id)];
+    connues[String(p.id)] = true;
+    var j = jour_(p.d), k = (p.fid || norm_(p.f)) + '|' + j, g = groupes[k];
+    if (j < depuis) return;
+    if (!g) liste.push(g = groupes[k] = { p: Object.assign({}, p, { ns: [] }), j: j, ids: {} });
+    g.p.ns.push(p.n); g.ids[String(p.id)] = true;
+  });
+  var meme = function (x, p) { return Number(x.fournisseur_id) === p.fid || norm_(x.fournisseur) === norm_(p.f); };
+  // D'abord les fiches rattachées (la première compte), puis celles du même fournisseur.
+  liste.forEach(function (g) { g.f = fiches.filter(function (x) { return x.reception_id && g.ids[String(x.reception_id)]; })[0]; });
+  liste.forEach(function (g) {
+    var f = g.f, directe = !!f, limite = lendemain_(g.j);
     if (!f) {
-      f = fiches.filter(function (x) { return !x.reception_id && !prise[x.id] && (Number(x.fournisseur_id) === p.fid || norm_(x.fournisseur) === norm_(p.f)) && Math.abs(joursCal_(x.fin, p.d)) <= 2; })[0];
+      f = fiches.filter(function (x) {
+        if (prise[x.id] || !meme(x, g.p)) return false;
+        return x.reception_id ? !connues[String(x.reception_id)] && jour_(x.fin) === g.j : Math.abs(joursCal_(x.fin, g.p.d)) <= 2;
+      })[0];
       if (f) prise[f.id] = true;
     }
-    if (f && jour_(f.fin) <= limite) return;
-    if (limite < auj) r.manque.push(p); else if (!f) r.afaire.push(p);
+    var etat = f && jour_(f.fin) <= limite ? 'faite' : limite < auj ? (f ? 'retard' : 'oubli') : 'afaire';
+    if (etat === 'faite') r.faites++; else if (etat === 'afaire') r.afaire.push(g.p); else r.manque.push(g.p);
+    r.livraisons.push({ f: g.p.f, d: g.p.d, ns: g.p.ns, etat: etat, fiche: !!f, par: f && (!directe || g.p.ns.length > 1) ? String(f.reception || '') || 'autre' : '' });
   });
   return r;
+}
+
+/** Codes-barres du mois, d'après les fiches en réel : attendus, bipés, et les articles à compléter dans Odoo. */
+function codesMois_(mois) {
+  var r = { att: 0, ok: 0, notes: 0, note: null, creer: [] }, vus = {}, somme = 0;
+  lire_('Receptions').filter(function (f) { return f.fin && f.mode === 'reel' && moisDe_(f.fin) === mois; }).sort(function (a, b) { return a.fin < b.fin ? 1 : -1; }).forEach(function (f) {
+    if (f.score !== '' && f.score !== undefined && f.score !== null) { r.notes++; somme += Number(f.score); }
+    lacJson_(f.detail, []).forEach(function (d) {
+      if (!d.cb) return;
+      r.att += d.cb.att.length; r.ok += d.cb.ok.length;
+      var m = manqueOdoo_(d.cb.manque, d.pcb, d.upp);
+      if (d.pid && m.length && !vus[d.pid]) { vus[d.pid] = true; r.creer.push({ pid: Number(d.pid), ref: d.ref, nom: d.nom, m: m, d: f.fin }); }
+    });
+  });
+  if (r.notes) r.note = Math.round(somme / r.notes);
+  return r;
+}
+function manqueOdoo_(codes, pcb, upp) {
+  return codes.map(function (k) { return 'code ' + k; }).concat(Number(pcb) > 0 ? [] : ['unités par carton'], Number(upp) > 0 ? [] : ['unités par palette']);
 }
 
 /* ===================== Les 4 scores ===================== */
@@ -191,11 +236,13 @@ function scores2027_(mois) {
   if (odoo) {
     // Un BL validé aujourd'hui peut encore être pointé : il compte à partir de demain.
     var oubli = odoo.bl.filter(function (b) { var j = jour_(b.d); return j < auj && debut && j >= debut && !ctl[b.id]; }), err = (cli || []).filter(function (e) { return e.compte; });
-    var t1 = Math.max(0, T - B.bl * oubli.length), t2 = Math.max(0, T - B.client * err.length), part = tot ? scan / tot : null, t3 = part === null ? T : T * part;
+    // Rien n'est donné d'avance : les deux premiers tiers se gagnent avec la part des BL pointés, puis viennent les points perdus.
+    var pointes = odoo.bl.filter(function (b) { return debut && jour_(b.d) >= debut && ctl[b.id]; }).length, fait = pointes ? pointes / (pointes + oubli.length) : 0;
+    var t1 = Math.max(0, T * fait - B.bl * oubli.length), t2 = Math.max(0, T * fait - B.client * err.length), part = tot ? scan / tot : null, t3 = part === null ? 0 : T * part;
     var tiers = function (v) { return Math.round(v) + ' / 33'; }, ton = function (v) { return v >= T * 0.85 ? 'bon' : v >= T * 0.5 ? 'moyen' : 'perte'; }, pct = part === null ? '–' : nb_(Math.round(part * 1000) / 10) + ' %';
     if (odoo.bl.length || faits.length) poi.score = borne_(t1 + t2 + t3);
-    poi.res = poi.score === null ? 'Aucun BL pour le moment' : (oubli.length ? oubli.length + ' BL oublié' + s_(oubli.length) : 'Aucun BL oublié') + ', ' + pct + ' scanné';
-    poi.lignes = [ligneScore_('BL clients oubliés : ' + oubli.length, 'Un tiers du score, ' + moins_(B.bl) + ' par BL oublié', tiers(t1), ton(t1), trois_(oubli.map(function (b) { return b.bl; }))),
+    poi.res = poi.score === null ? 'Aucun BL pour le moment' : pointes + ' BL pointé' + s_(pointes) + ' sur ' + (pointes + oubli.length) + (err.length ? ', ' + err.length + ' erreur' + s_(err.length) + ' client' : '') + ', ' + pct + ' scanné';
+    poi.lignes = [ligneScore_('BL clients pointés : ' + pointes + ' sur ' + (pointes + oubli.length), 'Un tiers du score, ' + moins_(B.bl) + ' par BL oublié', tiers(t1), ton(t1), trois_(oubli.map(function (b) { return b.bl; }))),
       ligneScore_('Erreurs chez le client : ' + (cli ? err.length : '–'), 'Un tiers du score, ' + moins_(B.client) + ' par erreur du dépôt', tiers(t2), ton(t2), trois_(err.map(function (e) { return e.bl || 'ticket ' + e.ref; }))),
       ligneScore_('Quantités scannées : ' + pct, 'Un tiers du score. Un scan puis le nombre tapé compte comme scanné', tiers(t3), ton(t3))];
     poi.conseils = conseils2027_([[T - t1, 'Pointez chaque BL avant le départ du camion.'], [T - t2, 'Vérifiez l\'article et la quantité avant de charger.'], [T - t3, 'Scannez un carton de chaque article avant de taper le nombre.']]);
@@ -203,27 +250,33 @@ function scores2027_(mois) {
   }
   res.metiers.unshift(poi);
 
-  // Réception
+  // Réception : une moitié pour les fiches à temps, l'autre pour les codes-barres bipés.
   var rec = { k: 'reception', nom: 'Réception', score: null, res: 'Odoo ne répond pas', lignes: [], conseils: [] };
   if (odoo) {
-    var sf = sansFiche_(odoo), n = sf.manque.length, pf = B.fiche * n, sig = lire_('Receptions').filter(function (r) { return r.fin && moisDe_(r.fin) === mois && (r.signalement || Number(r.nc) > 0); }).length;
-    if (odoo.rec.length) rec.score = borne_(100 - pf);
-    rec.res = !odoo.rec.length ? 'Aucune réception pour le moment' : n ? n + ' réception' + s_(n) + ' sans fiche' : 'Toutes les fiches sont faites';
-    rec.lignes = [ligneScore_('Réceptions sans fiche le lendemain : ' + n, 'Chaque réception : ' + moins_(B.fiche), moins_(pf), perte(pf), trois_(sf.manque.map(function (p) { return p.f; }))),
-      ligneScore_('Fiches avec un défaut signalé : ' + sig, 'Aucun point perdu', '0', 'bon')];
-    rec.conseils = conseils2027_([[pf, 'Faites la fiche le jour de la livraison, au plus tard le lendemain.']]).concat(['Signalez les défauts du fournisseur : cela ne coûte aucun point.']);
+    var sf = sansFiche_(odoo), cm = codesMois_(mois), n = sf.manque.length, du = sf.faites + n, pf = B.fiche * n;
+    // Aucun code attendu (articles sans code dans Odoo) : les fiches font tout le score.
+    var dem = cm.att ? 50 : 100, g1 = du ? dem * sf.faites / du : 0, g2 = cm.att ? 50 * cm.ok / cm.att : 0, plusR = function (x) { return Math.round(x) ? '+' + Math.round(x) : '0'; }, qual = cm.att ? pc_(cm.ok, cm.att) : null;
+    var tonR = function (x, t) { return x >= t * 0.85 ? 'bon' : x >= t * 0.5 ? 'moyen' : 'perte'; };
+    if (du) rec.score = borne_(g1 + g2 - pf);
+    rec.res = !sf.livraisons.length ? 'Aucune réception pour le moment' : !du ? sf.afaire.length + ' fiche' + s_(sf.afaire.length) + ' à faire' : sf.faites + ' fiche' + s_(sf.faites) + ' sur ' + du + (qual === null ? '' : ', codes-barres ' + nb_(Math.round(qual)) + ' %');
+    rec.lignes = [ligneScore_('Fiches faites à temps : ' + sf.faites + ' sur ' + du, (cm.att ? 'La moitié du score' : 'La base du score') + '. Une fiche par livraison', plusR(g1), du ? tonR(g1, dem) : 'neutre'),
+      cm.att ? ligneScore_('Codes-barres prouvés : ' + cm.ok + ' sur ' + cm.att, 'L\'autre moitié. Un bip carton et un bip palette par produit', plusR(g2), tonR(g2, 50)) : ligneScore_('Codes-barres : rien à biper pour le moment', 'Un bip carton et un bip palette par produit', '0', 'neutre'),
+      ligneScore_('Livraisons sans fiche : ' + n, 'Chaque oubli : ' + moins_(B.fiche), moins_(pf), perte(pf), trois_(sf.manque.map(function (p) { return p.f + ' le ' + dateIso_(jour_(p.d)).slice(0, 5); })))];
+    rec.conseils = conseils2027_([[du ? dem - g1 + pf : 0, 'Faites la fiche le jour de la livraison, au plus tard le lendemain.'], [cm.att ? 50 - g2 : 0, 'Bipez un carton et une palette pour chaque produit. Pas de code ? Collez l\'étiquette EJEM et bipez-la.']]);
+    rec.compteurs = { n: sf.livraisons.length, avec: sf.livraisons.filter(function (x) { return x.fiche; }).length, ok: cm.ok, att: cm.att, qualite: qual === null ? null : Math.round(qual), note: cm.note, fiches: cm.notes };
+    rec.livraisons = sf.livraisons.filter(function (x) { return x.etat !== 'faite' || x.par; }).slice(-60); rec.creer = cm.creer.slice(0, 60);
     rec.manque = sf.manque.slice(0, 40).map(function (p) { return { n: p.n, f: p.f, d: p.d }; }); res.afaire = sf.afaire.slice(0, 20).map(function (p) { return { f: p.f, d: p.d }; });
   }
   res.metiers.splice(1, 0, rec);
 
-  // HACCP : barème inchangé
-  var h = scoreMois_(mois), b = h.blocs, plus = function (x) { return x ? '+' + nb_(x) : '0'; }, lh = [ligneScore_('Photos : ' + b.photosValidees + ' sur ' + b.pointsIso, 'La base du score', plus(Math.round(b.socle)), 'bon')];
-  if (b.anoEquipe) lh.push(ligneScore_('Anomalies trouvées et corrigées : ' + b.anoEquipe, '+5 chacune', plus(5 * b.anoEquipe), 'bon'));
-  if (b.anoQualite) lh.push(ligneScore_('Anomalies du contrôle corrigées à temps : ' + b.anoQualite, '+2 chacune', plus(2 * b.anoQualite), 'bon'));
-  if (b.economies) lh.push(ligneScore_('Économies : ' + b.economies, '+5 chacune', plus(5 * b.economies), 'bon'));
-  if (b.retards) lh.push(ligneScore_('Anomalies non corrigées après 7 jours : ' + b.retards, '−5 chacune', moins_(5 * b.retards), 'perte'));
+  // HACCP : 3 points par photo, anomalie corrigée à temps et économie (barème)
+  var h = scoreMois_(mois), b = h.blocs, P = b.pts, plus = function (x) { return x ? '+' + nb_(x) : '0'; }, nAno = b.anoEquipe + b.anoQualite, lh = [ligneScore_('Photos : ' + b.photosValidees + ' sur ' + b.pointsIso, '+' + nb_(P.photo) + ' par photo', plus(P.photo * b.photosValidees), b.photosValidees ? 'bon' : 'neutre'),
+    ligneScore_('Anomalies corrigées en 7 jours : ' + nAno, '+' + nb_(P.anoE) + ' chacune, celles de Fares comprises', plus(P.anoE * nAno), nAno ? 'bon' : 'neutre'),
+    ligneScore_('Économies signalées : ' + b.economies, '+' + nb_(P.eco) + ' chacune', plus(P.eco * b.economies), b.economies ? 'bon' : 'neutre')];
+  if (b.retards) lh.push(ligneScore_('Anomalie' + s_(b.retards) + ' en retard : ' + b.retards, moins_(P.retard) + ' chacune, une seule fois', moins_(P.retard * b.retards), 'perte'));
   if (b.malusPts || h.malusTotal) lh.push(ligneScore_('Malus', '', h.malusTotal ? 'score à 0' : moins_(b.malusPts), 'perte'));
-  res.metiers.push({ k: 'haccp', nom: 'HACCP', score: h.score, res: b.photosValidees + ' photos sur ' + b.pointsIso, lignes: lh, conseils: conseilsHaccp_(h), blocs: b });
+  var bonus = nAno + b.economies;
+  res.metiers.push({ k: 'haccp', nom: 'HACCP', score: h.score, res: b.photosValidees + ' photos sur ' + b.pointsIso + (bonus ? ', ' + bonus + ' anomalie' + s_(bonus) + ' ou économie' + s_(bonus) : ''), lignes: lh, conseils: conseilsHaccp_(h), blocs: b });
   res.metiers.forEach(function (m) { m.criteres = []; });
 
   res.kpi = kpi2027_(mois, ec, cli, cibles);
@@ -272,7 +325,21 @@ function ecartsAdmin_(mois, odoo) {
 function admin2027_(mois) {
   var odoo = odooScores_(mois);
   return { regle: regle2027_(mois), bareme: bareme_(), causes: CAUSES_ECART.map(function (c) { return [c[0], c[1]]; }), causesClient: CAUSES_CLIENT.map(function (c) { return [c[0], c[1]]; }),
-    ecarts: ecartsAdmin_(mois, odoo), clients: regle2027_(mois) ? erreursClient_(odoo, mois) : [], odoo: !!odoo };
+    ecarts: ecartsAdmin_(mois, odoo), creer: regle2027_(mois) ? creerOdoo_(mois) : [], clients: regle2027_(mois) ? erreursClient_(odoo, mois) : [], odoo: !!odoo };
+}
+/** Articles reçus à compléter dans Odoo, moins ceux complétés depuis. */
+function creerOdoo_(mois) {
+  var l = codesMois_(mois).creer.slice(0, 60);
+  if (!l.length) return l;
+  try {
+    var infos = infosArticles_(l.map(function (x) { return { pid: x.pid }; }));
+    l = l.map(function (x) {
+      var i = infos[x.pid]; if (!i) return x;
+      var codes = x.m.filter(function (t) { return t === 'code carton' && !i.codes.carton.length || t === 'code palette' && !i.codes.palette.length; }).map(function (t) { return t.slice(5); });
+      return Object.assign(x, { m: manqueOdoo_(codes, i.pcb, i.upp) });
+    }).filter(function (x) { return x.m.length; });
+  } catch (e) { /* Odoo ne répond pas : la liste des fiches telle quelle */ }
+  return l;
 }
 /** La direction choisit la cause d'un écart (ou d'une erreur client). Mois déjà clôturé : la perte compte dans le mois en cours. */
 function adminEcart(cle, id, cause, texte, mois) {

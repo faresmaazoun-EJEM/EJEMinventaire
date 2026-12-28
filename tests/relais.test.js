@@ -533,11 +533,11 @@ function ficheComplete(g, jeton, recId, extra = {}) {
     photos: [ph('doc'), ph('doc'), ph('etiquette', 1), ph('produit', 1), ph('palette', 1), ph('etiquette', 2), ph('produit', 2)], ...extra };
 }
 
-test('réception : fournisseurs Odoo, fiche figée FOR-LOG-02 v08, photos une par une', () => {
+test('réception : fournisseurs Odoo, fiche figée FOR-LOG-02 v09, photos une par une', () => {
   const { g, riadh } = pret();
   const d = g.appel({ action: 'rec_debut', jeton: riadh });
   assert.deepEqual(d.fournisseurs.map((f) => f.nom), ['LARPLAST', 'AUTRE FOURNISSEUR'], 'seulement les fournisseurs');
-  assert.equal(d.fiche.code, 'FOR-LOG-02'); assert.equal(d.fiche.version, '08');
+  assert.equal(d.fiche.code, 'FOR-LOG-02'); assert.equal(d.fiche.version, '09');
   assert.equal(d.fiche.blocs.reduce((t, b) => t + b.lignes.length, 0), 11);
   assert.equal(d.fiche.blocs[0].lignes[0][3].defaut, 'C', 'camion conforme par défaut');
   assert.equal(d.essai, true);
@@ -585,7 +585,7 @@ test('réception : PDF unique, mail aux 2 adresses, photos temporaires à la cor
   const pdf = m.attachments[0];
   assert.match(pdf.name, /^Reception-LARPLAST-.*-ESSAI\.pdf$/);
   const html = Buffer.from(pdf.bytes).toString();
-  assert.match(html, /FOR-LOG-02/); assert.match(html, /Version : 08/); assert.match(html, /PRO-LOG-01/);
+  assert.match(html, /FOR-LOG-02/); assert.match(html, /Version : 09/); assert.match(html, /PRO-LOG-01/);
   assert.match(html, /N° d’attestation attendus \(Odoo\) :<\/b> REF-E : ATTESTATION SANITAIRE 2024\/034 EA\/51\/2024/);
   assert.equal((html.match(/data:image\/jpeg/g) || []).length, 7, 'toutes les photos sont dans le PDF');
   const l = g.lire_('Receptions')[0];
@@ -597,7 +597,7 @@ test('réception : PDF unique, mail aux 2 adresses, photos temporaires à la cor
   assert.match(html, /Non comptés \(N\/A[^<]*: Code à barres sur le sleeve/);
   assert.match(html, /Axes d’amélioration pour le fournisseur<\/b><ul[^>]*><li><b>État du carton[^<]*<\/b> : Mieux protéger les cartons/);
   assert.match(m.htmlBody, /Axes d’amélioration pour le fournisseur/);
-  assert.equal(l.score, '99.1'); assert.equal(l.cartons, '50'); assert.equal(l.version, '08'); assert.equal(JSON.parse(l.detail)[0].palettes, 2);
+  assert.equal(l.score, '99.1'); assert.equal(l.cartons, '50'); assert.equal(l.version, '09'); assert.equal(JSON.parse(l.detail)[0].palettes, 2);
   assert.equal(l.fournisseur, 'LARPLAST'); assert.equal(l.nc, '1'); assert.equal(l.produits, '2'); assert.equal(l.docs, '2'); assert.equal(l.mode, 'essai');
   assert.ok(Object.values(g.dossiers).some((d) => /photos/.test(d.nom || '') && d.corbeille), 'dossier photos à la corbeille');
   assert.equal(g.appel(q).deja, true); assert.equal(g.lire_('Receptions').length, 1);
@@ -724,11 +724,11 @@ test('admin : effacer complètement une fiche de réception (PDF à la corbeille
   const k = g.props.ADMIN_KEY;
   const pdfId = g.lire_('Receptions')[0].pdf_id;
   const html = String(g.fichiers[pdfId].bytes);
-  assert.match(html, /@top-right\{content:"Code : FOR-LOG-02\\A Version : 08\\A Procédure : PRO-LOG-01/);
+  assert.match(html, /@top-right\{content:"Code : FOR-LOG-02\\A Version : 09\\A Procédure : PRO-LOG-01/);
   assert.match(html, /counter\(page\) " \/ " counter\(pages\)/);
   assert.match(html, /Émis le .* par Riadh/);
-  g.setReglage_('docs_iso', JSON.stringify({ reception: { version: '08' } }));
-  assert.equal(g.docIso_('reception').version, '08'); assert.equal(g.docIso_('reception').code, 'FOR-LOG-02');
+  g.setReglage_('docs_iso', JSON.stringify({ reception: { version: '10' } }));
+  assert.equal(g.docIso_('reception').version, '10'); assert.equal(g.docIso_('reception').code, 'FOR-LOG-02');
   const d = g.adminSupprimerReception(k, id);
   assert.equal(d.receptions.length, 0); assert.equal(g.lire_('Receptions').length, 0);
   assert.equal(g.fichiers[pdfId].corbeille, true);

@@ -82,16 +82,16 @@ test('pointage : trois tiers, BL internes, retournés, du jour et d’avant le p
   g.bl(5, '2027-01-20 08:00:00');                                             // aujourd’hui
   g.bl(6, '2027-01-04 08:00:00');                                             // avant le premier pointage
   let p = g.m('pointage');
-  assert.deepEqual(J(p.lignes.map((l) => l.p)), ['28 / 33', '33 / 33', '17 / 33']); assert.equal(p.score, 78);
+  assert.deepEqual(J(p.lignes.map((l) => l.p)), ['12 / 33', '17 / 33', '17 / 33']); assert.equal(p.score, 45, 'rien n’est donné d’avance : 1 BL pointé sur 2');
   assert.equal(p.lignes[0].d, 'SH2'); assert.match(p.lignes[2].a, /50 %/);
   g.odoo.tickets = [{ id: 7, ticket_ref: '00050', name: 'Mauvais article livré', create_date: '2027-01-10 08:00:00.123', x_studio_origine_de_la_nc: 'Préparation', x_studio_bl_concerne: [1, 'SH1'], tags: [] },
     { id: 8, ticket_ref: '00051', name: 'Manque', create_date: '2027-01-11 08:00:00', x_studio_origine_de_la_nc: 'Réclamation client', tags: ['Quantité manquante'] },
     { id: 9, ticket_ref: '00052', name: 'Couvercle', create_date: '2027-01-11 08:00:00', x_studio_origine_de_la_nc: 'Réclamation client', tags: ['Fermeture / couvercle'] }];
-  g.heure('2027-01-20T10:00:00Z'); assert.equal(g.m('pointage').score, 63, 'origine Préparation = erreur du dépôt ; étiquette seule = à trancher');
-  const r = g.admin('ecart', 'TK:8', 'depot', '', '2027-01').v; assert.equal(r.scores.metiers[0].score, 48); assert.equal(r.regles.clients.length, 2);
-  g.admin('ecart', 'TK:7', 'non', '', '2027-01'); assert.equal(g.m('pointage').score, 63);
+  g.heure('2027-01-20T10:00:00Z'); assert.equal(g.m('pointage').score, 30, 'origine Préparation = erreur du dépôt ; étiquette seule = à trancher');
+  const r = g.admin('ecart', 'TK:8', 'depot', '', '2027-01').v; assert.equal(r.scores.metiers[0].score, 28); assert.equal(r.regles.clients.length, 2);
+  g.admin('ecart', 'TK:7', 'non', '', '2027-01'); assert.equal(g.m('pointage').score, 30);
   assert.equal(g.scoresEquipe_('2027-01').kpi[2].v, '1');
-  g.odoo.pasTickets = true; g.heure('2027-01-20T11:00:00Z'); assert.equal(g.m('pointage').score, 78, 'tickets illisibles : le reste compte');
+  g.odoo.pasTickets = true; g.heure('2027-01-20T11:00:00Z'); assert.equal(g.m('pointage').score, 45, 'tickets illisibles : le reste compte');
   assert.equal(g.scoresEquipe_('2027-01').kpi[2].v, null);
 });
 
@@ -99,7 +99,7 @@ test('un BL oublié ne descend jamais sous son tiers ; aucun BL : pas de score',
   const g = pret(); assert.equal(g.m('pointage').score, null);
   g.heure('2027-01-20T09:30:00Z'); g.bl(1, '2027-01-05 08:00:00'); g.ctl(1, '2027-01-05T07:50:00Z');
   for (let i = 10; i < 30; i++) g.bl(i, '2027-01-06 08:00:00');
-  assert.equal(g.m('pointage').score, 67);
+  assert.equal(g.m('pointage').score, 35);
 });
 
 test('réception : −10 sans fiche à la fin du lendemain ouvré, un défaut signalé ne coûte rien', () => {
@@ -111,9 +111,10 @@ test('réception : −10 sans fiche à la fin du lendemain ouvré, un défaut si
   g.rcp(4, '2027-01-11 08:00:00', { partner_id: [43, 'TARPOFLEX'] }); fiche({ fin: '2027-01-14T10:00:00Z', reception_id: 4 });   // trop tard
   g.rcp(5, '2027-01-16 08:00:00', { partner_id: [44, 'EBCI'] });                       // samedi : jusqu’à lundi soir
   g.rcp(6, '2027-01-12 08:00:00', { partner_id: [2, 'EJEM SHOWROOM'] }); g.rcp(7, '2027-01-12 08:00:00', { return_id: [99, 'SH99'], origin: 'Retour de SH99' });
-  const r = g.m('reception'); assert.equal(r.score, 80); assert.equal(r.lignes[0].d, 'AUTRE FOURNISSEUR, TARPOFLEX'); assert.match(r.lignes[1].a, /signalé : 1/);
+  const r = g.m('reception'); assert.equal(r.score, 30, '2 fiches sur 4 : 50, moins 2 × 10'); assert.equal(r.lignes[2].d, 'AUTRE FOURNISSEUR le 06/01, TARPOFLEX le 11/01');
+  assert.deepEqual(J(r.livraisons.map((x) => x.etat)), ['oubli', 'faite', 'retard', 'afaire']); assert.deepEqual([r.compteurs.n, r.compteurs.avec], [5, 3]);
   const t = g.equipeAccueil_().todo.find((x) => x.type === 'fiche'); assert.equal(t.titre, 'Réception : 1 fiche à faire'); assert.match(t.texte, /EBCI, livraison du 16\/01/);
-  g.heure('2027-01-19T09:00:00Z'); assert.equal(g.m('reception').score, 70);
+  g.heure('2027-01-19T09:00:00Z'); assert.equal(g.m('reception').score, 10);
 });
 
 test('aucun article choisi par l’appli le samedi ; les comptages ciblés demandés donnent le 4e KPI', () => {
@@ -158,5 +159,66 @@ test('barème réglable dans l’admin ; Odoo en panne : inventaire et HACCP res
   const r = g.trouver_('HaccpRapports', 'mois', '2027-01'), s = JSON.parse(r.scores); assert.deepEqual(s.metiers.map((m) => m.score), [null, null, 80, 0]); assert.equal(s.odoo, false);
   const h = g.DriveApp.getFileById(r.pdf_id).getBlob().getDataAsString();
   assert.match(h, /Écarts confirmés et causes/); assert.match(h, /Dépôt : casse ou perte/); assert.ok(!/samedi/i.test(h.slice(h.indexOf('Écarts confirmés'), h.indexOf('6. HACCP')))); assert.ok(!/9876/.test(h)); assert.ok(!/prime/i.test(h));
-  g.odoo.execute = x; g.rcp(1, '2027-01-05 08:00:00'); assert.equal(g.admin('equipe', '2027-01').v.scores.metiers[1].score, 90, 'recalculé dans l’admin quand Odoo répond');
+  g.odoo.execute = x; g.rcp(1, '2027-01-05 08:00:00'); assert.equal(g.admin('equipe', '2027-01').v.scores.metiers[1].score, 0, 'recalculé dans l’admin quand Odoo répond');
+});
+
+test('réceptions d’avant la première fiche réelle : ni −10, ni dans « réceptions avec fiche » de décembre', () => {
+  const g = pret('2026-12-28T09:00:00Z'), fiche = (d, mode, id) => g.ajouter_('Receptions', { id: 'D' + d + id, fournisseur_id: 40, fournisseur: 'LARPLAST', debut: d + 'T10:00:00Z', fin: d + 'T10:00:00Z', nom: 'Riadh', mode, reception_id: id, score: 80 });
+  g.rcp(1, '2026-12-03 08:00:00'); g.rcp(2, '2026-12-14 08:00:00'); fiche('2026-12-14', 'essai', 2);
+  g.rcp(3, '2026-12-15 08:00:00'); fiche('2026-12-15', 'reel', 3); g.rcp(4, '2026-12-21 08:00:00', { partner_id: [43, 'TARPOFLEX'] });
+  assert.equal(g.debutReception_(), '2026-12-15');
+  assert.deepEqual(J(g.sansFiche_(g.odooScores_('2026-12')).manque.map((p) => p.f)), ['TARPOFLEX']);
+  const k = g.kpi_(1).mois[0].k4; assert.deepEqual([k.n, k.t, k.v], [1, 2, 50]);
+  g.CacheService.getScriptCache().remove('kpi_eq_v1_2026-12');
+  assert.equal(g.scoresEquipe_('2026-12').metiers[1].criteres[0].v, 50);
+});
+
+test('une fiche par livraison : même fournisseur le même jour, réception annulée puis refaite ; deux jours = deux livraisons', () => {
+  const g = pret('2027-01-20T09:00:00Z'), fiche = (o) => g.ajouter_('Receptions', { id: 'R' + (++g.n), fournisseur_id: 40, fournisseur: 'LARPLAST', debut: o.fin, nom: 'Riadh', mode: 'reel', reception: 'RCP' + o.reception_id, ...o });
+  g.rcp(1, '2027-01-05 08:00:00'); g.rcp(2, '2027-01-05 09:00:00'); fiche({ fin: '2027-01-05T10:00:00Z', reception_id: 2 });   // une fiche, deux réceptions
+  g.rcp(3, '2027-01-07 08:00:00'); fiche({ fin: '2027-01-07T10:00:00Z', reception_id: 999 });                                  // fiche sur la réception annulée
+  g.rcp(4, '2027-01-08 08:00:00');                                                                                             // autre jour : oubli
+  const r = g.m('reception'); assert.equal(r.compteurs.n, 3); assert.equal(r.compteurs.avec, 2); assert.equal(r.score, 57, '66,7 − 10');
+  assert.deepEqual(J(r.livraisons.map((x) => [x.ns.join('+'), x.etat, x.par])), [['RCP1+RCP2', 'faite', 'RCP2'], ['RCP3', 'faite', 'RCP999'], ['RCP4', 'oubli', '']]);
+  const sf = g.sansFiche_({ rec: [{ id: 4, n: 'RCP4', f: 'LARPLAST', fid: 40, d: '2027-01-08T08:00:00.000Z' }] }); assert.equal(sf.manque[0].n, 'RCP4'); assert.equal(sf.afaire.length, 0);
+});
+
+test('réception : exemple de Fares, 19 fiches sur 20 et 36 codes sur 40 = 83 ; note des fournisseurs à part', () => {
+  const g = pret('2027-01-30T09:00:00Z');
+  for (let i = 1; i <= 20; i++) {
+    g.rcp(i, '2027-01-12 08:00:00', { partner_id: [100 + i, 'F' + i] });
+    if (i > 1) g.ajouter_('Receptions', { id: 'R' + i, fournisseur_id: 100 + i, fournisseur: 'F' + i, fin: '2027-01-12T10:00:00Z', nom: 'Riadh', mode: 'reel', reception_id: i, score: 88,
+      detail: JSON.stringify(i === 2 ? [{ pid: 1, ref: 'A', pcb: 10, upp: 100, cb: { att: Array(40).fill('carton'), ok: Array(36).fill('carton'), manque: [], colle: [] } }] : i === 3 ? [{ pid: 105, ref: 'REF-F', nom: 'Article F', pcb: 200, upp: 0, cb: { att: [], ok: [], manque: ['palette'], colle: [] } }] : []) });
+  }
+  const r = g.m('reception'); assert.equal(r.score, 83); assert.deepEqual(J(r.lignes.map((l) => l.p)), ['+48', '+45', '−10']); assert.equal(r.res, '19 fiches sur 20, codes-barres 90 %');
+  assert.deepEqual(J(r.compteurs), { n: 20, avec: 19, ok: 36, att: 40, qualite: 90, note: 88, fiches: 19 });
+  assert.deepEqual(J(r.creer[0].m), ['code palette', 'unités par palette']);
+  assert.deepEqual(J(g.admin('equipe', '2027-01').v.regles.creer.map((x) => [x.ref, x.m])), [['REF-F', ['code palette']]], 'unités par palette remplies dans Odoo depuis');
+  assert.deepEqual(J(g.equipeAccueil_().scores[1].compteurs), J(r.compteurs));
+});
+
+test('codes-barres : attendus selon la quantité, contrôlés avec Odoo par le relais', () => {
+  const g = pret(), c = (q, pcb, upp, codes) => J(g.codesAttendus_(g.colisage_(q, pcb, upp), codes)), T = { carton: ['a'], palette: ['b'] };
+  assert.deepEqual(c(20000, 1000, 20000, T), { att: ['carton', 'palette'], manque: [] });
+  assert.deepEqual(c(19000, 1000, 20000, T), { att: ['carton'], manque: [] }, 'pas de palette complète');
+  assert.deepEqual(c(500, 1000, 20000, T), { att: [], manque: [] }, 'moins d’un carton');
+  assert.deepEqual(c(20000, 0, 0, T), { att: ['carton'], manque: [] }, 'colisage inconnu : carton seul');
+  assert.deepEqual(c(20000, 1000, 20000, { carton: ['a'], palette: [] }), { att: ['carton'], manque: ['palette'] });
+  const r = g.appel({ action: 'rec_codes', jeton: g.riadh, pids: [104, 105] }); assert.ok(r.ok, r.erreur);
+  assert.deepEqual(J(r.codes), { 104: { carton: ['6191111111111'], palette: ['Palette de 20 cartons E'] }, 105: { carton: ['Carton de 200 F'], palette: [] } }, 'le sac de 25 ne prouve pas le carton');
+  const F = g.FICHE_RECEPTION, rep = {}; F.blocs.forEach((b) => b.lignes.forEach((l) => { rep[l[0]] = { v: 'C' }; }));
+  const q = { fournisseur: { id: 40, nom: 'LARPLAST' }, reponses: rep, photos: [{ id: 'd', type: 'doc' }].concat(['etiquette', 'produit', 'palette'].map((t) => ({ id: t, type: t, produit: 1 }))),
+    produits: { 1: { pid: 104, qte: 20000, codes: { carton: ' 6191111111111 ', palette: 'faux' }, colle: ['carton', 'palette'] } } };
+  const d = g.verifierFiche_(F, q, g.infosArticles_(q.produits)).detail[0];
+  assert.deepEqual(J(d.cb), { att: ['carton', 'palette'], manque: [], ok: ['carton'], colle: ['carton'] });
+  assert.match(g.tableProduits_([d]), /carton : bipé \(étiquette EJEM collée\)/); assert.match(g.tableProduits_([d]), /palette : pas bipé/);
+});
+
+test('HACCP : 3 points par photo, anomalie corrigée en 7 jours (celles de Fares aussi) et économie ; −5 en retard ; décembre inchangé', () => {
+  const g = pret('2027-01-28T09:00:00Z'), ano = (id, source, date, cor) => g.ajouter_('HaccpAnomalies', { id, mois: '2027-01', source, date, corrige_le: cor || '', statut: cor ? 'done' : 'open', zone: 'Z', note: 'n', corrige_id: '1', corrige_nom: 'R', genre: 'anomalie' });
+  const iso = g.pointsIso_(); g.photosDuMois_ = () => Object.fromEntries(iso.map((p) => [p[0], { derniere: { eff: 'v', magasinier_id: '1', nom: 'R' } }]));
+  assert.equal(g.scoreMois_('2027-01').score, 69);
+  ano('A1', 'equipe', '2027-01-05T09:00:00Z', '2027-01-08T09:00:00Z'); ano('A2', 'qualite', '2027-01-05T09:00:00Z', '2027-01-06T09:00:00Z'); ano('A3', 'qualite', '2027-01-05T09:00:00Z', '2027-01-20T09:00:00Z');
+  const h = g.m('haccp'); assert.equal(h.score, 70, '69 + 2 × 3 − 5'); assert.deepEqual(J(h.lignes.map((l) => l.p)), ['+69', '+6', '0', '−5']);
+  assert.equal(g.scoreMois_('2026-12').blocs.pts.anoQ, 2); assert.equal(g.scoreMois_('2026-12').score, 50);
 });

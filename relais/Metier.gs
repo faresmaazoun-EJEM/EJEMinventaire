@@ -236,6 +236,13 @@ function colisage_(qte, pcb, upp) {
   } else r.alertes.push('Unités par palette manquant dans Odoo');
   return r;
 }
+function normCode_(s) { return String(s || '').trim().replace(/\s+/g, ' ').toUpperCase(); }
+/** Codes-barres à biper pour un produit reçu : un carton, et une palette s'il y en a une complète. Sans code dans Odoo : rien à biper, article à compléter. */
+function codesAttendus_(c, codes) {
+  var r = { att: [], manque: [] };
+  (c.cartons === 0 ? [] : ['carton']).concat(c.palettes >= 1 ? ['palette'] : []).forEach(function (k) { (((codes || {})[k] || []).length ? r.att : r.manque).push(k); });
+  return r;
+}
 function texteColisage_(c) {
   var s = [];
   if (c.cartons !== null) s.push(c.cartons + ' carton' + (c.cartons > 1 ? 's' : '') + (c.hors ? ' + ' + c.hors + ' unité(s) hors carton' : ''));
@@ -269,6 +276,12 @@ function verifierFiche_(F, q, infos) {
     if (!prods[n].produit) throw new Error('Produit ' + n + ' : il manque la photo du produit');
     if (c.palettes >= 1 && !prods[n].palette) throw new Error('Produit ' + n + ' : il manque la photo de la palette (' + c.palettes + ' palette(s) d\'après Odoo)');
     c.n = n; c.pid = pid || ''; c.ref = info ? info.ref : libre; c.nom = info ? info.nom : ''; c.libre = !pid;
+    if (info && info.codes) {
+      var att = codesAttendus_(c, info.codes), lus = x.codes || {};
+      att.ok = att.att.filter(function (k) { var lu = normCode_(lus[k]); return !!lu && info.codes[k].some(function (y) { return normCode_(y) === lu; }); });
+      att.colle = att.ok.filter(function (k) { return (x.colle || []).indexOf(k) >= 0; });
+      c.cb = att;
+    }
     c.alim = info ? !!info.alim : null; c.att = info ? info.att || '' : '';
     return c;
   });

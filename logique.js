@@ -72,6 +72,12 @@
     } else r.alertes.push('Unités par palette manquant dans Odoo');
     return r;
   }
+  /** Codes-barres à biper pour un produit reçu : même règle que codesAttendus_ du relais. */
+  function codesAttendus(c, codes) {
+    const r = { att: [], manque: [] };
+    (c.cartons === 0 ? [] : ['carton']).concat(c.palettes >= 1 ? ['palette'] : []).forEach((k) => (((codes || {})[k] || []).length ? r.att : r.manque).push(k));
+    return r;
+  }
   function texteColisage(c) {
     const s = [];
     if (c.cartons !== null) s.push(c.cartons + ' carton' + (c.cartons > 1 ? 's' : '') + (c.hors ? ' + ' + c.hors + ' unité(s) hors carton' : ''));
@@ -140,7 +146,7 @@
     return { c: reste <= 2 ? 'bad' : reste <= 14 ? 'warn' : 'ok', t: reste ? 'J-' + reste : 'Dernier jour', s: 'Limite le ' + nom };
   }
 
-  const api = { compteurMois, compteurJours, norm, indexCodes, filtreLecture, bouger, totalPalettes, cadence, colisage, texteColisage,
+  const api = { compteurMois, compteurJours, norm, indexCodes, filtreLecture, bouger, totalPalettes, cadence, colisage, codesAttendus, texteColisage,
     reponseLigne: reponseLigne_, actionsNC: actionsNC_, corrigeSurPlace: corrigeSurPlace_, perteLigne: perteLigne_, scoreFiche: scoreFicheV8_ };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else racine.Logique = api;
 })(this);

@@ -7,6 +7,8 @@
  * (Fares) ajoute des anomalies et des « choses à faire », et peut donner un malus.
  *
  * Score d'équipe HACCP sur 100 (visible par l'équipe ; la prime reste dans l'admin) :
+ *   À partir de janvier 2027 (barème réglable, Scores.gs) : +3 par photo, +3 par anomalie corrigée en 7 jours (celles du contrôle comprises),
+ *   +3 par économie, −5 par anomalie en retard, − malus. Avant :
  *   socle 50 × photos prises / points ISO (23, hors showroom)
  *   + 5 par anomalie trouvée par l'équipe et corrigée en 7 jours ou moins
  *   + 2 par anomalie ou chose à faire du contrôle qualité corrigée en 7 jours ou moins
@@ -588,6 +590,11 @@ function anomaliesEvaluees_(mois, now) {
   }).filter(function (a) { return a.evalMois === mois || (a.issue === 'en_cours' && a.mois === mois); });
 }
 
+/** Points HACCP du mois : barème de l'admin à partir de janvier 2027, ancien calcul avant. */
+function pointsHaccp_(mois, n) {
+  if (!regle2027_(mois)) return { photo: 50 / n, anoE: 5, anoQ: 2, eco: 5, retard: 5 };
+  var b = bareme_(); return { photo: b.photo, anoE: b.ano, anoQ: b.ano, eco: b.eco, retard: b.retard };
+}
 /** Calcul d'un mois (aucune validation : tout compte dès l'enregistrement). */
 function scoreMois_(mois) {
   var now = hNow_(), iso = pointsIso_(), pp = photosDuMois_(mois, now), mags = {};
@@ -597,26 +604,26 @@ function scoreMois_(mois) {
     var p = part[id] = part[id] || { id: id, nom: nom, photos: 0, anoEquipe: 0, anoQualite: 0, eco: 0, points: 0 };
     p[k] += 1; p.points += v;
   };
-  var ppp = 50 / iso.length, prises = 0;
+  var P = pointsHaccp_(mois, iso.length), ppp = P.photo, prises = 0;
   iso.forEach(function (p) {
     var e = pp[p[0]]; if (!e || e.derniere.eff !== 'v') return;
     prises++; ajout(e.derniere.magasinier_id, e.derniere.nom, 'photos', ppp);
   });
-  var socle = 50 * prises / iso.length;
+  var socle = P.photo * prises;
   var anos = anomaliesEvaluees_(mois, now), bonusE = 0, bonusQ = 0, retards = 0, aTemps = 0, evaluees = 0;
   anos.forEach(function (a) {
     if (a.issue === 'en_cours') return;
     evaluees++;
     if (a.issue === 'retard') { retards++; return; }
     aTemps++;
-    if (a.source === 'equipe') { bonusE++; ajout(a.corrige_id, a.corrige_nom, 'anoEquipe', 5); }
-    else { bonusQ++; ajout(a.corrige_id, a.corrige_nom, 'anoQualite', 2); }
+    if (a.source === 'equipe') { bonusE++; ajout(a.corrige_id, a.corrige_nom, 'anoEquipe', P.anoE); }
+    else { bonusQ++; ajout(a.corrige_id, a.corrige_nom, 'anoQualite', P.anoQ); }
   });
   var ecos = lire_('HaccpEconomies').filter(function (e) { return e.mois === mois && statutEco_(e) === 'v'; });
-  ecos.forEach(function (e) { ajout(e.magasinier_id, e.nom, 'eco', 5); });
+  ecos.forEach(function (e) { ajout(e.magasinier_id, e.nom, 'eco', P.eco); });
   var malus = lire_('HaccpMalus').filter(function (x) { return x.mois === mois; }), malusPts = 0, total = false;
   malus.forEach(function (x) { if (x.valeur === 'tout') total = true; else malusPts += Number(x.valeur || 0); });
-  var brut = socle + 5 * bonusE + 2 * bonusQ + 5 * ecos.length - 5 * retards - malusPts;
+  var brut = socle + P.anoE * bonusE + P.anoQ * bonusQ + P.eco * ecos.length - P.retard * retards - malusPts;
   var score = total ? 0 : Math.max(0, Math.min(100, Math.round(brut)));
   var prime = Math.ceil(score * HACCP_PRIME_MAX / 100 - 1e-9);
   var parts = Object.keys(part).map(function (k) { return part[k]; }), somme = parts.reduce(function (s, p) { return s + p.points; }, 0) || 1;
@@ -627,7 +634,7 @@ function scoreMois_(mois) {
   var presta = kpiPresta_(mois), cib = ciblesH_(), sansQ = Math.max(0, prises - nQ);
   return {
     mois: mois, libelle: moisFr_(mois), score: score, prime: prime, malusTotal: total,
-    blocs: { socle: Math.round(socle * 10) / 10, photosValidees: prises, pointsIso: iso.length, anoEquipe: bonusE, anoQualite: bonusQ, economies: ecos.length,
+    blocs: { pts: P, socle: Math.round(socle * 10) / 10, photosValidees: prises, pointsIso: iso.length, anoEquipe: bonusE, anoQualite: bonusQ, economies: ecos.length,
       montantEco: ecos.reduce(function (s, e) { return s + Number(e.montant || 0); }, 0), retards: retards, malus: malus.length, malusPts: malusPts },
     parts: parts,
     kpi: {
@@ -710,11 +717,11 @@ function cloturerMois_(mois, par) {
 
 /** Détail du score HACCP en texte (sans prime). */
 function detailScoreTexte_(s) {
-  var b = s.blocs, t = [Math.round(b.socle) + ' (photos ' + b.photosValidees + '/' + b.pointsIso + ')'];
-  if (b.anoEquipe) t.push('+ ' + 5 * b.anoEquipe + ' (' + b.anoEquipe + ' anomalie(s) trouvée(s) et corrigée(s) par l\'équipe)');
-  if (b.anoQualite) t.push('+ ' + 2 * b.anoQualite + ' (' + b.anoQualite + ' anomalie(s) ou chose(s) à faire du contrôle qualité corrigée(s) à temps)');
-  if (b.economies) t.push('+ ' + 5 * b.economies + ' (' + b.economies + ' économie(s), ' + b.montantEco + ' TND)');
-  if (b.retards) t.push('− ' + 5 * b.retards + ' (' + b.retards + ' anomalie(s) non corrigée(s) après 7 jours)');
+  var b = s.blocs, P = b.pts, t = [Math.round(b.socle) + ' (photos ' + b.photosValidees + '/' + b.pointsIso + ')'];
+  if (b.anoEquipe) t.push('+ ' + nb_(P.anoE * b.anoEquipe) + ' (' + b.anoEquipe + ' anomalie(s) trouvée(s) et corrigée(s) par l\'équipe)');
+  if (b.anoQualite) t.push('+ ' + nb_(P.anoQ * b.anoQualite) + ' (' + b.anoQualite + ' anomalie(s) ou chose(s) à faire du contrôle qualité corrigée(s) à temps)');
+  if (b.economies) t.push('+ ' + nb_(P.eco * b.economies) + ' (' + b.economies + ' économie(s), ' + b.montantEco + ' TND)');
+  if (b.retards) t.push('− ' + nb_(P.retard * b.retards) + ' (' + b.retards + ' anomalie(s) non corrigée(s) après 7 jours)');
   if (b.malusPts) t.push('− ' + b.malusPts + ' (malus)');
   return t.join(' ') + (s.malusTotal ? ' ; malus TOTAL : score à 0' : '') + ' = <b>' + s.score + '/100</b>';
 }

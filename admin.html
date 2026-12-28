@@ -895,6 +895,7 @@ function afficherHaccp() {
       '<div class="aide">' + esc(x.calc) + '</div><div class="aide">' + (cle === 'nuis' ? 'objectif 0 constat' : 'cible du moment ' + x.cible + ' % · objectif ' + x.finale + ' %') + '</div></div>' +
       (cle !== 'nuis' ? '<div class="carte-c"><input id="hc-' + cle + '" style="width:70px" placeholder="%" value="' + (h.cibles[cle] == null ? '' : h.cibles[cle]) + '"> <button class="btn sec" onclick="cibleH(\'' + cle + '\')">Fixer la cible</button></div>' : '') + '</div>';
   };
+  var P = b.pts || { photo: 50 / b.pointsIso, anoE: 5, anoQ: 2, eco: 5, retard: 5 };
   var ligne = function (nom, regle, n, pts) { return '<tr><td>' + nom + '</td><td class="aide">' + regle + '</td><td>' + n + '</td><td><b>' + pts + '</b></td></tr>'; };
   var grp = {}; c.points.forEach(function (p) { (grp[p.groupe] = grp[p.groupe] || []).push(p); });
   var ST = { w: '<span class="pill p-en_cours">À prendre</span>', a: '<span class="pill p-termine">Prise</span>', v: '<span class="pill p-termine">Prise</span>', r: '<span class="pill p-erreur">Refusée (ancienne règle)</span>' };
@@ -910,17 +911,17 @@ function afficherHaccp() {
       '<div class="aide">' + s.score + ' % × 4 jours = ' + String(Math.round(s.score * 4) / 100).replace('.', ',') + ', arrondi au jour supérieur</div></div>' +
     '<div class="carte"><b>Campagne photo</b><div style="font-size:28px;font-weight:700">' + c.faites + ' / ' + c.total + '</div><div class="aide">photos prises (dont le showroom, hors ISO)</div></div></div>' +
     '<div class="panneau"><h3>Calcul du score</h3><table><tr><th>Bloc</th><th>Règle</th><th>Ce mois</th><th>Points</th></tr>' +
-      ligne('Photos du mois', '50 × prises / ' + b.pointsIso, b.photosValidees + ' / ' + b.pointsIso, String(b.socle).replace('.', ',')) +
-      ligne('Anomalies trouvées et corrigées par l\'équipe', '+5 chacune', b.anoEquipe, '+' + 5 * b.anoEquipe) +
-      ligne('Anomalies et choses à faire du contrôle qualité corrigées en 7 j ou moins', '+2 chacune', b.anoQualite, '+' + 2 * b.anoQualite) +
-      ligne('Économies documentées', '+5 chacune', b.economies + ' (' + b.montantEco + ' TND)', '+' + 5 * b.economies) +
-      ligne('Anomalies non corrigées après 7 jours', '−5, une seule fois', b.retards, '−' + 5 * b.retards) +
+      ligne('Photos du mois', P.photo === Math.round(P.photo) ? '+' + P.photo + ' par photo' : '50 × prises / ' + b.pointsIso, b.photosValidees + ' / ' + b.pointsIso, String(b.socle).replace('.', ',')) +
+      ligne('Anomalies trouvées et corrigées par l\'équipe', '+' + P.anoE + ' chacune', b.anoEquipe, '+' + P.anoE * b.anoEquipe) +
+      ligne('Anomalies et choses à faire du contrôle qualité corrigées en 7 j ou moins', '+' + P.anoQ + ' chacune', b.anoQualite, '+' + P.anoQ * b.anoQualite) +
+      ligne('Économies documentées', '+' + P.eco + ' chacune', b.economies + ' (' + b.montantEco + ' TND)', '+' + P.eco * b.economies) +
+      ligne('Anomalies non corrigées après 7 jours', '−' + P.retard + ', une seule fois', b.retards, '−' + P.retard * b.retards) +
       ligne('Malus du contrôle qualité', '−5, −10, −25, −50 ou la totalité', b.malus, s.malusTotal ? 'score à 0' : '−' + b.malusPts) +
       '<tr><th colspan="3">Score de l\'équipe (de 0 à 100)</th><th>' + s.score + ' / 100</th></tr></table>' +
       (h.rapport ? '' : '<p class="aide">Provisoire. Aucune validation : une photo, une correction ou une économie compte dès qu\'elle est enregistrée. Clôture automatique le 1er du mois suivant à 7 h (journal de bord par mail).</p>') + '</div>' +
     '<div class="panneau"><h3>Part de chacun (admin seulement, pour information : absente du journal de bord)</h3><table><tr><th>Magasinier</th><th>Photos prises</th><th>Anomalies équipe corrigées</th><th>Anomalies qualité corrigées</th><th>Économies</th><th>Points</th><th>Part</th></tr>' +
       ((s.parts || []).map(function (p) { return '<tr><td>' + esc(p.nom) + '</td><td>' + p.photos + '</td><td>' + p.anoEquipe + '</td><td>' + p.anoQualite + '</td><td>' + p.eco + '</td><td>' + String(p.points).replace('.', ',') + '</td><td>' + p.part + ' %</td></tr>'; }).join('') || '<tr><td colspan="7" class="aide">Aucune action.</td></tr>') + '</table>' +
-      '<p class="aide">Une photo prise vaut 50/' + b.pointsIso + ' point ; les points d\'une anomalie vont à celui qui la corrige (signaler ne rapporte rien personnellement) ; une économie, 5 points à son auteur.</p></div>' +
+      '<p class="aide">Une photo prise vaut ' + String(Math.round(P.photo * 100) / 100).replace('.', ',') + ' point' + (P.photo >= 2 ? 's' : '') + ' ; les points d\'une anomalie vont à celui qui la corrige (signaler ne rapporte rien personnellement) ; une économie, ' + P.eco + ' points à son auteur.</p></div>' +
     '<div class="panneau"><h3>Indicateurs du mois (EN-QUA-05)</h3><div class="cartes">' + kp(k.bph, 'Réalisation des contrôles BPH', 'bph') + kp(k.hyg, 'Conformité hygiène des locaux', 'hyg') + kp(k.nuis, 'Constats nuisibles', 'nuis') + kp(k.anos, 'Anomalies corrigées ≤ 7 j', 'anos') + kp(k.presta, 'Passages prestataires à l\'heure (12 mois)', 'presta') + '</div></div>' +
     '<div class="panneau"><h3>Campagne photo de ' + esc(h.libelle) + '</h3><table><tr><th>Endroit</th><th>Photo</th><th>État</th><th>Par</th><th>Le</th><th>Photo modèle</th><th>Photo du mois</th></tr>' +
       Object.keys(grp).map(function (g) { return grp[g].map(function (p) {
@@ -1054,6 +1055,7 @@ function panneaux2027(e) {
   var choix = function (cle, liste, cause) { return '<select data-ec="' + esc(cle) + '" onchange="causeEcart(this)"><option value="">Choisir la cause</option>' + liste.map(function (c) { return '<option value="' + c[0] + '"' + (c[0] === cause ? ' selected' : '') + '>' + esc(c[1]) + '</option>'; }).join('') + '</select>'; };
   var h = '', aTrancher = r.ecarts.filter(function (x) { return !x.cause; }).length;
   if (!r.odoo) h += '<div class="msg ko">Odoo ne répond pas : les scores Pointage BL et Réception et les corrections de stock ne sont pas à jour.</div>';
+  h += panneauReceptions(e);
   if (e.scores.kpi) h += '<div class="panneau"><h3>Les 4 indicateurs</h3><table>' + e.scores.kpi.map(function (k) { return '<tr><td><b>' + esc(k.nom) + '</b><div class="aide">' + esc(k.aide) + '</div></td><td style="text-align:right;white-space:nowrap;font-size:18px"><b>' + (k.v === null ? '–' : esc(k.v)) + '</b></td></tr>'; }).join('') + '</table></div>';
   h += '<div class="panneau"><h3>Écarts d\'inventaire' + (aTrancher ? ' : ' + aTrancher + ' à trancher' : '') + '</h3><p class="aide">Un écart ne coûte rien à l\'équipe tant que tu n\'as pas choisi la cause. Seules les causes « Dépôt » retirent des points' + (r.regle ? '' : ', à partir de janvier 2027 : les écarts d\'avant ne coûtent rien') + '.</p>' +
     (r.ecarts.length ? '<div style="overflow-x:auto"><table><tr><th>Article</th><th>Constat</th><th>Où et quand</th><th>Cause</th><th>Points</th><th>Réglé</th></tr>' + r.ecarts.map(function (x) {
@@ -1063,11 +1065,28 @@ function panneaux2027(e) {
   h += '<div class="panneau"><h3>Erreurs chez le client</h3><p class="aide">Tickets Assistance du mois. Une origine « Préparation » ou « Chargement » dans Odoo compte comme une erreur du dépôt. Pour les étiquettes « Mauvais article » et « Quantité manquante », choisis ici.</p>' +
     (r.clients === null ? '<p class="aide">Les tickets ne sont pas lisibles dans Odoo pour le moment.</p>' : r.clients.length ? '<table><tr><th>Ticket</th><th>BL</th><th>Date</th><th>Cause</th><th>Points</th></tr>' + r.clients.map(function (x) {
       return '<tr><td><b>' + esc(x.ref) + '</b><div class="aide">' + esc(x.nom) + '</div></td><td>' + esc(x.bl || '–') + '</td><td>' + date(x.date).slice(0, 10) + '</td><td>' + choix(x.cle, r.causesClient, x.cause) + '</td><td><b>' + (x.compte ? '−' + e.scores.bareme.client : x.cause ? '0' : 'à trancher') + '</b></td></tr>'; }).join('') + '</table>' : '<p class="aide">Aucun ticket.</p>') + '</div>';
-  h += '<div class="panneau"><h3>Barèmes, en points retirés</h3><div class="barre">' + BAREMES.map(function (b) { return '<label>' + b[1] + ' <input id="ba-' + b[0] + '" type="number" min="0" max="100" style="width:64px" value="' + r.bareme[b[0]] + '"></label>'; }).join(' ') + '</div>' +
+  var champs = function (gagne) { return '<div class="barre">' + BAREMES.filter(function (b) { return !!b[2] === gagne; }).map(function (b) { return '<label>' + b[1] + ' <input id="ba-' + b[0] + '" type="number" min="0" max="100" style="width:64px" value="' + r.bareme[b[0]] + '"></label>'; }).join(' ') + '</div>'; };
+  h += '<div class="panneau"><h3>Barèmes, en points gagnés</h3>' + champs(true) + '<h3>Barèmes, en points retirés</h3>' + champs(false) +
     '<p class="aide">Le changement vaut pour le mois en cours et les suivants, pas pour un mois clôturé.</p><button class="btn" onclick="enregistrerBareme()">Enregistrer les barèmes</button></div>';
   return h;
 }
-var BAREMES = [['zone', 'Zone non comptée'], ['ecart', 'Écart dû au dépôt'], ['surprise', 'Écart après un inventaire conforme'], ['bl', 'BL client oublié'], ['client', 'Erreur chez le client'], ['fiche', 'Réception sans fiche']];
+var BAREMES = [['zone', 'Zone non comptée'], ['ecart', 'Écart dû au dépôt'], ['surprise', 'Écart après un inventaire conforme'], ['bl', 'BL client oublié'], ['client', 'Erreur chez le client'], ['fiche', 'Livraison sans fiche'], ['retard', 'Anomalie en retard'],
+  ['photo', 'HACCP, une photo', 1], ['ano', 'HACCP, une anomalie corrigée en 7 jours', 1], ['eco', 'HACCP, une économie', 1]];
+/* Compteurs de réceptions, livraisons sans fiche, articles à compléter dans Odoo. */
+function panneauReceptions(e) {
+  var m = e.scores.metiers.filter(function (x) { return x.k === 'reception'; })[0], k = m && m.compteurs; if (!k) return '';
+  var carte = function (a, v, b) { return '<div class="carte"><div class="aide">' + a + '</div><div style="font-size:32px;font-weight:700;line-height:1.2">' + v + '</div><div class="aide">' + b + '</div></div>'; };
+  var ET = { oubli: 'Oubli : aucune fiche', retard: 'Fiche faite trop tard', afaire: 'Fiche à faire, encore dans les temps' }, l = m.livraisons || [], c = e.regles.creer || [];
+  var sit = function (x) { return ET[x.etat] || (x.par === 'autre' ? 'Couverte par une fiche sans numéro Odoo' : 'Couverte par la fiche de ' + esc(x.par)); };
+  return '<div class="panneau"><h3>Réceptions du mois</h3><div class="cartes">' + carte('Réceptions ce mois', k.n, 'dont ' + k.avec + ' avec fiche') +
+    carte('Qualité des réceptions', k.qualite === null ? '–' : k.qualite + ' %', k.att ? k.ok + ' codes-barres prouvés sur ' + k.att : 'aucun code-barres à biper') +
+    carte('Note des fournisseurs', k.note === null ? '–' : k.note + '/100', 'À part : elle ne change pas le score de l\'équipe') + '</div>' +
+    '<h4>Livraisons sans fiche</h4><p class="aide">Une fiche couvre toutes les réceptions Odoo du même fournisseur le même jour.</p>' +
+    (l.length ? '<div style="overflow-x:auto"><table><tr><th>Livraison</th><th>Réceptions Odoo</th><th>Situation</th><th>Points</th></tr>' + l.map(function (x) { var p = x.etat === 'oubli' || x.etat === 'retard' ? e.scores.bareme.fiche : 0;
+      return '<tr><td><b>' + esc(x.f) + '</b><div class="aide">' + date(x.d).slice(0, 10) + '</div></td><td>' + esc(x.ns.join(', ')) + '</td><td>' + sit(x) + '</td><td><b style="color:' + (p ? '#c0392b' : '#5c636a') + '">' + (p ? '−' + p : '0') + '</b></td></tr>'; }).join('') + '</table></div>' : '<p class="aide">Aucune : toutes les fiches sont faites.</p>') +
+    '<h4>Articles à compléter dans Odoo</h4>' + (c.length ? '<p class="aide">Articles reçus sans code-barres, ou sans unités par carton ou par palette. L\'équipe ne perd aucun point. Dès que c\'est rempli, le bip est demandé.</p><div style="overflow-x:auto"><table><tr><th>Article</th><th>Ce qui manque</th><th>Dernière réception</th></tr>' + c.map(function (x) {
+      return '<tr><td><b>' + esc(x.ref) + '</b><div class="aide">' + esc(x.nom) + '</div></td><td>' + esc(x.m.join(', ')) + '</td><td>' + date(x.d).slice(0, 10) + '</td></tr>'; }).join('') + '</table></div>' : '<p class="aide">Aucun pour le moment.</p>') + '</div>';
+}
 function causeEcart(s) {
   var t = '';
   if (s.value === 'autre') { t = prompt('Quelle est la cause ?') || ''; if (!t.trim()) return afficherScores(); }

@@ -29,11 +29,12 @@ var FOURNISSEURS_CACHE_S = 6 * 3600;
  *   si       : la ligne n'apparaît que si la ligne nommée est C ou NC (sinon N/A d'office)
  *   aide     : précision affichée sous la question
  * Actions communes à toutes les lignes : Informer l'acheteur, Autre (préciser). Plusieurs actions possibles.
+ * v09 (28/12/2026, choix de Fares) : un bip carton et un bip palette par produit, contrôlés avec Odoo, dans le tableau des produits.
  * v08 (20/12/2026, choix de Fares) : pas de refus de marchandise (l'acheteuse évalue), acheteur toujours informé par le mail,
  * bloc transport ajouté, ancienne ligne « quantité par carton conforme au système » fusionnée avec le PCB.
  */
 var FICHE_RECEPTION = {
-  code: 'FOR-LOG-02', version: '08', procedure: 'PRO-LOG-01', titre: 'Fiche de réception & contrôle',
+  code: 'FOR-LOG-02', version: '09', procedure: 'PRO-LOG-01', titre: 'Fiche de réception & contrôle',
   blocs: [
     { titre: 'Bloc 0 : transport', aide: 'Regarde le camion avant le déchargement.', lignes: [
       ['b0_camion', 'Camion propre, sans odeur, sans trace de nuisibles', 2, { defaut: 'C', fix: [] }]] },
@@ -228,8 +229,23 @@ function motsRecherche_(t) {
 function infosArticles_(produits) {
   var ids = []; Object.keys(produits || {}).forEach(function (n) { var id = parseInt(produits[n].pid, 10); if (id && ids.indexOf(id) < 0) ids.push(id); });
   var r = {};
-  if (ids.length) odoo_('product.product', 'read', [ids], { fields: CHAMPS_ARTICLE }).forEach(function (p) { r[p.id] = article_(p); });
+  if (!ids.length) return r;
+  var lot = odooLot_([['product.product', 'read', [ids], { fields: CHAMPS_ARTICLE }], demCodes_(ids)]), lignes = lu_(lot[1]);
+  lu_(lot[0]).forEach(function (p) { r[p.id] = article_(p); r[p.id].codes = { carton: [], palette: [] }; });
+  var tous = conditionnementsDe_(lignes, lu_(odooLot_([demUnites_(lignes.map(function (x) { return m2o_(x.uom_id); }))])[0]));
+  // Un sac ou un sleeve dans le carton ne prouve pas le code du carton : il doit porter au moins le PCB (fardeau, sac d'expédition).
+  Object.keys(tous).forEach(function (code) {
+    var x = tous[code], a = r[x.p]; if (!a) return;
+    if (x.k === 'palette' || x.g === 'palette') a.codes.palette.push(code);
+    else if (/^\s*carton/i.test(x.n) || (x.u > 1 && x.u >= a.pcb)) a.codes.carton.push(code);
+  });
   return r;
+}
+/** Appli : codes-barres Odoo des articles de la fiche, pour contrôler le bip sur le téléphone. */
+function recCodes_(m, q) {
+  var infos = infosArticles_((q.pids || []).slice(0, 40).map(function (p) { return { pid: p }; })), r = {};
+  Object.keys(infos).forEach(function (p) { r[p] = infos[p].codes; });
+  return { codes: r };
 }
 
 function fournisseurs_() {
@@ -314,13 +330,20 @@ function sujetReception_(r) {
     ' terminée, faite par ' + r.nom + ' le ' + Utilities.formatDate(new Date(r.fin), TZ, 'dd/MM/yyyy') + ' – score ' + scoreTexte_(r);
 }
 
+/** Codes-barres d'un produit dans le PDF et le mail : bipé, pas bipé, ou pas encore créé dans Odoo. */
+function codesTexte_(cb) {
+  if (!cb) return '–';
+  return cb.att.map(function (k) { return cb.ok.indexOf(k) >= 0 ? '<span style="color:#1e8449">' + k + ' : bipé' + (cb.colle.indexOf(k) >= 0 ? ' (étiquette EJEM collée)' : '') + '</span>' : '<span style="color:#c0392b">' + k + ' : pas bipé</span>'; })
+    .concat(cb.manque.map(function (k) { return k + ' : pas de code dans Odoo'; })).join('<br>') || '–';
+}
+
 /** Tableau des produits : article, quantité, cartons, palettes, infos à corriger dans Odoo. */
 function tableProduits_(detail) {
-  return '<table><tr><th>N°</th><th>Article Odoo</th><th>Quantité (unités)</th><th>Cartons / palettes</th><th>À corriger dans Odoo</th></tr>' +
+  return '<table><tr><th>N°</th><th>Article Odoo</th><th>Quantité (unités)</th><th>Cartons / palettes</th><th>Codes-barres bipés</th><th>À corriger dans Odoo</th></tr>' +
     (detail || []).map(function (d) {
       return '<tr><td>' + d.n + '</td><td>' + (d.libre ? '<b style="color:#c0392b">' + esc_(d.ref) + ' (introuvable)</b>' : '<b>' + esc_(d.ref) + '</b> ' + esc_(d.nom)) + '</td>' +
         '<td style="text-align:right">' + String(d.qte).replace(/\B(?=(\d{3})+(?!\d))/g, ' ') + '</td><td>' + esc_(texteColisage_(d)) +
-        (d.pcb ? '<br><small>PCB ' + d.pcb + (d.upp ? ' · ' + d.upp + ' u/palette' : '') + '</small>' : '') + '</td>' +
+        (d.pcb ? '<br><small>PCB ' + d.pcb + (d.upp ? ' · ' + d.upp + ' u/palette' : '') + '</small>' : '') + '</td><td>' + codesTexte_(d.cb) + '</td>' +
         '<td style="color:#c0392b">' + (d.alertes.length ? d.alertes.map(esc_).join('<br>') : '<span style="color:#1e8449">OK</span>') + '</td></tr>';
     }).join('') + '</table>';
 }
