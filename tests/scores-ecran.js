@@ -41,7 +41,7 @@ const google = require('./google-simule');
   await p.goto('https://app.test/'); for (const k of '11111111') await p.click(`[data-k="${k}"]`);
   assert.ok(!/Contrôle du samedi/.test(await p.innerText('body'))); await p.dit('Réception : 1 fiche à faire'); await p.dit('Nos progrès'); await p.dit('Premier comptage juste'); await p.shot('s1-accueil');
   await p.click('[data-sc="pointage"]'); await p.dit('Comment il est calculé'); await p.dit('BL clients pointés : 2 sur 3'); await p.dit('SH2701-00002'); await p.shot('s2-pointage'); await p.click('#okS');
-  await p.click('[data-sc="inventaire"]'); await p.dit('Zones non comptées'); await p.dit('Écarts en attente de la direction : 2'); await p.shot('s3-inventaire'); await p.click('#ret');
+  await p.click('[data-sc="inventaire"]'); await p.dit('Zones comptées'); await p.dit('Écarts en attente de la direction : 2'); await p.shot('s3-inventaire'); await p.click('#ret');
   await p.dit('3 réceptions ce mois, dont 1 avec fiche'); await p.click('[data-sc="reception"]'); await p.dit('Codes-barres prouvés : 2 sur 3'); await p.dit('Note des fournisseurs : 88 sur 100'); await p.dit('67 %'); await p.shot('s4-reception'); await p.click('#okS');
   await p.click('[data-sc="haccp"]'); await p.dit('+3 par photo'); await p.shot('s5-haccp'); await p.click('#okS');
   const j = recus.join('\n'); assert.ok(!/prime/i.test(j), 'jamais la prime au téléphone'); assert.ok(!/"odoo_q"|"ecart":-/.test(j), 'jamais le stock d\'Odoo');

@@ -30,9 +30,9 @@ Journal de bord du dépôt (FOR-LOG-03) le 1er du mois : scores d'équipe, comme
 
 ### Scores à partir de janvier 2027 (v6.7, `relais/Scores.gs`)
 
-Décembre 2026 et avant gardent l'ancien calcul. Ensuite chaque score part de 100, barèmes réglables (admin › Scores et primes, réglage `bareme_scores`) :
+Décembre 2026 et avant gardent l'ancien calcul. Ensuite chaque score part de 0 et se gagne, barèmes réglables (admin › Scores et primes, réglage `bareme_scores`) :
 
-- **Inventaire** : −15 par zone non comptée dans l'appli (un comptage à la main saisi dans Odoo ne compte pas), −10 par écart confirmé dont la cause choisie dans l'admin est le dépôt, −25 si un comptage ciblé le trouve alors que l'inventaire du mois disait l'article juste.
+- **Inventaire** : 100 × zones comptées / zones du dépôt, puis −15 par zone encore non comptée après le 27 (un comptage à la main saisi dans Odoo ne compte pas), −10 par écart confirmé dont la cause choisie dans l'admin est le dépôt, −25 si un comptage ciblé le trouve alors que l'inventaire du mois disait l'article juste.
 - **Pointage BL**, trois tiers : BL clients pointés (−5 par oubli ; BL internes et BL revenus sous 2 jours exclus ; compte à partir du lendemain), erreurs chez le client (−15 par ticket Assistance d'origine Préparation ou Chargement, ou confirmé dans l'admin), part des quantités scannées.
 - **Réception** : −10 par réception fournisseur sans fiche à la fin du lendemain ouvré. Signaler un défaut ne coûte rien.
 - **HACCP** : inchangé.

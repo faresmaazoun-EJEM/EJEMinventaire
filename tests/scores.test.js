@@ -22,7 +22,7 @@ function pret(iso) {
   g.bl = (id, d, plus) => g.odoo.pickings.push({ id, name: 'SH' + id, partner_id: [1, 'CLIENT X'], date_done: d, state: 'done', picking_type_id: 2, ...plus }) && g.frais();
   g.rcp = (id, d, plus) => g.odoo.pickings.push({ id, name: 'RCP' + id, partner_id: [40, 'LARPLAST'], date_done: d, state: 'done', picking_type_id: 1, origin: 'CF1', ...plus }) && g.frais();
   g.ctl = (bl, fin, lignes) => g.ajouter_('Controles', { id: 'x' + bl, bl_id: bl, bl: 'SH' + bl, client: 'CLIENT X', nom: 'Riadh', mode: 'reel', debut: fin, fin, statut: 'conforme', lignes: JSON.stringify(lignes || [{ pid: 1, pointeU: 100, manU: 0 }]) });
-  g.toutCompte = () => { g.compteurInventaire_ = () => ({ total: 12, faites: 12, zones: Array.from({ length: 12 }, (_, i) => ({ code: 'SS1', zone: 'Z' + i, fait: true, date: '2027-01-10T09:00:00Z', nom: 'R' })) }); };
+  g.toutCompte = () => { g.compteurInventaire_ = () => ({ total: 12, faites: 12, limite: 27, zones: Array.from({ length: 12 }, (_, i) => ({ code: 'SS1', zone: 'Z' + i, fait: true, date: '2027-01-10T09:00:00Z', nom: 'R' })) }); };
   return g;
 }
 const E = (pid, u, o) => ({ pid, ref: 'REF-' + pid, nom: 'Article ' + pid, compteU: u, odooU: o });
@@ -35,16 +35,27 @@ test('décembre 2026 garde l’ancien calcul, janvier 2027 prend le nouveau', ()
   assert.equal(n.metiers[2].score, 0, '12 zones non comptées : plancher 0');
 });
 
-test('inventaire : −15 par zone, un écart ne coûte rien avant la cause, puis −10 si le dépôt en est la cause', () => {
+test('inventaire : part de 0, monte à chaque zone, −15 par zone manquante seulement après le 27', () => {
+  const g = pret(), vrai = g.compteurInventaire_; let faites = 0;
+  g.compteurInventaire_ = (m) => { const c = vrai(m); c.zones.forEach((z, i) => { z.fait = i < faites; }); c.faites = faites; return c; };
+  assert.equal(g.compteurInventaire_('2027-01').total, 12);
+  const suite = (n) => n.map((k) => { faites = k; return g.m('inventaire').score; });
+  assert.deepEqual(suite([0, 1, 6, 11, 12]), [0, 8, 50, 92, 100]);
+  g.heure('2027-01-27T09:00:00Z'); assert.deepEqual(suite([10]), [83], 'le 27 compte encore');
+  g.heure('2027-01-28T09:00:00Z'); assert.deepEqual(suite([0, 7, 9, 10, 11, 12]), [0, 0, 30, 53, 77, 100]);
+  g.heure('2027-02-02T09:00:00Z'); assert.deepEqual(suite([10]), [53], 'mois terminé');
+});
+
+test('inventaire : un écart ne coûte rien avant la cause, puis −10 si le dépôt en est la cause', () => {
   const g = pret(), vrai = g.compteurInventaire_;
   g.compteurInventaire_ = (m) => { const c = vrai(m); c.zones.forEach((z, i) => { z.fait = i > 1; }); c.faites = c.total - 2; return c; };
   const id = g.inv({ fin: '2027-01-12T09:00:00Z', conformes: 8, ecarts: [E(104, 10, 12)], manquants: [E(105, 0, 5), E(106, 0, 0)] });
-  assert.equal(g.m('inventaire').score, 70);
+  assert.equal(g.m('inventaire').score, 83);
   assert.match(g.m('inventaire').lignes.map((l) => l.a).join(), /en attente de la direction : 2/, 'l’article à 0 dans Odoo n’est pas un écart');
   let r = g.admin('ecart', id + ':104', 'comptage', '', '2027-01').v;
-  assert.equal(r.scores.metiers[2].score, 60); assert.equal(r.regles.ecarts.find((e) => e.cle === id + ':104').points, 10);
-  g.admin('ecart', id + ':105', 'odoo', '', '2027-01'); assert.equal(g.m('inventaire').score, 60, 'cause Odoo : 0 point');
-  g.admin('ecart', id + ':104', 'fournisseur', '', '2027-01'); assert.equal(g.m('inventaire').score, 70, 'décision changée');
+  assert.equal(r.scores.metiers[2].score, 73); assert.equal(r.regles.ecarts.find((e) => e.cle === id + ':104').points, 10);
+  g.admin('ecart', id + ':105', 'odoo', '', '2027-01'); assert.equal(g.m('inventaire').score, 73, 'cause Odoo : 0 point');
+  g.admin('ecart', id + ':104', 'fournisseur', '', '2027-01'); assert.equal(g.m('inventaire').score, 83, 'décision changée');
   assert.throws(() => g.admin('ecart', id + ':104', 'autre', '', '2027-01'), /Précise/);
   assert.throws(() => g.admin('ecart', id + ':104', 'zzz', '', '2027-01'), /inconnue/);
   assert.throws(() => g.admin('ecart', 'INV9:1', 'odoo', '', '2027-01'), /introuvable/);

@@ -10,7 +10,7 @@
  *    à tous les magasiniers (date limite le 27). Les e-mails au bureau continuent.
  */
 
-var VERSION_APPLI = '6.8';
+var VERSION_APPLI = '6.9';
 var VERSION_NOTES = 'Réception : bipez un carton et une palette par produit. Pas de code ? Collez l\'étiquette EJEM et bipez-la. Dès janvier, fiches, BL et photos HACCP font gagner des points. Touchez un score pour voir le détail.';
 var PUSH_MAX = 200, VERSION_MAX = 300, NOTIFS_JOURS = 90;
 var PUSH_API = 'https://api.onesignal.com/notifications';

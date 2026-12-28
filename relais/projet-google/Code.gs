@@ -4271,12 +4271,12 @@ function adminPoids(cle, x) {
 /**
  * EJEM Stock – scores d'équipe à partir de janvier 2027 (règles choisies par la direction le 28/12/2026).
  * ------------------------------------------------------------------
- * Pointage BL, Réception et HACCP partent de 0 et se gagnent ; l'inventaire part de 100. Barème réglable dans l'admin.
+ * Les 4 scores partent de 0 et se gagnent. Barème réglable dans l'admin.
  *   Pointage BL : trois tiers. Part des BL clients pointés (−5 par oubli), même part moins les erreurs chez le client (−15 par erreur du dépôt),
  *                 part des quantités scannées ;
  *   Réception   : 50 × livraisons avec fiche à temps + 50 × codes-barres bipés sur les codes attendus, −10 par livraison sans fiche à la fin
  *                 du lendemain ouvré. Une livraison = toutes les réceptions Odoo du même fournisseur le même jour. Signaler un défaut ne coûte rien ;
- *   Inventaire  : −15 par zone non comptée dans l'appli, −10 par écart confirmé dû au dépôt, −25 si un comptage ciblé le trouve
+ *   Inventaire  : 100 × zones comptées / zones du dépôt, −15 par zone encore non comptée dans l'appli après le 27, −10 par écart confirmé dû au dépôt, −25 si un comptage ciblé le trouve
  *                 alors que l'article était déclaré conforme ce mois-ci ;
  *   HACCP       : +3 par photo, par anomalie corrigée en 7 jours et par économie, −5 par anomalie en retard, malus (Haccp.gs).
  * Un écart ne coûte rien tant que la direction n'a pas choisi sa cause. Avant janvier 2027 : ancien calcul (Equipe.gs).
@@ -4489,14 +4489,17 @@ function scores2027_(mois) {
   var ec = ecarts_(odoo), duMois = ec.filter(function (e) { return e.mois === mois && e.points; }), normaux = duMois.filter(function (e) { return !e.surprise; }), surprises = duMois.filter(function (e) { return e.surprise; });
   var attente = ec.filter(function (e) { return e.moisEcart === mois && !e.cause; }).length;
   var cibles = ciblesDepot_().filter(function (c) { return moisDe_(c.date) === mois; });
-  var pz = B.zone * libres.length, pe = B.ecart * normaux.length, ps = B.surprise * surprises.length, refs = function (l) { return trois_(l.map(function (x) { return x.ref; })); };
-  res.metiers.push({ k: 'inventaire', nom: 'Inventaire', score: borne_(100 - pz - pe - ps),
-    res: (libres.length ? libres.length + ' zone' + s_(libres.length) + ' à compter' : 'Toutes les zones comptées') + (duMois.length ? ', ' + duMois.length + ' écart' + s_(duMois.length) : ''),
-    lignes: [ligneScore_('Zones non comptées : ' + libres.length, 'Chaque zone : ' + moins_(B.zone), moins_(pz), perte(pz), trois_(libres)),
+  // Rien n'est donné d'avance : chaque zone comptée fait monter le score. Une zone qui manque ne retire des points qu'après la date limite.
+  var fini = mois < moisDe_(hNow_()) || (mois === moisDe_(hNow_()) && jourDuMois_(hNow_()) > ci.limite), gz = ci.total ? 100 * ci.faites / ci.total : 0;
+  var pz = fini ? B.zone * libres.length : 0, pe = B.ecart * normaux.length, ps = B.surprise * surprises.length, refs = function (l) { return trois_(l.map(function (x) { return x.ref; })); };
+  res.metiers.push({ k: 'inventaire', nom: 'Inventaire', score: borne_(gz - pz - pe - ps),
+    res: (libres.length ? ci.faites + ' zone' + s_(ci.faites) + ' sur ' + ci.total + ' comptée' + s_(ci.faites) : 'Toutes les zones comptées') + (duMois.length ? ', ' + duMois.length + ' écart' + s_(duMois.length) : ''),
+    lignes: [ligneScore_('Zones comptées : ' + ci.faites + ' sur ' + ci.total, 'Le score part de 0 et monte à chaque zone', Math.round(gz) ? '+' + Math.round(gz) : '0', gz >= 85 ? 'bon' : gz >= 50 ? 'moyen' : fini ? 'perte' : 'neutre'),
+      ligneScore_(fini ? 'Zones non comptées au ' + ci.limite + ' : ' + libres.length : 'Zones qui restent : ' + libres.length, 'Après le ' + ci.limite + ', chaque zone : ' + moins_(B.zone), moins_(pz), perte(pz), trois_(libres)),
       ligneScore_('Écarts dus au dépôt : ' + normaux.length, 'Chaque écart : ' + moins_(B.ecart), moins_(pe), perte(pe), refs(normaux)),
       ligneScore_('Écarts trouvés après un inventaire conforme : ' + surprises.length, 'Chaque écart : ' + moins_(B.surprise), moins_(ps), perte(ps), refs(surprises))]
       .concat(attente ? [ligneScore_('Écarts en attente de la direction : ' + attente, 'Aucun point perdu pour le moment', '0', 'neutre')] : []),
-    conseils: conseils2027_([[pz, 'Comptez avec l\'appli les zones qui restent : ' + trois_(libres) + '. Jusqu\'à ' + Math.min(100, pz) + ' points à gagner.'], [pe + ps, 'Recomptez avant de terminer une zone, et saisissez chaque sortie de marchandise.']]) });
+    conseils: conseils2027_([[100 - gz + pz, 'Comptez avec l\'appli les zones qui restent : ' + trois_(libres) + (fini ? '.' : '. Limite : le ' + ci.limite + '.')], [pe + ps, 'Recomptez avant de terminer une zone, et saisissez chaque sortie de marchandise.']]) });
 
   // Pointage BL
   var ctl = derniersControles_(), debut = debutPointage_(ctl), T = 100 / 3, poi = { k: 'pointage', nom: 'Pointage BL', score: null, res: 'Odoo ne répond pas', lignes: [], conseils: [] }, cli = erreursClient_(odoo, mois);
@@ -4651,7 +4654,7 @@ function journal2027_(tab, mois) {
  *    à tous les magasiniers (date limite le 27). Les e-mails au bureau continuent.
  */
 
-var VERSION_APPLI = '6.8';
+var VERSION_APPLI = '6.9';
 var VERSION_NOTES = 'Réception : bipez un carton et une palette par produit. Pas de code ? Collez l\'étiquette EJEM et bipez-la. Dès janvier, fiches, BL et photos HACCP font gagner des points. Touchez un score pour voir le détail.';
 var PUSH_MAX = 200, VERSION_MAX = 300, NOTIFS_JOURS = 90;
 var PUSH_API = 'https://api.onesignal.com/notifications';
