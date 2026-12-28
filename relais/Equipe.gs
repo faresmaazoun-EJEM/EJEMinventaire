@@ -111,8 +111,6 @@ function conseilsHaccp_(h) {
 /** Liste « À faire » de l'accueil : choses du samedi, autres anomalies, photos HACCP, zones d'inventaire, passages prestataires. */
 function todoEquipe_(sc) {
   var now = hNow_(), mois = moisCourant_(), l = [];
-  var auj = jourBilan_(now), sam = samedis_(function (x) { return x.jour === auj; }).filter(function (x) { return x.etat === 'a_compter' || x.etat === 'recompter'; });
-  if (sam.length) l.push({ type: 'samedi', titre: 'Contrôle du samedi : ' + sam.length + ' article' + s_(sam.length), texte: 'À compter avant ce soir', n: sam.length, retard: false });
   var anos = lire_('HaccpAnomalies').filter(function (a) { return a.statut === 'open'; }).map(anoTel_);
   anos.filter(function (a) { return a.source === 'qualite'; }).concat(anos.filter(function (a) { return a.source !== 'qualite'; })).forEach(function (a) {
     l.push({ type: 'anomalie', id: a.id, genre: a.genre, qualite: a.source === 'qualite', titre: (a.genre === 'tache' ? 'À faire : ' : 'Anomalie : ') + a.zone, texte: a.note,

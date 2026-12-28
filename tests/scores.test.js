@@ -1,4 +1,4 @@
-// Scores d'équipe à partir de janvier 2027 (Scores.gs) : barèmes, causes d'écart, contrôle du samedi, réceptions sans fiche, 4 KPI, prime limitée.
+// Scores d'équipe à partir de janvier 2027 (Scores.gs) : barèmes, causes d'écart, réceptions sans fiche, 4 KPI, prime limitée.
 const { test } = require('node:test');
 const assert = require('node:assert');
 const google = require('./google-simule');
@@ -116,34 +116,18 @@ test('réception : −10 sans fiche à la fin du lendemain ouvré, un défaut si
   g.heure('2027-01-19T09:00:00Z'); assert.equal(g.m('reception').score, 70);
 });
 
-test('contrôle du samedi : 5 articles, un par emplacement d’abord, sans quantité d’Odoo ; −2 par article oublié', () => {
-  const g = pret('2027-01-08T07:00:00Z'); g.toutCompte();
-  g.odoo.quants.push(...[100, 101, 102].map((p, i) => ({ id: 910 + i, product_id: [p, 'x'], location_id: [19, 'SS3'], quantity: 7777 })), { id: 920, product_id: [102, 'C'], location_id: [16, 'SS2BIS'], quantity: 3000 });
-  g.heure('2027-01-09T07:00:00Z');
-  const a = g.appel({ action: 'accueil', jeton: g.riadh }); assert.ok(a.ok, a.erreur);
-  assert.equal(a.samedi.articles.length, 5); assert.equal(a.samedi.points, 2);
-  assert.deepEqual([...new Set(a.samedi.articles.map((x) => x.lieu.nom))].sort(), ['SS1', 'SS2', 'SS2 BIS', 'SS3 Central']); assert.equal(new Set(a.samedi.articles.map((x) => x.pid)).size, 5);
-  assert.ok(!/7777|96000|"q"|odoo_q/.test(JSON.stringify(a.samedi)));
-  assert.equal(a.equipe.todo[0].type, 'samedi'); assert.match(a.equipe.todo[0].titre, /5 articles/);
-  assert.equal(g.tirerSamedi_(), false, 'un seul tirage'); assert.equal(g.lire_('ControlesSamedi').length, 5);
-  // Un article de SS1 se compte seulement s’il est tiré.
-  const s1 = a.samedi.articles.find((x) => x.lieu.nom === 'SS1'), q = g.odoo.quants.find((x) => x.product_id[0] === s1.pid && x.location_id[0] === 5).quantity;
-  const c = g.appel({ action: 'cc_compter', jeton: g.riadh, loc: 5, pid: s1.pid, q }); assert.ok(c.ok, c.erreur); assert.equal(c.conforme, true);
-  assert.match(g.appel({ action: 'cc_compter', jeton: g.riadh, loc: 5, pid: 105, q: 1 }).erreur, /pas ouvert/);
-  assert.equal(g.samediAccueil_().articles.filter((x) => x.etat === 'conforme').length, 1);
-  const s2 = a.samedi.articles.find((x) => x.lieu.nom === 'SS2'); g.appel({ action: 'cc_compter', jeton: g.riadh, loc: 15, pid: s2.pid, q: 1 });
-  assert.equal(g.samediAccueil_().articles.find((x) => x.pid === s2.pid).etat, 'recompter'); g.appel({ action: 'cc_compter', jeton: g.riadh, loc: 15, pid: s2.pid, q: 1 });
-  assert.equal(g.m('inventaire').score, 100, 'rien avant la fin du jour');
-  g.heure('2027-01-10T09:00:00Z'); assert.equal(g.m('inventaire').score, 94); assert.equal(g.samediAccueil_(), null);
-  assert.equal(g.scoresEquipe_('2027-01').kpi[3].v, '1 sur 2');
-  const r = g.admin('samediAnnuler', '2027-01-09', '2027-01').v; assert.equal(r.scores.metiers[2].score, 100); assert.equal(r.regles.samedis.length, 0);
-  g.heure('2027-01-09T16:00:00Z'); assert.equal(g.tirerSamedi_(), false, 'annulé : pas de nouveau tirage');
+test('aucun article choisi par l’appli le samedi ; les comptages ciblés demandés donnent le 4e KPI', () => {
+  const g = pret('2027-01-09T07:00:00Z'); g.toutCompte();
+  const a = g.appel({ action: 'accueil', jeton: g.riadh }); assert.ok(a.ok, a.erreur); assert.equal(a.samedi, undefined); assert.ok(!/samedi/i.test(JSON.stringify(a.equipe)));
+  assert.equal(g.scoresEquipe_('2027-01').kpi[3].v, null);
+  g.cc({ pid: 101, date: '2027-01-08T09:00:00Z' }); g.cc({ pid: 102, date: '2027-01-08T09:00:00Z', statut: 'ecart', ecart: -2 });
+  const k = g.scoresEquipe_('2027-01').kpi[3]; assert.equal(k.nom, 'Comptages ciblés conformes'); assert.equal(k.v, '1 sur 2');
 });
 
-test('contrôle du samedi : ni en semaine, ni en décembre, ni en ESSAI, ni après 15 h', () => {
-  for (const [d, mode] of [['2027-01-08T07:00:00Z', 'reel'], ['2026-12-26T07:00:00Z', 'reel'], ['2027-01-09T07:00:00Z', 'essai'], ['2027-01-09T15:00:00Z', 'reel']]) {
-    const g = pret(d); g.setReglage_('cc_mode', mode); assert.equal(g.tirerSamedi_(), false, d);
-  }
+test('réception livrée en plusieurs fois : la première fiche compte, les suivantes ne la mettent pas en retard', () => {
+  const g = pret('2027-01-12T09:00:00Z'); g.rcp(1, '2027-01-05 08:00:00');
+  ['2027-01-09', '2027-01-05', '2027-01-07'].forEach((d, i) => g.ajouter_('Receptions', { id: 'M' + i, fournisseur_id: 40, fournisseur: 'LARPLAST', debut: d + 'T10:00:00Z', fin: d + 'T10:00:00Z', nom: 'Riadh', reception_id: 1 }));
+  assert.equal(g.m('reception').score, 100);
 });
 
 test('KPI : premier comptage juste, et écart réglé en 3 jours = cause choisie et stock corrigé', () => {
@@ -167,12 +151,12 @@ test('prime stock : 2 jours au plus si l’inventaire est sous 50, seulement ave
 test('barème réglable dans l’admin ; Odoo en panne : inventaire et HACCP restent calculés ; journal du mois avec règles et causes, sans stock d’Odoo', () => {
   const g = pret('2027-02-01T06:00:00Z'); g.toutCompte();
   const id = g.inv({ fin: '2027-01-12T09:00:00Z', ecarts: [E(104, 4321, 9876)] }); g.admin('ecart', id + ':104', 'perte', '', '2027-01');
-  g.admin('poids', { bareme: { zone: 15, ecart: 20, surprise: 25, cible: 2, bl: 5, client: 15, fiche: 10 }, mois: '2027-01' });
+  g.admin('poids', { bareme: { zone: 15, ecart: 20, surprise: 25, bl: 5, client: 15, fiche: 10 }, mois: '2027-01' });
   assert.throws(() => g.admin('poids', { bareme: { zone: 500 } }), /entre 0 et 100/);
   const x = g.odoo.execute; g.odoo.execute = () => { throw new Error('panne'); };
   g.haccpQuotidien('2027-02-01T06:00:00Z');
   const r = g.trouver_('HaccpRapports', 'mois', '2027-01'), s = JSON.parse(r.scores); assert.deepEqual(s.metiers.map((m) => m.score), [null, null, 80, 0]); assert.equal(s.odoo, false);
   const h = g.DriveApp.getFileById(r.pdf_id).getBlob().getDataAsString();
-  assert.match(h, /Écarts confirmés et causes/); assert.match(h, /Dépôt : casse ou perte/); assert.match(h, /Contrôles du samedi/); assert.ok(!/9876/.test(h)); assert.ok(!/prime/i.test(h));
+  assert.match(h, /Écarts confirmés et causes/); assert.match(h, /Dépôt : casse ou perte/); assert.ok(!/samedi/i.test(h.slice(h.indexOf('Écarts confirmés'), h.indexOf('6. HACCP')))); assert.ok(!/9876/.test(h)); assert.ok(!/prime/i.test(h));
   g.odoo.execute = x; g.rcp(1, '2027-01-05 08:00:00'); assert.equal(g.admin('equipe', '2027-01').v.scores.metiers[1].score, 90, 'recalculé dans l’admin quand Odoo répond');
 });

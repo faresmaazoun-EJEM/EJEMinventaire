@@ -51,7 +51,6 @@ var ONGLETS = {
   Ss3Signaux: ['id', 'date', 'type', 'code', 'pid', 'ref', 'texte', 'zone', 'par', 'vu'],
   ComptagesCibles: ['id', 'site', 'loc', 'lieu', 'pid', 'ref', 'nom', 'par_id', 'par', 'date1', 'q1', 'date', 'q', 'odoo_q', 'ecart', 'valeur', 'mode', 'statut', 'odoo', 'erreur', 'note', 'cle1', 'cle'],
   EcartsCauses: ['cle', 'ref', 'cause', 'texte', 'decide_le', 'mois', 'compte'],
-  ControlesSamedi: ['id', 'jour', 'loc', 'lieu', 'zone', 'pid', 'ref', 'nom', 'annule'],
   Reglages: ['cle', 'valeur'],
   Messages: ['id', 'envoye_le', 'par', 'type', 'texte', 'destinataires', 'nb', 'envoyes', 'recus', 'onesignal_id', 'erreur', 'version']
 };
@@ -199,11 +198,10 @@ function etatZones_(inv, m) {
 function accueil_(m) {
   var invs = lire_('Inventaires'), occ = {};
   try { occ = occupationOdoo_(); } catch (e) { occ = {}; }
-  var samedi = null; try { samedi = samediAccueil_(); } catch (e) { samedi = null; }   // avant la liste « À faire », qui le montre
   return {
     magasinier: { id: m.id, nom: m.nom, qualite: m.role === 'qualite' }, push: pushAccueil_(m), essai: essai_(), manuel: manuelAutorise_(), equipe: equipeAccueil_(),
     compteurInventaire: (function () { try { return compteurInventaire_(); } catch (e) { return null; } })(),
-    cible: ccAccueil_(m), samedi: samedi,
+    cible: ccAccueil_(m),
     emplacements: EMPLACEMENTS.map(function (z) {
       var enCours = invs.filter(function (i) { return Number(i.emplacement_id) === z.id && i.statut === 'en_cours' && i.zones; })[0];   // les comptages d'avant les zones (sans « zones ») sont ignorés
       var dernier = invs.filter(function (i) { return Number(i.emplacement_id) === z.id && i.statut === 'termine' && !essaiSs3_(i); }).pop();
@@ -552,7 +550,7 @@ function adminAppel_(q) {
     supprimerReception: adminSupprimerReception, kpi: adminKpi, cible: adminCible, journalBL: adminJournalBL,
     haccp: adminHaccp, haccpImg: adminHaccpImg, haccpPdf: adminHaccpPdf, haccpCloturer: adminHaccpCloturer, haccpReglages: adminHaccpReglages,
     haccpPassage: adminHaccpPassage, haccpContrat: adminHaccpContrat, haccpSupprimer: adminHaccpSupprimer, haccpContratPdf: adminHaccpContratPdf, haccpRegistrePdf: adminHaccpRegistrePdf,
-    haccpPassagePdf: adminHaccpPassagePdf, equipe: adminEquipe, poids: adminPoids, ecart: adminEcart, samediAnnuler: adminSamediAnnuler,
+    haccpPassagePdf: adminHaccpPassagePdf, equipe: adminEquipe, poids: adminPoids, ecart: adminEcart,
     messages: adminMessages, message: adminMessage, version: adminVersion, fournisseurs: adminFournisseurs,
     fournisseurDetail: adminFournisseurDetail, fournisseurPdf: adminFournisseurPdf,
     lac: adminLac, lacReglages: adminLacReglages, lacAction: adminLacAction, lacDetail: adminLacDetail, lacPdf: adminLacPdf, ss3: adminSs3, ss3Action: adminSs3Action, personnel: adminPersonnel, cc: adminCc, ccAction: adminCcAction }[q.fn];
