@@ -804,6 +804,8 @@ function haccpQuotidien(maintenant) {
   try { if (rattacherNuit_().length) fait.push('rattachement'); } catch (e) { /* on réessaie demain */ }
   // Lac : la liste des produits à compter est prête avant l'ouverture du magasin.
   try { lacTourAccueil_(); } catch (e) { /* refait à la première ouverture */ }
+  // Situation mensuelle du 27 : seulement si elle n'est pas partie la veille au soir (Mensuel.gs).
+  try { if (jour > MENSUEL_JOUR && mensuelAuto_(now)) fait.push('mensuel'); } catch (e) { /* nouvel essai ce soir */ }
   // Lac : rappels et bilans des dates d'inventaire, par mail à contact@ (Lac.gs).
   try { if (lacDatesMail_(now).length) fait.push('lac-dates'); } catch (e) { /* nouvel essai demain */ }
   // Entretien : les connexions expirées sortent de l'onglet « Sessions », lu à chaque appel.
