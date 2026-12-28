@@ -160,3 +160,14 @@ test('barème réglable dans l’admin ; Odoo en panne : inventaire et HACCP res
   assert.match(h, /Écarts confirmés et causes/); assert.match(h, /Dépôt : casse ou perte/); assert.ok(!/samedi/i.test(h.slice(h.indexOf('Écarts confirmés'), h.indexOf('6. HACCP')))); assert.ok(!/9876/.test(h)); assert.ok(!/prime/i.test(h));
   g.odoo.execute = x; g.rcp(1, '2027-01-05 08:00:00'); assert.equal(g.admin('equipe', '2027-01').v.scores.metiers[1].score, 90, 'recalculé dans l’admin quand Odoo répond');
 });
+
+test('réceptions d’avant la première fiche réelle : ni −10, ni dans « réceptions avec fiche » de décembre', () => {
+  const g = pret('2026-12-28T09:00:00Z'), fiche = (d, mode, id) => g.ajouter_('Receptions', { id: 'D' + d + id, fournisseur_id: 40, fournisseur: 'LARPLAST', debut: d + 'T10:00:00Z', fin: d + 'T10:00:00Z', nom: 'Riadh', mode, reception_id: id, score: 80 });
+  g.rcp(1, '2026-12-03 08:00:00'); g.rcp(2, '2026-12-14 08:00:00'); fiche('2026-12-14', 'essai', 2);
+  g.rcp(3, '2026-12-15 08:00:00'); fiche('2026-12-15', 'reel', 3); g.rcp(4, '2026-12-21 08:00:00', { partner_id: [43, 'TARPOFLEX'] });
+  assert.equal(g.debutReception_(), '2026-12-15');
+  assert.deepEqual(J(g.sansFiche_(g.odooScores_('2026-12')).manque.map((p) => p.f)), ['TARPOFLEX']);
+  const k = g.kpi_(1).mois[0].k4; assert.deepEqual([k.n, k.t, k.v], [1, 2, 50]);
+  g.CacheService.getScriptCache().remove('kpi_eq_v1_2026-12');
+  assert.equal(g.scoresEquipe_('2026-12').metiers[1].criteres[0].v, 50);
+});

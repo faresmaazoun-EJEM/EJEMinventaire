@@ -32,6 +32,13 @@ function trois_(l) { return l.slice(0, 3).join(', ') + (l.length > 3 ? ' et ' + 
 
 /* ===================== Lecture d'Odoo ===================== */
 
+/** Premier jour des fiches de réception en mode réel (AAAA-MM-JJ), ou '' : les réceptions d'avant ne pouvaient pas avoir de fiche. */
+function debutReception_() {
+  var d = '';
+  lire_('Receptions').forEach(function (f) { if (f.fin && f.mode === 'reel' && (!d || f.fin < d)) d = f.fin; });
+  return d ? jour_(d) : '';
+}
+
 /** BL, réceptions et tickets du mois, et ajustements de stock appliqués. Gardé 30 min pour le mois en cours. null si Odoo ne répond pas. */
 function odooScores_(mois) {
   var cache = CacheService.getScriptCache(), cle = 'scores27_v1_' + mois, courant = mois === moisCourant_(), x = courant ? cache.get(cle) : null;
@@ -144,10 +151,11 @@ function erreursClient_(odoo, mois) {
 
 /** Réceptions du mois sans fiche : manque (délai passé) ou à faire. Une fiche pas encore rattachée du même fournisseur, à 2 jours près, compte. */
 function sansFiche_(odoo) {
-  var fiches = lire_('Receptions').filter(function (r) { return r.fin; }), auj = jour_(hNow_()), prise = {}, r = { manque: [], afaire: [] };
+  var fiches = lire_('Receptions').filter(function (r) { return r.fin; }), auj = jour_(hNow_()), prise = {}, depuis = debutReception_(), r = { manque: [], afaire: [] };
   // Plusieurs fiches pour la même réception (livraison en plusieurs fois) : la première compte.
   var liee = {}; fiches.forEach(function (f) { var k = String(f.reception_id || ''); if (k && (!liee[k] || f.fin < liee[k].fin)) liee[k] = f; });
   odoo.rec.slice().sort(function (a, b) { return a.d < b.d ? -1 : 1; }).forEach(function (p) {
+    if (jour_(p.d) < depuis) return;
     var limite = lendemain_(jour_(p.d)), f = liee[String(p.id)];
     if (!f) {
       f = fiches.filter(function (x) { return !x.reception_id && !prise[x.id] && (Number(x.fournisseur_id) === p.fid || norm_(x.fournisseur) === norm_(p.f)) && Math.abs(joursCal_(x.fin, p.d)) <= 2; })[0];

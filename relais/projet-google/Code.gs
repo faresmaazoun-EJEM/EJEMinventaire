@@ -2907,17 +2907,17 @@ function cibles_() { try { return JSON.parse(reglage_('kpi_cibles', '{}')) || {}
 function kpi_(n, maintenant) {
   var mois = derniersMois_(n || 6, maintenant), debut = utcOdoo_(new Date(mois[mois.length - 1] + '-01T00:00:00Z').getTime() - 86400000);
   var parMois = {}; mois.forEach(function (m) { parMois[m] = { bl: [], rec: 0, fiches: 0, scores: [] }; });
-  // Les BL sortis avant le tout premier jour de pointage ne comptent pas : l'outil n'existait pas encore.
-  var erreurs = [], ctl = derniersControles_(), premier = debutPointage_(ctl);
+  // Les BL sortis avant le tout premier jour de pointage, et les réceptions d'avant la première fiche réelle, ne comptent pas : l'outil n'existait pas encore.
+  var erreurs = [], ctl = derniersControles_(), premier = debutPointage_(ctl), recDepuis = debutReception_();
   try {
     var lot = odooLot_([['stock.picking', 'search_read', [domaineBL_().concat([['state', '=', 'done'], ['date_done', '>=', debut]])], { fields: ['date_done'] }],
       ['stock.picking', 'search_read', [[['picking_type_id', '=', TYPE_RECEPTION_DEPOT], ['state', '=', 'done'], ['date_done', '>=', debut]]], { fields: ['date_done'] }]]);
     lu_(lot[0])
       .forEach(function (p) { var iso = isoOdoo_(p.date_done), m = parMois[moisDe_(iso)]; if (m && jourBilan_(iso) >= premier) m.bl.push({ id: p.id }); });
     lu_(lot[1])
-      .forEach(function (p) { var m = parMois[moisDe_(isoOdoo_(p.date_done))]; if (m) m.rec++; });
+      .forEach(function (p) { var iso = isoOdoo_(p.date_done), m = parMois[moisDe_(iso)]; if (m && jour_(iso) >= recDepuis) m.rec++; });
   } catch (e) { erreurs.push('Odoo : ' + e.message); }
-  lire_('Receptions').forEach(function (r) { var m = parMois[moisDe_(r.fin)]; if (m) { m.fiches++; if (r.score !== '' && r.score !== undefined) m.scores.push(Number(r.score)); } });
+  lire_('Receptions').forEach(function (r) { var m = parMois[moisDe_(r.fin)]; if (m) { if (r.fin && jour_(r.fin) >= recDepuis) m.fiches++; if (r.score !== '' && r.score !== undefined) m.scores.push(Number(r.score)); } });
   var controles = Object.keys(ctl).map(function (k) { var c = ctl[k]; return { bl_id: Number(c.bl_id), statut: c.statut, fin: c.fin, lignes: JSON.parse(c.lignes || '[]'), mois: moisDe_(c.fin) }; });
   var couverture = null;
   try { couverture = couvertureInventaire_(); } catch (e) { erreurs.push('Couverture inventaire : ' + e.message); }
@@ -4253,6 +4253,13 @@ function trois_(l) { return l.slice(0, 3).join(', ') + (l.length > 3 ? ' et ' + 
 
 /* ===================== Lecture d'Odoo ===================== */
 
+/** Premier jour des fiches de réception en mode réel (AAAA-MM-JJ), ou '' : les réceptions d'avant ne pouvaient pas avoir de fiche. */
+function debutReception_() {
+  var d = '';
+  lire_('Receptions').forEach(function (f) { if (f.fin && f.mode === 'reel' && (!d || f.fin < d)) d = f.fin; });
+  return d ? jour_(d) : '';
+}
+
 /** BL, réceptions et tickets du mois, et ajustements de stock appliqués. Gardé 30 min pour le mois en cours. null si Odoo ne répond pas. */
 function odooScores_(mois) {
   var cache = CacheService.getScriptCache(), cle = 'scores27_v1_' + mois, courant = mois === moisCourant_(), x = courant ? cache.get(cle) : null;
@@ -4365,10 +4372,11 @@ function erreursClient_(odoo, mois) {
 
 /** Réceptions du mois sans fiche : manque (délai passé) ou à faire. Une fiche pas encore rattachée du même fournisseur, à 2 jours près, compte. */
 function sansFiche_(odoo) {
-  var fiches = lire_('Receptions').filter(function (r) { return r.fin; }), auj = jour_(hNow_()), prise = {}, r = { manque: [], afaire: [] };
+  var fiches = lire_('Receptions').filter(function (r) { return r.fin; }), auj = jour_(hNow_()), prise = {}, depuis = debutReception_(), r = { manque: [], afaire: [] };
   // Plusieurs fiches pour la même réception (livraison en plusieurs fois) : la première compte.
   var liee = {}; fiches.forEach(function (f) { var k = String(f.reception_id || ''); if (k && (!liee[k] || f.fin < liee[k].fin)) liee[k] = f; });
   odoo.rec.slice().sort(function (a, b) { return a.d < b.d ? -1 : 1; }).forEach(function (p) {
+    if (jour_(p.d) < depuis) return;
     var limite = lendemain_(jour_(p.d)), f = liee[String(p.id)];
     if (!f) {
       f = fiches.filter(function (x) { return !x.reception_id && !prise[x.id] && (Number(x.fournisseur_id) === p.fid || norm_(x.fournisseur) === norm_(p.f)) && Math.abs(joursCal_(x.fin, p.d)) <= 2; })[0];
