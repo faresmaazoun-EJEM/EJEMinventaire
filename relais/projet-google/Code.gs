@@ -6725,16 +6725,17 @@ function cleQualite_(cle) {
   if (!k || !cle || String(cle) !== k) throw new Error('Accès refusé');
 }
 
-// Sans entrepôt demandé, Odoo ne compte que l'entrepôt par défaut du compte du relais (le dépôt) : on demande le dépôt et le Lac.
-var TOUS_ENTREPOTS = { warehouse_id: [1, 2] };
-/** Articles alimentaires en vente et en stock (dépôt et Lac), sans le stock gardé à l'emplacement INSSPA (direction, 28/12/2026) ; ok = attestation sanitaire jointe. Le PDF n'est jamais lu. */
+/**
+ * Articles alimentaires en vente et en stock (dépôt et Lac), sans le stock gardé à l'emplacement INSSPA (direction, 28/12/2026) ; ok = attestation sanitaire jointe. Le PDF n'est jamais lu.
+ * Le stock est lu par emplacement : pour le compte du relais, qty_available ne compte que le dépôt, et l'entrepôt du Lac lui est refusé.
+ */
 function articlesAttestation_() {
-  var base = [['x_studio_article_alimentaire', '=', true], ['sale_ok', '=', true], ['qty_available', '>', 0]], a = {}, insspa = {};
-  odoo_('product.template', 'search_read', [base.concat([['x_studio_attestation_sanitaire', '!=', false]])], { fields: ['id'], context: TOUS_ENTREPOTS }).forEach(function (x) { a[x.id] = true; });
-  odoo_('stock.quant', 'search_read', [[['location_id', 'in', [LAC_INSSPA]], ['quantity', '>', 0]]], { fields: ['product_tmpl_id', 'quantity'] })
-    .forEach(function (q) { var id = q.product_tmpl_id && q.product_tmpl_id[0]; insspa[id] = (insspa[id] || 0) + q.quantity; });
-  return odoo_('product.template', 'search_read', [base], { fields: ['default_code', 'name', 'categ_id', 'description_sale', 'qty_available'], order: 'default_code asc', context: TOUS_ENTREPOTS })
-    .filter(function (x) { return x.qty_available - (insspa[x.id] || 0) > 0.001; })
+  var art = 'product_id.product_tmpl_id.', stock = {}, a = {};
+  odoo_('stock.quant', 'search_read', [[['location_id.usage', '=', 'internal'], ['quantity', '!=', 0], [art + 'x_studio_article_alimentaire', '=', true], [art + 'sale_ok', '=', true]]], { fields: ['product_tmpl_id', 'location_id', 'quantity'] })
+    .forEach(function (q) { var id = q.product_tmpl_id && q.product_tmpl_id[0]; if (id && q.location_id[0] !== LAC_INSSPA) stock[id] = (stock[id] || 0) + q.quantity; });
+  var base = [['id', 'in', Object.keys(stock).filter(function (k) { return stock[k] > 0.001; }).map(Number)], ['x_studio_article_alimentaire', '=', true], ['sale_ok', '=', true]];
+  odoo_('product.template', 'search_read', [base.concat([['x_studio_attestation_sanitaire', '!=', false]])], { fields: ['id'] }).forEach(function (x) { a[x.id] = true; });
+  return odoo_('product.template', 'search_read', [base], { fields: ['default_code', 'name', 'categ_id', 'description_sale'], order: 'default_code asc' })
     .map(function (x) { return { id: x.id, ref: x.default_code || '', nom: x.name || '', fam: x.categ_id ? x.categ_id[1] : '', num: attestationTexte_(x.description_sale), ok: !!a[x.id] }; });
 }
 function attestationsEnStock_() {
