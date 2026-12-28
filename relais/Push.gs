@@ -10,8 +10,8 @@
  *    à tous les magasiniers (date limite le 27). Les e-mails au bureau continuent.
  */
 
-var VERSION_APPLI = '6.6';
-var VERSION_NOTES = 'À partir de janvier, nouveaux scores d\'équipe : chaque score part de 100. Une zone non comptée, un écart, un BL oublié ou une réception sans fiche font perdre des points. Touche un score pour voir pourquoi. Le samedi, l\'appli choisit 5 articles à compter dans la journée.';
+var VERSION_APPLI = '6.7';
+var VERSION_NOTES = 'À partir de janvier, nouveaux scores d\'équipe : chaque score part de 100. Une zone non comptée, un écart, un BL oublié ou une réception sans fiche font perdre des points. Touche un score pour voir pourquoi.';
 var PUSH_MAX = 200, VERSION_MAX = 300, NOTIFS_JOURS = 90;
 var PUSH_API = 'https://api.onesignal.com/notifications';
 var PUSH_APPLI = 'https://faresmaazoun-ejem.github.io/EJEMinventaire/';

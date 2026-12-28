@@ -125,13 +125,11 @@ button.jauge{background:none;border:0;padding:4px;font:inherit;color:inherit}
 .samedi{display:flex;gap:12px;align-items:center;background:#fff7e6;border:1.5px solid #f2b134}.samedi .face{flex:none;font-size:44px;line-height:1}
 .todo{display:block;width:100%;text-align:left;background:#fff;border:1px solid var(--line);border-left:4px solid var(--sec);border-radius:8px;padding:8px 10px;margin-top:6px;font:inherit;color:inherit}
 .todo b{display:block;font-size:15px}.todo small{display:block;color:var(--mut);font-size:13px}.todo.retard{border-left-color:var(--bad)}
-.todo.urgent{background:var(--warnbg);border-color:var(--warn)}
 .score{display:grid;grid-template-columns:62px minmax(0,1fr);gap:12px;align-items:center;width:100%;text-align:left;background:#fff;border:1px solid #d5d8dc;border-radius:10px;padding:10px 12px;margin:0 0 8px;font:inherit;color:inherit}
 .score strong{font-size:34px;line-height:1}.score b{display:block}.score small,.regle small,.prog small{display:block;color:var(--mut);font-size:14px}
 .note{font-size:64px;font-weight:700;line-height:1}
 .regle{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;padding:12px 0;border-top:1px solid var(--line)}.regle>b{font-size:18px;white-space:nowrap}
 .prog{padding:8px 0;border-top:1px solid var(--line)}.prog>b{flex:none;font-size:18px;white-space:nowrap}
-.sam{display:flex;flex-direction:column;gap:6px}.sam .row{align-items:flex-start}.sam .pill{flex:none;white-space:nowrap;margin:0}
 .vignettes{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:6px 0}
 .c .row .chips{flex-wrap:nowrap}
 
