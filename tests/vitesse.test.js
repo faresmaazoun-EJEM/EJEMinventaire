@@ -314,3 +314,36 @@ test('attentes d’Odoo par action, à ne pas laisser remonter', () => {
   assert.equal(n({ action: 'verifier', code: '6191111111111' }), 3);                // 6 avant
   assert.equal(n({ action: 'ss3_ref' }), 2);                                        // 4 avant
 });
+
+/* ---------- Lot 3 : accueil de janvier 2027 ---------- */
+
+test('Accueil de janvier 2027 : une seule attente d\'Odoo pour les scores, aucune ensuite, pointages relus seulement après un pointage', () => {
+  const { g, jeton } = pret(); g.HACCP_HORLOGE = '2027-01-20T09:00:00Z'; g.odoo.tickets = [];
+  const ctl = (id, bl, fin, statut, lignes) => g.ajouter_('Controles', { id, bl_id: bl, bl: 'SH' + bl, nom: 'R', mode: 'reel', debut: fin, fin, statut, lignes: JSON.stringify(lignes) });
+  g.odoo.pickings = [1, 2, 3, 4].map((i) => ({ id: i, name: 'SH' + i, partner_id: [i, 'CLIENT ' + i], date_done: '2027-01-0' + (3 + i) + ' 08:00:00', state: 'done', picking_type_id: 2 }));
+  ctl('A', 1, '2026-12-30T08:00:00Z', 'conforme', [{ pointeU: 50, manU: 0 }]);            // BL pointé en décembre, livré en janvier
+  ctl('B', 2, '2027-01-05T07:00:00Z', 'ecart', [{ pointeU: 100, manU: 100 }]); ctl('B2', 2, '2027-01-05T08:00:00Z', 'conforme', [{ pointeU: 100, manU: 25 }]);
+  let lus = 0; const f = g.feuille_('Controles'), lire = f.getDataRange; f.getDataRange = () => { lus++; return lire(); };
+  const accueil = () => { const a = g.compte.allers, l = lus, r = g.appel({ action: 'accueil', jeton }); assert.equal(r.ok, true, r.erreur); return { allers: g.compte.allers - a, lus: lus - l, p: r.equipe.scores.find((s) => s.k === 'pointage') }; };
+  delete g.cache.occupation_v1; const un = accueil(); assert.equal(un.allers, 2, 'occupation, puis tout le reste ensemble'); assert.equal(un.lus, 1);
+  assert.match(un.p.res, /2 BL pointés sur 4.*75 % scanné/);
+  const deux = accueil(); assert.equal(deux.allers, 0); assert.equal(deux.lus, 0); assert.deepEqual(deux.p, un.p);
+  ctl('C', 3, '2027-01-20T08:30:00Z', 'conforme', [{ pointeU: 100, manU: 0 }]);
+  const trois = accueil(); assert.equal(trois.lus, 1, 'un nouveau pointage compte tout de suite'); assert.match(trois.p.res, /3 BL pointés sur 4/);
+});
+
+test('Résumé des pointages : mêmes chiffres que l\'onglet entier, transferts vers le Lac à part', () => {
+  const { g } = pret();
+  for (let i = 0; i < 300; i++) g.ajouter_('Controles', { id: 'c' + i, bl_id: 1000 + (i % 220), bl: i % 9 ? 'SH' + i : '#0' + i, mode: 'reel', fin: `2027-0${1 + i % 2}-${String(1 + i % 28).padStart(2, '0')}T0${i % 10}:00:00Z`, statut: i % 5 ? 'conforme' : 'ecart', lignes: JSON.stringify([{ pointeU: i, manU: i % 3 ? 0 : i + 5 }]) });
+  g.neuf(); const r = g.resumeControles_('2027-01'), ctl = g.derniersControles_(), l = Object.values(ctl).filter((c) => g.moisDe_(c.fin) === '2027-01');
+  assert.equal(r.debut, g.debutPointage_(ctl)); assert.deepEqual(Object.keys(r.vus).sort(), Object.keys(ctl).sort()); assert.equal(r.mois.length, l.length);
+  assert.equal(r.mois.filter((x) => x[0]).length, l.filter((c) => c.statut === 'conforme').length);
+  assert.equal(r.mois.reduce((s, x) => s + x[1], 0), l.reduce((s, c) => s + JSON.parse(c.lignes)[0].pointeU, 0));
+});
+
+test('Tickets d\'assistance refusés par Odoo : le reste du score est calculé', () => {
+  const { g, jeton } = pret(); g.HACCP_HORLOGE = '2027-01-20T09:00:00Z'; g.odoo.pasTickets = true; g.odoo.pickings = [{ id: 1, name: 'SH1', partner_id: [1, 'CLIENT'], date_done: '2027-01-05 08:00:00', state: 'done', picking_type_id: 2 }];
+  g.ajouter_('Controles', { id: 'A', bl_id: 1, bl: 'SH1', mode: 'reel', fin: '2027-01-05T07:00:00Z', statut: 'conforme', lignes: '[{"pointeU":10,"manU":0}]' });
+  const p = g.appel({ action: 'accueil', jeton }).equipe.scores.find((s) => s.k === 'pointage');
+  assert.notEqual(p.score, null); assert.ok(p.lignes.some((l) => l.a === 'Erreurs chez le client : –'));
+});

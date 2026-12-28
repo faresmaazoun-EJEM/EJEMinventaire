@@ -52,7 +52,9 @@ function odooScores_(mois) {
     var lot = odooLot_([
       ['stock.picking', 'search_read', [domaineBL_().concat([['state', '=', 'done']], per)], { fields: ['name', 'partner_id', 'date_done'] }],
       ['stock.picking', 'search_read', [[['picking_type_id', '=', TYPE_RECEPTION_DEPOT], ['state', '=', 'done']].concat(per)], { fields: ['name', 'partner_id', 'date_done', 'origin', 'return_id'] }],
-      pids.length ? ['stock.move.line', 'search_read', [[['state', '=', 'done'], ['move_id.is_inventory', '=', true], ['date', '>=', ECARTS_DEPUIS + '-01 00:00:00'], ['product_id', 'in', pids]]], { fields: ['product_id', 'date', 'location_id', 'location_dest_id'] }] : null]);
+      pids.length ? ['stock.move.line', 'search_read', [[['state', '=', 'done'], ['move_id.is_inventory', '=', true], ['date', '>=', ECARTS_DEPUIS + '-01 00:00:00'], ['product_id', 'in', pids]]], { fields: ['product_id', 'date', 'location_id', 'location_dest_id'] }] : null,
+      ['helpdesk.ticket', 'search_read', [[['create_date', '>=', de], ['create_date', '<', a], '|', ['x_studio_origine_de_la_nc', 'in', ORIGINES_DEPOT], ['tag_ids.name', 'in', ETIQUETTES_ERREUR]]],
+        { fields: ['name', 'ticket_ref', 'create_date', 'x_studio_origine_de_la_nc', 'x_studio_bl_concerne'] }]]);
     lu_(lot[0]).forEach(function (p) { var d = isoOdoo_(p.date_done); if (moisDe_(d) === mois && !blInterne_(nom(p.partner_id))) r.bl.push({ id: p.id, bl: p.name, c: nom(p.partner_id), d: d }); });
     var retours = {};
     lu_(lot[1]).forEach(function (p) {
@@ -66,9 +68,7 @@ function odooScores_(mois) {
     if (pids.length) lu_(lot[2]).forEach(function (m) { r.ajust.push({ p: m2o_(m.product_id), d: isoOdoo_(m.date), l: [m2o_(m.location_id), m2o_(m.location_dest_id)] }); });
   } catch (e) { return null; }
   try {
-    r.tickets = odoo_('helpdesk.ticket', 'search_read', [[['create_date', '>=', de], ['create_date', '<', a], '|', ['x_studio_origine_de_la_nc', 'in', ORIGINES_DEPOT], ['tag_ids.name', 'in', ETIQUETTES_ERREUR]]],
-      { fields: ['name', 'ticket_ref', 'create_date', 'x_studio_origine_de_la_nc', 'x_studio_bl_concerne'] })
-      .map(function (t) { return { id: t.id, ref: t.ticket_ref || String(t.id), nom: String(t.name || '').slice(0, 120), d: isoOdoo_(String(t.create_date).slice(0, 19)), depot: ORIGINES_DEPOT.indexOf(t.x_studio_origine_de_la_nc) >= 0, bl: nom(t.x_studio_bl_concerne) }; })
+    r.tickets = lu_(lot[3]).map(function (t) { return { id: t.id, ref: t.ticket_ref || String(t.id), nom: String(t.name || '').slice(0, 120), d: isoOdoo_(String(t.create_date).slice(0, 19)), depot: ORIGINES_DEPOT.indexOf(t.x_studio_origine_de_la_nc) >= 0, bl: nom(t.x_studio_bl_concerne) }; })
       .filter(function (t) { return moisDe_(t.d) === mois; });
   } catch (e) { r.tickets = null; }   // droits ou panne : le reste du score est quand même calculé, et l'admin le dit
   if (courant && r.tickets) try { cache.put(cle, JSON.stringify(r), 1800); } catch (e) { /* trop gros : relu à chaque fois */ }
@@ -272,15 +272,15 @@ function scores2027_(mois) {
       [100 * faux.length / (ci.total || 1), 'Recomptez les produits en écart : ' + trois_(refs) + '. Touchez « À recompter » sur l\'accueil.'], [100 * ouvertes.length / (ci.total || 1), 'Terminez l\'inventaire commencé.']]) });
 
   // Pointage BL
-  var ctl = derniersControles_(), debut = debutPointage_(ctl), T = 100 / 3, poi = { k: 'pointage', nom: 'Pointage BL', score: null, res: 'Odoo ne répond pas', lignes: [], conseils: [] }, cli = erreursClient_(odoo, mois);
-  var faits = Object.keys(ctl).map(function (k) { return ctl[k]; }).filter(function (c) { return moisDe_(c.fin) === mois; }), tot = 0, scan = 0;
-  faits.forEach(function (c) { lacJson_(c.lignes, []).forEach(function (l) { var u = Number(l.pointeU || 0); tot += u; scan += Math.max(0, u - Math.min(Number(l.manU || 0), u)); }); });
-  poi.conformes = { n: faits.filter(function (c) { return c.statut === 'conforme'; }).length, t: faits.length };
+  var ctl = resumeControles_(mois), debut = ctl.debut, T = 100 / 3, poi = { k: 'pointage', nom: 'Pointage BL', score: null, res: 'Odoo ne répond pas', lignes: [], conseils: [] }, cli = erreursClient_(odoo, mois);
+  var faits = ctl.mois, tot = 0, scan = 0;
+  faits.forEach(function (c) { tot += c[1]; scan += c[2]; });
+  poi.conformes = { n: faits.filter(function (c) { return c[0]; }).length, t: faits.length };
   if (odoo) {
     // Un BL validé aujourd'hui peut encore être pointé : il compte à partir de demain.
-    var oubli = odoo.bl.filter(function (b) { var j = jour_(b.d); return j < auj && debut && j >= debut && !ctl[b.id]; }), err = (cli || []).filter(function (e) { return e.compte; });
+    var oubli = odoo.bl.filter(function (b) { var j = jour_(b.d); return j < auj && debut && j >= debut && !ctl.vus[b.id]; }), err = (cli || []).filter(function (e) { return e.compte; });
     // Rien n'est donné d'avance : les deux premiers tiers se gagnent avec la part des BL pointés, puis viennent les points perdus.
-    var pointes = odoo.bl.filter(function (b) { return debut && jour_(b.d) >= debut && ctl[b.id]; }).length, fait = pointes ? pointes / (pointes + oubli.length) : 0;
+    var pointes = odoo.bl.filter(function (b) { return debut && jour_(b.d) >= debut && ctl.vus[b.id]; }).length, fait = pointes ? pointes / (pointes + oubli.length) : 0;
     var t1 = Math.max(0, T * fait - B.bl * oubli.length), t2 = Math.max(0, T * fait - B.client * err.length), part = tot ? scan / tot : null, t3 = part === null ? 0 : T * part;
     var tiers = function (v) { return Math.round(v) + ' / 33'; }, ton = function (v) { return v >= T * 0.85 ? 'bon' : v >= T * 0.5 ? 'moyen' : 'perte'; }, pct = part === null ? '–' : nb_(Math.round(part * 1000) / 10) + ' %';
     if (odoo.bl.length || faits.length) poi.score = borne_(t1 + t2 + t3);

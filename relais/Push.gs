@@ -10,8 +10,8 @@
  *    à tous les magasiniers (date limite le 27). Les e-mails au bureau continuent.
  */
 
-var VERSION_APPLI = '6.9';
-var VERSION_NOTES = 'Inventaire : aucun écart accepté dès janvier. Une zone rapporte ses points quand elle est comptée sans écart. S\'il y a un écart, touchez « À recompter » sur l\'accueil et recomptez le produit dans tout son emplacement. Score : départ à 0, chaque zone juste le fait monter.';
+var VERSION_APPLI = '7.0';
+var VERSION_NOTES = 'Appli plus rapide : l\'accueil s\'affiche tout de suite, puis se met à jour (« Mise à jour… » en haut). Les nouvelles versions s\'installent seules, jamais pendant un comptage.';
 var PUSH_MAX = 200, VERSION_MAX = 300, NOTIFS_JOURS = 90;
 var PUSH_API = 'https://api.onesignal.com/notifications';
 var PUSH_APPLI = 'https://faresmaazoun-ejem.github.io/EJEMinventaire/';

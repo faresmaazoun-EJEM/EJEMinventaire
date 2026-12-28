@@ -198,7 +198,7 @@ function etatZones_(inv, m) {
 
 function accueil_(m) {
   var invs = lire_('Inventaires'), occ = {};
-  try { occ = occupationOdoo_(); } catch (e) { occ = {}; }
+  try { occ = occupationGardee_(); } catch (e) { occ = {}; }
   return {
     magasinier: { id: m.id, nom: m.nom, qualite: m.role === 'qualite' }, push: pushAccueil_(m), essai: essai_(), manuel: manuelAutorise_(), equipe: equipeAccueil_(),
     compteurInventaire: (function () { try { return compteurInventaire_(); } catch (e) { return null; } })(),
@@ -630,11 +630,11 @@ function verrou_() {
 }
 
 /*
- * Gardé d'un appel à l'autre (10 min) : la connexion du téléphone et l'onglet « Reglages », relus avant à chaque action.
+ * Gardé d'un appel à l'autre (10 min) : la connexion du téléphone, l'onglet « Reglages » et le résumé des pointages BL, relus avant à chaque action.
  * Chaque écriture change la version de l'onglet : tout ce qui a été gardé avant ne sert plus, donc un réglage, un départ ou un code changé
  * dans l'admin compte tout de suite. Seule une cellule changée À LA MAIN dans la feuille peut attendre 10 min.
  */
-var GARDE_S = 600, GARDES = { Reglages: 'Reglages', Sessions: 'Sessions', Magasiniers: 'Sessions' };   // onglet écrit : version à changer
+var GARDE_S = 600, GARDES = { Reglages: 'Reglages', Sessions: 'Sessions', Magasiniers: 'Sessions', Controles: 'Controles' };   // onglet écrit : version à changer
 function garde_(quoi, cle, lire) {
   var c = CacheService.getScriptCache(), kv = 'version_' + quoi, ver = null;
   try {
