@@ -1,6 +1,7 @@
 /**
  * EJEM Stock – scores d'équipe par métier, liste « À faire », primes (admin seulement), journal de bord du mois (v4, 17/12/2026).
  * ------------------------------------------------------------------
+ * À partir de janvier 2027, les scores se calculent dans Scores.gs. Le barème ci-dessous vaut jusqu'à décembre 2026.
  * Un SCORE D'ÉQUIPE sur 100 par métier, visible par tous sur le téléphone (provisoire pendant le mois) :
  *   Pointage BL, Réception, Inventaire = 45 avancement + 45 exactitude + 10 rapidité (poids réglables dans l'admin) ;
  *   HACCP = barème du registre photo (Haccp.gs).
@@ -55,6 +56,7 @@ function kpiGarde_(mois) {
 /** Les 4 scores d'équipe d'un mois, avec le détail et les conseils. */
 function scoresEquipe_(mois) {
   mois = mois || moisCourant_();
+  if (regle2027_(mois)) return scores2027_(mois);
   var p = poidsScore_(), k = kpiGarde_(mois);
   var v = function (kk) { return k && k[kk] ? k[kk].v : null; };
   // Pointage BL : BL pointés / validés ; BL conformes ; unités scannées (plus rapide que la saisie).
@@ -107,13 +109,17 @@ function conseilsHaccp_(h) {
 }
 
 /** Liste « À faire » de l'accueil : choses du samedi, autres anomalies, photos HACCP, zones d'inventaire, passages prestataires. */
-function todoEquipe_() {
+function todoEquipe_(sc) {
   var now = hNow_(), mois = moisCourant_(), l = [];
+  var auj = jourBilan_(now), sam = samedis_(function (x) { return x.jour === auj; }).filter(function (x) { return x.etat === 'a_compter' || x.etat === 'recompter'; });
+  if (sam.length) l.push({ type: 'samedi', titre: 'Contrôle du samedi : ' + sam.length + ' article' + s_(sam.length), texte: 'À compter avant ce soir', n: sam.length, retard: false });
   var anos = lire_('HaccpAnomalies').filter(function (a) { return a.statut === 'open'; }).map(anoTel_);
   anos.filter(function (a) { return a.source === 'qualite'; }).concat(anos.filter(function (a) { return a.source !== 'qualite'; })).forEach(function (a) {
     l.push({ type: 'anomalie', id: a.id, genre: a.genre, qualite: a.source === 'qualite', titre: (a.genre === 'tache' ? 'À faire : ' : 'Anomalie : ') + a.zone, texte: a.note,
       par: a.signale, date: a.date, retard: a.retard, echeance: a.echeance, avant: a.avant });
   });
+  var rec = (sc && sc.afaire) || [];
+  if (rec.length) l.push({ type: 'fiche', titre: 'Réception : ' + rec.length + ' fiche' + s_(rec.length) + ' à faire', texte: trois_(rec.map(function (r) { return r.f + ', livraison du ' + dateIso_(jourBilan_(r.d)).slice(0, 5); })), n: rec.length, retard: false });
   var c = campagne_(mois);
   if (c.faites < c.total) l.push({ type: 'photos', titre: 'Photos HACCP : ' + (c.total - c.faites) + ' à prendre', texte: c.faites + '/' + c.total + ' prises, limite le ' + c.fin, n: c.total - c.faites, jours: c.joursRestants, retard: jourDuMois_(now) > HACCP_LIMITE });
   var ci = compteurInventaire_(mois), reste = ci.zones.filter(function (z) { return !z.fait; });
@@ -131,12 +137,12 @@ function todoEquipe_() {
 function equipeAccueil_() {
   var sc = null, todo = [];
   try { sc = scoresEquipe_(); } catch (e) { sc = null; }
-  try { todo = todoEquipe_(); } catch (e) { todo = []; }
+  try { todo = todoEquipe_(sc); } catch (e) { todo = []; }
   var presta = {};
   try { Object.keys(HACCP_PRESTA).forEach(function (t) { var e = etatPassages_(t); presta[t] = { jours: e.jours, retard: !!e.retard, echeance: e.echeance }; }); } catch (e) { presta = {}; }
   var campagne = null;
   try { var c = campagne_(moisCourant_()); campagne = { faites: c.faites, total: c.total, ideal: c.ideal, limite: c.limite }; } catch (e) { campagne = null; }
-  return { presta: presta, campagne: campagne, scores: sc ? sc.metiers.map(function (m) { return { k: m.k, nom: m.nom, score: m.score, conseils: m.conseils, criteres: m.criteres }; }) : null,
+  return { presta: presta, campagne: campagne, scores: sc ? sc.metiers.map(function (m) { return { k: m.k, nom: m.nom, score: m.score, conseils: m.conseils, criteres: m.criteres, res: m.res, lignes: m.lignes }; }) : null, kpi: sc && sc.kpi ? sc.kpi.map(function (k) { return { nom: k.nom, aide: k.aide, v: k.v }; }) : null,
     todo: todo, ouvertes: todo.filter(function (x) { return x.type === 'anomalie'; }).length };
 }
 
@@ -145,7 +151,9 @@ function primes_(sc) {
   var w = poidsPrimeStock_(), get = function (k) { var m = sc.metiers.filter(function (x) { return x.k === k; })[0]; return m && m.score !== null ? m.score : 0; };
   var tot = w.inventaire + w.reception + w.pointage || 1;
   var combine = Math.round((get('inventaire') * w.inventaire + get('reception') * w.reception + get('pointage') * w.pointage) / tot);
-  return { stock: { poids: w, score: combine, jours: arrondiJour_(combine, PRIME_STOCK_MAX), max: PRIME_STOCK_MAX },
+  // Nouvelles règles : inventaire sous 50, la prime stock est limitée à 2 jours.
+  var jours = arrondiJour_(combine, PRIME_STOCK_MAX), limite = !!sc.regle && get('inventaire') < PRIME_PLAFOND_SOUS && jours > PRIME_PLAFOND_JOURS;
+  return { stock: { poids: w, score: combine, jours: limite ? PRIME_PLAFOND_JOURS : jours, max: PRIME_STOCK_MAX, limite: limite },
     haccp: { score: get('haccp'), jours: arrondiJour_(get('haccp'), HACCP_PRIME_MAX), max: HACCP_PRIME_MAX } };
 }
 
@@ -184,7 +192,7 @@ function pdfJournal_(mois, s, sc, par) {
   var debut = mois + '-01', fin = finDuMois_(mois);
   var tab = function (t, l) { return '<table><tr>' + t.map(function (x) { return '<th>' + x + '</th>'; }).join('') + '</tr>' + (l.length ? l.map(function (r) { return '<tr>' + r.map(function (c) { return '<td>' + c + '</td>'; }).join('') + '</tr>'; }).join('') : '<tr><td colspan="' + t.length + '">Rien ce mois-ci.</td></tr>') + '</table>'; };
   var cartes = '<table><tr>' + metiers.map(function (m) { return '<td style="text-align:center;width:25%"><small>Score d’équipe</small><br><b style="font-size:22pt;color:' + couleurScoreEq_(m.score) + '">' + (m.score === null ? '–' : m.score) + '</b><br><b>' + esc_(m.nom) + '</b><br><small>' + (prec[m.k] !== undefined && prec[m.k] !== null ? moisFr_(moisPrecedent_(mois)).split(' ')[0] + ' : ' + prec[m.k] : 'mois précédent : –') + '</small></td>'; }).join('') + '</tr></table>';
-  var crit = function (m) { return m.criteres.length ? tab(['Critère', 'Poids', 'Ce mois'], m.criteres.map(function (c) { return [esc_(c.lib), c.poids, (c.v === null ? '–' : nb_(c.v) + ' %') + (c.n ? ' (' + esc_(c.n) + ')' : '')]; })) : ''; };
+  var crit = function (m) { return m.lignes && m.k !== 'haccp' ? tableLignes_(tab, m) : m.criteres.length ? tab(['Critère', 'Poids', 'Ce mois'], m.criteres.map(function (c) { return [esc_(c.lib), c.poids, (c.v === null ? '–' : nb_(c.v) + ' %') + (c.n ? ' (' + esc_(c.n) + ')' : '')]; })) : ''; };
   var m_ = function (k) { return metiers.filter(function (x) { return x.k === k; })[0]; };
   // Pointage BL : par magasinier.
   var ctl = lire_('Controles').filter(function (c) { return c.fin && !estTransfert_(c.bl) && moisDe_(c.fin) === mois; }), parMag = {};
@@ -193,7 +201,7 @@ function pdfJournal_(mois, s, sc, par) {
   var ci = compteurInventaire_(mois);
   var invs = lire_('Inventaires').filter(function (i) { return i.statut === 'termine' && i.fin && !essaiSs3_(i) && moisDe_(i.fin) === mois; });
   var k = s.kpi, kp = m_('pointage');
-  var errLiv = kp && kp.criteres[1] && kp.criteres[1].v !== null ? Math.round((100 - kp.criteres[1].v) * 10) / 10 : null;
+  var errLiv = kp && kp.conformes ? (kp.conformes.t ? pc_(kp.conformes.t - kp.conformes.n, kp.conformes.t) : null) : kp && kp.criteres[1] && kp.criteres[1].v !== null ? Math.round((100 - kp.criteres[1].v) * 10) / 10 : null;
   var kpis = [['Réalisation des contrôles BPH', k.bph, ' %'], ['Conformité hygiène des locaux', k.hyg, ' %'], ['Constats de nuisibles', k.nuis, ''], ['Anomalies corrigées à temps', k.anos, ' %'], ['Passages prestataires à l’heure', k.presta, ' %']];
   var html = '<html><head><meta charset="utf-8"><style>' + stylePdf_('haccp', par, essai) + 'h3{font-size:10.5pt;color:#714B67;margin:10px 0 4px}</style></head><body>' + (essai ? '<p><span class="essai">ESSAI : journal de test</span></p>' : '') +
     '<p><b>Journal de bord du dépôt – ' + esc_(moisFr_(mois)) + '</b><br>Période du ' + dateIso_(debut) + ' au ' + dateIso_(fin) + ' · établi le ' + dateFr_(hNow_().toISOString()) + '</p>' +
@@ -203,7 +211,7 @@ function pdfJournal_(mois, s, sc, par) {
     '<h2>4. Réceptions</h2>' + (m_('reception') ? crit(m_('reception')) : '') + tab(['Fournisseur', 'Date', 'Fait par', 'Score de la fiche', 'Signalé à l’achat'], recs.map(function (r) {
       return [esc_(r.fournisseur), dateIso_(r.fin), esc_(r.nom), r.score === '' || r.score === undefined ? '–' : nb_(r.score) + ' %', r.signalement ? '<b style="color:#c0392b">oui</b>' : 'non']; })) +
     '<h2>5. Inventaire</h2>' + (m_('inventaire') ? crit(m_('inventaire')) : '') + tab(['Zone', 'Comptée le', 'Par'], ci.zones.map(function (z) { return [esc_(z.code + ' ' + z.zone), z.fait ? dateIso_(z.date) : '<b style="color:#c0392b">non comptée</b>', esc_(z.nom || '–')]; })) +
-    tab(['Inventaire', 'Terminé le', 'Par', 'Articles sans écart', 'Écarts'], invs.map(function (i) { var r = {}; try { r = JSON.parse(i.recap || '{}'); } catch (e) { r = {}; } return [esc_(libelleInv_(i)), dateIso_(i.fin), esc_(i.nom), Number(r.conformes || 0), (r.ecarts || []).length]; })) +
+    tab(['Inventaire', 'Terminé le', 'Par', 'Articles sans écart', 'Écarts'], invs.map(function (i) { var r = {}; try { r = JSON.parse(i.recap || '{}'); } catch (e) { r = {}; } return [esc_(libelleInv_(i)), dateIso_(i.fin), esc_(i.nom), Number(r.conformes || 0), (r.ecarts || []).length]; })) + (regle2027_(mois) ? journal2027_(tab, mois) : '') +
     '<h2 style="page-break-before:always">6. HACCP : registre photo, anomalies, économies</h2>' + htmlHaccpJournal_(mois, s) +
     '<h2 style="page-break-before:always">7. Prestataires : nuisibles et extincteurs</h2>' + htmlPrestaJournal_(mois) +
     '<h2>8. Indicateurs EN-QUA-05</h2>' + tab(['Indicateur', 'Valeur', 'Calcul', 'Cible du moment'], kpis.map(function (x) { return [x[0], x[1].v === null ? '–' : x[1].v + x[2], esc_(x[1].calc), x[1].cible + x[2]]; })
@@ -230,9 +238,9 @@ function adminEquipe(cle, mois) {
   mois = /^\d{4}-\d{2}$/.test(mois || '') ? mois : moisCourant_();
   var rap = trouver_('HaccpRapports', 'mois', mois), sc = null;
   if (rap && rap.scores) try { sc = JSON.parse(rap.scores); } catch (e) { sc = null; }
-  if (!sc) sc = scoresEquipe_(mois);
+  if (!sc || (sc.regle && !sc.odoo)) sc = scoresEquipe_(mois);   // Odoo ne répondait pas à la clôture : refait
   return { mois: mois, libelle: moisFr_(mois), cloture: !!rap, scores: sc, primes: primes_(sc), poidsScore: poidsScore_(), poidsPrime: poidsPrimeStock_(),
-    parts: (scoreMois_(mois).parts || []) };
+    parts: (scoreMois_(mois).parts || []), regles: admin2027_(mois) };
 }
 /** Poids réglables : critères des scores (avancement, exactitude, rapidité) et parts de la prime stock. */
 function adminPoids(cle, x) {
@@ -241,5 +249,6 @@ function adminPoids(cle, x) {
     if (!Object.keys(r).reduce(function (s, k) { return s + r[k]; }, 0)) throw new Error('La somme des poids ne peut pas être 0'); return r; };
   if (x.score) setReglage_('poids_scores', JSON.stringify(verif(x.score, POIDS_SCORE_DEFAUT)));
   if (x.prime) setReglage_('prime_stock_poids', JSON.stringify(verif(x.prime, PRIME_STOCK_DEFAUT)));
+  if (x.bareme) setReglage_('bareme_scores', JSON.stringify(verif(x.bareme, BAREME_DEFAUT)));
   return adminEquipe(cle, x.mois);
 }

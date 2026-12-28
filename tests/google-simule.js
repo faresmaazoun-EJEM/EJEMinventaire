@@ -177,6 +177,7 @@ function odooFictif() {
       const l = (o.lignesCible || []).filter((x) => domaine(x, dom)).sort((x, y) => (x.date < y.date ? -sens : x.date > y.date ? sens : 0));
       return (kw && kw.limit ? l.slice(0, kw.limit) : l).map((x, k) => ({ id: 41000 + k, ...x }));
     }
+    if (model === 'stock.move.line' && dom.some((t) => t[0] === 'move_id.is_inventory') && kw.fields.includes('location_dest_id')) return (o.ajustements || []).filter((x) => domaine({ state: 'done', inventaire: true, ...x }, dom));
     if (model === 'stock.move.line' && dom.some((t) => t[0] === 'move_id.is_inventory')) {
       const d = dom.find((t) => t[0] === 'date')[2], pids = dom.find((t) => t[0] === 'product_id')[2];
       return o.mouvementsLac.filter((x) => x.date >= d && pids.includes(x.product_id[0]));
@@ -194,6 +195,7 @@ function odooFictif() {
     if (model === 'quality.alert.team') return [{ id: 1 }];
     if (model === 'quality.reason') return (o.causesAlerte || []).filter((x) => dom[0][2].includes(x.name));
     if (model === 'quality.alert' && method === 'search_read' && dom[0][0] === 'create_date') { if (o.pasAlertes) throw new Error('Accès refusé'); return (o.alertesLog || []).filter((a) => filtre(a, dom)); }
+    if (model === 'helpdesk.ticket' && dom.some((t) => t[0] === 'x_studio_origine_de_la_nc')) { if (o.pasTickets) throw new Error('Accès refusé'); return (o.tickets || []).filter((x) => filtre(x, dom.filter((t) => t[0] === 'create_date')) && (dom[3][2].includes(x.x_studio_origine_de_la_nc) || (x.tags || []).some((t) => dom[4][2].includes(t)))); }
     if (model === 'helpdesk.ticket' && dom.includes('|')) { if (o.pasTickets) throw new Error('Accès refusé'); const deb = dom[2][2]; return (o.tickets || []).filter((x) => x.create_date < dom[0][2] && (x.create_date >= deb || !x.close_date)); }
     if (model === 'rating.rating') return (o.notes || []).filter((x) => filtre(x, dom.filter((t) => t[0] === 'create_date')));
     if (model === 'helpdesk.ticket') return (o.tickets || []).filter((x) => filtre(x, dom.filter((t) => t[0] === 'create_date')) && x.tags.some((t) => dom.find((d) => d[0] === 'tag_ids.name')[2].includes(t)));
@@ -290,7 +292,7 @@ function google() {
     Logger: { log() {} }
   };
   vm.createContext(ctx);
-  ['Metier.gs', 'Code.gs', 'Odoo.gs', 'Pdf.gs', 'Admin.gs', 'Controle.gs', 'Bilan.gs', 'Reception.gs', 'Kpi.gs', 'Rappel.gs', 'Verif.gs', 'Haccp.gs', 'Equipe.gs', 'Push.gs', 'Fournisseurs.gs', 'AlerteQualite.gs', 'Lac.gs', 'Ss3.gs', 'Personnel.gs', 'Qualite.gs', 'ComptageCible.gs'].forEach((f) => vm.runInContext(fs.readFileSync(__dirname + '/../relais/' + f, 'utf8'), ctx));
+  ['Metier.gs', 'Code.gs', 'Odoo.gs', 'Pdf.gs', 'Admin.gs', 'Controle.gs', 'Bilan.gs', 'Reception.gs', 'Kpi.gs', 'Rappel.gs', 'Verif.gs', 'Haccp.gs', 'Equipe.gs', 'Scores.gs', 'Push.gs', 'Fournisseurs.gs', 'AlerteQualite.gs', 'Lac.gs', 'Ss3.gs', 'Personnel.gs', 'Qualite.gs', 'ComptageCible.gs'].forEach((f) => vm.runInContext(fs.readFileSync(__dirname + '/../relais/' + f, 'utf8'), ctx));
   // Chaque appel est une exécution Apps Script neuve : la mémoire d'un appel (MEMO_) repart de zéro.
   ctx.neuf = () => { if (ctx.MEMO_) Object.assign(ctx.MEMO_, ctx.memoNeuf_ ? ctx.memoNeuf_() : { ss: null, f: {}, d: {} }); if ('ODOO_UID_' in ctx) ctx.ODOO_UID_ = null; };
   ctx.appel = (q) => (ctx.neuf(), JSON.parse(ctx.doPost({ postData: { contents: JSON.stringify(q) } }).t));

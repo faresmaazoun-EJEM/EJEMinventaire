@@ -255,7 +255,7 @@ var FN = { adminDonnees: 'donnees', adminDetail: 'detail', adminPdf: 'pdf', admi
   adminSupprimerReception: 'supprimerReception', adminKpi: 'kpi', adminCible: 'cible', adminJournalBL: 'journalBL',
   adminHaccp: 'haccp', adminHaccpImg: 'haccpImg', adminHaccpPdf: 'haccpPdf', adminHaccpCloturer: 'haccpCloturer', adminHaccpReglages: 'haccpReglages',
   adminHaccpPassage: 'haccpPassage', adminHaccpContrat: 'haccpContrat', adminHaccpSupprimer: 'haccpSupprimer', adminHaccpContratPdf: 'haccpContratPdf',
-  adminHaccpPassagePdf: 'haccpPassagePdf', adminHaccpRegistrePdf: 'haccpRegistrePdf', adminEquipe: 'equipe', adminPoids: 'poids',
+  adminHaccpPassagePdf: 'haccpPassagePdf', adminHaccpRegistrePdf: 'haccpRegistrePdf', adminEquipe: 'equipe', adminPoids: 'poids', adminEcart: 'ecart', adminSamediAnnuler: 'samediAnnuler',
   adminMessages: 'messages', adminMessage: 'message', adminVersion: 'version', adminFournisseurs: 'fournisseurs',
   adminFournisseurDetail: 'fournisseurDetail', adminFournisseurPdf: 'fournisseurPdf',
   adminLac: 'lac', adminLacReglages: 'lacReglages', adminLacAction: 'lacAction', adminLacDetail: 'lacDetail', adminLacPdf: 'lacPdf', adminSs3: 'ss3', adminSs3Action: 'ss3Action', adminPersonnel: 'personnel',
@@ -1028,18 +1028,62 @@ function afficherScores() {
     ' <span class="aide">Les magasiniers voient les 4 scores d\'équipe, jamais la prime ni son calcul.</span></div>' +
     '<div class="cartes">' + e.scores.metiers.map(function (m) {
       return '<div class="carte"><div class="aide">Score d\'équipe</div><div style="font-size:40px;font-weight:700;color:' + coul(m.score) + '">' + (m.score === null ? '–' : m.score) + '<small style="font-size:16px">/100</small></div><b>' + esc(m.nom) + '</b>' +
-        (m.criteres.length ? '<table>' + m.criteres.map(function (c) { return '<tr><td>' + esc(c.lib) + '</td><td>' + c.poids + '</td><td><b>' + (c.v === null ? '–' : Math.round(c.v) + ' %') + '</b> <span class="aide">' + esc(c.n) + '</span></td></tr>'; }).join('') + '</table>' : '<p class="aide">Barème HACCP (onglet HACCP dépôt).</p>') +
+        (m.lignes ? lignesScore(m.lignes) : m.criteres.length ? '<table>' + m.criteres.map(function (c) { return '<tr><td>' + esc(c.lib) + '</td><td>' + c.poids + '</td><td><b>' + (c.v === null ? '–' : Math.round(c.v) + ' %') + '</b> <span class="aide">' + esc(c.n) + '</span></td></tr>'; }).join('') + '</table>' : '<p class="aide">Barème HACCP (onglet HACCP dépôt).</p>') +
         '<p class="aide">' + esc(m.conseils.join(' ')) + '</p></div>'; }).join('') + '</div>' +
     '<div class="cartes"><div class="carte" style="text-align:center"><div class="aide">Prime stock (inventaire + réception + pointage BL)</div><div style="font-size:44px;font-weight:700;color:#1e8e3e">' + pr.stock.jours + ' <small style="font-size:18px">j</small></div>' +
-      '<div class="aide">score combiné ' + pr.stock.score + '/100 × ' + pr.stock.max + ' jours, arrondi au jour supérieur ; la même pour tous</div></div>' +
+      '<div class="aide">score combiné ' + pr.stock.score + '/100 × ' + pr.stock.max + ' jours, arrondi au jour supérieur ; la même pour tous</div>' +
+      (pr.stock.limite ? '<div class="msg ko" style="margin:0">Limitée à ' + pr.stock.jours + ' jours : le score d\'inventaire est sous 50.</div>' : '') + '</div>' +
     '<div class="carte" style="text-align:center"><div class="aide">Prime HACCP</div><div style="font-size:44px;font-weight:700;color:#1e8e3e">' + pr.haccp.jours + ' <small style="font-size:18px">j</small></div>' +
       '<div class="aide">score HACCP ' + pr.haccp.score + '/100 × ' + pr.haccp.max + ' jours, arrondi au jour supérieur ; la même pour tous</div></div></div>' +
-    '<div class="panneau"><h3>Poids</h3><p class="aide">Critères des scores Pointage BL, Réception, Inventaire :</p><div class="barre">' +
-      [['av', 'Avancement'], ['ex', 'Exactitude'], ['rap', 'Rapidité']].map(function (x) { return '<label>' + x[1] + ' <input id="ps-' + x[0] + '" style="width:60px" value="' + ps[x[0]] + '"></label>'; }).join(' ') + '</div>' +
+    panneaux2027(e) +
+    '<div class="panneau"><h3>' + (e.regles && e.regles.regle ? 'Parts de la prime stock' : 'Poids') + '</h3>' + (e.regles && e.regles.regle ? '<div style="display:none">' : '<div>') + '<p class="aide">Critères des scores Pointage BL, Réception, Inventaire :</p><div class="barre">' +
+      [['av', 'Avancement'], ['ex', 'Exactitude'], ['rap', 'Rapidité']].map(function (x) { return '<label>' + x[1] + ' <input id="ps-' + x[0] + '" style="width:60px" value="' + ps[x[0]] + '"></label>'; }).join(' ') + '</div></div>' +
       '<p class="aide">Parts de la prime stock :</p><div class="barre">' + [['inventaire', 'Inventaire'], ['reception', 'Réception'], ['pointage', 'Pointage BL']].map(function (x) { return '<label>' + x[1] + ' <input id="pp-' + x[0] + '" style="width:60px" value="' + pp[x[0]] + '"></label>'; }).join(' ') + '</div>' +
       '<button class="btn" onclick="enregistrerPoids()">Enregistrer les poids</button></div>' +
     '<div class="panneau"><h3>Part de chacun au score HACCP (information, admin seulement)</h3><table><tr><th>Magasinier</th><th>Photos</th><th>Anomalies équipe</th><th>Anomalies qualité</th><th>Économies</th><th>Part</th></tr>' +
       (e.parts.map(function (p) { return '<tr><td>' + esc(p.nom) + '</td><td>' + p.photos + '</td><td>' + p.anoEquipe + '</td><td>' + p.anoQualite + '</td><td>' + p.eco + '</td><td>' + p.part + ' %</td></tr>'; }).join('') || '<tr><td colspan="6" class="aide">—</td></tr>') + '</table></div>';
+}
+function lignesScore(l) {
+  var c = { perte: '#c0392b', moyen: '#9a6206', bon: '#1e7e34' };
+  return '<table class="regles">' + l.map(function (x) { return '<tr><td><b>' + esc(x.a) + '</b><div class="aide">' + esc(x.b) + (x.d ? '<br>' + esc(x.d) : '') + '</div></td><td style="text-align:right;white-space:nowrap;color:' + (c[x.c] || '#555') + '"><b>' + esc(x.p) + '</b></td></tr>'; }).join('') + '</table>';
+}
+/* Règles de janvier 2027 : écarts à trancher, erreurs client, 4 KPI, contrôles du samedi, barèmes. */
+function panneaux2027(e) {
+  var r = e.regles; if (!r) return '';
+  var pts = function (x) { return !x.tarif ? '0' : x.cause ? (x.points ? '−' + x.points : '0') : 'à trancher'; };
+  var choix = function (cle, liste, cause) { return '<select data-ec="' + esc(cle) + '" onchange="causeEcart(this)"><option value="">Choisir la cause</option>' + liste.map(function (c) { return '<option value="' + c[0] + '"' + (c[0] === cause ? ' selected' : '') + '>' + esc(c[1]) + '</option>'; }).join('') + '</select>'; };
+  var h = '', aTrancher = r.ecarts.filter(function (x) { return !x.cause; }).length;
+  if (!r.odoo) h += '<div class="msg ko">Odoo ne répond pas : les scores Pointage BL et Réception et les corrections de stock ne sont pas à jour.</div>';
+  if (e.scores.kpi) h += '<div class="panneau"><h3>Les 4 indicateurs</h3><table>' + e.scores.kpi.map(function (k) { return '<tr><td><b>' + esc(k.nom) + '</b><div class="aide">' + esc(k.aide) + '</div></td><td style="text-align:right;white-space:nowrap;font-size:18px"><b>' + (k.v === null ? '–' : esc(k.v)) + '</b></td></tr>'; }).join('') + '</table></div>';
+  h += '<div class="panneau"><h3>Écarts d\'inventaire' + (aTrancher ? ' : ' + aTrancher + ' à trancher' : '') + '</h3><p class="aide">Un écart ne coûte rien à l\'équipe tant que tu n\'as pas choisi la cause. Seules les causes « Dépôt » retirent des points' + (r.regle ? '' : ', à partir de janvier 2027 : les écarts d\'avant ne coûtent rien') + '.</p>' +
+    (r.ecarts.length ? '<div style="overflow-x:auto"><table><tr><th>Article</th><th>Constat</th><th>Où et quand</th><th>Cause</th><th>Points</th><th>Réglé</th></tr>' + r.ecarts.map(function (x) {
+      return '<tr><td><b>' + esc(x.ref) + '</b><div class="aide">' + esc(x.nom) + '</div></td><td>' + esc(x.texte) + (x.bouge ? '<div class="aide">Un mouvement a eu lieu dans Odoo pendant le comptage.</div>' : '') + '</td><td>' + esc(x.lieu) + '<div class="aide">' + date(x.date) + (x.cible ? '<br>comptage ciblé' : '') + '</div></td><td>' + choix(x.cle, r.causes, x.cause) + (x.note ? '<div class="aide">' + esc(x.note) + '</div>' : '') +
+        '</td><td style="white-space:nowrap"><b>' + pts(x) + '</b>' + (x.ailleurs ? '<div class="aide">en ' + esc(x.ailleurs) + '</div>' : '') + '</td><td>' + (x.regle ? 'le ' + date(x.regle).slice(0, 10) : x.corrige ? 'stock corrigé, cause à choisir' : x.cause ? 'stock à corriger dans Odoo' : 'non') + '</td></tr>'; }).join('') + '</table></div>' : '<p class="aide">Aucun écart.</p>') + '</div>';
+  if (!r.regle) return h;
+  h += '<div class="panneau"><h3>Erreurs chez le client</h3><p class="aide">Tickets Assistance du mois. Une origine « Préparation » ou « Chargement » dans Odoo compte comme une erreur du dépôt. Pour les étiquettes « Mauvais article » et « Quantité manquante », choisis ici.</p>' +
+    (r.clients === null ? '<p class="aide">Les tickets ne sont pas lisibles dans Odoo pour le moment.</p>' : r.clients.length ? '<table><tr><th>Ticket</th><th>BL</th><th>Date</th><th>Cause</th><th>Points</th></tr>' + r.clients.map(function (x) {
+      return '<tr><td><b>' + esc(x.ref) + '</b><div class="aide">' + esc(x.nom) + '</div></td><td>' + esc(x.bl || '–') + '</td><td>' + date(x.date).slice(0, 10) + '</td><td>' + choix(x.cle, r.causesClient, x.cause) + '</td><td><b>' + (x.compte ? '−' + e.scores.bareme.client : x.cause ? '0' : 'à trancher') + '</b></td></tr>'; }).join('') + '</table>' : '<p class="aide">Aucun ticket.</p>') + '</div>';
+  var ET = { conforme: ['Conforme', 'p-termine'], ecart: ['Écart', 'p-erreur'], oublie: ['Non compté', 'p-erreur'], a_compter: ['À compter', 'p-en_cours'], recompter: ['À recompter', 'p-en_cours'] };
+  h += '<div class="panneau"><h3>Contrôles du samedi</h3>' + (r.samedis.map(function (s) {
+    return '<div class="barre" style="justify-content:space-between"><b>' + s.jour.split('-').reverse().join('/') + '</b><button class="btn sec mini" onclick="annulerSamedi(\'' + s.jour + '\')">Annuler ce contrôle (jour férié)</button></div><table>' + s.articles.map(function (a) { return '<tr><td><b>' + esc(a.ref) + '</b><div class="aide">' + esc(a.nom) + '</div></td><td>' + esc(a.lieu) + '</td><td>' + esc(a.par || '–') + '</td><td><span class="pill ' + ET[a.etat][1] + '">' + ET[a.etat][0] + '</span></td></tr>'; }).join('') + '</table>'; }).join('') || '<p class="aide">Aucun contrôle ce mois-ci. L\'appli tire 5 articles chaque samedi matin.</p>') + '</div>';
+  h += '<div class="panneau"><h3>Barèmes, en points retirés</h3><div class="barre">' + BAREMES.map(function (b) { return '<label>' + b[1] + ' <input id="ba-' + b[0] + '" type="number" min="0" max="100" style="width:64px" value="' + r.bareme[b[0]] + '"></label>'; }).join(' ') + '</div>' +
+    '<p class="aide">Le changement vaut pour le mois en cours et les suivants, pas pour un mois clôturé.</p><button class="btn" onclick="enregistrerBareme()">Enregistrer les barèmes</button></div>';
+  return h;
+}
+var BAREMES = [['zone', 'Zone non comptée'], ['ecart', 'Écart dû au dépôt'], ['surprise', 'Écart après un inventaire conforme'], ['cible', 'Article du samedi non compté'], ['bl', 'BL client oublié'], ['client', 'Erreur chez le client'], ['fiche', 'Réception sans fiche']];
+function causeEcart(s) {
+  var t = '';
+  if (s.value === 'autre') { t = prompt('Quelle est la cause ?') || ''; if (!t.trim()) return afficherScores(); }
+  s.disabled = true;
+  appel('adminEcart', [s.getAttribute('data-ec'), s.value, t, EMOIS], function (e) { EQ = e; afficherScores(); msg('Cause enregistrée.', true); });
+}
+function annulerSamedi(j) {
+  if (!confirm('Annuler le contrôle du ' + j.split('-').reverse().join('/') + ' ? Il ne coûtera aucun point.')) return;
+  appel('adminSamediAnnuler', [j, EMOIS], function (e) { EQ = e; afficherScores(); msg('Contrôle annulé.', true); });
+}
+function enregistrerBareme() {
+  var o = {}; BAREMES.forEach(function (b) { o[b[0]] = $('ba-' + b[0]).value; });
+  appel('adminPoids', [{ bareme: o, mois: EMOIS }], function (e) { EQ = e; afficherScores(); msg('Barèmes enregistrés.', true); });
 }
 function enregistrerPoids() {
   var g = function (p, l) { var o = {}; l.forEach(function (k) { o[k] = $(p + k).value; }); return o; };

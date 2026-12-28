@@ -806,6 +806,8 @@ function haccpQuotidien(maintenant) {
   try { lacTourAccueil_(); } catch (e) { /* refait à la première ouverture */ }
   // Lac : rappels et bilans des dates d'inventaire, par mail à contact@ (Lac.gs).
   try { if (lacDatesMail_(now).length) fait.push('lac-dates'); } catch (e) { /* nouvel essai demain */ }
+  // Contrôle du samedi : les 5 articles du jour (Scores.gs). Sinon tirés au premier accueil.
+  try { if (tirerSamedi_()) fait.push('samedi'); } catch (e) { /* nouvel essai au premier accueil */ }
   // Entretien : les connexions expirées sortent de l'onglet « Sessions », lu à chaque appel.
   try { purgerSessions_(); } catch (e) { /* refait demain */ }
   // EJEM Qualité : date annoncée au client des nouveaux BL (Qualite.gs), aussi notée le soir par bilanSecours.
