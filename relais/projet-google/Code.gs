@@ -7217,8 +7217,7 @@ function ciblesMensuel_(mois) {
   });
   var l = Object.keys(der).map(function (k) { return der[k]; }), de = function (s) { return l.filter(function (x) { return x.statut === s; }); };
   var causes = decisions_();
-  return { articles: l.length, conformes: de('conforme').length, ecarts: de('ecart').map(function (x) { return Object.assign({}, x, { explique: !!(causes['CC:' + x.id] || {}).cause }); }), attente: de('attente'),
-    oublies: samedis_(function (x) { return x.jour.slice(0, 7) === mois; }).filter(function (x) { return x.etat === 'oublie'; }) };
+  return { articles: l.length, conformes: de('conforme').length, ecarts: de('ecart').map(function (x) { return Object.assign({}, x, { explique: !!(causes['CC:' + x.id] || {}).cause }); }), attente: de('attente') };
 }
 
 function haccpMensuel_(mois) {
@@ -7306,7 +7305,6 @@ function anomaliesMensuel_(d) {
     if (e.nbManquants) a('Stock', false, e.lib + ' : ' + plur_(e.nbManquants, 'article* introuvable*'), liste_(e.manquants.map(function (x) { return x.ref + ' (Odoo ' + nbM_(x.odooU) + ')'; }), 5, e.nbManquants) + '.');
   });
   d.cibles.ecarts.forEach(function (x) { a('Stock', true, x.ref + ' : écart au comptage ciblé', 'Le ' + dateCourte_(x.date) + ', compté ' + nbM_(x.q) + ', Odoo ' + nbM_(x.odoo_q) + '.'); });
-  if (d.cibles.oublies.length) a('Stock', false, plur_(d.cibles.oublies.length, 'article*') + ' du contrôle du samedi pas compté' + (d.cibles.oublies.length > 1 ? 's' : ''), liste_(d.cibles.oublies.map(function (x) { return x.ref + ' (' + dateIso_(x.jour).slice(0, 5) + ')'; }), 8) + '.');
   var rec = aRecompterMensuel_(d);
   if (rec.length) a('Stock', true, plur_(rec.length, 'comptage*') + ' avec écart pas appliqué' + (rec.length > 1 ? 's' : '') + ' dans Odoo', ecartsTexte_(rec.map(function (x) { return { ref: x.ref, compteU: x.compte, odooU: x.odoo }; }), 6) + '. Le stock a pu bouger depuis le comptage.');
   var b = d.bl;
