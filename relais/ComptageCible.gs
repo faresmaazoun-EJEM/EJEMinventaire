@@ -20,6 +20,15 @@ function ccLieux_(m) {
 }
 /** Pour l'accueil du téléphone : les emplacements proposés (« dans » finit la consigne « Compte … dans … ») et le mode. */
 function ccAccueil_(m) { return { essai: ccEssai_(), lieux: ccLieux_(m).map(function (l) { return { id: l.id, nom: l.nom, dans: l.dans }; }) }; }
+/** Produits en écart à recompter, pour l'accueil du dépôt : ni quantité, ni écart. */
+function ccRecompter_() {
+  try { return recomptages_().map(function (e) { return { loc: e.loc, lieu: ccLieuDepot_(e.loc), pid: e.pid, ref: e.ref, nom: e.nom, zone: e.zone, le: e.date }; }); } catch (e) { return []; }
+}
+/** Un emplacement du dépôt, ouvert seulement pour recompter un article en écart. pal = rangé en palettes. */
+function ccLieuDepot_(loc) {
+  var z = emplacement_(loc), s = ccLieux_({}).filter(function (l) { return l.id === z.id; })[0];
+  return s || { id: z.id, nom: z.code, ou: 'au ' + z.code, dans: 'le ' + z.code, odoo: 'SS/Stock (' + z.code + ')', pal: true };
+}
 /** contact@ et la boîte du site (choix de la direction du 24/12/2026), sans doublon. */
 function ccDestinataires_(m) {
   var site = siteDe_(m) === 'lac' ? reglage_('lac_destinataires', LAC_DESTINATAIRES) : reglage_('destinataires', DESTINATAIRES_DEFAUT), vus = {};
@@ -48,6 +57,7 @@ function ccAttente_(m, loc, pid, mode, now) {
  */
 function ccCompter_(m, q) {
   var loc = Number(q.loc), lieu = ccLieux_(m).filter(function (l) { return l.id === loc; })[0];
+  if (!lieu && siteDe_(m) !== 'lac' && recomptages_().some(function (e) { return e.loc === loc && e.pid === Number(q.pid); })) lieu = ccLieuDepot_(loc);
   if (!lieu) throw new Error('Cet emplacement n\'est pas ouvert au comptage ciblé');
   var pid = parseInt(q.pid, 10), n = Math.round(Number(q.q) * 1000) / 1000;
   if (!(pid > 0)) throw new Error('Choisis un article');

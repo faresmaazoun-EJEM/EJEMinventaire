@@ -37,7 +37,7 @@ test('décembre 2026 garde l’ancien calcul, janvier 2027 prend le nouveau', ()
 
 test('inventaire : part de 0, monte à chaque zone, −15 par zone manquante seulement après le 27', () => {
   const g = pret(), vrai = g.compteurInventaire_; let faites = 0;
-  g.compteurInventaire_ = (m) => { const c = vrai(m); c.zones.forEach((z, i) => { z.fait = i < faites; }); c.faites = faites; return c; };
+  g.compteurInventaire_ = (m) => { const c = vrai(m); c.zones.forEach((z, i) => { z.fait = i < faites; z.ouvert = false; }); c.faites = faites; return c; };
   assert.equal(g.compteurInventaire_('2027-01').total, 12);
   const suite = (n) => n.map((k) => { faites = k; return g.m('inventaire').score; });
   assert.deepEqual(suite([0, 1, 6, 11, 12]), [0, 8, 50, 92, 100]);
@@ -46,42 +46,43 @@ test('inventaire : part de 0, monte à chaque zone, −15 par zone manquante seu
   g.heure('2027-02-02T09:00:00Z'); assert.deepEqual(suite([10]), [53], 'mois terminé');
 });
 
-test('inventaire : un écart ne coûte rien avant la cause, puis −10 si le dépôt en est la cause', () => {
-  const g = pret(), vrai = g.compteurInventaire_;
-  g.compteurInventaire_ = (m) => { const c = vrai(m); c.zones.forEach((z, i) => { z.fait = i > 1; }); c.faites = c.total - 2; return c; };
-  const id = g.inv({ fin: '2027-01-12T09:00:00Z', conformes: 8, ecarts: [E(104, 10, 12)], manquants: [E(105, 0, 5), E(106, 0, 0)] });
-  assert.equal(g.m('inventaire').score, 83);
-  assert.match(g.m('inventaire').lignes.map((l) => l.a).join(), /en attente de la direction : 2/, 'l’article à 0 dans Odoo n’est pas un écart');
-  let r = g.admin('ecart', id + ':104', 'comptage', '', '2027-01').v;
-  assert.equal(r.scores.metiers[2].score, 73); assert.equal(r.regles.ecarts.find((e) => e.cle === id + ':104').points, 10);
-  g.admin('ecart', id + ':105', 'odoo', '', '2027-01'); assert.equal(g.m('inventaire').score, 73, 'cause Odoo : 0 point');
-  g.admin('ecart', id + ':104', 'fournisseur', '', '2027-01'); assert.equal(g.m('inventaire').score, 83, 'décision changée');
-  assert.throws(() => g.admin('ecart', id + ':104', 'autre', '', '2027-01'), /Précise/);
-  assert.throws(() => g.admin('ecart', id + ':104', 'zzz', '', '2027-01'), /inconnue/);
-  assert.throws(() => g.admin('ecart', 'INV9:1', 'odoo', '', '2027-01'), /introuvable/);
+test('inventaire : une zone avec un écart rapporte 0 jusqu’au recomptage juste, quelle que soit la cause ; −15 après le 27', () => {
+  const g = pret(), part = (inv, zone, comptes) => g.ajouter_('Parts', { id: inv + zone, inventaire_id: inv, zone, nom: 'Riadh', statut: 'terminee', debut: '2027-01-12T08:00:00Z', fin: '2027-01-12T09:00:00Z', comptes: JSON.stringify(comptes) });
+  const id = g.inv({ code: 'SS1', fin: '2027-01-12T09:00:00Z', comptes: { 104: { u: 10, n: 1 }, 103: { u: 5, n: 1 } }, ecarts: [E(104, 10, 12)], manquants: [E(106, 0, 0)] });
+  part(id, 'A', { 103: { u: 5, n: 1 } }); part(id, 'B', { 104: { u: 10, n: 1 } }); part(id, 'C', {});
+  assert.equal(g.m('inventaire').score, 17, '2 zones justes sur 12 ; un article à 0 dans Odoo n’est pas un écart');
+  const l = g.appel({ action: 'accueil', jeton: g.riadh }).recompter;
+  assert.deepEqual(J(l.map((x) => [x.pid, x.lieu.nom, x.zone])), [[104, 'SS1', 'B']]); assert.ok(!/12|"q"|ecart|odooU/.test(JSON.stringify([l[0].ref, l[0].nom, Object.keys(l[0])])), 'ni quantité ni écart au téléphone');
+  g.admin('ecart', id + ':104', 'odoo', '', '2027-01'); assert.equal(g.m('inventaire').score, 17, 'la cause ne change rien');
+  g.cc({ loc: 5, pid: 104, date: '2027-01-13T09:00:00Z', ecart: -2 }); assert.equal(g.m('inventaire').score, 17, 'recompté, toujours en écart');
+  g.cc({ loc: 5, pid: 104, date: '2027-01-14T09:00:00Z' }); assert.equal(g.m('inventaire').score, 25, 'recompté juste'); assert.equal(g.recomptages_().length, 0);
+  g.cc({ loc: 5, pid: 103, date: '2027-01-15T09:00:00Z', ecart: 1 }); assert.equal(g.m('inventaire').score, 17, 'un comptage ciblé en écart retire la zone');
+  assert.match(g.m('inventaire').lignes.map((x) => x.a + x.d).join(), /Zones avec écart : 1SS1 A/);
+  assert.throws(() => g.admin('ecart', id + ':104', 'autre', '', '2027-01'), /Précise/); assert.throws(() => g.admin('ecart', id + ':104', 'zzz', '', '2027-01'), /inconnue/); assert.throws(() => g.admin('ecart', 'INV9:1', 'odoo', '', '2027-01'), /introuvable/);
 });
 
-test('écart trouvé par un comptage ciblé : −25 si l’inventaire du mois le disait juste, −10 sinon, une seule fois', () => {
-  const g = pret(); g.toutCompte();
-  g.inv({ fin: '2027-01-05T09:00:00Z', conformes: 1, comptes: { 104: { u: 100, n: 1 } } });
-  const a = g.cc({ pid: 104, date: '2027-01-08T09:00:00Z', q: 90, odoo_q: 100, ecart: -10 }), b = g.cc({ pid: 105, date: '2027-01-08T09:00:00Z', q: 5, odoo_q: 8, ecart: -3 });
-  g.inv({ fin: '2027-01-15T09:00:00Z', ecarts: [E(105, 5, 8)] });   // le même écart, stock pas encore corrigé
-  g.cc({ pid: 105, site: 'lac', date: '2027-01-09T09:00:00Z', ecart: -3 }); g.cc({ pid: 101, mode: 'essai', date: '2027-01-09T09:00:00Z', ecart: -3 });
-  assert.equal(g.ecartsBruts_().length, 2, 'ni doublon, ni Lac, ni essai');
-  g.admin('ecart', 'CC:' + a, 'mouvement', '', '2027-01'); assert.equal(g.m('inventaire').score, 75);
-  g.admin('ecart', 'CC:' + b, 'perte', '', '2027-01'); assert.equal(g.m('inventaire').score, 65);
+test('après le 27 : −15 par zone avec écart ou jamais clôturée, 12 zones dont 2 avec écart donnent 53', () => {
+  const g = pret('2027-01-28T09:00:00Z'); g.compteurInventaire_ = () => ({ total: 12, faites: 12, limite: 27, zones: ['SS1', 'SS2', 'SS2BIS', 'SS3'].flatMap((code) => ['A', 'B', 'C'].map((zone) => ({ code, zone, fait: true, ouvert: false }))) });
+  g.inv({ code: 'SS1', fin: '2027-01-12T09:00:00Z', manquants: [E(104, 0, 5)] }); g.cc({ pid: 105, date: '2027-01-12T09:00:00Z', ecart: -1 });
+  assert.equal(g.m('inventaire').score, 53);
+  const c = g.compteurInventaire_(); c.zones[5].ouvert = true; g.compteurInventaire_ = () => JSON.parse(JSON.stringify(c)); assert.equal(g.m('inventaire').score, 30, 'inventaire laissé ouvert');
+  g.heure('2027-01-27T09:00:00Z'); assert.equal(g.m('inventaire').score, 83, 'le 27, encore rien de retiré');
 });
 
-test('cause choisie après la clôture : la perte compte dans le mois en cours, jamais deux fois ; un écart de décembre ne coûte rien', () => {
-  const g = pret('2027-02-03T09:00:00Z'); g.toutCompte();
-  const dec = g.inv({ fin: '2026-12-16T09:00:00Z', ecarts: [E(100, 1, 2)] }), jan = g.inv({ fin: '2027-01-30T09:00:00Z', ecarts: [E(104, 1, 2), E(105, 1, 2)] });
-  g.heure('2027-01-31T09:00:00Z'); g.admin('ecart', jan + ':105', 'comptage', '', '2027-01');
-  g.heure('2027-02-03T09:00:00Z'); g.cloturerMois_('2027-01', 'test');
-  g.admin('ecart', jan + ':104', 'comptage', '', '2027-02'); g.admin('ecart', dec + ':100', 'comptage', '', '2027-02');
-  assert.equal(g.m('inventaire', '2027-02').score, 90);
-  g.admin('ecart', jan + ':105', 'odoo', '', '2027-02'); g.admin('ecart', jan + ':105', 'comptage', '', '2027-02');
-  assert.equal(g.m('inventaire', '2027-02').score, 90, 'déjà compté en janvier');
-  assert.equal(JSON.parse(g.trouver_('HaccpRapports', 'mois', '2027-01').scores).metiers[2].score, 90);
+test('à recompter : seulement depuis janvier 2027, le dernier comptage décide, le Lac et l’essai ne comptent pas', () => {
+  const g = pret(); g.inv({ fin: '2026-12-16T09:00:00Z', ecarts: [E(100, 1, 2)] });
+  g.inv({ fin: '2027-01-05T09:00:00Z', ecarts: [E(104, 1, 2)] }); g.inv({ fin: '2027-01-15T09:00:00Z', comptes: { 104: { u: 2, n: 1 } }, ecarts: [E(105, 5, 8)] });
+  g.cc({ pid: 101, site: 'lac', loc: 21, date: '2027-01-09T09:00:00Z', ecart: -3 }); g.cc({ pid: 102, mode: 'essai', date: '2027-01-09T09:00:00Z', ecart: -3 });
+  assert.deepEqual(J(g.recomptages_().map((e) => e.pid)), [105]); assert.equal(g.recomptages_('2027-02').length, 0);
+});
+
+test('recompter au SS1 depuis la liste : accepté pour cet article seulement, mail d’alerte puis stock confirmé', () => {
+  const g = pret(); const q = g.odoo.quants.find((x) => x.location_id[0] === 5), pid = q.product_id[0], juste = g.odoo.quants.filter((x) => x.location_id[0] === 5 && x.product_id[0] === pid).reduce((s, x) => s + x.quantity, 0);
+  const compter = (n, p) => g.appel({ action: 'cc_compter', jeton: g.riadh, loc: 5, pid: p || pid, q: n });
+  assert.match(compter(juste).erreur || '', /pas ouvert/);
+  g.inv({ code: 'SS1', fin: '2027-01-12T09:00:00Z', ecarts: [E(pid, 1, 2)] });
+  assert.equal(compter(juste + 1).recompter, true); assert.equal(compter(juste + 1).conforme, false); assert.match(g.mails.at(-1).subject, /ÉCART confirmé.*au SS1/);
+  assert.equal(compter(juste).conforme, true); assert.equal(g.recomptages_().length, 0); assert.match(compter(juste).erreur || '', /pas ouvert/);
 });
 
 test('pointage : trois tiers, BL internes, retournés, du jour et d’avant le premier pointage exclus', () => {
@@ -162,12 +163,12 @@ test('prime stock : 2 jours au plus si l’inventaire est sous 50, seulement ave
 
 test('barème réglable dans l’admin ; Odoo en panne : inventaire et HACCP restent calculés ; journal du mois avec règles et causes, sans stock d’Odoo', () => {
   const g = pret('2027-02-01T06:00:00Z'); g.toutCompte();
-  const id = g.inv({ fin: '2027-01-12T09:00:00Z', ecarts: [E(104, 4321, 9876)] }); g.admin('ecart', id + ':104', 'perte', '', '2027-01');
-  g.admin('poids', { bareme: { zone: 15, ecart: 20, surprise: 25, bl: 5, client: 15, fiche: 10 }, mois: '2027-01' });
+  const id = g.inv({ code: 'SS1', fin: '2027-01-12T09:00:00Z', ecarts: [E(104, 4321, 9876)] }); g.admin('ecart', id + ':104', 'perte', '', '2027-01');
+  g.admin('poids', { bareme: { zone: 15, bl: 5, client: 15, fiche: 10 }, mois: '2027-01' });
   assert.throws(() => g.admin('poids', { bareme: { zone: 500 } }), /entre 0 et 100/);
   const x = g.odoo.execute; g.odoo.execute = () => { throw new Error('panne'); };
   g.haccpQuotidien('2027-02-01T06:00:00Z');
-  const r = g.trouver_('HaccpRapports', 'mois', '2027-01'), s = JSON.parse(r.scores); assert.deepEqual(s.metiers.map((m) => m.score), [null, null, 80, 0]); assert.equal(s.odoo, false);
+  const r = g.trouver_('HaccpRapports', 'mois', '2027-01'), s = JSON.parse(r.scores); assert.deepEqual(s.metiers.map((m) => m.score), [null, null, 77, 0]); assert.equal(s.odoo, false);
   const h = g.DriveApp.getFileById(r.pdf_id).getBlob().getDataAsString();
   assert.match(h, /Écarts confirmés et causes/); assert.match(h, /Dépôt : casse ou perte/); assert.ok(!/samedi/i.test(h.slice(h.indexOf('Écarts confirmés'), h.indexOf('6. HACCP')))); assert.ok(!/9876/.test(h)); assert.ok(!/prime/i.test(h));
   g.odoo.execute = x; g.rcp(1, '2027-01-05 08:00:00'); assert.equal(g.admin('equipe', '2027-01').v.scores.metiers[1].score, 0, 'recalculé dans l’admin quand Odoo répond');

@@ -1051,16 +1051,15 @@ function lignesScore(l) {
 /* Règles de janvier 2027 : écarts à trancher, erreurs client, 4 KPI, barèmes. */
 function panneaux2027(e) {
   var r = e.regles; if (!r) return '';
-  var pts = function (x) { return !x.tarif ? '0' : x.cause ? (x.points ? '−' + x.points : '0') : 'à trancher'; };
   var choix = function (cle, liste, cause) { return '<select data-ec="' + esc(cle) + '" onchange="causeEcart(this)"><option value="">Choisir la cause</option>' + liste.map(function (c) { return '<option value="' + c[0] + '"' + (c[0] === cause ? ' selected' : '') + '>' + esc(c[1]) + '</option>'; }).join('') + '</select>'; };
   var h = '', aTrancher = r.ecarts.filter(function (x) { return !x.cause; }).length;
   if (!r.odoo) h += '<div class="msg ko">Odoo ne répond pas : les scores Pointage BL et Réception et les corrections de stock ne sont pas à jour.</div>';
   h += panneauReceptions(e);
   if (e.scores.kpi) h += '<div class="panneau"><h3>Les 4 indicateurs</h3><table>' + e.scores.kpi.map(function (k) { return '<tr><td><b>' + esc(k.nom) + '</b><div class="aide">' + esc(k.aide) + '</div></td><td style="text-align:right;white-space:nowrap;font-size:18px"><b>' + (k.v === null ? '–' : esc(k.v)) + '</b></td></tr>'; }).join('') + '</table></div>';
-  h += '<div class="panneau"><h3>Écarts d\'inventaire' + (aTrancher ? ' : ' + aTrancher + ' à trancher' : '') + '</h3><p class="aide">Un écart ne coûte rien à l\'équipe tant que tu n\'as pas choisi la cause. Seules les causes « Dépôt » retirent des points' + (r.regle ? '' : ', à partir de janvier 2027 : les écarts d\'avant ne coûtent rien') + '.</p>' +
-    (r.ecarts.length ? '<div style="overflow-x:auto"><table><tr><th>Article</th><th>Constat</th><th>Où et quand</th><th>Cause</th><th>Points</th><th>Réglé</th></tr>' + r.ecarts.map(function (x) {
+  h += '<div class="panneau"><h3>Écarts d\'inventaire' + (aTrancher ? ' : ' + aTrancher + ' à trancher' : '') + '</h3><p class="aide">La cause sert au suivi, elle ne change pas le score. À partir de janvier 2027, une zone avec un écart ne rapporte aucun point tant que le recomptage n\'est pas juste. Si le stock d\'Odoo est faux, clique « Appliquer » dans Odoo avant le recomptage.</p>' +
+    (r.ecarts.length ? '<div style="overflow-x:auto"><table><tr><th>Article</th><th>Constat</th><th>Où et quand</th><th>Cause</th><th>Réglé</th></tr>' + r.ecarts.map(function (x) {
       return '<tr><td><b>' + esc(x.ref) + '</b><div class="aide">' + esc(x.nom) + '</div></td><td>' + esc(x.texte) + (x.bouge ? '<div class="aide">Un mouvement a eu lieu dans Odoo pendant le comptage.</div>' : '') + '</td><td>' + esc(x.lieu) + '<div class="aide">' + date(x.date) + (x.cible ? '<br>comptage ciblé' : '') + '</div></td><td>' + choix(x.cle, r.causes, x.cause) + (x.note ? '<div class="aide">' + esc(x.note) + '</div>' : '') +
-        '</td><td style="white-space:nowrap"><b>' + pts(x) + '</b>' + (x.ailleurs ? '<div class="aide">en ' + esc(x.ailleurs) + '</div>' : '') + '</td><td>' + (x.regle ? 'le ' + date(x.regle).slice(0, 10) : x.corrige ? 'stock corrigé, cause à choisir' : x.cause ? 'stock à corriger dans Odoo' : 'non') + '</td></tr>'; }).join('') + '</table></div>' : '<p class="aide">Aucun écart.</p>') + '</div>';
+        '</td><td>' + (x.regle ? 'le ' + date(x.regle).slice(0, 10) : x.corrige ? 'stock corrigé, cause à choisir' : x.cause ? 'stock à corriger dans Odoo' : 'non') + '</td></tr>'; }).join('') + '</table></div>' : '<p class="aide">Aucun écart.</p>') + '</div>';
   if (!r.regle) return h;
   h += '<div class="panneau"><h3>Erreurs chez le client</h3><p class="aide">Tickets Assistance du mois. Une origine « Préparation » ou « Chargement » dans Odoo compte comme une erreur du dépôt. Pour les étiquettes « Mauvais article » et « Quantité manquante », choisis ici.</p>' +
     (r.clients === null ? '<p class="aide">Les tickets ne sont pas lisibles dans Odoo pour le moment.</p>' : r.clients.length ? '<table><tr><th>Ticket</th><th>BL</th><th>Date</th><th>Cause</th><th>Points</th></tr>' + r.clients.map(function (x) {
@@ -1070,7 +1069,7 @@ function panneaux2027(e) {
     '<p class="aide">Le changement vaut pour le mois en cours et les suivants, pas pour un mois clôturé.</p><button class="btn" onclick="enregistrerBareme()">Enregistrer les barèmes</button></div>';
   return h;
 }
-var BAREMES = [['zone', 'Zone non comptée après le 27'], ['ecart', 'Écart dû au dépôt'], ['surprise', 'Écart après un inventaire conforme'], ['bl', 'BL client oublié'], ['client', 'Erreur chez le client'], ['fiche', 'Livraison sans fiche'], ['retard', 'Anomalie en retard'],
+var BAREMES = [['zone', 'Zone pas comptée ou avec écart, après le 27'], ['bl', 'BL client oublié'], ['client', 'Erreur chez le client'], ['fiche', 'Livraison sans fiche'], ['retard', 'Anomalie en retard'],
   ['photo', 'HACCP, une photo', 1], ['ano', 'HACCP, une anomalie corrigée en 7 jours', 1], ['eco', 'HACCP, une économie', 1]];
 /* Compteurs de réceptions, livraisons sans fiche, articles à compléter dans Odoo. */
 function panneauReceptions(e) {
