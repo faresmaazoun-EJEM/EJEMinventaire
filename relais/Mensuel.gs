@@ -48,7 +48,7 @@ function chiffresMensuel_(mois, now) {
   try {
     lus = odooLot_([
       ['stock.picking', 'search_read', [domaineBL_().concat([['state', '=', 'done'], ['date_done', '>=', depuis], fin])], { fields: ['name', 'partner_id', 'date_done'], order: 'date_done asc' }],
-      ['stock.picking', 'search_read', [[['picking_type_id', '=', TYPE_RECEPTION_DEPOT], ['state', '=', 'done'], ['date_done', '>=', depuis], fin]], { fields: ['name', 'partner_id', 'date_done', 'return_id'], order: 'date_done asc' }],
+      ['stock.picking', 'search_read', [[['picking_type_id', '=', TYPE_RECEPTION_DEPOT], ['state', '=', 'done'], ['date_done', '>=', depuis], fin]], { fields: ['name', 'partner_id', 'date_done', 'origin', 'return_id'], order: 'date_done asc' }],
       ['stock.quant', 'search_read', [[['location_id', 'in', EMPLACEMENTS.map(function (z) { return z.id; })], ['inventory_quantity_set', '=', true]]], { fields: ['product_id', 'location_id', 'inventory_quantity', 'quantity'] }],
       ['quality.alert', 'search_read', [[['create_date', '<', utcOdoo_(iso)], ['stage_id.done', '=', false]]], { fields: ['name', 'stage_id', 'create_date'], order: 'create_date asc' }]
     ]);
@@ -72,6 +72,7 @@ function emplacementMensuel_(z, mois, zones) {
   var invs = lire_('Inventaires').filter(function (i) { return i.emplacement === z.code && i.statut !== 'annule' && !essaiSs3_(i); });
   var finis = invs.filter(function (i) { return i.statut === 'termine' && i.fin && moisDe_(i.fin) === mois; }).sort(function (a, b) { return a.fin < b.fin ? 1 : -1; }), vus = {}, garde = [];
   // Du plus récent au plus ancien : chaque zone une seule fois, et rien avant le dernier inventaire total.
+  var causes = decisions_();   // cause déjà choisie dans l'admin (Scores.gs) : plus rien à expliquer
   finis.some(function (i) {
     if ((i.type || 'total') !== 'zone') { garde.push(i); return true; }
     if (!vus[i.zones]) { vus[i.zones] = true; garde.push(i); }
@@ -81,13 +82,16 @@ function emplacementMensuel_(z, mois, zones) {
   (garde.length ? garde : invs).forEach(function (i) { ids[i.id] = true; });
   lire_('Parts').filter(function (p) { return ids[p.inventaire_id] && p.statut === 'terminee' && p.fin && moisDe_(p.fin) === mois; })
     .forEach(function (p) { (par[p.zone] = par[p.zone] || []).push(String(p.nom).split(' → ').join(' et ')); });
-  var r = { code: z.code, lib: libelleEmp_(z.code), zones: zones.map(function (x) { return x.zone; }), reste: reste, unite: z.unite, palettes: 0, attendu: 0, ecarts: [], manquants: [], nbEcarts: 0, nbManquants: 0,
+  var r = { code: z.code, lib: libelleEmp_(z.code), zones: zones.map(function (x) { return x.zone; }), reste: reste, unite: z.unite, palettes: 0, attendu: 0, ecarts: [], manquants: [], nbEcarts: 0, nbManquants: 0, expliques: 0, retrouves: 0,
     date: zones.map(function (x) { return x.date; }).sort().pop() || '',
     par: zones.filter(function (x) { return par[x.zone]; }).map(function (x) { return par[x.zone].filter(function (n, i, l) { return l.indexOf(n) === i; }).join(' et ') + (zones.length > 1 ? ' (' + x.zone + ')' : ''); }).join(', ') };
   garde.forEach(function (i) {
     var c = lacJson_(i.recap, {}), nb = c.nb || {}, n = function (k) { return nb[k] === undefined ? (c[k] || []).length : Number(nb[k]); };
     r.palettes += Number(i.palettes || 0); r.attendu += Number(i.attendu || 0);
-    r.ecarts = r.ecarts.concat(c.ecarts || [], c.hors || []); r.manquants = r.manquants.concat(c.manquants || []);
+    var marque = function (x) { x.explique = !!(causes[i.id + ':' + x.pid] || {}).cause; return x; };
+    var e = (c.ecarts || []).concat(c.hors || []).map(marque), m = (c.manquants || []).map(marque);
+    r.ecarts = r.ecarts.concat(e); r.manquants = r.manquants.concat(m);
+    r.expliques += e.filter(function (x) { return x.explique; }).length; r.retrouves += m.filter(function (x) { return x.explique; }).length;
     r.nbEcarts += n('ecarts') + n('hors'); r.nbManquants += n('manquants');
   });
   r.etat = reste.length === zones.length ? 'non' : reste.length ? 'partiel' : garde.length ? 'compte' : 'a_terminer';
@@ -104,7 +108,9 @@ function ciblesMensuel_(mois) {
     if (!der[k] || (der[k].date || der[k].date1) <= d) der[k] = x;
   });
   var l = Object.keys(der).map(function (k) { return der[k]; }), de = function (s) { return l.filter(function (x) { return x.statut === s; }); };
-  return { articles: l.length, conformes: de('conforme').length, ecarts: de('ecart'), attente: de('attente') };
+  var causes = decisions_();
+  return { articles: l.length, conformes: de('conforme').length, ecarts: de('ecart').map(function (x) { return Object.assign({}, x, { explique: !!(causes['CC:' + x.id] || {}).cause }); }), attente: de('attente'),
+    oublies: samedis_(function (x) { return x.jour.slice(0, 7) === mois; }).filter(function (x) { return x.etat === 'oublie'; }) };
 }
 
 function haccpMensuel_(mois) {
@@ -118,7 +124,7 @@ function haccpMensuel_(mois) {
 
 function taux_(n, t) { return t ? Math.round(n / t * 1000) / 10 : null; }
 
-/** BL du mois depuis le premier jour de pointage. Sans pointage : clients, internes, et ceux qu'un retour a annulés. */
+/** BL du mois depuis le premier jour de pointage. Mêmes règles que le score (Scores.gs) : un BL du jour peut encore être pointé, un BL revenu dans les 2 jours est annulé. */
 function blMensuel_(mois, now, ctl, bl, rec) {
   var debut = debutPointage_(ctl), cib = cibles_(), pointeU = 0, scanU = 0;
   var r = { cible: cibleA_(cib.k1, now.toISOString()), cibleScan: cibleA_(cib.k3, now.toISOString()), depuis: debut > mois + '-01' ? debut : mois + '-01' };
@@ -128,17 +134,18 @@ function blMensuel_(mois, now, ctl, bl, rec) {
   r.nonConformes = c.filter(function (x) { return x.statut !== 'conforme'; }).map(function (x) { return x.bl; });
   r.bloques = blBloques_(derniersControles_(true), now).map(function (x) { return x.bl; });
   if (!bl || !rec) return r;
-  var rendus = {}; rec.forEach(function (p) { if (m2o_(p.return_id)) rendus[m2o_(p.return_id)] = true; });
-  bl = bl.filter(function (p) { return debut && jourBilan_(isoOdoo_(p.date_done)) >= debut; });
+  var rendus = {}, auj = jourBilan_(now); rec.forEach(function (p) { if (m2o_(p.return_id)) rendus[m2o_(p.return_id)] = isoOdoo_(p.date_done); });
+  var annule = function (p) { return !!rendus[p.id] && joursCal_(isoOdoo_(p.date_done), rendus[p.id]) <= 2; };
+  bl = bl.filter(function (p) { var j = jourBilan_(isoOdoo_(p.date_done)); return debut && j >= debut && (j < auj || ctl[p.id]); });
   var sans = bl.filter(function (p) { return !ctl[p.id]; }), client = function (p) { return Array.isArray(p.partner_id) ? p.partner_id[1] : ''; }, noms = function (f) { return sans.filter(f).map(function (p) { return p.name; }); };
   r.valides = bl.length; r.pointes = bl.length - sans.length; r.taux = taux_(r.pointes, r.valides);
-  r.retours = noms(function (p) { return rendus[p.id]; });
-  r.internes = noms(function (p) { return !rendus[p.id] && blInterne_(client(p)); });
-  r.clients = noms(function (p) { return !rendus[p.id] && !blInterne_(client(p)); });
+  r.retours = noms(function (p) { return annule(p); });
+  r.internes = noms(function (p) { return !annule(p) && blInterne_(client(p)); });
+  r.clients = noms(function (p) { return !annule(p) && !blInterne_(client(p)); });
   return r;
 }
 
-/** Réceptions fournisseurs du mois (hors retours) depuis la première fiche. Une fiche pas rattachée est rapprochée par fournisseur et jour. */
+/** Réceptions fournisseurs du mois (hors retours) depuis la première fiche. Une fiche pas rattachée est rapprochée par fournisseur, à 2 jours près (comme le score). */
 function receptionsMensuel_(mois, rec) {
   var fiches = lire_('Receptions').filter(function (f) { return f.fin; }), debut = fiches.map(function (f) { return f.fin; }).sort()[0];
   debut = debut ? jourBilan_(debut) : '';
@@ -146,16 +153,16 @@ function receptionsMensuel_(mois, rec) {
   var r = { depuis: debut > mois + '-01' ? debut : mois + '-01', fiches: notes.length, ok70: notes.filter(function (n) { return n >= SEUIL_RECEPTION_CONFORME; }).length,
     score: notes.length ? Math.round(notes.reduce(function (a, b) { return a + b; }, 0) / notes.length * 10) / 10 : null };
   if (!rec) return r;
-  rec = rec.filter(function (p) { return !m2o_(p.return_id) && debut && jourBilan_(isoOdoo_(p.date_done)) >= debut; });
+  rec = rec.filter(function (p) { return !m2o_(p.return_id) && debut && jourBilan_(isoOdoo_(p.date_done)) >= debut && !/^retour/i.test(String(p.origin || '')) && !blInterne_(Array.isArray(p.partner_id) ? p.partner_id[1] : ''); });
   var parRec = {}, connus = {}; rec.forEach(function (p) { connus[p.id] = true; });
   fiches.forEach(function (f) { if (f.reception_id) parRec[f.reception_id] = (parRec[f.reception_id] || 0) + 1; });
   var libres = fiches.filter(function (f) { return !f.reception_id || !connus[f.reception_id]; });
   r.sans = rec.filter(function (p) {
     if (parRec[p.id]) return false;
-    var jour = jourBilan_(isoOdoo_(p.date_done)), nom = Array.isArray(p.partner_id) ? p.partner_id[1] : '';
+    var nom = Array.isArray(p.partner_id) ? p.partner_id[1] : '';
     for (var i = 0; i < libres.length; i++) {
       var f = libres[i];
-      if (jourBilan_(f.fin) === jour && (Number(f.fournisseur_id) === m2o_(p.partner_id) || (f.fournisseur && norm_(nom).indexOf(norm_(f.fournisseur)) === 0))) { libres.splice(i, 1); return false; }
+      if (Math.abs(joursCal_(f.fin, isoOdoo_(p.date_done))) <= 2 && (Number(f.fournisseur_id) === m2o_(p.partner_id) || (f.fournisseur && norm_(nom).indexOf(norm_(f.fournisseur)) === 0))) { libres.splice(i, 1); return false; }
     }
     return true;
   }).map(function (p) { return { nom: p.name, fournisseur: Array.isArray(p.partner_id) ? p.partner_id[1] : '', date: isoOdoo_(p.date_done) }; });
@@ -191,6 +198,7 @@ function anomaliesMensuel_(d) {
     if (e.nbManquants) a('Stock', false, e.lib + ' : ' + plur_(e.nbManquants, 'article* introuvable*'), liste_(e.manquants.map(function (x) { return x.ref + ' (Odoo ' + nbM_(x.odooU) + ')'; }), 5, e.nbManquants) + '.');
   });
   d.cibles.ecarts.forEach(function (x) { a('Stock', true, x.ref + ' : écart au comptage ciblé', 'Le ' + dateCourte_(x.date) + ', compté ' + nbM_(x.q) + ', Odoo ' + nbM_(x.odoo_q) + '.'); });
+  if (d.cibles.oublies.length) a('Stock', false, plur_(d.cibles.oublies.length, 'article*') + ' du contrôle du samedi pas compté' + (d.cibles.oublies.length > 1 ? 's' : ''), liste_(d.cibles.oublies.map(function (x) { return x.ref + ' (' + dateIso_(x.jour).slice(0, 5) + ')'; }), 8) + '.');
   var rec = aRecompterMensuel_(d);
   if (rec.length) a('Stock', true, plur_(rec.length, 'comptage*') + ' avec écart pas appliqué' + (rec.length > 1 ? 's' : '') + ' dans Odoo', ecartsTexte_(rec.map(function (x) { return { ref: x.ref, compteU: x.compte, odooU: x.odoo }; }), 6) + '. Le stock a pu bouger depuis le comptage.');
   var b = d.bl;
@@ -224,7 +232,7 @@ function actionsMensuel_(d) {
   if (h.taches.length) a(h.taches.some(function (x) { return x.retard; }) ? 'En retard' : new Date(h.taches.map(function (x) { return x.echeance; }).sort()[0]), MENSUEL_EQUIPE, 'Faire les choses demandées dans « À faire » (' + h.taches.length + ') : ' + liste_(h.taches.map(function (x) { return x.zone + ', ' + x.note; }), 3));
   d.prestataires.filter(function (p) { return p.retard; }).forEach(function (p) { a('En retard', CHEF_DE_SITE, 'Faire passer le prestataire ' + p.court.toLowerCase() + ' et enregistrer son passage'); });
   if (rec.length) a(dans(2), CHEF_DE_SITE, 'Recompter ' + liste_(rec.map(function (x) { return x.ref; }), 6) + ' : le chiffre compté et celui d’Odoo sont différents');
-  d.cibles.ecarts.forEach(function (x) { a(dans(2), CHEF_DE_SITE, 'Chercher la cause de l’écart sur ' + x.ref + ' (compté ' + nbM_(x.q) + ', Odoo ' + nbM_(x.odoo_q) + ')'); });
+  d.cibles.ecarts.filter(function (x) { return !x.explique; }).forEach(function (x) { a(dans(2), CHEF_DE_SITE, 'Chercher la cause de l’écart sur ' + x.ref + ' (compté ' + nbM_(x.q) + ', Odoo ' + nbM_(x.odoo_q) + ')'); });
   if (d.cibles.attente.length) a(dans(2), CHEF_DE_SITE, 'Faire le 2e comptage de ' + liste_(d.cibles.attente.map(function (x) { return x.ref; }), 6));
   // Au-delà de 3 jours, la marchandise est rangée : une fiche remplie après coup ne prouve plus rien.
   var recentes = (r.sans || []).filter(function (x) { return joursCal_(x.date, now) <= 3; });
@@ -232,8 +240,9 @@ function actionsMensuel_(d) {
   if (b.bloques.length) a(dans(2), MENSUEL_EQUIPE, 'Terminer les chargements bloqués : ' + liste_(b.bloques, 6));
   d.inventaire.forEach(function (e) {
     if (e.etat === 'a_terminer') a(dans(1), CHEF_DE_SITE, 'Terminer l’inventaire du ' + e.lib + ' dans l’appli');
-    if (e.nbEcarts) a(dans(3), CHEF_DE_SITE, 'Expliquer ' + (e.nbEcarts > 1 ? 'les ' + e.nbEcarts + ' écarts' : 'l’écart') + ' du ' + e.lib + ' : ' + liste_(e.ecarts.map(function (x) { return x.ref; }), 5, e.nbEcarts));
-    if (e.nbManquants) a(dans(3), CHEF_DE_SITE, 'Retrouver ' + (e.nbManquants > 1 ? 'les ' + e.nbManquants + ' articles introuvables' : 'l’article introuvable') + ' du ' + e.lib + ' : ' + liste_(e.manquants.map(function (x) { return x.ref; }), 5, e.nbManquants));
+    var ne = e.nbEcarts - e.expliques, nm = e.nbManquants - e.retrouves, refs = function (l) { return l.filter(function (x) { return !x.explique; }).map(function (x) { return x.ref; }); };
+    if (ne) a(dans(3), CHEF_DE_SITE, 'Expliquer ' + (ne > 1 ? 'les ' + ne + ' écarts' : 'l’écart') + ' du ' + e.lib + ' : ' + liste_(refs(e.ecarts), 5, ne));
+    if (nm) a(dans(3), CHEF_DE_SITE, 'Retrouver ' + (nm > 1 ? 'les ' + nm + ' articles introuvables' : 'l’article introuvable') + ' du ' + e.lib + ' : ' + liste_(refs(e.manquants), 5, nm));
     if (e.reste.length) a(compter, MENSUEL_EQUIPE, 'Compter ' + (e.reste.length > 1 ? 'les ' + e.reste.length + ' zones' : 'la zone ' + e.reste[0]) + ' du ' + e.lib + ' dans l’appli, pas sur papier');
   });
   if (sansEcart.length) a(dans(3), MENSUEL_BUREAU, 'Appliquer dans Odoo ' + plur_(sansEcart.length, 'comptage*') + ' sans écart : ' + liste_(sansEcart.map(function (x) { return x.ref; }), 5));
@@ -263,7 +272,8 @@ function etatEmpMensuel_(e) {
   if (e.etat === 'non') return gras_('Non compté dans l’appli', MENSUEL_ROUGE);
   if (e.etat === 'partiel') return gras_('Reste ' + e.reste.join(', '), MENSUEL_ROUGE);
   if (e.etat === 'a_terminer') return gras_('Compté, à terminer', MENSUEL_ORANGE);
-  return e.nbEcarts ? gras_('Compté, ' + plur_(e.nbEcarts, 'écart*') + ' à expliquer', MENSUEL_ORANGE) : e.nbManquants ? gras_('Compté, ' + plur_(e.nbManquants, 'article*') + ' à retrouver', MENSUEL_ORANGE) : gras_('Compté', MENSUEL_VERT);
+  var ne = e.nbEcarts - e.expliques, nm = e.nbManquants - e.retrouves;
+  return ne ? gras_('Compté, ' + plur_(ne, 'écart*') + ' à expliquer', MENSUEL_ORANGE) : nm ? gras_('Compté, ' + plur_(nm, 'article*') + ' à retrouver', MENSUEL_ORANGE) : gras_('Compté', MENSUEL_VERT);
 }
 
 function pdfMensuel_(d) {
