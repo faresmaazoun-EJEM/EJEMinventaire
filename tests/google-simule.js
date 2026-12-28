@@ -126,15 +126,12 @@ function odooFictif() {
     if (model === 'product.uom') return o.codes.filter((c) => filtre(c, dom));
     if (model === 'uom.uom') return args[0].map((id) => ({ id, factor: o.uoms[id][0], name: o.uoms[id][1] }));
     if (model === 'stock.quant' && dom[0][0] === 'product_id') return o.quants.filter((q) => q.product_id[0] === dom[0][2] && q.quantity > 0);
-    if (model === 'stock.quant') return o.quants.concat(dom[0][2].some((x) => x === 21 || x === 31) ? o.crees : []).filter((q) => dom[0][2].includes(q.location_id[0]) && dom.every((t) => t[0] !== 'product_id' || t[2].includes(q.product_id[0])));
-    if (model === 'product.template' && method === 'search_count') {
-      const att = dom.some((t) => t[0] === 'x_studio_attestation_sanitaire');
-      return Object.keys(o.produits).filter((id) => o.produits[id].x_studio_article_alimentaire && (!att || o.produits[id].x_studio_attestation_sanitaire)).length;
-    }
+    if (model === 'stock.quant') return o.quants.concat(dom[0][2].some((x) => x === 21 || x === 31) ? o.crees : []).filter((q) => dom[0][2].includes(q.location_id[0]) && dom.every((t) => t[0] !== 'product_id' || t[2].includes(q.product_id[0]))).map((q) => ({ product_tmpl_id: q.product_id, ...q }));
+    const enStock = (id) => o.quants.filter((q) => q.product_id[0] === Number(id)).reduce((s, q) => s + q.quantity, 0);
     if (model === 'quality.alert' && method === 'search_count' && dom[0][0] === 'product_tmpl_id') { o.domSemblables = dom; if (o.pasAlertes) throw new Error('Accès refusé'); return o.ncSemblables || 0; }
     if (model === 'quality.alert' && method === 'search_count') return (o.alertesAnciennes || 0);
     if (model === 'product.template' && method === 'search_read') {
-      if (!dom.some((t) => t[0] === 'id' && t[1] === 'in')) { const seul = dom.find((t) => t[0] === 'id'); return Object.keys(o.produits).map(Number).filter((id) => (!seul || id === seul[2]) && o.produits[id].x_studio_article_alimentaire && (!dom.some((t) => t[0] === 'x_studio_attestation_sanitaire') || o.produits[id].x_studio_attestation_sanitaire)).map((id) => ({ id, ...o.produits[id] })); }
+      if (!dom.some((t) => t[0] === 'id' && t[1] === 'in')) { const seul = dom.find((t) => t[0] === 'id'); return Object.keys(o.produits).map(Number).filter((id) => (!seul || id === seul[2]) && o.produits[id].x_studio_article_alimentaire && (!dom.some((t) => t[0] === 'x_studio_attestation_sanitaire') || o.produits[id].x_studio_attestation_sanitaire) && (!dom.some((t) => t[0] === 'sale_ok') || o.produits[id].sale_ok !== false) && (!dom.some((t) => t[0] === 'qty_available') || enStock(id) > 0)).map((id) => ({ id, ...o.produits[id], qty_available: enStock(id) })); }
       const ids = (dom.find((t) => t[0] === 'id') || [])[2] || [], att = dom.some((t) => t[0] === 'x_studio_attestation_sanitaire');
       return ids.filter((id) => o.produits[id] && (!att || o.produits[id].x_studio_attestation_sanitaire))
         .map((id) => ({ id, x_studio_article_alimentaire: !!o.produits[id].x_studio_article_alimentaire }));

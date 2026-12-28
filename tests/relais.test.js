@@ -978,6 +978,17 @@ test('KPI pour EJEM Qualité : route fermée sans clé, 4 indicateurs Achats de 
   assert.ok(r.rh.prenoms.length && r.rh.prenoms.every((p) => !/\s/.test(p)), 'prénoms seulement'); assert.deepEqual([...r.rh.erreurs], []);
 });
 
+test('Attestations : en vente et en stock, sans le stock gardé à INSSPA ; la liste suit l\'indicateur', () => {
+  const { g } = pret(), o = g.odoo, v = () => { const r = g.attestationsEnStock_(); return [r.n, r.t]; };
+  [100, 101, 103, 105].forEach((id) => { o.produits[id].x_studio_article_alimentaire = true; });
+  o.produits[100].x_studio_attestation_sanitaire = true; o.produits[102].x_studio_article_alimentaire = true; // 102 : aucun stock
+  assert.deepEqual(v(), [1, 5]);
+  o.produits[105].sale_ok = false; assert.deepEqual(v(), [1, 4], 'hors vente : pas compté');
+  o.quants.find((q) => q.product_id[0] === 103).location_id = [31, 'INSSPA']; assert.deepEqual(v(), [1, 3], 'tout le stock à INSSPA : pas compté');
+  o.quants.push({ id: 990, product_id: [101, 'B'], location_id: [31, 'INSSPA'], quantity: 5 }); assert.deepEqual(v(), [1, 3], 'une partie à INSSPA : compté');
+  assert.deepEqual([...g.articlesAttestation_()].map((x) => [x.ref, x.ok]), [['REF-A', true], ['REF-B', false], ['REF-E', false]]);
+});
+
 test('KPI Logistique : erreurs et réclamations sans double compte, nuisibles, photos du mois', () => {
   const { g } = pret(), log = (mois) => g.kpiLogistique_(2026, mois || '2026-12', { v: 80, n: 8, t: 10 }, '2026-12-20T12:00:00Z'), d = '2026-12-05 09:00:00';
   g.odoo.blAnnee = 400;
