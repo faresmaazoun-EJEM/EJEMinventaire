@@ -199,7 +199,7 @@ function etatZones_(inv, m) {
 
 function accueil_(m) {
   var invs = lire_('Inventaires'), occ = {};
-  try { occ = occupationOdoo_(); } catch (e) { occ = {}; }
+  try { occ = occupationGardee_(); } catch (e) { occ = {}; }
   return {
     magasinier: { id: m.id, nom: m.nom, qualite: m.role === 'qualite' }, push: pushAccueil_(m), essai: essai_(), manuel: manuelAutorise_(), equipe: equipeAccueil_(),
     compteurInventaire: (function () { try { return compteurInventaire_(); } catch (e) { return null; } })(),
@@ -631,11 +631,11 @@ function verrou_() {
 }
 
 /*
- * Gardé d'un appel à l'autre (10 min) : la connexion du téléphone et l'onglet « Reglages », relus avant à chaque action.
+ * Gardé d'un appel à l'autre (10 min) : la connexion du téléphone, l'onglet « Reglages » et le résumé des pointages BL, relus avant à chaque action.
  * Chaque écriture change la version de l'onglet : tout ce qui a été gardé avant ne sert plus, donc un réglage, un départ ou un code changé
  * dans l'admin compte tout de suite. Seule une cellule changée À LA MAIN dans la feuille peut attendre 10 min.
  */
-var GARDE_S = 600, GARDES = { Reglages: 'Reglages', Sessions: 'Sessions', Magasiniers: 'Sessions' };   // onglet écrit : version à changer
+var GARDE_S = 600, GARDES = { Reglages: 'Reglages', Sessions: 'Sessions', Magasiniers: 'Sessions', Controles: 'Controles' };   // onglet écrit : version à changer
 function garde_(quoi, cle, lire) {
   var c = CacheService.getScriptCache(), kv = 'version_' + quoi, ver = null;
   try {
@@ -1286,6 +1286,15 @@ function m2o_(v) { return Array.isArray(v) ? v[0] : (v || null); }
 function demOccupation_() { return ['stock.location', 'read', [EMPLACEMENTS.map(function (z) { return z.id; })], { fields: ['x_studio_palettes_occupees'] }]; }
 function occupation_(lus) { var r = {}; lus.forEach(function (l) { r[l.id] = Number(l.x_studio_palettes_occupees || 0); }); return r; }
 function occupationOdoo_() { return occupation_(lu_(odooLot_([demOccupation_()])[0])); }
+/** Pour l'accueil seulement (palettes affichées à côté de chaque emplacement) : gardé 5 min. Un comptage relit toujours Odoo. */
+function occupationGardee_() {
+  var c = CacheService.getScriptCache(), x = null;
+  try { x = JSON.parse(c.get('occupation_v1') || 'null'); } catch (e) { x = null; }
+  if (x) return x;
+  x = occupationOdoo_();
+  try { c.put('occupation_v1', JSON.stringify(x), 300); } catch (e) { /* relu la prochaine fois */ }
+  return x;
+}
 
 /**
  * Conditionnements Odoo (product.uom) avec code-barres : {code: {p: id article, u: unités, k: 'palette'|'carton'}}.
@@ -2006,6 +2015,25 @@ function derniersControles_(avecTransferts) {
   var r = {};
   lire_('Controles').forEach(function (c) { if (!avecTransferts && estTransfert_(c.bl)) return; if (!r[c.bl_id] || c.fin > r[c.bl_id].fin) r[c.bl_id] = c; });
   return r;
+}
+
+/**
+ * Ce que le score du mois lit dans les pointages, sans relire tout l'onglet à chaque accueil (il grossit chaque mois) :
+ * debut = premier jour de pointage, vus = tous les BL pointés {id: true}, mois = derniers contrôles finis ce mois-là, en unités pointées et scannées.
+ */
+function resumeControles_(mois) {
+  var g = garde_('Controles', 'ctl_v1_' + mois, function () {
+    var ctl = derniersControles_(), l = [];
+    Object.keys(ctl).forEach(function (k) {
+      var c = ctl[k], tot = 0, scan = 0;
+      if (moisDe_(c.fin) !== mois) return;
+      lacJson_(c.lignes, []).forEach(function (x) { var u = Number(x.pointeU || 0); tot += u; scan += Math.max(0, u - Math.min(Number(x.manU || 0), u)); });
+      l.push([c.statut === 'conforme' ? 1 : 0, tot, scan]);
+    });
+    return { debut: debutPointage_(ctl), vus: Object.keys(ctl).join(','), mois: l };
+  });
+  var vus = {}; g.vus.split(',').forEach(function (k) { if (k) vus[k] = true; });
+  return { debut: g.debut, vus: vus, mois: g.mois };
 }
 
 function libelleMotif_(c) { return c.motif ? (MOTIFS[c.motif] || c.motif) + (c.texte ? ' : ' + c.texte : '') : ''; }
@@ -4322,7 +4350,9 @@ function odooScores_(mois) {
     var lot = odooLot_([
       ['stock.picking', 'search_read', [domaineBL_().concat([['state', '=', 'done']], per)], { fields: ['name', 'partner_id', 'date_done'] }],
       ['stock.picking', 'search_read', [[['picking_type_id', '=', TYPE_RECEPTION_DEPOT], ['state', '=', 'done']].concat(per)], { fields: ['name', 'partner_id', 'date_done', 'origin', 'return_id'] }],
-      pids.length ? ['stock.move.line', 'search_read', [[['state', '=', 'done'], ['move_id.is_inventory', '=', true], ['date', '>=', ECARTS_DEPUIS + '-01 00:00:00'], ['product_id', 'in', pids]]], { fields: ['product_id', 'date', 'location_id', 'location_dest_id'] }] : null]);
+      pids.length ? ['stock.move.line', 'search_read', [[['state', '=', 'done'], ['move_id.is_inventory', '=', true], ['date', '>=', ECARTS_DEPUIS + '-01 00:00:00'], ['product_id', 'in', pids]]], { fields: ['product_id', 'date', 'location_id', 'location_dest_id'] }] : null,
+      ['helpdesk.ticket', 'search_read', [[['create_date', '>=', de], ['create_date', '<', a], '|', ['x_studio_origine_de_la_nc', 'in', ORIGINES_DEPOT], ['tag_ids.name', 'in', ETIQUETTES_ERREUR]]],
+        { fields: ['name', 'ticket_ref', 'create_date', 'x_studio_origine_de_la_nc', 'x_studio_bl_concerne'] }]]);
     lu_(lot[0]).forEach(function (p) { var d = isoOdoo_(p.date_done); if (moisDe_(d) === mois && !blInterne_(nom(p.partner_id))) r.bl.push({ id: p.id, bl: p.name, c: nom(p.partner_id), d: d }); });
     var retours = {};
     lu_(lot[1]).forEach(function (p) {
@@ -4336,9 +4366,7 @@ function odooScores_(mois) {
     if (pids.length) lu_(lot[2]).forEach(function (m) { r.ajust.push({ p: m2o_(m.product_id), d: isoOdoo_(m.date), l: [m2o_(m.location_id), m2o_(m.location_dest_id)] }); });
   } catch (e) { return null; }
   try {
-    r.tickets = odoo_('helpdesk.ticket', 'search_read', [[['create_date', '>=', de], ['create_date', '<', a], '|', ['x_studio_origine_de_la_nc', 'in', ORIGINES_DEPOT], ['tag_ids.name', 'in', ETIQUETTES_ERREUR]]],
-      { fields: ['name', 'ticket_ref', 'create_date', 'x_studio_origine_de_la_nc', 'x_studio_bl_concerne'] })
-      .map(function (t) { return { id: t.id, ref: t.ticket_ref || String(t.id), nom: String(t.name || '').slice(0, 120), d: isoOdoo_(String(t.create_date).slice(0, 19)), depot: ORIGINES_DEPOT.indexOf(t.x_studio_origine_de_la_nc) >= 0, bl: nom(t.x_studio_bl_concerne) }; })
+    r.tickets = lu_(lot[3]).map(function (t) { return { id: t.id, ref: t.ticket_ref || String(t.id), nom: String(t.name || '').slice(0, 120), d: isoOdoo_(String(t.create_date).slice(0, 19)), depot: ORIGINES_DEPOT.indexOf(t.x_studio_origine_de_la_nc) >= 0, bl: nom(t.x_studio_bl_concerne) }; })
       .filter(function (t) { return moisDe_(t.d) === mois; });
   } catch (e) { r.tickets = null; }   // droits ou panne : le reste du score est quand même calculé, et l'admin le dit
   if (courant && r.tickets) try { cache.put(cle, JSON.stringify(r), 1800); } catch (e) { /* trop gros : relu à chaque fois */ }
@@ -4542,15 +4570,15 @@ function scores2027_(mois) {
       [100 * faux.length / (ci.total || 1), 'Recomptez les produits en écart : ' + trois_(refs) + '. Touchez « À recompter » sur l\'accueil.'], [100 * ouvertes.length / (ci.total || 1), 'Terminez l\'inventaire commencé.']]) });
 
   // Pointage BL
-  var ctl = derniersControles_(), debut = debutPointage_(ctl), T = 100 / 3, poi = { k: 'pointage', nom: 'Pointage BL', score: null, res: 'Odoo ne répond pas', lignes: [], conseils: [] }, cli = erreursClient_(odoo, mois);
-  var faits = Object.keys(ctl).map(function (k) { return ctl[k]; }).filter(function (c) { return moisDe_(c.fin) === mois; }), tot = 0, scan = 0;
-  faits.forEach(function (c) { lacJson_(c.lignes, []).forEach(function (l) { var u = Number(l.pointeU || 0); tot += u; scan += Math.max(0, u - Math.min(Number(l.manU || 0), u)); }); });
-  poi.conformes = { n: faits.filter(function (c) { return c.statut === 'conforme'; }).length, t: faits.length };
+  var ctl = resumeControles_(mois), debut = ctl.debut, T = 100 / 3, poi = { k: 'pointage', nom: 'Pointage BL', score: null, res: 'Odoo ne répond pas', lignes: [], conseils: [] }, cli = erreursClient_(odoo, mois);
+  var faits = ctl.mois, tot = 0, scan = 0;
+  faits.forEach(function (c) { tot += c[1]; scan += c[2]; });
+  poi.conformes = { n: faits.filter(function (c) { return c[0]; }).length, t: faits.length };
   if (odoo) {
     // Un BL validé aujourd'hui peut encore être pointé : il compte à partir de demain.
-    var oubli = odoo.bl.filter(function (b) { var j = jour_(b.d); return j < auj && debut && j >= debut && !ctl[b.id]; }), err = (cli || []).filter(function (e) { return e.compte; });
+    var oubli = odoo.bl.filter(function (b) { var j = jour_(b.d); return j < auj && debut && j >= debut && !ctl.vus[b.id]; }), err = (cli || []).filter(function (e) { return e.compte; });
     // Rien n'est donné d'avance : les deux premiers tiers se gagnent avec la part des BL pointés, puis viennent les points perdus.
-    var pointes = odoo.bl.filter(function (b) { return debut && jour_(b.d) >= debut && ctl[b.id]; }).length, fait = pointes ? pointes / (pointes + oubli.length) : 0;
+    var pointes = odoo.bl.filter(function (b) { return debut && jour_(b.d) >= debut && ctl.vus[b.id]; }).length, fait = pointes ? pointes / (pointes + oubli.length) : 0;
     var t1 = Math.max(0, T * fait - B.bl * oubli.length), t2 = Math.max(0, T * fait - B.client * err.length), part = tot ? scan / tot : null, t3 = part === null ? 0 : T * part;
     var tiers = function (v) { return Math.round(v) + ' / 33'; }, ton = function (v) { return v >= T * 0.85 ? 'bon' : v >= T * 0.5 ? 'moyen' : 'perte'; }, pct = part === null ? '–' : nb_(Math.round(part * 1000) / 10) + ' %';
     if (odoo.bl.length || faits.length) poi.score = borne_(t1 + t2 + t3);
@@ -4693,8 +4721,8 @@ function journal2027_(tab, mois) {
  *    à tous les magasiniers (date limite le 27). Les e-mails au bureau continuent.
  */
 
-var VERSION_APPLI = '6.9';
-var VERSION_NOTES = 'Inventaire : aucun écart accepté dès janvier. Une zone rapporte ses points quand elle est comptée sans écart. S\'il y a un écart, touchez « À recompter » sur l\'accueil et recomptez le produit dans tout son emplacement. Score : départ à 0, chaque zone juste le fait monter.';
+var VERSION_APPLI = '7.0';
+var VERSION_NOTES = 'Appli plus rapide : l\'accueil s\'affiche tout de suite, puis se met à jour (« Mise à jour… » en haut). Les nouvelles versions s\'installent seules, jamais pendant un comptage.';
 var PUSH_MAX = 200, VERSION_MAX = 300, NOTIFS_JOURS = 90;
 var PUSH_API = 'https://api.onesignal.com/notifications';
 var PUSH_APPLI = 'https://faresmaazoun-ejem.github.io/EJEMinventaire/';
@@ -7278,24 +7306,33 @@ function emplacementMensuel_(z, mois, zones) {
     if (!vus[i.zones]) { vus[i.zones] = true; garde.push(i); }
     return false;
   });
-  var ids = {}, par = {};
+  var ids = {}, par = {}, justes = recomptesJustes_(z.id);
   (garde.length ? garde : invs).forEach(function (i) { ids[i.id] = true; });
   lire_('Parts').filter(function (p) { return ids[p.inventaire_id] && p.statut === 'terminee' && p.fin && moisDe_(p.fin) === mois; })
     .forEach(function (p) { (par[p.zone] = par[p.zone] || []).push(String(p.nom).split(' → ').join(' et ')); });
-  var r = { code: z.code, lib: libelleEmp_(z.code), zones: zones.map(function (x) { return x.zone; }), reste: reste, unite: z.unite, palettes: 0, attendu: 0, ecarts: [], manquants: [], nbEcarts: 0, nbManquants: 0, expliques: 0, retrouves: 0,
+  var r = { code: z.code, lib: libelleEmp_(z.code), zones: zones.map(function (x) { return x.zone; }), reste: reste, unite: z.unite, palettes: 0, attendu: 0, ecarts: [], manquants: [], nbEcarts: 0, nbManquants: 0, expliques: 0, retrouves: 0, justes: 0,
     date: zones.map(function (x) { return x.date; }).sort().pop() || '',
     par: zones.filter(function (x) { return par[x.zone]; }).map(function (x) { return par[x.zone].filter(function (n, i, l) { return l.indexOf(n) === i; }).join(' et ') + (zones.length > 1 ? ' (' + x.zone + ')' : ''); }).join(', ') };
   garde.forEach(function (i) {
     var c = lacJson_(i.recap, {}), nb = c.nb || {}, n = function (k) { return nb[k] === undefined ? (c[k] || []).length : Number(nb[k]); };
     r.palettes += Number(i.palettes || 0); r.attendu += Number(i.attendu || 0);
-    var marque = function (x) { x.explique = !!(causes[i.id + ':' + x.pid] || {}).cause; return x; };
+    var marque = function (x) { x.explique = !!(causes[i.id + ':' + x.pid] || {}).cause; x.juste = (justes[x.pid] || '') > i.fin; return x; };
     var e = (c.ecarts || []).concat(c.hors || []).map(marque), m = (c.manquants || []).map(marque);
     r.ecarts = r.ecarts.concat(e); r.manquants = r.manquants.concat(m);
-    r.expliques += e.filter(function (x) { return x.explique; }).length; r.retrouves += m.filter(function (x) { return x.explique; }).length;
+    // Recompté juste depuis : un introuvable est retrouvé ; un écart n'attend plus que sa cause.
+    r.expliques += e.filter(function (x) { return x.explique; }).length; r.retrouves += m.filter(function (x) { return x.explique || x.juste; }).length;
+    r.justes += e.filter(function (x) { return x.juste && !x.explique; }).length;
     r.nbEcarts += n('ecarts') + n('hors'); r.nbManquants += n('manquants');
   });
   r.etat = reste.length === zones.length ? 'non' : reste.length ? 'partiel' : garde.length ? 'compte' : 'a_terminer';
   r.fini = garde.length > 0;
+  return r;
+}
+/** Articles d'un emplacement dont le dernier comptage ciblé est juste : {pid: date}. Le score les a déjà rendus. */
+function recomptesJustes_(loc) {
+  var der = {}, r = {};
+  ciblesDepot_().forEach(function (c) { if (Number(c.loc) === Number(loc) && (!der[c.pid] || der[c.pid].date <= c.date)) der[c.pid] = c; });
+  Object.keys(der).forEach(function (p) { if (der[p].statut === 'conforme') r[p] = der[p].date; });
   return r;
 }
 function libelleEmp_(code) { return code === 'SS2BIS' ? 'SS2 BIS' : code; }
@@ -7380,14 +7417,17 @@ function aRecompterMensuel_(d) {
   return d.nonAppliques.filter(function (x) { return x.compte !== x.odoo && !cites[x.loc + '|' + x.pid]; });
 }
 
+/** « Recompté juste depuis : … », ou rien. */
+function justesMensuel_(l) { var j = l.filter(function (x) { return x.juste; }).map(function (x) { return x.ref; }); return j.length ? ' ' + plur_(j.length, 'recompté* juste*').replace(/^1 r/, 'R').replace(/^(\d+) r/, 'Déjà $1 r') + ' depuis : ' + liste_(j, 5) + '.' : ''; }
+
 /** [{domaine, grave, titre, detail}], l'inventaire en premier. */
 function anomaliesMensuel_(d) {
   var l = [], a = function (domaine, grave, titre, detail) { l.push({ domaine: domaine, grave: grave, titre: titre, detail: detail }); };
   d.inventaire.forEach(function (e) {
     if (e.reste.length) a('Inventaire', true, e.lib + ' : ' + plur_(e.reste.length, 'zone* non comptée* dans l’appli'), 'Zone' + (e.reste.length > 1 ? 's ' : ' ') + e.reste.join(', ') + '. Seul un comptage dans l’appli compte.');
     if (e.etat === 'a_terminer') a('Inventaire', true, e.lib + ' : inventaire pas terminé', 'Toutes les zones sont comptées, mais l’inventaire n’a pas été envoyé.');
-    if (e.nbEcarts) a('Stock', false, e.lib + ' : ' + plur_(e.nbEcarts, 'écart*') + ' au 2e comptage', ecartsTexte_(e.ecarts, 5, e.nbEcarts) + '.');
-    if (e.nbManquants) a('Stock', false, e.lib + ' : ' + plur_(e.nbManquants, 'article* introuvable*'), liste_(e.manquants.map(function (x) { return x.ref + ' (Odoo ' + nbM_(x.odooU) + ')'; }), 5, e.nbManquants) + '.');
+    if (e.nbEcarts) a('Stock', false, e.lib + ' : ' + plur_(e.nbEcarts, 'écart*') + ' au 2e comptage', ecartsTexte_(e.ecarts, 5, e.nbEcarts) + '.' + justesMensuel_(e.ecarts));
+    if (e.nbManquants) a('Stock', false, e.lib + ' : ' + plur_(e.nbManquants, 'article* introuvable*'), liste_(e.manquants.map(function (x) { return x.ref + ' (Odoo ' + nbM_(x.odooU) + ')'; }), 5, e.nbManquants) + '.' + justesMensuel_(e.manquants));
   });
   d.cibles.ecarts.forEach(function (x) { a('Stock', true, x.ref + ' : écart au comptage ciblé', 'Le ' + dateCourte_(x.date) + ', compté ' + nbM_(x.q) + ', Odoo ' + nbM_(x.odoo_q) + '.'); });
   var rec = aRecompterMensuel_(d);
@@ -7431,8 +7471,9 @@ function actionsMensuel_(d) {
   if (b.bloques.length) a(dans(2), MENSUEL_EQUIPE, 'Terminer les chargements bloqués : ' + liste_(b.bloques, 6));
   d.inventaire.forEach(function (e) {
     if (e.etat === 'a_terminer') a(dans(1), CHEF_DE_SITE, 'Terminer l’inventaire du ' + e.lib + ' dans l’appli');
-    var ne = e.nbEcarts - e.expliques, nm = e.nbManquants - e.retrouves, refs = function (l) { return l.filter(function (x) { return !x.explique; }).map(function (x) { return x.ref; }); };
+    var ne = e.nbEcarts - e.expliques - e.justes, nm = e.nbManquants - e.retrouves, noms = function (l, f) { return l.filter(function (x) { return !x.explique && f(x); }).map(function (x) { return x.ref; }); }, refs = function (l) { return noms(l, function (x) { return !x.juste; }); };
     if (ne) a(dans(3), CHEF_DE_SITE, 'Expliquer ' + (ne > 1 ? 'les ' + ne + ' écarts' : 'l’écart') + ' du ' + e.lib + ' : ' + liste_(refs(e.ecarts), 5, ne));
+    if (e.justes) a(dans(3), CHEF_DE_SITE, 'Donner la cause ' + (e.justes > 1 ? 'des ' + e.justes + ' écarts' : 'de l’écart') + ' du ' + e.lib + ', recompté' + s_(e.justes) + ' juste' + s_(e.justes) + ' : ' + liste_(noms(e.ecarts, function (x) { return x.juste; }), 5, e.justes));
     if (nm) a(dans(3), CHEF_DE_SITE, 'Retrouver ' + (nm > 1 ? 'les ' + nm + ' articles introuvables' : 'l’article introuvable') + ' du ' + e.lib + ' : ' + liste_(refs(e.manquants), 5, nm));
     if (e.reste.length) a(compter, MENSUEL_EQUIPE, 'Compter ' + (e.reste.length > 1 ? 'les ' + e.reste.length + ' zones' : 'la zone ' + e.reste[0]) + ' du ' + e.lib + ' dans l’appli, pas sur papier');
   });
@@ -7463,8 +7504,8 @@ function etatEmpMensuel_(e) {
   if (e.etat === 'non') return gras_('Non compté dans l’appli', MENSUEL_ROUGE);
   if (e.etat === 'partiel') return gras_('Reste ' + e.reste.join(', '), MENSUEL_ROUGE);
   if (e.etat === 'a_terminer') return gras_('Compté, à terminer', MENSUEL_ORANGE);
-  var ne = e.nbEcarts - e.expliques, nm = e.nbManquants - e.retrouves;
-  return ne ? gras_('Compté, ' + plur_(ne, 'écart*') + ' à expliquer', MENSUEL_ORANGE) : nm ? gras_('Compté, ' + plur_(nm, 'article*') + ' à retrouver', MENSUEL_ORANGE) : gras_('Compté', MENSUEL_VERT);
+  var ne = e.nbEcarts - e.expliques - e.justes, nm = e.nbManquants - e.retrouves;
+  return ne ? gras_('Compté, ' + plur_(ne, 'écart*') + ' à expliquer', MENSUEL_ORANGE) : nm ? gras_('Compté, ' + plur_(nm, 'article*') + ' à retrouver', MENSUEL_ORANGE) : gras_(e.justes ? 'Compté, ' + plur_(e.justes, 'écart* recompté* juste*') : 'Compté', MENSUEL_VERT);
 }
 
 function pdfMensuel_(d) {

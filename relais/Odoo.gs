@@ -117,6 +117,15 @@ function m2o_(v) { return Array.isArray(v) ? v[0] : (v || null); }
 function demOccupation_() { return ['stock.location', 'read', [EMPLACEMENTS.map(function (z) { return z.id; })], { fields: ['x_studio_palettes_occupees'] }]; }
 function occupation_(lus) { var r = {}; lus.forEach(function (l) { r[l.id] = Number(l.x_studio_palettes_occupees || 0); }); return r; }
 function occupationOdoo_() { return occupation_(lu_(odooLot_([demOccupation_()])[0])); }
+/** Pour l'accueil seulement (palettes affichées à côté de chaque emplacement) : gardé 5 min. Un comptage relit toujours Odoo. */
+function occupationGardee_() {
+  var c = CacheService.getScriptCache(), x = null;
+  try { x = JSON.parse(c.get('occupation_v1') || 'null'); } catch (e) { x = null; }
+  if (x) return x;
+  x = occupationOdoo_();
+  try { c.put('occupation_v1', JSON.stringify(x), 300); } catch (e) { /* relu la prochaine fois */ }
+  return x;
+}
 
 /**
  * Conditionnements Odoo (product.uom) avec code-barres : {code: {p: id article, u: unités, k: 'palette'|'carton'}}.

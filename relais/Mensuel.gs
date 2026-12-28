@@ -78,24 +78,33 @@ function emplacementMensuel_(z, mois, zones) {
     if (!vus[i.zones]) { vus[i.zones] = true; garde.push(i); }
     return false;
   });
-  var ids = {}, par = {};
+  var ids = {}, par = {}, justes = recomptesJustes_(z.id);
   (garde.length ? garde : invs).forEach(function (i) { ids[i.id] = true; });
   lire_('Parts').filter(function (p) { return ids[p.inventaire_id] && p.statut === 'terminee' && p.fin && moisDe_(p.fin) === mois; })
     .forEach(function (p) { (par[p.zone] = par[p.zone] || []).push(String(p.nom).split(' → ').join(' et ')); });
-  var r = { code: z.code, lib: libelleEmp_(z.code), zones: zones.map(function (x) { return x.zone; }), reste: reste, unite: z.unite, palettes: 0, attendu: 0, ecarts: [], manquants: [], nbEcarts: 0, nbManquants: 0, expliques: 0, retrouves: 0,
+  var r = { code: z.code, lib: libelleEmp_(z.code), zones: zones.map(function (x) { return x.zone; }), reste: reste, unite: z.unite, palettes: 0, attendu: 0, ecarts: [], manquants: [], nbEcarts: 0, nbManquants: 0, expliques: 0, retrouves: 0, justes: 0,
     date: zones.map(function (x) { return x.date; }).sort().pop() || '',
     par: zones.filter(function (x) { return par[x.zone]; }).map(function (x) { return par[x.zone].filter(function (n, i, l) { return l.indexOf(n) === i; }).join(' et ') + (zones.length > 1 ? ' (' + x.zone + ')' : ''); }).join(', ') };
   garde.forEach(function (i) {
     var c = lacJson_(i.recap, {}), nb = c.nb || {}, n = function (k) { return nb[k] === undefined ? (c[k] || []).length : Number(nb[k]); };
     r.palettes += Number(i.palettes || 0); r.attendu += Number(i.attendu || 0);
-    var marque = function (x) { x.explique = !!(causes[i.id + ':' + x.pid] || {}).cause; return x; };
+    var marque = function (x) { x.explique = !!(causes[i.id + ':' + x.pid] || {}).cause; x.juste = (justes[x.pid] || '') > i.fin; return x; };
     var e = (c.ecarts || []).concat(c.hors || []).map(marque), m = (c.manquants || []).map(marque);
     r.ecarts = r.ecarts.concat(e); r.manquants = r.manquants.concat(m);
-    r.expliques += e.filter(function (x) { return x.explique; }).length; r.retrouves += m.filter(function (x) { return x.explique; }).length;
+    // Recompté juste depuis : un introuvable est retrouvé ; un écart n'attend plus que sa cause.
+    r.expliques += e.filter(function (x) { return x.explique; }).length; r.retrouves += m.filter(function (x) { return x.explique || x.juste; }).length;
+    r.justes += e.filter(function (x) { return x.juste && !x.explique; }).length;
     r.nbEcarts += n('ecarts') + n('hors'); r.nbManquants += n('manquants');
   });
   r.etat = reste.length === zones.length ? 'non' : reste.length ? 'partiel' : garde.length ? 'compte' : 'a_terminer';
   r.fini = garde.length > 0;
+  return r;
+}
+/** Articles d'un emplacement dont le dernier comptage ciblé est juste : {pid: date}. Le score les a déjà rendus. */
+function recomptesJustes_(loc) {
+  var der = {}, r = {};
+  ciblesDepot_().forEach(function (c) { if (Number(c.loc) === Number(loc) && (!der[c.pid] || der[c.pid].date <= c.date)) der[c.pid] = c; });
+  Object.keys(der).forEach(function (p) { if (der[p].statut === 'conforme') r[p] = der[p].date; });
   return r;
 }
 function libelleEmp_(code) { return code === 'SS2BIS' ? 'SS2 BIS' : code; }
@@ -180,14 +189,17 @@ function aRecompterMensuel_(d) {
   return d.nonAppliques.filter(function (x) { return x.compte !== x.odoo && !cites[x.loc + '|' + x.pid]; });
 }
 
+/** « Recompté juste depuis : … », ou rien. */
+function justesMensuel_(l) { var j = l.filter(function (x) { return x.juste; }).map(function (x) { return x.ref; }); return j.length ? ' ' + plur_(j.length, 'recompté* juste*').replace(/^1 r/, 'R').replace(/^(\d+) r/, 'Déjà $1 r') + ' depuis : ' + liste_(j, 5) + '.' : ''; }
+
 /** [{domaine, grave, titre, detail}], l'inventaire en premier. */
 function anomaliesMensuel_(d) {
   var l = [], a = function (domaine, grave, titre, detail) { l.push({ domaine: domaine, grave: grave, titre: titre, detail: detail }); };
   d.inventaire.forEach(function (e) {
     if (e.reste.length) a('Inventaire', true, e.lib + ' : ' + plur_(e.reste.length, 'zone* non comptée* dans l’appli'), 'Zone' + (e.reste.length > 1 ? 's ' : ' ') + e.reste.join(', ') + '. Seul un comptage dans l’appli compte.');
     if (e.etat === 'a_terminer') a('Inventaire', true, e.lib + ' : inventaire pas terminé', 'Toutes les zones sont comptées, mais l’inventaire n’a pas été envoyé.');
-    if (e.nbEcarts) a('Stock', false, e.lib + ' : ' + plur_(e.nbEcarts, 'écart*') + ' au 2e comptage', ecartsTexte_(e.ecarts, 5, e.nbEcarts) + '.');
-    if (e.nbManquants) a('Stock', false, e.lib + ' : ' + plur_(e.nbManquants, 'article* introuvable*'), liste_(e.manquants.map(function (x) { return x.ref + ' (Odoo ' + nbM_(x.odooU) + ')'; }), 5, e.nbManquants) + '.');
+    if (e.nbEcarts) a('Stock', false, e.lib + ' : ' + plur_(e.nbEcarts, 'écart*') + ' au 2e comptage', ecartsTexte_(e.ecarts, 5, e.nbEcarts) + '.' + justesMensuel_(e.ecarts));
+    if (e.nbManquants) a('Stock', false, e.lib + ' : ' + plur_(e.nbManquants, 'article* introuvable*'), liste_(e.manquants.map(function (x) { return x.ref + ' (Odoo ' + nbM_(x.odooU) + ')'; }), 5, e.nbManquants) + '.' + justesMensuel_(e.manquants));
   });
   d.cibles.ecarts.forEach(function (x) { a('Stock', true, x.ref + ' : écart au comptage ciblé', 'Le ' + dateCourte_(x.date) + ', compté ' + nbM_(x.q) + ', Odoo ' + nbM_(x.odoo_q) + '.'); });
   var rec = aRecompterMensuel_(d);
@@ -231,8 +243,9 @@ function actionsMensuel_(d) {
   if (b.bloques.length) a(dans(2), MENSUEL_EQUIPE, 'Terminer les chargements bloqués : ' + liste_(b.bloques, 6));
   d.inventaire.forEach(function (e) {
     if (e.etat === 'a_terminer') a(dans(1), CHEF_DE_SITE, 'Terminer l’inventaire du ' + e.lib + ' dans l’appli');
-    var ne = e.nbEcarts - e.expliques, nm = e.nbManquants - e.retrouves, refs = function (l) { return l.filter(function (x) { return !x.explique; }).map(function (x) { return x.ref; }); };
+    var ne = e.nbEcarts - e.expliques - e.justes, nm = e.nbManquants - e.retrouves, noms = function (l, f) { return l.filter(function (x) { return !x.explique && f(x); }).map(function (x) { return x.ref; }); }, refs = function (l) { return noms(l, function (x) { return !x.juste; }); };
     if (ne) a(dans(3), CHEF_DE_SITE, 'Expliquer ' + (ne > 1 ? 'les ' + ne + ' écarts' : 'l’écart') + ' du ' + e.lib + ' : ' + liste_(refs(e.ecarts), 5, ne));
+    if (e.justes) a(dans(3), CHEF_DE_SITE, 'Donner la cause ' + (e.justes > 1 ? 'des ' + e.justes + ' écarts' : 'de l’écart') + ' du ' + e.lib + ', recompté' + s_(e.justes) + ' juste' + s_(e.justes) + ' : ' + liste_(noms(e.ecarts, function (x) { return x.juste; }), 5, e.justes));
     if (nm) a(dans(3), CHEF_DE_SITE, 'Retrouver ' + (nm > 1 ? 'les ' + nm + ' articles introuvables' : 'l’article introuvable') + ' du ' + e.lib + ' : ' + liste_(refs(e.manquants), 5, nm));
     if (e.reste.length) a(compter, MENSUEL_EQUIPE, 'Compter ' + (e.reste.length > 1 ? 'les ' + e.reste.length + ' zones' : 'la zone ' + e.reste[0]) + ' du ' + e.lib + ' dans l’appli, pas sur papier');
   });
@@ -263,8 +276,8 @@ function etatEmpMensuel_(e) {
   if (e.etat === 'non') return gras_('Non compté dans l’appli', MENSUEL_ROUGE);
   if (e.etat === 'partiel') return gras_('Reste ' + e.reste.join(', '), MENSUEL_ROUGE);
   if (e.etat === 'a_terminer') return gras_('Compté, à terminer', MENSUEL_ORANGE);
-  var ne = e.nbEcarts - e.expliques, nm = e.nbManquants - e.retrouves;
-  return ne ? gras_('Compté, ' + plur_(ne, 'écart*') + ' à expliquer', MENSUEL_ORANGE) : nm ? gras_('Compté, ' + plur_(nm, 'article*') + ' à retrouver', MENSUEL_ORANGE) : gras_('Compté', MENSUEL_VERT);
+  var ne = e.nbEcarts - e.expliques - e.justes, nm = e.nbManquants - e.retrouves;
+  return ne ? gras_('Compté, ' + plur_(ne, 'écart*') + ' à expliquer', MENSUEL_ORANGE) : nm ? gras_('Compté, ' + plur_(nm, 'article*') + ' à retrouver', MENSUEL_ORANGE) : gras_(e.justes ? 'Compté, ' + plur_(e.justes, 'écart* recompté* juste*') : 'Compté', MENSUEL_VERT);
 }
 
 function pdfMensuel_(d) {

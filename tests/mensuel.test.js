@@ -186,3 +186,16 @@ test('Mail du 27 : mois vide, tout tient sans erreur', () => {
 test('Mail du 27 : lecture seule dans Odoo', () => {
   const g = pret(); chiffres(g); g.bilanSecours(SOIR); assert.equal(g.odoo.ecritures.length, 0);
 });
+
+test('Mail du 27 : un écart recompté juste est annoncé comme tel, il ne manque que sa cause', () => {
+  const g = pret(), cc = (id, pid, statut, date) => g.ajouter_('ComptagesCibles', { id, site: 'depot', loc: 5, pid, ref: 'x', date1: date, date, statut, mode: 'reel' });
+  cc('J1', 100, 'conforme', '2027-01-14T08:00:00Z'); cc('J2', 101, 'conforme', '2027-01-14T08:00:00Z');
+  let d = chiffres(g), ac = [...g.actionsMensuel_(d)].map((a) => a.action).join('\n');
+  assert.match(ac, /Donner la cause de l’écart du SS1, recompté juste : REF-A/); assert.doesNotMatch(ac, /Expliquer|Retrouver/);
+  const an = [...g.anomaliesMensuel_(d)].map((a) => a.titre + ' ' + a.detail).join('\n');
+  assert.match(an, /SS1 : 1 écart.*Recompté juste depuis : REF-A/); assert.match(g.etatEmpMensuel_(d.inventaire[0]), /Compté, 1 écart recompté juste</);
+  cc('J3', 100, 'ecart', '2027-01-15T08:00:00Z');   // de nouveau en écart : de nouveau à expliquer
+  d = chiffres(g); assert.match([...g.actionsMensuel_(d)].map((a) => a.action).join('\n'), /Expliquer l’écart du SS1 : REF-A/);
+  g.ajouter_('EcartsCauses', { cle: 'I1:100', ref: 'REF-A', cause: 'perte' }); cc('J4', 100, 'conforme', '2027-01-16T08:00:00Z');
+  assert.doesNotMatch([...g.actionsMensuel_(chiffres(g))].map((a) => a.action).join('\n'), /REF-A/, 'cause choisie : plus rien à faire');
+});

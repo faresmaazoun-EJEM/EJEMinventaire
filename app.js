@@ -142,6 +142,7 @@
       <div class="pad">${['1', '2', '3', '4', '5', '6', '7', '8', '9', '⌫', '0', 'OK'].map((k) => `<button data-k="${k}" class="${k === 'OK' ? 'go' : ''}" aria-label="${k === '⌫' ? 'Effacer' : k === 'OK' ? 'Entrer' : k}" ${actif ? '' : 'disabled'}>${k}</button>`).join('')}</div>`;
   const brancherPave = () => A.querySelectorAll('[data-k]').forEach((b) => b.onclick = () => touche(b.dataset.k));
   function login() {
+    stock.set('accueil', null); if (nouvelle) setTimeout(versionPrete, 1500);
     if (!stock.get('tel') || parMail) return loginMail();
     if (!gens) gens = JSON.parse(stock.get('visages') || 'null');
     loginVisages(); majVisages();
@@ -199,7 +200,7 @@
     brancherPave();
   }
   /** Retient l'accueil reçu, la clé du téléphone et l'équipe ; charge d'avance les visages pour la prochaine connexion. */
-  function memoriser(d) { accueilData = d; if (d.tel) { stock.set('tel', d.tel); stock.set('tel_site', d.site === 'lac' ? 'lac' : 'depot'); if (!stock.get('visages')) setTimeout(majVisages, 3000); } }
+  function memoriser(d) { accueilData = d; garderAccueil(d); if (d.tel) { stock.set('tel', d.tel); stock.set('tel_site', d.site === 'lac' ? 'lac' : 'depot'); if (!stock.get('visages')) setTimeout(majVisages, 3000); } }
   let connexionEnCours = false;
   async function touche(k) {
     if (connexionEnCours) return;
@@ -228,10 +229,49 @@
     return `<div class="top"><img src="logo-ejem.jpg" alt="EJEM"><div><b>${esc(titre)}</b><small>${esc(sous || '')}</small></div>${bouton || ''}</div>`;
   }
   async function chargerAccueil(recharger) {
-    if (recharger || !accueilData) memoriser(await attendre('Chargement…', () => api('accueil')));
+    // Accueil d'avant affiché, le nouveau arrive : une action attend le nouveau, jamais des chiffres périmés.
+    if (!recharger && accueilData && accueilData === provisoire && enVol) await attendre('Chargement…', () => enVol);
+    if (recharger || !accueilData || accueilData === provisoire) memoriser(await attendre('Chargement…', () => api('accueil')));
     return accueilData;
   }
+
+  /* ---------- Accueil affiché tout de suite ---------- */
+  // Le dernier accueil du dépôt est gardé dans le téléphone. À l'ouverture il s'affiche aussitôt, avec « Mise à jour… », puis le vrai le remplace.
+  let provisoire = null, enVol = null;
+  function garderAccueil(d) { stock.set('accueil', d.site === 'lac' || !d.emplacements ? null : JSON.stringify({ j: jeton, le: Date.now(), d })); }
+  /** Le même employé, le même mois et moins de 3 jours : sinon rien. */
+  function accueilGarde() {
+    try {
+      const x = JSON.parse(stock.get('accueil') || 'null'), m = (t) => new Date(t).toLocaleDateString('sv-SE').slice(0, 7);
+      return x && jeton && x.j === jeton && Date.now() - x.le < 3 * 86400000 && m(x.le) === m(Date.now()) ? x.d : null;
+    } catch { return null; }
+  }
+  const surAccueilProvisoire = () => !!provisoire && accueilData === provisoire && !!document.getElementById('cloche');
+  async function accueilVite(d) {
+    if (!d || !d.emplacements || d.site === 'lac') return accueil(true);
+    const p = accueilData = provisoire = { ...d }, demande = enVol = api('accueil');
+    demande.catch(() => { });
+    await accueil();
+    demande.then((r) => { if (accueilData === p) { memoriser(r); provisoire = null; remplacer(); } }, (e) => { if (jeton && surAccueilProvisoire()) { accueilData = null; provisoire = null; erreurEcran(e, () => accueil(true)); } })
+      .finally(() => { if (enVol === demande) enVol = null; });
+  }
+  /** Le nouvel accueil prend la place de l'ancien, au même endroit de la page. Une question ouverte est laissée finir. */
+  function remplacer() {
+    if (!document.querySelector('.top small[data-maj]')) return;
+    if (document.querySelector('.modal')) return setTimeout(remplacer, 400);
+    const y = window.scrollY; accueil().then(() => window.scrollTo(0, y));
+  }
+
+  /* ---------- Nouvelle version : l'appli se recharge seule, jamais pendant un travail ---------- */
+  let nouvelle = false;
+  const rechargerPage = () => { nouvelle = false; location.reload(); };
+  function versionPrete() {
+    nouvelle = true;
+    const libre = document.getElementById('cloche') || (document.querySelector('.login') && !pin && !connexionEnCours && !document.getElementById('mail'));
+    if (libre && !enVol && !document.querySelector('.modal, .wait')) rechargerPage();
+  }
   function erreurEcran(e, refaire) {
+    if (!jeton) { err = e.message; return login(); }      // session expirée : l'écran de connexion, pas « Réessayer »
     A.innerHTML = entete('EJEM Stock', '') + `<div class="scr"><div class="alert bad">${esc(e.message)}</div><button class="btn" id="re">Réessayer</button><div id="hl"></div></div>`;
     document.getElementById('re').onclick = refaire;
     const h = (stock.get('tel_site') === 'lac' ? LAC : SS3).horsLigne();
@@ -312,11 +352,13 @@
   /** Accueil : les métiers en haut, puis le compteur du samedi et « À faire », puis les scores d’équipe en bas. */
   async function accueil(recharger) {
     arreterCamera(); S = null; B = null; V = null;
-    let d; try { d = await chargerAccueil(recharger); } catch (e) { return erreurEcran(e, () => accueil(true)); }
+    if (nouvelle) setTimeout(versionPrete, 1500);      // le temps de finir un envoi en route
+    const vite = accueilData && accueilData === provisoire && !recharger && enVol;
+    let d; try { d = vite ? accueilData : await chargerAccueil(recharger); } catch (e) { return erreurEcran(e, () => accueil(true)); }
     if (d.site === 'lac') return LAC.accueil(d);
     const ec = d.emplacements.filter((z) => z.enCours), eq = d.equipe || { scores: null, todo: [], ouvertes: 0 }, ci = d.compteurInventaire, cp = eq.campagne;
     const pr = (t) => compteurPresta((eq.presta || {})[t]);
-    A.innerHTML = entete('Bonjour ' + d.magasinier.nom.split(' ')[0], 'Que veux-tu faire ?', cloche() + '<button id="sortir" class="q">Quitter</button>') +
+    A.innerHTML = entete('Bonjour ' + d.magasinier.nom.split(' ')[0], vite ? 'Mise à jour…' : 'Que veux-tu faire ?', cloche() + '<button id="sortir" class="q">Quitter</button>').replace('<small>', vite ? '<small data-maj="1">' : '<small>') +
       `<div class="scr">${d.essai ? '<div class="alert warn">MODE ESSAI : rien ne sera envoyé dans Odoo.</div>' : ''}
       <button class="btn grand choix" id="inv"><span>📦</span>Inventaire<small>${ec.length ? ec.map((z) => z.code).join(', ') + ' en cours' : ci ? ci.faites + ' zones sur ' + ci.total + ' comptées ce mois' : 'SS1, SS2, SS2 BIS, SS3'}</small>${echeance(ci)}</button>
       ${d.cible && (d.recompter || []).length ? `<button class="btn grand choix rougebtn" id="rcpt"><span>🔁</span>À recompter<small>${d.recompter.length} produit${d.recompter.length > 1 ? 's' : ''} avec écart. La zone rapporte ses points quand le compte est juste.</small></button>` : ''}
@@ -331,7 +373,7 @@
       ${eq.scores ? scoresHtml(eq.scores, eq.kpi) : ''}
       <button class="lien" id="maj">Actualiser</button></div>`;
     document.getElementById('inv').onclick = () => ecranInventaire();
-    if (document.getElementById('rcpt')) document.getElementById('rcpt').onclick = () => SS3.recompter(d.cible, d.recompter);
+    if (document.getElementById('rcpt')) document.getElementById('rcpt').onclick = async () => { let n; try { n = await chargerAccueil(); } catch (e) { return erreurEcran(e, () => accueil(true)); } if ((n.recompter || []).length) SS3.recompter(n.cible, n.recompter); else accueil(); };
     if (document.getElementById('cib')) document.getElementById('cib').onclick = () => SS3.cible(d.cible);
     document.getElementById('bl').onclick = () => ecranBL();
     document.getElementById('rec').onclick = () => receptionDebut();
@@ -1923,7 +1965,8 @@
         c.timer = setTimeout(boucle, 120);
       };
       boucle();
-    } else if (window.ZXing) {
+    } else if (await chargerZxing()) {
+      if (cam !== c) return;
       // iPhone (Safari) et autres : pas de lecteur intégré. On lit nous-mêmes l'image : zone du viseur, agrandie,
       // décodée par ZXing (Code 128 en priorité), environ 6 fois par seconde.
       const Z = window.ZXing, indices = new Map();
@@ -1952,7 +1995,17 @@
         c.timer = setTimeout(boucle, 150);
       };
       boucle();
-    } else message('bad', 'Lecture des codes impossible', 'Mets le navigateur à jour.');
+    } else message('bad', 'Lecture des codes impossible', 'Vérifie le réseau et rouvre la caméra. Sinon, mets le navigateur à jour.');
+  }
+  /** Lecteur de codes des iPhone (336 Ko) : chargé à la première caméra ouverte, pas à chaque ouverture de l'appli. sw.js le garde pour les endroits sans réseau. */
+  let zxing = null;
+  function chargerZxing() {
+    if (window.ZXing) return Promise.resolve(true);
+    return zxing = zxing || new Promise((ok) => {
+      const s = document.createElement('script'); s.src = 'libs/zxing.min.js';
+      s.onload = () => ok(!!window.ZXing); s.onerror = () => { zxing = null; s.remove(); ok(false); };
+      document.head.append(s);
+    });
   }
   function arreterCamera() {
     const c = cam; cam = null; if (!c) return;
@@ -2070,7 +2123,7 @@
       ${c.fiche ? `<button class="btn grand choix sec" id="fiche"><span>🧹</span>Fiche de nettoyage<small>${ficheH(c).prete ? 'Prête : ouvrir la fiche du mois' : ficheH(c).prises + ' endroits en photo sur ' + ficheH(c).total}</small></button>` : ''}
       <button class="btn sec" id="hist">📜 Historique des rapports du mois</button>
       <button class="lien" id="maj">Actualiser</button></div>`;
-    document.getElementById('ret').onclick = () => accueil(true);
+    document.getElementById('ret').onclick = () => accueilVite(accueilData);
     document.getElementById('camp').onclick = () => haccpGroupes();
     document.getElementById('anos').onclick = () => haccpAnomalies();
     document.getElementById('sig').onclick = () => haccpFormulaire('anomalie');
@@ -2239,7 +2292,7 @@
         : '<p class="mut">Aucun contrat enregistré.</p><button class="btn sec" id="ctr">➕ Ajouter le contrat</button>'}</div>
       <button class="btn sec" id="hist">📜 Historique et PDF</button></div>`;
     chargerImgsH();
-    document.getElementById('ret').onclick = () => accueil(true);
+    document.getElementById('ret').onclick = () => accueilVite(accueilData);
     document.getElementById('pass').onclick = () => formPassage(t, { date: jourIso(new Date()), pages: [], photos: [], criteres: {} });
     document.getElementById('hist').onclick = () => histoPresta(t);
     if (!c) document.getElementById('ctr').onclick = () => formContrat(t, { tacite: true, pages: [] });
@@ -2477,7 +2530,10 @@
   const activer = () => { if (lireActivation(location.hash)) { history.replaceState(null, '', location.pathname); if (!jeton) login(); } };
   window.addEventListener('hashchange', activer); if (lireActivation(location.hash)) history.replaceState(null, '', location.pathname);
 
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => { });
+  if ('serviceWorker' in navigator) {
+    if (navigator.serviceWorker.controller) navigator.serviceWorker.addEventListener('controllerchange', versionPrete);
+    navigator.serviceWorker.register('sw.js').catch(() => { });
+  }
   // Une notification touchée ouvre l'appli sur #notifs : on montre directement la page Notifications.
-  if (jeton) accueil(true).then(ouvrirSiNotif); else login();
+  if (jeton) accueilVite(accueilGarde()).then(ouvrirSiNotif); else login();
 })();

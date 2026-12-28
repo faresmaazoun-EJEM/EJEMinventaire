@@ -133,6 +133,25 @@ function derniersControles_(avecTransferts) {
   return r;
 }
 
+/**
+ * Ce que le score du mois lit dans les pointages, sans relire tout l'onglet à chaque accueil (il grossit chaque mois) :
+ * debut = premier jour de pointage, vus = tous les BL pointés {id: true}, mois = derniers contrôles finis ce mois-là, en unités pointées et scannées.
+ */
+function resumeControles_(mois) {
+  var g = garde_('Controles', 'ctl_v1_' + mois, function () {
+    var ctl = derniersControles_(), l = [];
+    Object.keys(ctl).forEach(function (k) {
+      var c = ctl[k], tot = 0, scan = 0;
+      if (moisDe_(c.fin) !== mois) return;
+      lacJson_(c.lignes, []).forEach(function (x) { var u = Number(x.pointeU || 0); tot += u; scan += Math.max(0, u - Math.min(Number(x.manU || 0), u)); });
+      l.push([c.statut === 'conforme' ? 1 : 0, tot, scan]);
+    });
+    return { debut: debutPointage_(ctl), vus: Object.keys(ctl).join(','), mois: l };
+  });
+  var vus = {}; g.vus.split(',').forEach(function (k) { if (k) vus[k] = true; });
+  return { debut: g.debut, vus: vus, mois: g.mois };
+}
+
 function libelleMotif_(c) { return c.motif ? (MOTIFS[c.motif] || c.motif) + (c.texte ? ' : ' + c.texte : '') : ''; }
 
 function pdfControle_(c, r) {
