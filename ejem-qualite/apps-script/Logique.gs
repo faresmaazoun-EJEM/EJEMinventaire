@@ -18,7 +18,7 @@ var PROCESSUS = [
       { k: 'classesA', court: 'Fournisseurs A', nom: 'Réceptions de fournisseurs classés A', cible: 51, src: 'EJEM Stock, Évaluation des fournisseurs' },
       { k: 'conformite', court: 'Conformité', nom: 'Conformité des achats à la réception', cible: 90, src: 'EJEM Stock, fiches de réception FOR-LOG-02' },
       { k: 'ponctualite', court: 'À l\'heure', nom: 'Livraisons fournisseurs à l\'heure', cible: 75, src: 'Odoo, commandes d\'achat de l\'année' },
-      { k: 'attestations', court: 'Attestations', nom: 'Articles alimentaires en stock avec attestation sanitaire', cible: 95, src: 'Odoo, fiches articles' }],
+      { k: 'attestations', court: 'Attestations', nom: 'Articles alimentaires en vente et en stock avec attestation sanitaire', cible: 95, src: 'Odoo, fiches articles' }],
     docs: ['PCS-ACH-01', 'PRO-ACH-02', 'PRO-ACH-01', 'FOR-ACH-01', 'FOR-ACH-07'],
     enr: [['Évaluation annuelle des fournisseurs', 'EJEM Stock, admin', 'en service'], ['Bilans annuels envoyés aux fournisseurs', 'PDF par fournisseur', 'janvier 2027'],
       ['Attestations sanitaires par article', 'Odoo, fiche article', 'en service']] },
@@ -32,7 +32,7 @@ var PROCESSUS = [
       { k: 'logErreurs', court: 'Erreurs', nom: 'Erreurs de préparation et de livraison', cible: 0.5, max: true, src: 'Odoo, alertes qualité et tickets ÷ BL du dépôt' },
       { k: 'logReclamations', court: 'Réclam.', nom: 'Réclamations liées au stockage ou au transport', cible: 1, max: true, src: 'Odoo, alertes qualité et tickets ÷ BL du dépôt' }],
     docs: ['PCS-LOG-01', 'PRO-LOG-01', 'PRO-LOG-02', 'PRO-LOG-03', 'FOR-LOG-02'],
-    enr: [['Fiches de réception', 'EJEM Stock', 'en service'], ['Inventaires', 'EJEM Stock', 'en service']] },
+    enr: [['Fiches de réception', 'EJEM Stock', 'en service'], ['Inventaires', 'EJEM Stock', 'en service'], ['Situation mensuelle du dépôt (FOR-LOG-17)', 'EJEM Stock, mail du 27', 'en service']] },
   { id: 'com', nom: 'Commercial', code: 'PCS-COM-01', pilote: 'Asma et Ibtissem',
     // Règles et cibles 2027 : Fares, 23/12/2026.
     kpi: [
@@ -48,7 +48,7 @@ var PROCESSUS = [
     docs: ['PCS-GRH-01', 'EN-RH-01', 'EN-RH-02'],
     enr: [['Plan de formation', 'EJEM Qualité, onglet Formations', 'en service'], ['Livrets signés de l\'année (EN-RH-02)', 'Dossiers du personnel', 'à compléter'], ['Feuilles de présence et attestations', 'Drive', 'à compléter']] },
   { id: 'haccp', nom: 'HACCP', code: 'PRO-LOG-02', pilote: 'Riadh Sassi', transverse: true, kpi: [],
-    docs: ['MAN-HACCP-01', 'FOR-LOG-13', 'FOR-LOG-14'], enr: [['Contrôles HACCP du dépôt', 'EJEM Stock', 'en service'], ['Passages des prestataires', 'EJEM Stock', 'en service']] },
+    docs: ['MAN-HACCP-01', 'FOR-LOG-13', 'FOR-LOG-14'], enr: [['Contrôles HACCP du dépôt', 'EJEM Stock', 'en service'], ['Fiche de nettoyage (FOR-LOG-16)', 'EJEM Stock', 'janvier 2027'], ['Passages des prestataires', 'EJEM Stock', 'en service']] },
   { id: 'nc', nom: 'Non-conformités', code: 'FOR-MAN-01', pilote: 'Fares Maazoun', transverse: true, kpi: [],
     docs: ['FOR-MAN-01'], enr: [['Alertes qualité', 'Odoo Qualité', 'en service']] }
 ];
