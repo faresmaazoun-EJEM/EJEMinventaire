@@ -282,11 +282,10 @@
       <div>Détecte et corrige les anomalies avant la venue de Fares : il sera fier de toi !</div><small class="mut">${ouvertes ? ouvertes + ' anomalie' + (ouvertes > 1 ? 's' : '') + ' encore ouverte' + (ouvertes > 1 ? 's' : '') : 'Aucune anomalie ouverte, bravo !'}</small></div></div>`;
   }
   function todoHtml(l) {
-    return `<div class="c"><h3>À faire</h3>${l.length ? l.map((x, i) => `<button class="todo ${x.retard ? 'retard' : ''} ${x.type === 'samedi' ? 'urgent' : ''}" data-td="${i}"><b>${x.qualite ? '⭐ ' : ''}${esc(x.titre)}</b><small>${esc(x.texte || '')}${x.par ? ' · ' + esc(x.par) : ''}${x.retard ? ' · en retard' : ''}</small></button>`).join('')
+    return `<div class="c"><h3>À faire</h3>${l.length ? l.map((x, i) => `<button class="todo ${x.retard ? 'retard' : ''}" data-td="${i}"><b>${x.qualite ? '⭐ ' : ''}${esc(x.titre)}</b><small>${esc(x.texte || '')}${x.par ? ' · ' + esc(x.par) : ''}${x.retard ? ' · en retard' : ''}</small></button>`).join('')
       : '<p class="mut">Rien à faire pour le moment. Bravo l’équipe !</p>'}</div>`;
   }
   async function ouvrirTodo(x) {
-    if (x.type === 'samedi') return SS3.samedi(accueilData.samedi);
     if (x.type === 'fiche') return receptionDebut();
     if (x.type === 'inventaire') return ecranInventaire();
     if (x.type === 'presta') return ecranPresta(x.presta, true);
@@ -2390,7 +2389,7 @@
   });
 
   const outils = { A, L, api, attendre, esc, nf, stock, vignette, confirmer, approuverEnvoi, activerSon, activite, bipOk, bipAlerte, fete, demarrerCamera, arreterCamera, memoriser };
-  const SS3 = window.Lac({ ...outils, ss3: true, retour: () => ecranInventaire(true), fini: finiSs3, menu: (recharger) => accueil(recharger) });
+  const SS3 = window.Lac({ ...outils, ss3: true, retour: () => ecranInventaire(true), fini: finiSs3, menu: () => accueil() });
   const LAC = window.Lac({ ...outils,
     accueil: (recharger) => accueil(recharger), verificateur: () => ecranVerif(), quitter: () => { LAC.oublier(); jeton = null; stock.set('jeton', null); accueilData = null; pin = ''; err = ''; login(); } });
   const activer = () => { if (lireActivation(location.hash)) { history.replaceState(null, '', location.pathname); if (!jeton) login(); } };
