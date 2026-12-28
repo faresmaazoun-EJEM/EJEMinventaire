@@ -5,7 +5,7 @@ const path = require('path');
 const google = require('./google-simule');
 (async () => {
   const g = google(); g.installer(); g.props.ADMIN_KEY = 'K';
-  g.HACCP_HORLOGE = '2026-12-10T09:00:00Z';
+  g.HACCP_HORLOGE = '2026-12-10T09:00:00Z'; g.FICHE_DEBUT = '2026-12';
   g.adminMagasinier('K', { nom: 'Fares Maazoun', email: 'qualite@ejem.tn', pin: '9999', role: 'qualite' });
   const dir = path.join(__dirname, '..'), out = process.argv[2] || '/tmp', photo = path.join(__dirname, 'photo-test.jpg');
   const b = await chromium.launch();
@@ -33,6 +33,7 @@ const google = require('./google-simule');
   await p.waitForSelector('#haccp'); await shot('h00-accueil');
   await p.click('[data-sc="pointage"]'); await p.waitForSelector('#okS'); await p.screenshot({ path: `${out}/h00b-score-conseils.png` }); await p.click('#okS');
   await p.click('#haccp'); await p.waitForSelector('#camp'); await shot('h01-accueil');
+  await p.click('#fiche'); await p.waitForSelector('#suite'); await shot('h01b-fiche-en-cours'); await p.click('#ret'); await p.waitForSelector('#camp');
   await p.click('#camp'); await p.waitForSelector('[data-g="SS1"]'); await shot('h02-groupes');
   await p.click('[data-g="SS1"]'); await p.waitForSelector('[data-p="ss1a"]'); await shot('h03-points');
   await p.click('[data-p="ss1a"]'); await p.waitForSelector('#prendre'); await shot('h04-point');
@@ -53,6 +54,10 @@ const google = require('./google-simule');
   await p.click('#maj'); await p.waitForSelector('#camp'); await p.click('#camp'); await p.click('[data-g="Showroom"]'); await p.waitForSelector('#prendre');
   await photoDe(p, '#prendre'); await p.waitForTimeout(900); await p.screenshot({ path: `${out}/h10-fete-mascotte.png` });
   await p.waitForTimeout(4000);
+  // fiche de nettoyage du mois : bouton de l'écran HACCP, PDF téléchargé
+  await p.click('#fiche'); await p.waitForSelector('#ouvrir'); await shot('h10b-fiche-prete');
+  { const [dl] = await Promise.all([p.waitForEvent('download'), p.click('#ouvrir')]); console.log('fiche :', dl.suggestedFilename()); await dl.saveAs(`${out}/fiche.html`); }
+  await p.click('#ret'); await p.waitForSelector('#fiche');
   // prestataires : passage nuisibles (2 pages de fiche, note), contrat, historique
   await p.waitForTimeout(300); await p.click('#ret'); await p.waitForSelector('#nui'); await p.click('#nui'); await p.waitForSelector('#pass'); await shot('h11-presta');
   await p.click('#pass'); await p.waitForSelector('#tech'); await p.fill('#dt', '2026-12-08'); await p.dispatchEvent('#dt', 'change'); await p.fill('#tech', 'M. Ben Salah');

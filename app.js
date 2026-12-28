@@ -1970,6 +1970,7 @@
       <p class="mut">Signaler une anomalie : un mail part à l’équipe. Signaler une économie : un mail part, elle compte tout de suite.</p>
       ${d.qualite ? `<div class="c qualite"><h3>Contrôle qualité (samedi)</h3><div class="g2"><button class="btn" id="tache">📝 Ajouter une chose à faire</button><button class="btn rougebtn" id="malus">⛔ Donner un malus</button></div>
         <p class="mut">Photo, endroit et un mot : l’équipe reçoit un mail et la retrouve dans « À faire ». Rien à valider.</p></div>` : ''}
+      ${c.fiche ? `<button class="btn grand choix sec" id="fiche"><span>🧹</span>Fiche de nettoyage<small>${ficheH(c).prete ? 'Prête : ouvrir la fiche du mois' : ficheH(c).prises + ' endroits en photo sur ' + ficheH(c).total}</small></button>` : ''}
       <button class="btn sec" id="hist">📜 Historique des rapports du mois</button>
       <button class="lien" id="maj">Actualiser</button></div>`;
     document.getElementById('ret').onclick = () => accueil(true);
@@ -1977,6 +1978,7 @@
     document.getElementById('anos').onclick = () => haccpAnomalies();
     document.getElementById('sig').onclick = () => haccpFormulaire('anomalie');
     document.getElementById('eco').onclick = () => haccpFormulaire('economie');
+    if (c.fiche) document.getElementById('fiche').onclick = () => haccpFiche();
     document.getElementById('hist').onclick = () => haccpRapports();
     document.getElementById('maj').onclick = () => haccp(true);
     if (d.qualite) { document.getElementById('tache').onclick = () => haccpFormulaire('tache'); document.getElementById('malus').onclick = () => haccpFormulaire('malus'); }
@@ -1985,10 +1987,12 @@
   const etatPoint = (p) => faitP(p) ? ['ok', '✓ Prise'] : ['warn', 'À prendre'];
   const groupesH = () => { const g = []; H.campagne.points.forEach((p) => { if (!g.includes(p.groupe)) g.push(p.groupe); }); return g; };
   const faitP = (p) => p.statut === 'a' || p.statut === 'v';
+  /** Fiche de nettoyage : les endroits du périmètre ISO seulement, sans le showroom. */
+  const ficheH = (c) => { const iso = c.points.filter((p) => p.iso), prises = iso.filter(faitP).length; return { prises, total: iso.length, prete: !!c.fiche && prises === iso.length }; };
 
   function haccpGroupes() {
     const c = H.campagne;
-    A.innerHTML = enteteH('Campagne photos · ' + c.faites + '/' + c.total) + `<div class="scr">${conseil('Choisis l’endroit où tu es. Pour chaque photo, regarde la <b>photo modèle</b> et place-toi au même endroit, avec le même angle.')}
+    A.innerHTML = enteteH('Campagne photos · ' + c.faites + '/' + c.total) + `<div class="scr">${conseil('Choisis l’endroit où tu es. <b>Nettoie d’abord, puis prends la photo.</b> Pour chaque photo, regarde la <b>photo modèle</b> et place-toi au même endroit, avec le même angle.')}
       ${groupesH().map((g) => { const ps = c.points.filter((p) => p.groupe === g), f = ps.filter(faitP).length;
         return `<button class="c emp" data-g="${esc(g)}"><div class="row"><b>${esc(g)}</b><span class="pill ${f === ps.length ? 'ok' : 'warn'}">${f === ps.length ? '✓ ' : ''}${f}/${ps.length}</span></div>${g === 'Showroom' ? '<small class="mut">Hors périmètre ISO</small>' : ''}</button>`; }).join('')}</div>`;
     document.getElementById('ret').onclick = () => haccp();
@@ -2008,8 +2012,8 @@
   function haccpPoint(id) {
     const p = H.campagne.points.find((x) => x.id === id), [cl, t] = etatPoint(p), seul = H.campagne.points.filter((x) => x.groupe === p.groupe).length === 1;
     A.innerHTML = enteteH(p.groupe + ' · ' + p.libelle) + `<div class="scr">
-      ${conseil(faitP(p) ? 'Cette photo est prise et compte déjà. Tu peux la remplacer jusqu’à la fin du mois si l’endroit a changé.' : 'Regarde la photo modèle. Vérifie que la consigne est respectée, place-toi au même endroit, puis prends la photo.')}
-      <div class="c"><h3>Consigne</h3><p>${esc(p.consigne)}</p></div>
+      ${conseil(faitP(p) ? 'Cette photo est prise et compte déjà. Si l’endroit n’est plus propre, nettoie, puis remplace la photo jusqu’à la fin du mois.' : 'Nettoie d’abord, puis prends la photo. <b>La photo prouve que c’est propre.</b> Place-toi comme sur la photo modèle.')}
+      <div class="c"><h3>La photo doit montrer</h3><p>${esc(p.consigne)}</p></div>
       <div class="c"><h3>Photo modèle</h3>${p.modele ? imgH(p.modele) : '<div class="phh vide">Pas encore de photo modèle : prends la photo de l’ensemble de l’endroit</div>'}</div>
       ${faitP(p) ? `<div class="c"><div class="row"><h3>Photo du mois</h3><span class="pill ${cl}">${t}</span></div>${imgH(p.photo_id)}<small class="mut">Prise par ${esc(p.nom)} le ${jourMois(p.date)}</small></div>
         <button class="btn sec" id="prendre">📷 Remplacer la photo</button>` : '<button class="btn grand" id="prendre">📷 Prendre la photo</button>'}
@@ -2020,8 +2024,10 @@
     const deja = faitP(p);
     document.getElementById('prendre').onclick = async () => {
       const r = await photoH('haccp_photo', { point: p.id }); if (!r) return;
-      H.campagne = r.campagne;
+      const avant = ficheH(H.campagne).prete; H.campagne = r.campagne;
+      const f = ficheH(H.campagne);
       if (deja) { fete('Photo remplacée', 'La nouvelle photo compte'); return haccpPoint(id); }
+      if (f.prete && !avant) { feteMascotte('La fiche de nettoyage est prête, bravo l’équipe !', f.total + ' endroits propres sur ' + f.total); accueilData = null; return haccpFiche(); }
       if (r.complete) { feteMascotte('Campagne terminée, bravo l’équipe !', r.campagne.total + ' photos sur ' + r.campagne.total + ' avant la fin du mois'); return haccp(true); }
       const reste = H.campagne.points.filter((x) => x.groupe === p.groupe && !faitP(x));
       fete('Photo enregistrée, merci !', H.campagne.faites + ' photos sur ' + H.campagne.total);
@@ -2080,6 +2086,23 @@
         { anomalie: 'L’équipe est prévenue par mail', tache: 'L’équipe la voit dans « À faire »', economie: 'Elle fait monter le score d’équipe', malus: 'L’équipe est prévenue par mail' }[type]);
       accueilData = null; await chargerH(true); haccp();
     };
+  }
+
+  /** Fiche de nettoyage FOR-LOG-16 : celle du mois dès que tous les endroits sont en photo, puis celles des mois passés. */
+  async function haccpFiche() {
+    let h; try { h = await attendre('Chargement…', () => api('haccp_historique')); } catch (e) { return erreurEcran(e, haccp); }
+    const c = H.campagne, f = ficheH(c), passees = (h.fiches || []).filter((x) => x.mois !== c.mois), reste = f.total - f.prises;
+    A.innerHTML = enteteH('Fiche de nettoyage') + `<div class="scr">
+      ${conseil('Rien à écrire : l’appli crée la fiche avec vos photos. Une photo remplacée avant la fin du mois met la fiche à jour. Le 1er du mois suivant, elle est figée.')}
+      <div class="c"><div class="row"><b>${esc(c.libelle)}</b><span class="pill ${f.prete ? 'ok' : 'warn'}">${f.prete ? '✓ Prête' : 'En cours'}</span></div>
+        <div class="bar"><span style="width:${Math.round(f.prises / f.total * 100)}%"></span></div><div class="mut">${f.prises} endroits propres en photo sur ${f.total}${f.prete ? '' : '. Encore ' + reste + ' photo' + (reste > 1 ? 's' : '') + ' et la fiche est prête.'}</div></div>
+      ${f.prete ? '<button class="btn grand" id="ouvrir">📄 Ouvrir la fiche</button>' : '<button class="btn grand" id="suite">📷 Continuer les photos</button>'}
+      <h3>Fiches des mois passés</h3>
+      ${passees.length ? passees.map((x) => `<button class="c emp" data-f="${esc(x.mois)}"><div class="row"><b>${esc(x.libelle)}</b><span class="pill info">PDF</span></div></button>`).join('') : '<p class="mut centre">Aucune fiche pour le moment.</p>'}</div>`;
+    document.getElementById('ret').onclick = () => haccp();
+    if (f.prete) document.getElementById('ouvrir').onclick = () => pdfVers('haccp_pdf', { nettoyage: c.mois });
+    else document.getElementById('suite').onclick = () => haccpGroupes();
+    A.querySelectorAll('[data-f]').forEach((b) => b.onclick = () => pdfVers('haccp_pdf', { nettoyage: b.dataset.f }));
   }
 
   /** Journaux de bord clôturés (PDF), du plus récent au plus ancien. */

@@ -1477,6 +1477,7 @@ var DOCS_ISO_DEFAUT = {
   pointage: { titre: 'Pointage du bon de livraison', code: 'FOR-LOG-11', version: '01', procedure: 'PRO-LOG-03', date: '15/12/2026' },
   bilan: { titre: 'Bilan journalier du pointage BL', code: 'FOR-LOG-12', version: '02', procedure: 'PRO-LOG-03', date: '24/12/2026' },
   haccp: { titre: 'Journal de bord du dépôt', code: 'FOR-LOG-03', version: '01', procedure: 'PRO-LOG-02', date: '17/12/2026' },
+  nettoyage: { titre: 'Fiche de nettoyage du dépôt', code: 'FOR-LOG-16', version: '01', procedure: 'PRO-LOG-02', date: '01/01/2027' },
   passage: { titre: 'Fiche de passage prestataire', code: 'FOR-LOG-13', version: '01', procedure: 'PRO-LOG-02', date: '17/12/2026' },
   prestataires: { titre: 'Registre des passages prestataires', code: 'FOR-LOG-14', version: '01', procedure: 'PRO-LOG-02', date: '17/12/2026' }
 };
@@ -3130,9 +3131,24 @@ var HACCP_ONGLETS = {
   HaccpPassages: ['id', 'type', 'date', 'technicien', 'criteres', 'note', 'photo_id', 'pages', 'photos', 'prochain', 'magasinier_id', 'nom', 'pdf_id', 'supprime_le', 'supprime_par', 'motif_suppr', 'constat'],
   HaccpContrats: ['id', 'type', 'prestataire', 'numero', 'debut', 'fin', 'tacite', 'frequence', 'pdf_id', 'pages', 'cree_le', 'cree_par', 'supprime_le', 'supprime_par', 'motif_suppr'],
   HaccpAudit: ['date', 'action', 'objet', 'objet_id', 'par', 'motif'],
-  HaccpRapports: ['mois', 'cloture_le', 'mode', 'score', 'prime', 'resume', 'pdf_id', 'scores']
+  HaccpRapports: ['mois', 'cloture_le', 'mode', 'score', 'prime', 'resume', 'pdf_id', 'scores', 'nettoyage_id']
 };
 Object.keys(HACCP_ONGLETS).forEach(function (k) { ONGLETS[k] = HACCP_ONGLETS[k]; });
+
+/** Fiche de nettoyage : [nom court, propreté montrée par la photo] ; à défaut, le groupe, le libellé et la consigne du point. */
+var FICHE_SOL = 'Sol propre, rien au sol', FICHE_RAYON = 'Rayonnages propres, rien au sol', FICHE_ABORDS = 'Aucun déchet, aucune palette vide';
+var FICHE_POINTS = {
+  ss1a: ['SS1 · Zone A', FICHE_SOL], ss1b: ['SS1 · Zone B', FICHE_SOL], ss1c: ['SS1 · Zone C', FICHE_SOL],
+  ss2a: ['SS2 · Zone A', FICHE_SOL], ss2b: ['SS2 · Zone B', FICHE_SOL], ss2c: ['SS2 · Zone C', FICHE_SOL], ss2bis: ['SS2 BIS', FICHE_SOL],
+  ss3a1: ['SS3 · Zone A 1/2', FICHE_RAYON], ss3a2: ['SS3 · Zone A 2/2', FICHE_RAYON], ss3b: ['SS3 · Zone B', FICHE_RAYON], ss3c: ['SS3 · Zone C', FICHE_RAYON],
+  ss3carton: ['SS3 · Carton', FICHE_RAYON], ss3blanche: ['SS3 · Blanche', FICHE_RAYON], ss3exp: ['SS3 · Expédition', 'Quai dégagé et propre'],
+  rec1: ['Réception 1', 'Quarantaine rangée'], rec2: ['Réception 2', 'Quai dégagé et balayé'], prod1: ['Production 1', 'Plans de travail propres'], prod2: ['Production 2', 'Sol balayé, chutes jetées'],
+  bureau: ['Bureau dépôt', 'Rangé et propre'], poubelle: ['Poubelle', 'Vidée et fermée'], resto: ['Restauration', 'Tables et sol propres'],
+  abrec: ['Abords réception', FICHE_ABORDS], abexp: ['Abords expédition', FICHE_ABORDS]
+};
+var CHEF_DE_SITE = 'Riadh Sassi';
+/** Premier mois avec une fiche : avant, l'équipe n'avait pas la consigne « nettoie d'abord », la fiche ne peut donc pas l'affirmer. */
+var FICHE_DEBUT = '2027-01';
 
 /* ===================== Temps et mois ===================== */
 
@@ -3226,7 +3242,7 @@ function campagne_(mois, m) {
   });
   var faites = points.filter(function (p) { return p.statut === 'a' || p.statut === 'v'; }).length;
   return { mois: mois, libelle: moisFr_(mois), points: points, faites: faites, total: points.length,
-    joursRestants: moisDe_(now) === mois ? Math.max(0, HACCP_LIMITE - jourDuMois_(now)) : 0, fin: dateCourte_(mois + '-' + HACCP_LIMITE + 'T12:00:00Z'), ideal: HACCP_IDEAL, limite: HACCP_LIMITE };
+    joursRestants: moisDe_(now) === mois ? Math.max(0, HACCP_LIMITE - jourDuMois_(now)) : 0, fin: dateCourte_(mois + '-' + HACCP_LIMITE + 'T12:00:00Z'), ideal: HACCP_IDEAL, limite: HACCP_LIMITE, fiche: mois >= FICHE_DEBUT };
 }
 
 /* ===================== Téléphone ===================== */
@@ -3509,12 +3525,13 @@ function haccpHistorique_(m, q) {
   return {
     rapports: lire_('HaccpRapports').map(function (r) { return { mois: r.mois, libelle: moisFr_(r.mois), cloture_le: r.cloture_le, mode: r.mode, pdf: !!r.pdf_id }; })
       .sort(function (a, b) { return a.mois < b.mois ? 1 : -1; }),
-    passages: passagesActifs_(t).map(passageVue_).reverse(), prestataires: etatPrestataires_()
+    fiches: moisFiches_(), passages: passagesActifs_(t).map(passageVue_).reverse(), prestataires: etatPrestataires_()
   };
 }
 function pdfB64_(b) { return { nom: b.getName(), base64: Utilities.base64Encode(b.getBytes()) }; }
-/** PDF d'un journal de bord clôturé (q.mois) ou d'une fiche de passage (q.passage). */
+/** PDF d'un journal de bord clôturé (q.mois), d'une fiche de nettoyage (q.nettoyage = mois) ou d'une fiche de passage (q.passage). */
 function haccpPdf_(m, q) {
+  if (q.nettoyage) return pdfB64_(ficheNettoyage_(String(q.nettoyage), m.nom));
   if (q.passage) {
     var p = trouver_('HaccpPassages', 'id', String(q.passage));
     if (!p || p.supprime_le) throw new Error('Passage introuvable');
@@ -3525,6 +3542,58 @@ function haccpPdf_(m, q) {
   return pdfB64_(DriveApp.getFileById(rap.pdf_id).getBlob());
 }
 function haccpRegistrePdf_(m, q) { return pdfB64_(pdfRegistrePresta_(m.nom, q && HACCP_PRESTA[q.type] ? q.type : '')); }
+
+/* ===================== Fiche de nettoyage du mois (FOR-LOG-16) ===================== */
+
+/** Dernière photo de chaque point ISO du mois ; prete = les 23 endroits sont pris (le showroom ne compte pas). */
+function photosFiche_(mois) {
+  var pp = photosDuMois_(mois, hNow_());
+  var l = pointsIso_().map(function (p) { var d = pp[p[0]] && pp[p[0]].derniere; return { p: p, d: d && (d.eff === 'a' || d.eff === 'v') ? d : null }; });
+  return { lignes: l, prises: l.filter(function (x) { return x.d; }).length, prete: l.every(function (x) { return x.d; }) };
+}
+/** Mois qui ont leur fiche, du plus récent au plus ancien. */
+function moisFiches_() {
+  var vus = {}; lire_('HaccpPhotos').forEach(function (p) { vus[p.mois] = 1; });
+  return Object.keys(vus).filter(function (m) { return m >= FICHE_DEBUT && photosFiche_(m).prete; }).sort().reverse().map(function (m) { return { mois: m, libelle: moisFr_(m), figee: m < moisCourant_() }; });
+}
+/**
+ * La fiche du mois en cours est refaite à chaque ouverture : une photo remplacée la met donc à jour.
+ * Celle d'un mois clôturé est figée : le PDF gardé dans Drive est toujours le même.
+ */
+function ficheNettoyage_(mois, par) {
+  if (!/^\d{4}-\d{2}$/.test(mois)) throw new Error('Mois invalide');
+  if (mois < FICHE_DEBUT) throw new Error('La fiche de nettoyage commence en ' + moisFr_(FICHE_DEBUT));
+  var rap = trouver_('HaccpRapports', 'mois', mois);
+  if (rap && rap.nettoyage_id) return DriveApp.getFileById(rap.nettoyage_id).getBlob();
+  var f = photosFiche_(mois);
+  if (!f.prete) throw new Error('La fiche sera prête quand les ' + f.lignes.length + ' endroits seront en photo (' + f.prises + ' pour le moment)');
+  var b = pdfNettoyage_(mois, f, par);
+  if (rap) majLigne_('HaccpRapports', 'mois', mois, { nettoyage_id: dossierHaccp_().createFile(b).getId() });
+  return b;
+}
+function pdfNettoyage_(mois, f, par) {
+  var essai = hEssai_(), c = 'border:1px solid #ccc;padding:5px 7px;vertical-align:top;';
+  var fin = f.lignes.reduce(function (x, l) { return l.d.date > x ? l.d.date : x; }, '');
+  // Corrigée après la fin du mois : elle n'est pas comptée, la fiche décrit le mois.
+  var anos = lire_('HaccpAnomalies').filter(function (a) { return a.mois === mois; }), ok = anos.filter(function (a) { return statutAno_(a) === 'done' && moisDe_(a.corrige_le || a.date) === mois; }).length;
+  var bloc = function (t, v, coul) { return '<td style="' + c + 'width:25%;font-size:9pt">' + t + '<br><b style="font-size:11pt' + (coul ? ';color:' + coul : '') + '">' + esc_(v) + '</b></td>'; };
+  var cartes = f.lignes.map(function (l, i) {
+    var t = FICHE_POINTS[l.p[0]] || [l.p[1] + ' · ' + l.p[2], l.p[3]], s = imgPdfH_(l.d.drive_id);
+    return '<td style="' + c + 'width:20%;padding:3px">' + (s ? '<img src="' + s + '" style="width:100%;height:84px;object-fit:cover">' : '<div style="height:84px;background:#eee;color:#999;text-align:center;line-height:84px;font-size:8pt">photo illisible</div>') +
+      '<div style="font-size:7.5pt;line-height:1.25"><b>' + (i + 1) + '. ' + esc_(t[0]) + '</b><br>' + esc_(t[1]) + '<br><span style="color:#555">' + dateCourte_(l.d.date).slice(0, 5) + ' · ' + esc_(l.d.nom) + '</span></div></td>';
+  });
+  while (cartes.length % 5) cartes.push('<td style="border:0"></td>');
+  var rangs = []; for (var i = 0; i < cartes.length; i += 5) rangs.push('<tr>' + cartes.slice(i, i + 5).join('') + '</tr>');
+  var lib = moisFr_(mois);
+  var html = '<html><head><meta charset="utf-8"><style>' + stylePdf_('nettoyage', par, essai) + '</style></head><body>' + (essai ? '<p style="margin:0 0 6px"><span class="essai" style="font-size:10pt">ESSAI : fiche de test</span></p>' : '') +
+    '<table><tr>' + bloc('Mois', lib.charAt(0).toUpperCase() + lib.slice(1)) + bloc('Endroits propres en photo', f.prises + ' sur ' + f.lignes.length, '#176b3a') + bloc('Terminée le', dateCourte_(fin)) +
+    bloc('Anomalies corrigées', anos.length ? ok + ' sur ' + anos.length : 'Aucune anomalie') + '</tr></table>' +
+    '<p style="font-size:9pt;margin:7px 0">Chaque photo est prise après le nettoyage. Elle prouve que l’endroit est propre à la date indiquée.</p>' +
+    '<table style="table-layout:fixed">' + rangs.join('') + '</table>' +
+    '<table style="margin-top:12px;page-break-inside:avoid"><tr><td style="' + c + 'width:50%;height:46px;font-size:9pt">Établie par<br><b>EJEM Stock, à partir des photos</b></td>' +
+    '<td style="' + c + 'font-size:9pt">Vérifiée par le chef de site<br><b>' + CHEF_DE_SITE + '</b><br>Date et visa :</td></tr></table></body></html>';
+  return Utilities.newBlob(html, 'text/html', 'nettoyage.html').getAs('application/pdf').setName('FOR-LOG-16_Fiche-de-nettoyage_' + mois + (essai ? '_ESSAI' : '') + '.pdf');
+}
 
 /** Registre des passages et des contrats (FOR-LOG-14), avec les suppressions tracées. */
 function pdfRegistrePresta_(par, type) {
@@ -3698,6 +3767,7 @@ function cloturerMois_(mois, par) {
   var l = { mois: mois, cloture_le: hNow_().toISOString(), mode: hEssai_() ? 'essai' : 'reel', score: s.score, prime: s.prime,
     resume: JSON.stringify({ blocs: s.blocs, kpi: s.kpi, parts: s.parts }), pdf_id: pdfId, scores: sc ? JSON.stringify(sc) : '' };
   if (ancien) majLigne_('HaccpRapports', 'mois', mois, l); else ajouter_('HaccpRapports', l);
+  try { if (mois >= FICHE_DEBUT && photosFiche_(mois).prete) ficheNettoyage_(mois, par || 'clôture automatique'); } catch (e) { /* refaite et figée à la première ouverture */ }
   try { mailJournal_(mois, s, sc, pdf); } catch (e) { /* le PDF reste dans le journal des rapports */ }
   return s;
 }
@@ -3830,8 +3900,9 @@ function adminHaccp(cle, mois) {
 }
 function adminHaccpImg(cle, id) { admin_(cle); return imageH_(id); }
 /** PDF du journal de bord : celui de la clôture s'il existe, sinon un aperçu du mois. */
-function adminHaccpPdf(cle, mois) {
+function adminHaccpPdf(cle, mois, type) {
   admin_(cle);
+  if (type === 'nettoyage') return pdfB64_(ficheNettoyage_(String(mois || ''), 'administration'));
   var rap = trouver_('HaccpRapports', 'mois', mois), b;
   if (rap && rap.pdf_id) b = DriveApp.getFileById(rap.pdf_id).getBlob();
   else { var sc = null; try { sc = scoresEquipe_(mois); } catch (e) { sc = null; } b = pdfJournal_(mois, scoreMois_(mois), sc, 'aperçu (mois non clôturé)').setName('FOR-LOG-03_Journal-de-bord_' + mois + '_APERCU.pdf'); }
@@ -4152,8 +4223,8 @@ function adminPoids(cle, x) {
  *    à tous les magasiniers (date limite le 27). Les e-mails au bureau continuent.
  */
 
-var VERSION_APPLI = '6.4';
-var VERSION_NOTES = 'Alerte qualité plus simple : tu coches, tu n\'écris plus. Choisis le défaut, sa précision, l\'emplacement et la réception (ou « Réception inconnue »). Si rien ne convient, coche « Autre » et écris en quelques mots.';
+var VERSION_APPLI = '6.5';
+var VERSION_NOTES = 'HACCP : nettoie d\'abord, puis prends la photo. La photo prouve que c\'est propre. Quand les 23 endroits du dépôt sont en photo, l\'appli crée toute seule la fiche de nettoyage du mois. Tu la trouves dans HACCP, bouton « Fiche de nettoyage ». Rien à écrire.';
 var PUSH_MAX = 200, VERSION_MAX = 300, NOTIFS_JOURS = 90;
 var PUSH_API = 'https://api.onesignal.com/notifications';
 var PUSH_APPLI = 'https://faresmaazoun-ejem.github.io/EJEMinventaire/';

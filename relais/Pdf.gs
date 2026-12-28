@@ -35,6 +35,7 @@ var DOCS_ISO_DEFAUT = {
   pointage: { titre: 'Pointage du bon de livraison', code: 'FOR-LOG-11', version: '01', procedure: 'PRO-LOG-03', date: '15/12/2026' },
   bilan: { titre: 'Bilan journalier du pointage BL', code: 'FOR-LOG-12', version: '02', procedure: 'PRO-LOG-03', date: '24/12/2026' },
   haccp: { titre: 'Journal de bord du dépôt', code: 'FOR-LOG-03', version: '01', procedure: 'PRO-LOG-02', date: '17/12/2026' },
+  nettoyage: { titre: 'Fiche de nettoyage du dépôt', code: 'FOR-LOG-16', version: '01', procedure: 'PRO-LOG-02', date: '01/01/2027' },
   passage: { titre: 'Fiche de passage prestataire', code: 'FOR-LOG-13', version: '01', procedure: 'PRO-LOG-02', date: '17/12/2026' },
   prestataires: { titre: 'Registre des passages prestataires', code: 'FOR-LOG-14', version: '01', procedure: 'PRO-LOG-02', date: '17/12/2026' }
 };
