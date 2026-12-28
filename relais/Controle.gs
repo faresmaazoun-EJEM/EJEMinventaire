@@ -192,6 +192,7 @@ function activerBilan() {
 /** Filet de sécurité : si le bilan du jour n'est pas parti (déclencheur perdu), l'envoie et refait la chaîne. */
 function bilanSecours(maintenant) {
   var now = maintenant instanceof Date ? maintenant : new Date(), jour = Utilities.formatDate(now, TZ, 'yyyy-MM-dd');
+  try { mensuelAuto_(now); } catch (e) { Logger.log('Situation mensuelle : ' + e); }   // le 27 au soir (Mensuel.gs), avant le bilan : une panne du bilan ne le bloque pas
   var dernier = reglage_('bilan_dernier', ''), res = null;
   if (Utilities.formatDate(now, TZ, 'u') !== '7' && Utilities.formatDate(now, TZ, 'HHmm') >= ('' + BILAN_HEURE + BILAN_MINUTE) &&
       (!dernier || Utilities.formatDate(new Date(dernier), TZ, 'yyyy-MM-dd') !== jour)) res = bilanSoir(now);

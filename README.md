@@ -63,6 +63,7 @@ Le taux de BL pointés (k1 : bilan, admin, scores, prime stock) ne compte que le
 ## Vitesse du relais
 
 - `odooLot_` (`relais/Odoo.gs`) : plusieurs LECTURES Odoo en même temps, à ouvrir avec `lu_()`. Une lecture qui n'a pas besoin de la réponse d'une autre va dans le même lot. Les écritures restent une par une avec `odoo_`.
+- Mail du 27 (`relais/Mensuel.gs`, FOR-LOG-17) : situation du dépôt, anomalies et choses à faire, au dépôt et à emballages@. Part seul par `bilanSecours` (17 h 30) à partir du 27, une fois par mois, à partir de janvier 2027 (réglage « mensuel_debut » pour changer le premier mois, « mensuel_dernier » = dernier mois envoyé) ; rattrapé par `haccpQuotidien` si l'envoi a échoué. Tests : `tests/mensuel.test.js`.
 - `garde_` (`relais/Code.gs`) : la connexion du téléphone et l'onglet « Reglages » sont gardés 10 min d'un appel à l'autre. Toute écriture faite par le relais les périme aussitôt. Une cellule changée à la main dans la feuille peut attendre 10 min.
 - `verrou_` : compté. Une section verrouillée peut appeler `ajouter_` ou `majLigne_` sans rendre le verrou trop tôt.
 
