@@ -6725,12 +6725,19 @@ function cleQualite_(cle) {
   if (!k || !cle || String(cle) !== k) throw new Error('Accès refusé');
 }
 
-/** Articles alimentaires en stock : combien ont leur attestation sanitaire (même périmètre que les filtres Odoo 163 / 164). */
+/** Articles alimentaires en vente et en stock, sans le stock gardé à l'emplacement INSSPA (direction, 28/12/2026) ; ok = attestation sanitaire jointe. Le PDF n'est jamais lu. */
+function articlesAttestation_() {
+  var base = [['x_studio_article_alimentaire', '=', true], ['sale_ok', '=', true], ['qty_available', '>', 0]], a = {}, insspa = {};
+  odoo_('product.template', 'search_read', [base.concat([['x_studio_attestation_sanitaire', '!=', false]])], { fields: ['id'] }).forEach(function (x) { a[x.id] = true; });
+  odoo_('stock.quant', 'search_read', [[['location_id', 'in', [LAC_INSSPA]], ['quantity', '>', 0]]], { fields: ['product_tmpl_id', 'quantity'] })
+    .forEach(function (q) { var id = q.product_tmpl_id && q.product_tmpl_id[0]; insspa[id] = (insspa[id] || 0) + q.quantity; });
+  return odoo_('product.template', 'search_read', [base], { fields: ['default_code', 'name', 'categ_id', 'description_sale', 'qty_available'], order: 'default_code asc' })
+    .filter(function (x) { return x.qty_available - (insspa[x.id] || 0) > 0.001; })
+    .map(function (x) { return { id: x.id, ref: x.default_code || '', nom: x.name || '', fam: x.categ_id ? x.categ_id[1] : '', num: attestationTexte_(x.description_sale), ok: !!a[x.id] }; });
+}
 function attestationsEnStock_() {
-  var base = [['x_studio_article_alimentaire', '=', true], ['qty_available', '>', 0]];
-  var t = Number(odoo_('product.template', 'search_count', [base])) || 0;
-  var n = Number(odoo_('product.template', 'search_count', [base.concat([['x_studio_attestation_sanitaire', '!=', false]])])) || 0;
-  return { v: pct1_(n, t), n: n, t: t };
+  var l = articlesAttestation_(), n = l.filter(function (x) { return x.ok; }).length;
+  return { v: pct1_(n, l.length), n: n, t: l.length };
 }
 
 /** Les 4 indicateurs Achats d'EN-QUA-05 pour une année civile. Une valeur illisible reste à null et l'erreur est notée. */
@@ -6749,7 +6756,7 @@ function kpiAchats_(annee, maintenant) {
   var qOk = 0, qTot = 0;
   if (ev) ev.fournisseurs.forEach(function (f) { qOk += f.qOk; qTot += f.qTot; });
   r.ponctualite = { v: pct1_(qOk, qTot), n: Math.round(qOk), t: Math.round(qTot) };
-  // 4. Articles alimentaires en stock avec attestation sanitaire.
+  // 4. Articles alimentaires en vente et en stock (hors INSSPA) avec attestation sanitaire.
   try { r.attestations = attestationsEnStock_(); } catch (e) { r.attestations = { v: null, n: 0, t: 0 }; erreurs.push('Attestations en stock : ' + e.message); }
   // Alertes qualité ouvertes depuis plus de 30 jours (pour la cloche d'EJEM Qualité).
   try {
@@ -6907,12 +6914,7 @@ function preuves_(annee, mois, maintenant) {
     var ev = evaluationGardee_(P.annee, false, maintenant); r.ponctMois = ev.mois;
     return ev.fournisseurs.map(function (f) { return { nom: f.nom, id: f.id, nRec: f.nRec, rec: f.rec, nFiches: f.nFiches, delai: f.delai, qOk: Math.round(f.qOk), qTot: Math.round(f.qTot), att: f.att, nAtt: f.nAtt, tAtt: f.tAtt, nc: f.nc, malus: f.malus, base: f.scoreBase, score: f.score, classe: f.classe }; });
   });
-  lire('articles', 'Attestations sanitaires', function () {
-    var base = [['x_studio_article_alimentaire', '=', true], ['qty_available', '>', 0]], a = {};
-    odoo_('product.template', 'search_read', [base.concat([['x_studio_attestation_sanitaire', '!=', false]])], { fields: ['id'] }).forEach(function (x) { a[x.id] = 1; });
-    return odoo_('product.template', 'search_read', [base], { fields: ['default_code', 'name', 'categ_id', 'description_sale'], order: 'default_code asc' })
-      .map(function (x) { return { id: x.id, ref: x.default_code || '', nom: x.name || '', fam: m2n(x.categ_id), num: attestationTexte_(x.description_sale), ok: !!a[x.id] }; });
-  });
+  lire('articles', 'Attestations sanitaires', articlesAttestation_);
   lire('points', 'Photos HACCP', function () {
     var pp = photosDuMois_(mois, hNow_());
     return pointsIso_().map(function (p) { var e = pp[p[0]], d = e && e.derniere.eff === 'v' ? e.derniere : null; return { nom: p[1] + ', ' + p[2].charAt(0).toLowerCase() + p[2].slice(1), regle: p[3], ok: !!d, par: d ? d.nom : '', le: d ? d.date : '', photo: d ? d.drive_id : '' }; });
