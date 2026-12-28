@@ -94,6 +94,7 @@ function doPost(e) {
       else if (a === 'rec_debut') r = recDebut_(m);
       else if (a === 'rec_photo') r = recPhoto_(m, q);
       else if (a === 'rec_produits') r = recProduits_(m, q);
+      else if (a === 'rec_codes') r = recCodes_(m, q);
       else if (a === 'rec_odoo') r = recOdoo_(m, q);
       else if (a === 'rec_chercher') r = recChercher_(m, q);
       else if (a === 'rec_terminer') r = recTerminer_(m, q);

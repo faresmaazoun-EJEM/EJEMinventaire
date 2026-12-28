@@ -60,6 +60,13 @@ const google = require('./google-simule');
   await p.click('[data-t="produit"][data-n="1"]'); await p.waitForFunction(() => document.querySelectorAll('.slot img').length === 2);
   await p.click('#suiv'); console.log('palette manquante :', (await p.textContent('#err')).trim());
   await p.click('[data-t="palette"][data-n="1"]'); await p.waitForFunction(() => document.querySelectorAll('.slot img').length === 3);
+  // codes-barres du produit 1 : mauvais code, code de la palette, puis étiquette EJEM collée et bon code ; la palette ensuite
+  await p.waitForSelector('[data-bip="carton"][data-n="1"]'); console.log('à biper :', await p.$$eval('[data-bip]', (l) => l.map((x) => x.dataset.bip)), '|', (await p.textContent('#bilanCb b')).trim());
+  await p.click('[data-bip="carton"][data-n="1"]'); await p.waitForSelector('#cv'); const taper = async (c) => { await p.fill('#cv', c); await p.click('#go'); };
+  await taper('123'); console.log('mauvais code :', (await p.textContent('#msg b')).trim()); await taper('Palette de 20 cartons E'); console.log('code palette :', (await p.textContent('#msg b')).trim());
+  await p.click('#pasCode'); console.log('pas de code :', (await p.textContent('#msg b')).trim()); await shot('r2b-bip', true);
+  await taper('6191111111111'); await p.waitForSelector('.btn.fait'); await p.click('[data-bip="palette"][data-n="1"]'); await p.waitForSelector('#cv'); await taper('palette de 20 cartons e'); await p.waitForFunction(() => document.querySelectorAll('.btn.fait').length === 2);
+  console.log('codes bipés :', (await p.innerText('#bilanCb')).replace(/\s+/g, ' '), '|', (await p.innerText('[data-cb="1"]')).replace(/\s+/g, ' '));
   // produit 2 : recherche dans tout le catalogue
   await p.click('#plus'); await p.waitForSelector('[data-art="2"]');
   await p.click('[data-art="2"]'); await p.waitForSelector('#qa'); await p.fill('#qa', 'ref c'); await p.waitForSelector('[data-a="102"]'); // recherche auto, espace au lieu du tiret
@@ -125,6 +132,7 @@ const google = require('./google-simule');
   console.log('mail :', m.subject, '| PJ', m.attachments.map((a) => a.name).join(', '), '| photos dans le PDF', (Buffer.from(m.attachments[0].bytes).toString().match(/data:image\/jpeg/g) || []).length);
   const l = g.lire_('Receptions')[0];
   console.log('ligne :', l.fournisseur, l.signalement, 'score', l.score, l.points, 'nc', l.nc, 'produits', l.produits, 'docs', l.docs, JSON.parse(l.detail).map((d) => d.ref + ':' + d.alertes.length).join(' '));
+  console.log('codes enregistrés :', JSON.stringify(JSON.parse(l.detail).map((d) => d.cb)));
   console.log('réception jointe :', l.reception, l.odoo);
   console.log('fiche en cours effacée :', await p.evaluate(() => localStorage.getItem('rec_courant')));
   console.log('erreurs JS :', erreurs);

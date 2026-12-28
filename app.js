@@ -252,8 +252,8 @@
   /** Les 4 scores d’équipe (provisoires) : une jauge chacun ; touche pour voir comment l’améliorer. */
   function scoresHtml(l, kpi) {
     // Règles de janvier 2027 : le chiffre, ce qui le fait bouger, puis « Nos progrès ». Avant (ou relais pas encore à jour) : les jauges.
-    if (l.some((j) => j.lignes)) return `<div class="c"><h3>Score d’équipe ce mois-ci</h3>${l.map((j) => `<button class="score" data-sc="${j.k}"><strong style="color:${couleurTexte(j.score)}">${j.score === null ? '–' : j.score}</strong><span><b>${esc(j.nom)}</b><small>${esc(j.res || '')}</small></span></button>`).join('')}
-      <small class="mut">Touche un score pour voir les points perdus et comment faire mieux.</small></div>
+    if (l.some((j) => j.lignes)) return `<div class="c"><h3>Score d’équipe ce mois-ci</h3>${l.map((j) => `<button class="score" data-sc="${j.k}"><strong style="color:${couleurTexte(j.score)}">${j.score === null ? '–' : j.score}</strong><span><b>${esc(j.nom)}</b><small>${esc(j.res || '').replace(/ %/g, '\u00a0%')}</small></span></button>`).join('')}
+      <small class="mut">Touche un score pour voir les points gagnés, les points perdus et comment faire mieux.</small></div>
       ${kpi ? `<div class="c"><h3>Nos progrès</h3>${kpi.map((k) => `<div class="row prog"><span>${esc(k.nom)}<small>${esc(k.aide)}</small></span><b>${k.v === null ? '–' : esc(k.v)}</b></div>`).join('')}</div>` : ''}`;
     return `<div class="c"><h3>Score d’équipe ce mois-ci</h3><div class="jauges">${l.map((j) => `<button class="jauge" data-sc="${j.k}">${jauge(j.score, null, couleurScore(j.score), '')}<b>${esc(j.nom)}</b>
       <small>Touche pour l’améliorer</small></button>`).join('')}</div><small class="mut">Scores provisoires : ils montent au fil du mois.</small></div>`;
@@ -262,9 +262,12 @@
   /** Détail d'un score (règles de janvier 2027) : chaque règle, les points, et comment faire mieux. */
   function ecranScore(j) {
     const c = { perte: '#b3261e', moyen: '#8a5a00', bon: '#1b7a3d' };
+    const k = j.compteurs;
     A.innerHTML = entete(j.nom, 'Score d’équipe', '<button id="ret">Accueil</button>') + `<div class="scr"><div class="c centre"><div class="note" style="color:${couleurTexte(j.score)}">${j.score === null ? '–' : j.score}</div><div class="mut">sur 100, provisoire</div></div>
+      ${k ? `<div class="g2"><div class="c centre"><div class="big">${k.n}</div><b>Réceptions ce mois</b><div class="mut">dont ${k.avec} avec fiche</div></div><div class="c centre"><div class="big" style="color:${couleurTexte(k.qualite)}">${k.qualite === null ? '–' : k.qualite + ' %'}</div><b>Qualité des réceptions</b><div class="mut">${k.att ? `${k.ok} codes-barres prouvés sur ${k.att}` : 'aucun code-barres à biper'}</div></div></div>` : ''}
       <div class="c"><h3>Comment il est calculé</h3>${j.lignes.map((l) => `<div class="regle"><div><b>${esc(l.a)}</b><small>${esc(l.b)}</small>${l.d ? `<small>${esc(l.d)}</small>` : ''}</div><b style="color:${c[l.c] || '#5d6470'}">${esc(l.p)}</b></div>`).join('') || `<p class="mut">${esc(j.res)}</p>`}</div>
-      ${j.conseils.length ? `<div class="alert info"><b>Pour faire mieux</b><br>${j.conseils.map(esc).join('<br>')}</div>` : ''}<button class="btn grand" id="okS">Compris</button></div>`;
+      ${j.conseils.length ? `<div class="alert info"><b>Pour faire mieux</b><br>${j.conseils.map(esc).join('<br>')}</div>` : ''}
+      ${k && k.note !== null ? `<div class="c"><h3>Note des fournisseurs : ${k.note} sur 100</h3><div class="mut">Elle vient des contrôles de vos fiches. Elle est à part : signaler un défaut du fournisseur ne coûte aucun point à l’équipe.</div></div>` : ''}<button class="btn grand" id="okS">Compris</button></div>`;
     document.getElementById('ret').onclick = document.getElementById('okS').onclick = () => accueil(); window.scrollTo(0, 0);
   }
   function detailScore(j) {
@@ -300,6 +303,12 @@
     return `<div class="ech"><b class="${k.c}">${k.t}</b><i>${k.s}</i></div>`;
   }
 
+  /** Compteur de réceptions du mois (règles de janvier 2027) sous le bouton Réception. */
+  function textReceptions(scores) {
+    const k = ((scores || []).find((s) => s.k === 'reception') || {}).compteurs;
+    return k && k.n ? k.n + ' réception' + (k.n > 1 ? 's' : '') + ' ce mois, dont ' + k.avec + ' avec fiche' : 'Fiche de contrôle d\'une livraison fournisseur';
+  }
+
   /** Accueil : les métiers en haut, puis le compteur du samedi et « À faire », puis les scores d’équipe en bas. */
   async function accueil(recharger) {
     arreterCamera(); S = null; B = null; V = null;
@@ -312,7 +321,7 @@
       <button class="btn grand choix" id="inv"><span>📦</span>Inventaire<small>${ec.length ? ec.map((z) => z.code).join(', ') + ' en cours' : ci ? ci.faites + ' zones sur ' + ci.total + ' comptées ce mois' : 'SS1, SS2, SS2 BIS, SS3'}</small>${echeance(ci)}</button>
       ${d.cible ? SS3.boutonCible('cib') : ''}
       <button class="btn grand choix sec" id="bl"><span>🚚</span>Pointage BL<small>Contrôle d'une commande avant le départ</small></button>
-      <button class="btn grand choix sec" id="rec"><span>📥</span>Réception<small>${stock.get('rec_courant') ? 'Une fiche est en cours' : 'Fiche de contrôle d\'une livraison fournisseur'}</small></button>
+      <button class="btn grand choix sec" id="rec"><span>📥</span>Réception<small>${stock.get('rec_courant') ? 'Une fiche est en cours' : textReceptions(eq.scores)}</small></button>
       <button class="btn grand choix sec" id="haccp"><span>🧹</span>HACCP dépôt<small>${cp ? cp.faites + ' photos sur ' + cp.total + ' prises ce mois' : 'Photos du mois, anomalies, hygiène'}</small>${echeance(cp)}</button>
       <div class="g2"><button class="btn sec" id="nui">🐀 Lutte contre les nuisibles${pr('nuisibles')}</button><button class="btn sec" id="ext">🧯 Contrôle des extincteurs${pr('extincteurs')}</button></div>
       <button class="btn sec" id="verif">🔍 Vérificateur de code-barres</button>
@@ -1169,7 +1178,8 @@
     document.getElementById('aucune').onclick = () => choisirReception(null);
   }
   /** Pose l'article dans la fiche (choisi dans la liste, ou proposé d'office depuis la commande). */
-  const poserArticle = (n, a, auto) => { R.produits[n] = { ...(R.produits[n] || {}), pid: a.id || a.pid, ref: a.ref, nom: a.nom, pcb: a.pcb, upp: a.upp, alim: !!a.alim, att: a.att || '', libre: '', auto: !!auto }; };
+  const poserArticle = (n, a, auto) => { const v = R.produits[n] || {}, meme = String(v.pid || '') === String(a.id || a.pid);   // autre article : ses codes sont à biper à nouveau
+    R.produits[n] = { ...v, codes: meme ? v.codes : undefined, colle: meme ? v.colle : undefined, pid: a.id || a.pid, ref: a.ref, nom: a.nom, pcb: a.pcb, upp: a.upp, alim: !!a.alim, att: a.att || '', libre: '', auto: !!auto }; };
   /** Articles de la commande pas encore dans la fiche (ref absente = ancien relais : on ne propose rien). */
   function resteCommande() {
     const pris = new Set(Object.values(R.produits || {}).map((x) => String(x.pid || '')));
@@ -1342,12 +1352,12 @@
         <div class="phs">${SLOTS.map(([t, lib]) => {
           const p = R.photos.find((y) => y.type === t && y.produit === i), oblig = t !== 'palette' || (c && c.palettes >= 1);
           return p ? `<div class="slot">${vig(p, `data-id="${p.id}"`)}<small>${lib} ✓</small></div>` : `<div class="slot"><button class="ph ajout" data-t="${t}" data-n="${i}">📷</button><small>${lib}${t === 'palette' ? (oblig ? ' (obligatoire)' : ' (si palette)') : ''}</small></div>`;
-        }).join('')}</div></div>`;
+        }).join('')}</div><div data-cb="${i}">${codesHtml(i)}</div></div>`;
     }
-    A.innerHTML = enteteRec() + `<div class="scr">${etape(2, 'Pour <b>chaque produit</b> reçu : 1. choisis l\'<b>article Odoo</b>, 2. tape la <b>quantité totale en unités</b> (l\'appli calcule les cartons et les palettes), 3. prends les photos : étiquette du carton, produit (carton ouvert), et la palette avec son étiquette EJEM s\'il y a au moins une palette.')}
+    A.innerHTML = enteteRec() + `<div class="scr">${etape(2, 'Pour <b>chaque produit</b> reçu : 1. choisis l\'<b>article Odoo</b>, 2. tape la <b>quantité totale en unités</b> (l\'appli calcule les cartons et les palettes), 3. prends les photos : étiquette du carton, produit (carton ouvert), et la palette avec son étiquette EJEM s\'il y a au moins une palette, 4. <b>bipe le code-barres</b> d\'un carton, puis de la palette s\'il y en a une.')}
       ${R.picking ? `<div class="mut">Commande <b>${esc(R.picking.origine || R.picking.name)}</b></div>` : ''}
       ${html}${reste.length ? `<div class="c"><h3>Dans la commande, pas encore dans la fiche</h3><div class="mut">Touche un article s’il est arrivé. Laisse les autres.</div>
-        ${reste.map((a, i) => `<button class="c emp" data-cmd="${i}">${esc(articleTexte(a))}</button>`).join('')}</div>` : ''}<button class="btn sec grand" id="plus">+ Produit suivant</button>
+        ${reste.map((a, i) => `<button class="c emp" data-cmd="${i}">${esc(articleTexte(a))}</button>`).join('')}</div>` : ''}<div id="bilanCb">${bilanCodes()}</div><button class="btn sec grand" id="plus">+ Produit suivant</button>
       <div id="err"></div><button class="btn grand" id="suiv">Suivant : contrôles</button></div>`;
     retourAccueil();
     const garderY = (f) => { const y = scrollY; f(); scrollTo(0, y); };
@@ -1355,9 +1365,10 @@
     A.querySelectorAll('[data-id]').forEach((b) => b.onclick = () => editerPhoto(b.dataset.id, recProduits));
     A.querySelectorAll('[data-art]').forEach((b) => b.onclick = () => choisirArticle(Number(b.dataset.art)));
     A.querySelectorAll('[data-qte]').forEach((x) => {
-      x.oninput = () => { const i = Number(x.dataset.qte); R.produits[i] = { ...(R.produits[i] || {}), qte: x.value.replace(/[^\d]/g, '') }; garderRec(); document.getElementById('col-' + i).innerHTML = colisHtml(colisageProduit(i)); };
+      x.oninput = () => { const i = Number(x.dataset.qte); R.produits[i] = { ...(R.produits[i] || {}), qte: x.value.replace(/[^\d]/g, '') }; garderRec(); document.getElementById('col-' + i).innerHTML = colisHtml(colisageProduit(i)); montrerCodes(); };
       x.onchange = () => garderY(recProduits);   // la photo palette peut devenir obligatoire
     });
+    montrerCodes(); chargerCodes();
     A.querySelectorAll('[data-cmd]').forEach((b) => b.onclick = () => {
       let i = 1; while (((R.produits[i] || {}).pid) || (R.produits[i] || {}).libre) i++;      // première case sans article
       poserArticle(i, reste[Number(b.dataset.cmd)]); R.nbProduits = Math.max(n, i); garderRec(); garderY(recProduits);
@@ -1372,6 +1383,75 @@
       if (pb) { bipAlerte(); document.getElementById('err').innerHTML = `<div class="alert bad">${esc(pb)}</div>`; return; }
       recFiche();
     };
+  }
+  /* Codes-barres prouvés (choix de Fares, 28/12/2026) : un bip carton et un bip palette par produit, contrôlés avec les codes d'Odoo. Jamais bloquant. */
+  const NOMS_CB = { carton: 'Carton', palette: 'Palette' };
+  /** { att, manque, ok } d'un produit ; null tant que l'article, la quantité ou les codes d'Odoo ne sont pas connus. */
+  function codesProduit(n) {
+    const x = R.produits[n] || {}, c = colisageProduit(n), codes = (recRef.codes || {})[x.pid];
+    if (!x.pid || !c || !codes) return null;
+    const r = L.codesAttendus(c, codes); r.ok = r.att.filter((k) => (x.codes || {})[k]); r.palette = c.palettes >= 1; return r;
+  }
+  function codesHtml(n) {
+    const x = R.produits[n] || {}, r = codesProduit(n), titre = '<h3 class="cbt">Codes-barres</h3>';
+    if (!x.pid || !(Number(x.qte) > 0)) return '';
+    if (!r) return titre + (recRef.codesErr ? '<div class="alert warn">Les codes d’Odoo ne sont pas lus. <button class="lien" data-recode="1">Réessayer</button></div>' : '<p class="mut">Lecture des codes dans Odoo…</p>');
+    if (!r.att.length && !r.manque.length) return '';
+    return titre + (r.att.length ? `<div class="g2">${r.att.map((k) => r.ok.includes(k) ? `<div class="btn vertbtn fait">✓ ${NOMS_CB[k]}<small>Bon code</small></div>` : `<button class="btn sec" data-bip="${k}" data-n="${n}">📷 ${NOMS_CB[k]}<small>À biper</small></button>`).join('')}</div>` : '') +
+      ((x.colle || []).some((k) => r.ok.includes(k)) ? '<div class="mut">Étiquette EJEM collée par le dépôt : elle compte autant que celle du fournisseur.</div>' : '') +
+      (r.att.length && !r.palette ? '<div class="mut">Pas de palette complète : un seul code à biper.</div>' : '') +
+      (r.manque.length ? `<div class="alert warn"><b>Pas encore de code ${r.manque.join(' ni ')} dans Odoo.</b> C’est signalé au bureau. Tu ne perds aucun point.</div>` : '');
+  }
+  function bilanCodes() {
+    const l = numsProduits().map(codesProduit).filter(Boolean), att = l.reduce((s, r) => s + r.att.length, 0), ok = l.reduce((s, r) => s + r.ok.length, 0);
+    if (!att) return '';
+    return `<div class="alert ${ok === att ? 'ok' : 'info'}"><b>Codes-barres prouvés : ${ok} sur ${att}</b><br>${ok === att ? 'Bravo, la qualité de cette réception est à 100 %.' : 'Encore ' + (att - ok) + ' à biper. Chaque code prouvé fait monter le score Réception.'}</div>`;
+  }
+  /** Redessine seulement les blocs « Codes-barres » (la quantité en cours de frappe n'est pas touchée). */
+  function montrerCodes() {
+    A.querySelectorAll('[data-cb]').forEach((z) => { z.innerHTML = codesHtml(Number(z.dataset.cb)); });
+    const b = document.getElementById('bilanCb'); if (b) b.innerHTML = bilanCodes();
+    A.querySelectorAll('[data-bip]').forEach((x) => x.onclick = () => ecranBip(Number(x.dataset.n), x.dataset.bip));
+    A.querySelectorAll('[data-recode]').forEach((x) => x.onclick = () => { recRef.codesErr = false; montrerCodes(); chargerCodes(); });
+  }
+  async function chargerCodes() {
+    recRef.codes = recRef.codes || {};
+    const pids = [...new Set(Object.keys(R.produits).map((k) => (R.produits[k] || {}).pid).filter((p) => p && !recRef.codes[p]))];
+    if (!pids.length || recRef.codesErr || recRef.codesLit) return;
+    recRef.codesLit = true;
+    try { const r = await api('rec_codes', { pids }); pids.forEach((p) => { recRef.codes[p] = r.codes[p] || { carton: [], palette: [] }; }); }
+    catch (e) { recRef.codesErr = true; }
+    recRef.codesLit = false;
+    if (R && document.querySelector('[data-cb]')) { montrerCodes(); chargerCodes(); }   // un article a pu être ajouté pendant la lecture
+  }
+  /** Biper le code d'un carton ou d'une palette : le bon code revient tout seul à la fiche. */
+  function ecranBip(n, k) {
+    const x = R.produits[n], codes = recRef.codes[x.pid], autre = k === 'carton' ? 'palette' : 'carton', y0 = scrollY; let colle = false, dernier = '', quand = 0;
+    A.innerHTML = entete('Code-barres ' + k, x.ref, '<button id="ret">Retour</button>') +
+      `<div class="scr"><div class="consigne"><span>${esc(x.nom || x.ref)}</span>${k === 'carton' ? 'Bipe le code-barres d’un carton de ce produit.' : 'Bipe l’étiquette de la palette de ce produit.'}</div>
+      <div class="cam"><video id="video" playsinline muted></video><div class="viseur"></div><button id="torche" class="torche" hidden>🔦</button></div>
+      <div id="msg"></div><button class="btn sec grand" id="pasCode">Pas de code-barres</button>
+      <div class="c"><label class="mut" for="cv">Code illisible ? Tape-le :</label><div class="g2"><input class="in" id="cv" autocomplete="off" placeholder="Code-barres"><button class="btn" id="go">Vérifier</button></div></div></div>`;
+    scrollTo(0, 0);
+    const msg = (t, h) => { const z = document.getElementById('msg'); if (z) z.innerHTML = `<div class="alert ${t}">${h}</div>`; };
+    const retour = () => { arreterCamera(); recProduits(); scrollTo(0, y0); };
+    const lu = (code, tape) => {
+      const t = Date.now(); if (!tape && code === dernier && t - quand < 3000) return;
+      dernier = code; quand = t; activite();
+      const est = (l) => l.some((c) => L.norm(c) === L.norm(code));
+      if (est(codes[k])) {
+        x.codes = { ...(x.codes || {}), [k]: String(code).trim() }; x.colle = (x.colle || []).filter((c) => c !== k).concat(colle ? [k] : []);
+        garderRec(); bipOk(); return retour();
+      }
+      bipAlerte();
+      msg('bad', est(codes[autre]) ? `<b>C’est le code ${autre === 'carton' ? 'du carton' : 'de la palette'}.</b><br>${k === 'carton' ? 'Bipe un carton.' : 'Bipe l’étiquette de la palette.'}`
+        : '<b>Ce n’est pas le code de cet article.</b><br>Vérifie ' + (k === 'carton' ? 'le carton' : 'la palette') + ', puis bipe à nouveau. Si l’étiquette est fausse, colle l’étiquette EJEM.');
+    };
+    document.getElementById('ret').onclick = retour;
+    document.getElementById('pasCode').onclick = (e) => { colle = true; e.target.remove(); msg('warn', '<b>Colle l’étiquette EJEM, puis bipe-la.</b><br>Le point est gagné quand le code est lu.'); };
+    const go = () => { const v = document.getElementById('cv').value.trim(); if (v) lu(v, true); };
+    document.getElementById('go').onclick = go; document.getElementById('cv').onkeydown = (e) => { if (e.key === 'Enter') go(); };
+    demarrerCamera(document.getElementById('video'), (code) => lu(code));
   }
   function colisHtml(c) {
     if (!c) return '';
@@ -1435,7 +1515,7 @@
             <button class="btn sec" id="lib">Introuvable dans Odoo : garder le code « ${esc(brut)} »</button>`);
       la.querySelectorAll('[data-a]').forEach((b) => b.onclick = () => choisir(recRef.prods[fid].concat(catalogue).find((a) => String(a.id) === b.dataset.a)));
       const lib = la.querySelector('#lib');
-      if (lib) lib.onclick = () => { R.produits[n] = { ...(R.produits[n] || {}), pid: '', ref: '', nom: '', pcb: 0, upp: 0, alim: false, att: '', libre: brut.slice(0, 60) }; garderRec(); f.remove(); recProduits(); };
+      if (lib) lib.onclick = () => { R.produits[n] = { ...(R.produits[n] || {}), codes: undefined, colle: undefined, pid: '', ref: '', nom: '', pcb: 0, upp: 0, alim: false, att: '', libre: brut.slice(0, 60) }; garderRec(); f.remove(); recProduits(); };
     };
     qa.oninput = () => { clearTimeout(minuteur); if (qa.value.trim() !== cherche) { catalogue = []; cherche = ''; } montrer(); minuteur = setTimeout(chercher, 450); };
     f.querySelector('#ann').onclick = () => f.remove();
@@ -1470,7 +1550,7 @@
       <div class="c"><div class="row"><h3>Documents (${docs.length})</h3><button class="lien" id="docs">Ajouter</button></div><div class="phs">${docs.map((p) => vig(p, `data-id="${p.id}"`)).join('')}</div></div>
       ${nums.map((n) => { const x = R.produits[n] || {}, c = colisageProduit(n); return `<div class="c"><h3>Produit ${n} : ${esc(x.pid ? x.ref : x.libre || '?')}</h3>
         <div class="mut">${esc(x.nom || '')}${x.qte ? ' · ' + esc(x.qte) + ' unités' : ''}</div><div class="colis">${colisHtml(c)}</div><div class="phs">${R.photos.filter((p) => p.produit === n && p.type !== 'doc').map((p) => vig(p, `data-id="${p.id}"`)).join('')}</div></div>`; }).join('')}
-      <button class="lien" id="prods">Ajouter ou compléter un produit</button>
+      ${bilanCodes()}<button class="lien" id="prods">Ajouter ou compléter un produit</button>
       ${etape(6, 'Si un problème n\'est pas dans la fiche (odeur, nuisibles, produit inconnu…), coche la case et écris-le. Puis valide.')}
       <div class="c"><label class="motif"><input type="checkbox" id="sig" ${R.aSignaler ? 'checked' : ''}> À signaler à l'achat</label>
         <textarea class="in" id="rem" rows="3" placeholder="${R.aSignaler ? 'Écris ce qu\'il faut signaler (obligatoire)' : 'Remarque (facultatif)'}">${esc(R.remarque || '')}</textarea></div>
@@ -1495,7 +1575,7 @@
   async function recEnvoyer() {
     let r;
     try {
-      const produits = {}; numsProduits().forEach((n) => { const x = R.produits[n] || {}; produits[n] = { pid: x.pid || '', libre: x.libre || '', qte: x.qte }; });
+      const produits = {}; numsProduits().forEach((n) => { const x = R.produits[n] || {}; produits[n] = { pid: x.pid || '', libre: x.libre || '', qte: x.qte, codes: x.codes || {}, colle: x.colle || [] }; });
       r = await attendre('Création de la fiche et envoi du mail…', () => api('rec_terminer', { rec_id: R.id, debut: R.debut, fournisseur: R.fournisseur, reponses: R.reponses,
         produits, picking_id: R.picking ? R.picking.id : '', aSignaler: !!R.aSignaler, remarque: R.remarque, photos: R.photos.map(({ id, type, produit }) => ({ id, type, produit })) }));
     } catch (e) { bipAlerte(); alert('Envoi impossible : ' + e.message + '. Rien n\'est perdu, réessaie.'); return recRevue(); }

@@ -104,7 +104,8 @@ function conseilsHaccp_(h) {
   var b = h.blocs, l = [];
   if (b.photosValidees < b.pointsIso) l.push('Prenez les ' + (b.pointsIso - b.photosValidees) + ' photo(s) qui manquent avant le ' + HACCP_LIMITE + '.');
   if (b.retards) l.push('Corrigez les anomalies dans les 7 jours : ' + b.retards + ' en retard ce mois-ci.');
-  l.push('Relevez et corrigez des anomalies avant la venue de Fares, signalez les économies : chacune fait monter le score.');
+  l.push(regle2027_(h.mois) ? 'Corrigez chaque anomalie en 7 jours ou moins, aussi celles que Fares déclare, et signalez les économies : +' + nb_(b.pts.anoE) + ' à chaque fois.'
+    : 'Relevez et corrigez des anomalies avant la venue de Fares, signalez les économies : chacune fait monter le score.');
   return l;
 }
 
@@ -140,7 +141,7 @@ function equipeAccueil_() {
   try { Object.keys(HACCP_PRESTA).forEach(function (t) { var e = etatPassages_(t); presta[t] = { jours: e.jours, retard: !!e.retard, echeance: e.echeance }; }); } catch (e) { presta = {}; }
   var campagne = null;
   try { var c = campagne_(moisCourant_()); campagne = { faites: c.faites, total: c.total, ideal: c.ideal, limite: c.limite }; } catch (e) { campagne = null; }
-  return { presta: presta, campagne: campagne, scores: sc ? sc.metiers.map(function (m) { return { k: m.k, nom: m.nom, score: m.score, conseils: m.conseils, criteres: m.criteres, res: m.res, lignes: m.lignes }; }) : null, kpi: sc && sc.kpi ? sc.kpi.map(function (k) { return { nom: k.nom, aide: k.aide, v: k.v }; }) : null,
+  return { presta: presta, campagne: campagne, scores: sc ? sc.metiers.map(function (m) { return { k: m.k, nom: m.nom, score: m.score, conseils: m.conseils, criteres: m.criteres, res: m.res, lignes: m.lignes, compteurs: m.compteurs }; }) : null, kpi: sc && sc.kpi ? sc.kpi.map(function (k) { return { nom: k.nom, aide: k.aide, v: k.v }; }) : null,
     todo: todo, ouvertes: todo.filter(function (x) { return x.type === 'anomalie'; }).length };
 }
 
@@ -247,6 +248,6 @@ function adminPoids(cle, x) {
     if (!Object.keys(r).reduce(function (s, k) { return s + r[k]; }, 0)) throw new Error('La somme des poids ne peut pas être 0'); return r; };
   if (x.score) setReglage_('poids_scores', JSON.stringify(verif(x.score, POIDS_SCORE_DEFAUT)));
   if (x.prime) setReglage_('prime_stock_poids', JSON.stringify(verif(x.prime, PRIME_STOCK_DEFAUT)));
-  if (x.bareme) setReglage_('bareme_scores', JSON.stringify(verif(x.bareme, BAREME_DEFAUT)));
+  if (x.bareme) setReglage_('bareme_scores', JSON.stringify(verif(Object.assign(bareme_(), x.bareme), BAREME_DEFAUT)));
   return adminEquipe(cle, x.mois);
 }

@@ -157,8 +157,8 @@ function receptionsMensuel_(mois, rec) {
   fiches.forEach(function (f) { if (f.reception_id) parRec[f.reception_id] = (parRec[f.reception_id] || 0) + 1; });
   // La règle « avec ou sans fiche » est celle du score (sansFiche_, Scores.gs) : le mail et le score donnent la même liste.
   var x = sansFiche_({ rec: rec.map(function (p) { return { id: p.id, n: p.name, f: Array.isArray(p.partner_id) ? String(p.partner_id[1]) : '', fid: m2o_(p.partner_id), d: isoOdoo_(p.date_done) }; }) });
-  r.sans = x.manque.concat(x.afaire).sort(function (a, b) { return a.d < b.d ? -1 : 1; }).map(function (p) { return { nom: p.n, fournisseur: p.f, date: p.d, tard: !!parRec[p.id] }; });
-  r.total = rec.length; r.avec = rec.length - r.sans.length; r.taux = taux_(r.avec, r.total);
+  r.sans = x.manque.concat(x.afaire).sort(function (a, b) { return a.d < b.d ? -1 : 1; }).map(function (p) { return { nom: p.ns.join(', '), fournisseur: p.f, date: p.d, tard: !!parRec[p.id] }; });
+  r.total = x.livraisons.length; r.avec = r.total - r.sans.length; r.taux = taux_(r.avec, r.total);
   r.doubles = rec.filter(function (p) { return parRec[p.id] > 1; }).map(function (p) { return { nom: p.name, n: parRec[p.id] }; });
   return r;
 }
