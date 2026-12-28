@@ -151,15 +151,22 @@ test('Mail du 27 : un écart dont la cause est choisie n’est plus à expliquer
   assert.doesNotMatch(ac, /Expliquer|Y101/); assert.ok([...g.anomaliesMensuel_(d)].some((a) => /SS1 : 1 écart/.test(a.titre)), 'il reste visible');
 });
 
-test('Mail du 27 : mêmes règles que les scores (BL du jour, retour tardif, fiche à 2 jours près)', () => {
+test('Mail du 27 : mêmes règles que les scores (BL du jour, retour tardif, fiche du lendemain)', () => {
   const g = pret(), p = g.odoo.pickings, ajout = (o) => p.push({ state: 'done', return_id: false, ...o });
   ajout({ id: 31, name: 'SH-JOUR', partner_id: [1, 'CLIENT X'], date_done: '2027-01-27 09:00:00', picking_type_id: 2 });
   ajout({ id: 32, name: 'SH-RENDU-TARD', partner_id: [1, 'CLIENT X'], date_done: '2027-01-12 09:00:00', picking_type_id: 2 });
   ajout({ id: 33, name: 'RCP-RETOUR', partner_id: [1, 'CLIENT X'], date_done: '2027-01-20 09:00:00', picking_type_id: 1, return_id: [32, 'SH-RENDU-TARD'] });
-  g.ajouter_('Receptions', { id: 'F9', fournisseur_id: 41, fournisseur: 'X', mode: 'reel', debut: '2027-01-13T09:00:00Z', fin: '2027-01-13T09:00:00Z', reception_id: '', score: 90 });
+  g.ajouter_('Receptions', { id: 'F9', fournisseur_id: 41, fournisseur: 'X', mode: 'reel', debut: '2027-01-12T09:00:00Z', fin: '2027-01-12T09:00:00Z', reception_id: '', score: 90 });
   const d = chiffres(g);
   assert.equal(d.bl.valides, 6); assert.deepEqual([...d.bl.clients], ['SH2701-02', 'SH-RENDU-TARD']);
   assert.deepEqual([...d.receptions.sans.map((x) => x.nom)], ['RCP2701-02']);
+});
+
+test('Mail du 27 : réceptions sans fiche, même liste que le score', () => {
+  const g = pret(); g.ajouter_('Receptions', { id: 'F8', fournisseur_id: 41, fournisseur: 'X', mode: 'reel', debut: '2027-01-15T09:00:00Z', fin: '2027-01-15T09:00:00Z', reception_id: 25, score: 90 });   // rattachée, mais 4 jours après
+  const d = chiffres(g), x = g.sansFiche_(g.odooScores_('2027-01'));
+  assert.deepEqual([...d.receptions.sans.map((r) => r.nom)].sort(), [...x.manque, ...x.afaire].map((r) => r.n).sort());
+  assert.deepEqual([...d.receptions.sans.map((r) => r.nom)], ['RCP2701-05', 'RCP2701-02'], 'fiche trop tardive : comme pour le score');
 });
 
 test('Mail du 27 : ni prime ni score d’équipe, noms protégés, PDF au format qualité', () => {

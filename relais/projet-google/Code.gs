@@ -7175,7 +7175,7 @@ function blMensuel_(mois, now, ctl, bl, rec) {
   return r;
 }
 
-/** Réceptions fournisseurs du mois (hors retours) depuis la première fiche. Une fiche pas rattachée est rapprochée par fournisseur, à 2 jours près (comme le score). */
+/** Réceptions fournisseurs du mois (hors retours) depuis la première fiche. */
 function receptionsMensuel_(mois, rec) {
   var fiches = lire_('Receptions').filter(function (f) { return f.fin; }), debut = fiches.map(function (f) { return f.fin; }).sort()[0];
   debut = debut ? jourBilan_(debut) : '';
@@ -7184,18 +7184,11 @@ function receptionsMensuel_(mois, rec) {
     score: notes.length ? Math.round(notes.reduce(function (a, b) { return a + b; }, 0) / notes.length * 10) / 10 : null };
   if (!rec) return r;
   rec = rec.filter(function (p) { return !m2o_(p.return_id) && debut && jourBilan_(isoOdoo_(p.date_done)) >= debut && !/^retour/i.test(String(p.origin || '')) && !blInterne_(Array.isArray(p.partner_id) ? p.partner_id[1] : ''); });
-  var parRec = {}, connus = {}; rec.forEach(function (p) { connus[p.id] = true; });
+  var parRec = {};
   fiches.forEach(function (f) { if (f.reception_id) parRec[f.reception_id] = (parRec[f.reception_id] || 0) + 1; });
-  var libres = fiches.filter(function (f) { return !f.reception_id || !connus[f.reception_id]; });
-  r.sans = rec.filter(function (p) {
-    if (parRec[p.id]) return false;
-    var nom = Array.isArray(p.partner_id) ? p.partner_id[1] : '';
-    for (var i = 0; i < libres.length; i++) {
-      var f = libres[i];
-      if (Math.abs(joursCal_(f.fin, isoOdoo_(p.date_done))) <= 2 && (Number(f.fournisseur_id) === m2o_(p.partner_id) || (f.fournisseur && norm_(nom).indexOf(norm_(f.fournisseur)) === 0))) { libres.splice(i, 1); return false; }
-    }
-    return true;
-  }).map(function (p) { return { nom: p.name, fournisseur: Array.isArray(p.partner_id) ? p.partner_id[1] : '', date: isoOdoo_(p.date_done) }; });
+  // La règle « avec ou sans fiche » est celle du score (sansFiche_, Scores.gs) : le mail et le score donnent la même liste.
+  var x = sansFiche_({ rec: rec.map(function (p) { return { id: p.id, n: p.name, f: Array.isArray(p.partner_id) ? String(p.partner_id[1]) : '', fid: m2o_(p.partner_id), d: isoOdoo_(p.date_done) }; }) });
+  r.sans = x.manque.concat(x.afaire).sort(function (a, b) { return a.d < b.d ? -1 : 1; }).map(function (p) { return { nom: p.n, fournisseur: p.f, date: p.d, tard: !!parRec[p.id] }; });
   r.total = rec.length; r.avec = rec.length - r.sans.length; r.taux = taux_(r.avec, r.total);
   r.doubles = rec.filter(function (p) { return parRec[p.id] > 1; }).map(function (p) { return { nom: p.name, n: parRec[p.id] }; });
   return r;
@@ -7236,7 +7229,7 @@ function anomaliesMensuel_(d) {
   if (b.bloques.length) a('BL', false, plur_(b.bloques.length, 'chargement* bloqué*') + ' pour manque', liste_(b.bloques, 12) + '.');
   if (b.scan !== null && b.cibleScan !== null && b.scan < b.cibleScan) a('BL', false, 'Cartons peu scannés', nb_(b.scan) + ' % des unités scannées, le reste tapé à la main. Cible : ' + nb_(b.cibleScan) + ' %.');
   var r = d.receptions;
-  if (r.sans && r.sans.length) a('Réception', false, plur_(r.sans.length, 'réception*') + ' fournisseurs sans fiche', liste_(r.sans.map(function (x) { return x.fournisseur + ' (' + x.nom + ')'; }), 10) + '.');
+  if (r.sans && r.sans.length) a('Réception', false, plur_(r.sans.length, 'réception*') + ' fournisseurs sans fiche à temps', liste_(r.sans.map(function (x) { return x.fournisseur + ' (' + x.nom + ')'; }), 10) + '.');
   if (r.doubles && r.doubles.length) a('Réception', false, 'Plusieurs fiches sur la même réception', liste_(r.doubles.map(function (x) { return x.nom + ' (' + x.n + ' fiches)'; }), 8) + '. Rattachement à vérifier.');
   var h = d.haccp;
   if (h.manque.length) a('HACCP', true, plur_(h.manque.length, 'photo* de propreté manquante*'), liste_(h.manque, 8) + '.');
@@ -7264,7 +7257,7 @@ function actionsMensuel_(d) {
   d.cibles.ecarts.filter(function (x) { return !x.explique; }).forEach(function (x) { a(dans(2), CHEF_DE_SITE, 'Chercher la cause de l’écart sur ' + x.ref + ' (compté ' + nbM_(x.q) + ', Odoo ' + nbM_(x.odoo_q) + ')'); });
   if (d.cibles.attente.length) a(dans(2), CHEF_DE_SITE, 'Faire le 2e comptage de ' + liste_(d.cibles.attente.map(function (x) { return x.ref; }), 6));
   // Au-delà de 3 jours, la marchandise est rangée : une fiche remplie après coup ne prouve plus rien.
-  var recentes = (r.sans || []).filter(function (x) { return joursCal_(x.date, now) <= 3; });
+  var recentes = (r.sans || []).filter(function (x) { return !x.tard && joursCal_(x.date, now) <= 3; });
   if (recentes.length) a(dans(2), MENSUEL_EQUIPE, 'Remplir la fiche de réception de ' + liste_(recentes.map(function (x) { return x.fournisseur + ' (' + x.nom + ')'; }), 5));
   if (b.bloques.length) a(dans(2), MENSUEL_EQUIPE, 'Terminer les chargements bloqués : ' + liste_(b.bloques, 6));
   d.inventaire.forEach(function (e) {
@@ -7291,7 +7284,7 @@ function tuilesMensuel_(d) {
   return [
     [z.faites + ' / ' + z.total, 'zones comptées', manque.length ? 'manque : ' + manque.join(', ') : 'tout est compté', z.faites === z.total ? MENSUEL_VERT : MENSUEL_ROUGE],
     [b.taux === null || b.taux === undefined ? '–' : nb_(b.taux) + ' %', 'BL pointés', b.valides === undefined ? 'Odoo n’a pas répondu' : b.pointes + ' sur ' + b.valides + (b.cible === null ? '' : ', cible ' + nb_(b.cible) + ' %'), couleurTaux_(b.taux, b.cible)],
-    [r.taux === null || r.taux === undefined ? '–' : nb_(r.taux) + ' %', 'réceptions avec fiche', r.total === undefined ? 'Odoo n’a pas répondu' : r.avec + ' sur ' + r.total, couleurTaux_(r.taux, null)],
+    [r.taux === null || r.taux === undefined ? '–' : nb_(r.taux) + ' %', 'réceptions avec fiche à temps', r.total === undefined ? 'Odoo n’a pas répondu' : r.avec + ' sur ' + r.total, couleurTaux_(r.taux, null)],
     [h.photos + ' / ' + h.total, 'photos de propreté', 'limite le ' + HACCP_LIMITE, h.photos === h.total ? MENSUEL_VERT : MENSUEL_ROUGE],
     [String(h.ouvertes.length), 'anomalies HACCP ouvertes', h.retard ? h.retard + ' en retard' : 'sur ' + h.signalees + ' ce mois', h.retard ? MENSUEL_ROUGE : h.ouvertes.length ? MENSUEL_ORANGE : MENSUEL_VERT]
   ];
@@ -7316,7 +7309,7 @@ function pdfMensuel_(d) {
     ['<b>Pointage des BL</b><br>depuis le ' + dateIso_(b.depuis).slice(0, 5), (b.valides === undefined ? 'BL validés : Odoo n’a pas répondu.' :
       plur_(b.pointes, 'BL pointé*') + ' sur ' + plur_(b.valides, 'validé*') + (b.valides - b.pointes ? '. Sans pointage : ' + plur_(b.clients.length, 'BL client*') + ', ' + plur_(b.internes.length, 'BL interne*') + ' et ' + plur_(b.retours.length, 'BL annulé*') + ' par un retour' : '') + '.') +
       '<br>' + plur_(b.controles - b.nonConformes.length, 'BL conforme*') + ' sur ' + plur_(b.controles, 'contrôlé*') + '. ' + (b.bloques.length ? plur_(b.bloques.length, 'chargement* bloqué*') + ' pour manque.' : 'Aucun chargement bloqué en ce moment.')],
-    ['<b>Réceptions</b><br>depuis le ' + dateIso_(r.depuis).slice(0, 5), (r.total === undefined ? 'Réceptions validées : Odoo n’a pas répondu.' : plur_(r.total, 'réception*') + ' fournisseurs, ' + r.avec + ' avec fiche.') +
+    ['<b>Réceptions</b><br>depuis le ' + dateIso_(r.depuis).slice(0, 5), (r.total === undefined ? 'Réceptions validées : Odoo n’a pas répondu.' : plur_(r.total, 'réception*') + ' fournisseurs, ' + r.avec + ' avec fiche à temps.') +
       (r.fiches ? ' Note moyenne des fiches (' + r.fiches + ') : ' + nb_(r.score) + ' %, dont ' + r.ok70 + ' à ' + SEUIL_RECEPTION_CONFORME + ' % ou plus.' : ' Aucune fiche notée ce mois.')],
     ['<b>HACCP</b>', plur_(h.photos, 'photo*') + ' sur ' + h.total + ' (limite le ' + HACCP_LIMITE + '). ' + plur_(h.signalees, 'anomalie* signalée*') + ' ce mois, ' + plur_(h.corrigees, 'corrigée*') + '. Encore ouvertes : ' + h.ouvertes.length + (h.retard ? ', dont ' + h.retard + ' en retard' : '') + '.'],
     ['<b>Prestataires</b>', d.prestataires.map(function (p) { return esc_(p.court) + ' : ' + (p.dernier ? 'dernier passage le ' + dateIso_(p.dernier) + ', prochain le ' + dateIso_(p.echeance) + '.' : 'aucun passage enregistré.'); }).join('<br>')]];
@@ -7346,7 +7339,7 @@ function corpsMensuel_(d) {
   var lignes = ['Inventaire', 'BL pointés', 'Réceptions', 'Photos HACCP', 'Anomalies HACCP'];
   return '<img src="' + LOGO_URL + '" alt="EJEM" style="height:62px"><p>Bonjour,<br>voici la situation du dépôt pour <b>' + esc_(d.libelle) + '</b>. Le détail est dans le PDF joint.</p>' +
     (d.panne ? '<p>' + gras_(MENSUEL_PANNE, MENSUEL_ROUGE) + '</p>' : '') + h3('Situation') + '<table style="border-collapse:collapse;width:100%">' +
-    t.map(function (x, i) { return '<tr><td style="width:150px;padding:7px 0;border-bottom:1px solid #eee"><b>' + lignes[i] + '</b></td><td style="padding:7px 0;border-bottom:1px solid #eee">' + gras_(x[0], x[3]) + ' ' + esc_([x[1], '', 'avec une fiche', 'photos', 'ouvertes'][i]) + ' (' + esc_(x[2]) + ')</td></tr>'; }).join('') + '</table>' +
+    t.map(function (x, i) { return '<tr><td style="width:150px;padding:7px 0;border-bottom:1px solid #eee"><b>' + lignes[i] + '</b></td><td style="padding:7px 0;border-bottom:1px solid #eee">' + gras_(x[0], x[3]) + ' ' + esc_([x[1], '', 'avec une fiche à temps', 'photos', 'ouvertes'][i]) + ' (' + esc_(x[2]) + ')</td></tr>'; }).join('') + '</table>' +
     h3('Anomalies principales') + (graves.length ? '<ul style="margin:0;padding-left:22px">' + graves.slice(0, 5).map(function (x) { return li(esc_(x.titre)); }).join('') + '</ul>' + plus(graves.length, 5) : '<p>Aucune anomalie.</p>') +
     h3('À faire en premier') + (acts.length ? '<ol style="margin:0;padding-left:22px">' + acts.slice(0, 5).map(function (x) { return li(esc_(x.action) + '. <b>' + esc_(x.qui) + ', ' + esc_(x.pour) + '</b>'); }).join('') + '</ol>' + plus(acts.length, 5) : '<p>Rien à faire.</p>');
 }
