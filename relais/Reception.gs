@@ -333,7 +333,7 @@ function sujetReception_(r) {
 /** Codes-barres d'un produit dans le PDF et le mail : bipé, pas bipé, ou pas encore créé dans Odoo. */
 function codesTexte_(cb) {
   if (!cb) return '–';
-  return cb.att.map(function (k) { return cb.ok.indexOf(k) >= 0 ? '<span style="color:#1e8449">' + k + ' : bipé' + (cb.colle.indexOf(k) >= 0 ? ' (étiquette EJEM collée)' : '') + '</span>' : '<span style="color:#c0392b">' + k + ' : pas bipé</span>'; })
+  return cb.att.map(function (k) { return cb.ok.indexOf(k) >= 0 ? '<span style="color:#1e8449">' + k + ' : bipé' + (cb.colle.indexOf(k) >= 0 ? ' (étiquette EJEM collée)' : '') + '</span>' : '<span style="color:#c0392b">' + k + ' : pas bipé' + ((cb.sans || {})[k] ? ' (' + esc_(SANS_BIP[cb.sans[k]] || '') + ')' : '') + '</span>'; })
     .concat(cb.manque.map(function (k) { return k + ' : pas de code dans Odoo'; })).join('<br>') || '–';
 }
 

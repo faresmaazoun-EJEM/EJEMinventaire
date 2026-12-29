@@ -10,8 +10,8 @@
  *    à tous les magasiniers (date limite le 27). Les e-mails au bureau continuent.
  */
 
-var VERSION_APPLI = '7.0';
-var VERSION_NOTES = 'Appli plus rapide : l\'accueil s\'affiche tout de suite, puis se met à jour (« Mise à jour… » en haut). Les nouvelles versions s\'installent seules, jamais pendant un comptage.';
+var VERSION_APPLI = '7.1';
+var VERSION_NOTES = 'Réception, étape 2 : bipe un carton de chaque produit (et la palette s\'il y en a une) pour pouvoir continuer. Impossible de biper ? Choisis un motif dans la liste. Tu ne vois pas le bouton « Carton, à biper » ? Ferme l\'appli et rouvre-la.';
 var PUSH_MAX = 200, VERSION_MAX = 300, NOTIFS_JOURS = 90;
 var PUSH_API = 'https://api.onesignal.com/notifications';
 var PUSH_APPLI = 'https://faresmaazoun-ejem.github.io/EJEMinventaire/';

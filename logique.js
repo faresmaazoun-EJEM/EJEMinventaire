@@ -72,6 +72,8 @@
     } else r.alertes.push('Unités par palette manquant dans Odoo');
     return r;
   }
+  /** Pourquoi un carton ou une palette n'a pas été bipé : mêmes clés que SANS_BIP du relais. */
+  const SANS_BIP = { illisible: 'Étiquette illisible ou abîmée', etiquette: 'Pas d’étiquette EJEM à coller', faux: 'Code différent dans Odoo', camera: 'La caméra ne lit pas' };
   /** Codes-barres à biper pour un produit reçu : même règle que codesAttendus_ du relais. */
   function codesAttendus(c, codes) {
     const r = { att: [], manque: [] };
@@ -146,7 +148,7 @@
     return { c: reste <= 2 ? 'bad' : reste <= 14 ? 'warn' : 'ok', t: reste ? 'J-' + reste : 'Dernier jour', s: 'Limite le ' + nom };
   }
 
-  const api = { compteurMois, compteurJours, norm, indexCodes, filtreLecture, bouger, totalPalettes, cadence, colisage, codesAttendus, texteColisage,
+  const api = { compteurMois, compteurJours, norm, indexCodes, filtreLecture, bouger, totalPalettes, cadence, colisage, codesAttendus, SANS_BIP, texteColisage,
     reponseLigne: reponseLigne_, actionsNC: actionsNC_, corrigeSurPlace: corrigeSurPlace_, perteLigne: perteLigne_, scoreFiche: scoreFicheV8_ };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else racine.Logique = api;
 })(this);

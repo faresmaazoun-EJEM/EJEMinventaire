@@ -237,6 +237,8 @@ function colisage_(qte, pcb, upp) {
   return r;
 }
 function normCode_(s) { return String(s || '').trim().replace(/\s+/g, ' ').toUpperCase(); }
+/** Pourquoi un carton ou une palette n'a pas été bipé (choisi sur le téléphone) : mêmes clés que SANS_BIP de logique.js. */
+var SANS_BIP = { illisible: 'Étiquette illisible ou abîmée', etiquette: 'Pas d’étiquette EJEM à coller', faux: 'Code différent dans Odoo', camera: 'La caméra ne lit pas' };
 /** Codes-barres à biper pour un produit reçu : un carton, et une palette s'il y en a une complète. Sans code dans Odoo : rien à biper, article à compléter. */
 function codesAttendus_(c, codes) {
   var r = { att: [], manque: [] };
@@ -280,6 +282,13 @@ function verifierFiche_(F, q, infos) {
       var att = codesAttendus_(c, info.codes), lus = x.codes || {};
       att.ok = att.att.filter(function (k) { var lu = normCode_(lus[k]); return !!lu && info.codes[k].some(function (y) { return normCode_(y) === lu; }); });
       att.colle = att.ok.filter(function (k) { return (x.colle || []).indexOf(k) >= 0; });
+      att.sans = {};
+      att.att.forEach(function (k) {
+        if (att.ok.indexOf(k) >= 0) return;
+        var pq = String((x.sans || {})[k] || '');
+        if (!Object.prototype.hasOwnProperty.call(SANS_BIP, pq)) throw new Error('Produit ' + n + ' : bipe le code-barres ' + (k === 'carton' ? 'du carton' : 'de la palette') + ' (étape 2, sous les photos). Si tu ne vois pas le bouton, ferme l\'appli et rouvre-la');
+        att.sans[k] = pq;
+      });
       c.cb = att;
     }
     c.alim = info ? !!info.alim : null; c.att = info ? info.att || '' : '';

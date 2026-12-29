@@ -16,7 +16,7 @@ const google = require('./google-simule');
   const rep = {}; g.FICHE_RECEPTION.blocs.forEach((bb) => bb.lignes.forEach((l) => { rep[l[0]] = { v: 'C' }; }));
   rep.b1_code = { v: 'NC', action: 'etiquette' };
   const r1 = g.appel({ action: 'rec_terminer', jeton: j, rec_id: rid, fournisseur: { id: 40, nom: 'LARPLAST' }, reponses: rep, aSignaler: true, remarque: 'cartons humides',
-    produits: { 1: { pid: 105, qte: 1000 } }, photos: [ph('doc'), ph('etiquette', 1), ph('produit', 1)] });
+    produits: { 1: { pid: 105, qte: 1000, codes: { carton: 'Carton de 200 F' } } }, photos: [ph('doc'), ph('etiquette', 1), ph('produit', 1)] });
   if (!r1.ok) throw new Error(r1.erreur);
   g.odoo.fournisseurs[0].on_time_rate = 72; g.odoo.fournisseurs[1].on_time_rate = 95;
   g.odoo.moves[3].purchase_line_id = [70, 'L']; g.odoo.moves[3].date = now;

@@ -1005,6 +1005,8 @@ function colisage_(qte, pcb, upp) {
   return r;
 }
 function normCode_(s) { return String(s || '').trim().replace(/\s+/g, ' ').toUpperCase(); }
+/** Pourquoi un carton ou une palette n'a pas été bipé (choisi sur le téléphone) : mêmes clés que SANS_BIP de logique.js. */
+var SANS_BIP = { illisible: 'Étiquette illisible ou abîmée', etiquette: 'Pas d’étiquette EJEM à coller', faux: 'Code différent dans Odoo', camera: 'La caméra ne lit pas' };
 /** Codes-barres à biper pour un produit reçu : un carton, et une palette s'il y en a une complète. Sans code dans Odoo : rien à biper, article à compléter. */
 function codesAttendus_(c, codes) {
   var r = { att: [], manque: [] };
@@ -1048,6 +1050,13 @@ function verifierFiche_(F, q, infos) {
       var att = codesAttendus_(c, info.codes), lus = x.codes || {};
       att.ok = att.att.filter(function (k) { var lu = normCode_(lus[k]); return !!lu && info.codes[k].some(function (y) { return normCode_(y) === lu; }); });
       att.colle = att.ok.filter(function (k) { return (x.colle || []).indexOf(k) >= 0; });
+      att.sans = {};
+      att.att.forEach(function (k) {
+        if (att.ok.indexOf(k) >= 0) return;
+        var pq = String((x.sans || {})[k] || '');
+        if (!Object.prototype.hasOwnProperty.call(SANS_BIP, pq)) throw new Error('Produit ' + n + ' : bipe le code-barres ' + (k === 'carton' ? 'du carton' : 'de la palette') + ' (étape 2, sous les photos). Si tu ne vois pas le bouton, ferme l\'appli et rouvre-la');
+        att.sans[k] = pq;
+      });
       c.cb = att;
     }
     c.alim = info ? !!info.alim : null; c.att = info ? info.att || '' : '';
@@ -2737,7 +2746,7 @@ function sujetReception_(r) {
 /** Codes-barres d'un produit dans le PDF et le mail : bipé, pas bipé, ou pas encore créé dans Odoo. */
 function codesTexte_(cb) {
   if (!cb) return '–';
-  return cb.att.map(function (k) { return cb.ok.indexOf(k) >= 0 ? '<span style="color:#1e8449">' + k + ' : bipé' + (cb.colle.indexOf(k) >= 0 ? ' (étiquette EJEM collée)' : '') + '</span>' : '<span style="color:#c0392b">' + k + ' : pas bipé</span>'; })
+  return cb.att.map(function (k) { return cb.ok.indexOf(k) >= 0 ? '<span style="color:#1e8449">' + k + ' : bipé' + (cb.colle.indexOf(k) >= 0 ? ' (étiquette EJEM collée)' : '') + '</span>' : '<span style="color:#c0392b">' + k + ' : pas bipé' + ((cb.sans || {})[k] ? ' (' + esc_(SANS_BIP[cb.sans[k]] || '') + ')' : '') + '</span>'; })
     .concat(cb.manque.map(function (k) { return k + ' : pas de code dans Odoo'; })).join('<br>') || '–';
 }
 
@@ -4721,8 +4730,8 @@ function journal2027_(tab, mois) {
  *    à tous les magasiniers (date limite le 27). Les e-mails au bureau continuent.
  */
 
-var VERSION_APPLI = '7.0';
-var VERSION_NOTES = 'Appli plus rapide : l\'accueil s\'affiche tout de suite, puis se met à jour (« Mise à jour… » en haut). Les nouvelles versions s\'installent seules, jamais pendant un comptage.';
+var VERSION_APPLI = '7.1';
+var VERSION_NOTES = 'Réception, étape 2 : bipe un carton de chaque produit (et la palette s\'il y en a une) pour pouvoir continuer. Impossible de biper ? Choisis un motif dans la liste. Tu ne vois pas le bouton « Carton, à biper » ? Ferme l\'appli et rouvre-la.';
 var PUSH_MAX = 200, VERSION_MAX = 300, NOTIFS_JOURS = 90;
 var PUSH_API = 'https://api.onesignal.com/notifications';
 var PUSH_APPLI = 'https://faresmaazoun-ejem.github.io/EJEMinventaire/';
