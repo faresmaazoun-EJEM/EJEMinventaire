@@ -221,9 +221,14 @@ test('codes-barres : attendus selon la quantité, contrôlés avec Odoo par le r
   const F = g.FICHE_RECEPTION, rep = {}; F.blocs.forEach((b) => b.lignes.forEach((l) => { rep[l[0]] = { v: 'C' }; }));
   const q = { fournisseur: { id: 40, nom: 'LARPLAST' }, reponses: rep, photos: [{ id: 'd', type: 'doc' }].concat(['etiquette', 'produit', 'palette'].map((t) => ({ id: t, type: t, produit: 1 }))),
     produits: { 1: { pid: 104, qte: 20000, codes: { carton: ' 6191111111111 ', palette: 'faux' }, colle: ['carton', 'palette'] } } };
+  const fiche = () => g.verifierFiche_(F, q, g.infosArticles_(q.produits));
+  assert.throws(fiche, /Produit 1 : bipe le code-barres de la palette .*rouvre-la/, 'sans bip ni motif : la fiche ne passe pas, même depuis une ancienne version');
+  q.produits[1].sans = { palette: 'toString' }; assert.throws(fiche, /bipe le code-barres/, 'motif inconnu');
+  q.produits[1].sans = { palette: 'illisible', carton: 'camera' };
   const d = g.verifierFiche_(F, q, g.infosArticles_(q.produits)).detail[0];
-  assert.deepEqual(J(d.cb), { att: ['carton', 'palette'], manque: [], ok: ['carton'], colle: ['carton'] });
-  assert.match(g.tableProduits_([d]), /carton : bipé \(étiquette EJEM collée\)/); assert.match(g.tableProduits_([d]), /palette : pas bipé/);
+  assert.deepEqual(J(d.cb), { att: ['carton', 'palette'], manque: [], ok: ['carton'], colle: ['carton'], sans: { palette: 'illisible' } }, 'un motif ne donne pas le point');
+  assert.deepEqual(J(g.SANS_BIP), require('../logique.js').SANS_BIP);
+  assert.match(g.tableProduits_([d]), /carton : bipé \(étiquette EJEM collée\)/); assert.match(g.tableProduits_([d]), /palette : pas bipé \(Étiquette illisible ou abîmée\)/);
 });
 
 test('HACCP : 3 points par photo, anomalie corrigée en 7 jours (celles de Fares aussi) et économie ; −5 en retard ; décembre inchangé', () => {

@@ -529,7 +529,7 @@ function ficheComplete(g, jeton, recId, extra = {}) {
   g.FICHE_RECEPTION.blocs.forEach((b) => b.lignes.forEach((l) => { reponses[l[0]] = { v: 'C' }; }));
   reponses.b2_cbsleeve = { v: 'NA' };
   return { action: 'rec_terminer', jeton, rec_id: recId, fournisseur: { id: 40, nom: 'LARPLAST' }, reponses, aSignaler: false, remarque: '',
-    produits: { 1: { pid: 104, qte: 45000 }, 2: { pid: 105, qte: 1000 } },
+    produits: { 1: { pid: 104, qte: 45000, codes: { carton: '6191111111111', palette: 'Palette de 20 cartons E' } }, 2: { pid: 105, qte: 1000, codes: { carton: 'Carton de 200 F' } } },
     photos: [ph('doc'), ph('doc'), ph('etiquette', 1), ph('produit', 1), ph('palette', 1), ph('etiquette', 2), ph('produit', 2)], ...extra };
 }
 
@@ -859,7 +859,7 @@ test('réception v08 : actions multiples, moitié si corrigé sur place, prorata
   assert.match(m.htmlBody, /La quantité reçue[^<]*: REF-E : 45 carton\(s\) reçu\(s\) \/ 46 sur le BL ; REF-F : 5 carton\(s\) reçu\(s\) \/ 5 sur le BL, Écart noté sur le BL fournisseur \+ Informer l’acheteur \(corrigé sur place\) \(−1,5 pt\)/);
   assert.match(m.htmlBody, /Code produit : Étiquette EJEM collée \+ Informer l’acheteur \(corrigé sur place\) \(−1,5 pt\)/);
   // pas d'article alimentaire : attestation N/A d'office, même si le magasinier a répondu
-  const q2 = ficheComplete(g, riadh, 'REC-20261220-101500-v8b', { produits: { 1: { pid: 105, qte: 45000 }, 2: { pid: 105, qte: 1000 } } });
+  const q2 = ficheComplete(g, riadh, 'REC-20261220-101500-v8b', { produits: { 1: { pid: 105, qte: 45000, codes: { carton: 'Carton de 200 F' } }, 2: { pid: 105, qte: 1000, codes: { carton: 'Carton de 200 F' } } } });
   const r2 = g.appel(q2);
   assert.ok(r2.ok, r2.erreur);
   assert.deepEqual(JSON.parse(g.lire_('Receptions')[1].reponses).b1_cert, { v: 'NA', auto: 'alim' });

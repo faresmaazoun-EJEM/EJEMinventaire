@@ -193,4 +193,4 @@ button.jauge{background:none;border:0;padding:4px;font:inherit;color:inherit}
 .ltot{display:grid;gap:8px;align-items:end}.ltot.deux{grid-template-columns:repeat(2,minmax(0,1fr))}.ltot.deux label{font-size:13.5px;letter-spacing:-.01em}.ltot.deux .lqte{font-size:27px;padding:0 4px}.lqte.faux{border-color:var(--bad);background:var(--badbg)}
 .cam .pause{position:absolute;inset:0;display:grid;place-items:center;padding:12px;background:#000c;color:#fff;font-weight:600;text-align:center}.cam .pause[hidden]{display:none}.lpm button:disabled{border-color:#b9bec6;color:#767d88}
 /* Réception : codes-barres à biper */
-.cbt{margin:14px 0 6px}[data-cb] .mut{margin-top:6px}[data-cb] .alert{margin-top:8px}.btn.fait{box-sizing:border-box;text-align:center;background:#176b3a;cursor:default}
+.cbt{margin:14px 0 6px}[data-cb] .mut{margin-top:6px}[data-cb] .alert{margin-top:8px}.btn.fait{box-sizing:border-box;text-align:center;background:#176b3a;cursor:default}#sansBip .btn{margin-top:10px}

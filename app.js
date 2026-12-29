@@ -1423,33 +1423,34 @@
       R.nbProduits = n + 1; garderRec(); recProduits(); scrollTo(0, document.body.scrollHeight);
     };
     document.getElementById('suiv').onclick = () => {
-      const pb = produitsIncomplets();
+      const pb = produitsIncomplets(true);
       if (pb) { bipAlerte(); document.getElementById('err').innerHTML = `<div class="alert bad">${esc(pb)}</div>`; return; }
       recFiche();
     };
   }
-  /* Codes-barres prouvés (choix de Fares, 28/12/2026) : un bip carton et un bip palette par produit, contrôlés avec les codes d'Odoo. Jamais bloquant. */
+  /* Codes-barres prouvés (choix de Fares, 28/12/2026) : un bip carton et un bip palette par produit, contrôlés avec les codes d'Odoo.
+     Obligatoire depuis la 7.1 : sans bip, il faut choisir un motif (x.sans), écrit dans la fiche et le mail ; il ne rapporte pas le point. */
   const NOMS_CB = { carton: 'Carton', palette: 'Palette' };
   /** { att, manque, ok } d'un produit ; null tant que l'article, la quantité ou les codes d'Odoo ne sont pas connus. */
   function codesProduit(n) {
     const x = R.produits[n] || {}, c = colisageProduit(n), codes = (recRef.codes || {})[x.pid];
     if (!x.pid || !c || !codes) return null;
-    const r = L.codesAttendus(c, codes); r.ok = r.att.filter((k) => (x.codes || {})[k]); r.palette = c.palettes >= 1; return r;
+    const r = L.codesAttendus(c, codes); r.ok = r.att.filter((k) => (x.codes || {})[k]); r.sans = r.att.filter((k) => !r.ok.includes(k) && L.SANS_BIP[(x.sans || {})[k]]); r.palette = c.palettes >= 1; return r;
   }
   function codesHtml(n) {
     const x = R.produits[n] || {}, r = codesProduit(n), titre = '<h3 class="cbt">Codes-barres</h3>';
     if (!x.pid || !(Number(x.qte) > 0)) return '';
     if (!r) return titre + (recRef.codesErr ? '<div class="alert warn">Les codes d’Odoo ne sont pas lus. <button class="lien" data-recode="1">Réessayer</button></div>' : '<p class="mut">Lecture des codes dans Odoo…</p>');
     if (!r.att.length && !r.manque.length) return '';
-    return titre + (r.att.length ? `<div class="g2">${r.att.map((k) => r.ok.includes(k) ? `<div class="btn vertbtn fait">✓ ${NOMS_CB[k]}<small>Bon code</small></div>` : `<button class="btn sec" data-bip="${k}" data-n="${n}">📷 ${NOMS_CB[k]}<small>À biper</small></button>`).join('')}</div>` : '') +
+    return titre + (r.att.length ? `<div class="g2">${r.att.map((k) => r.ok.includes(k) ? `<div class="btn vertbtn fait">✓ ${NOMS_CB[k]}<small>Bon code</small></div>` : `<button class="btn${r.sans.includes(k) ? ' sec' : ''}" data-bip="${k}" data-n="${n}">📷 ${NOMS_CB[k]}<small>${r.sans.includes(k) ? 'Pas bipé : ' + esc(L.SANS_BIP[x.sans[k]]) : 'À biper'}</small></button>`).join('')}</div>` : '') +
       ((x.colle || []).some((k) => r.ok.includes(k)) ? '<div class="mut">Étiquette EJEM collée par le dépôt : elle compte autant que celle du fournisseur.</div>' : '') +
       (r.att.length && !r.palette ? '<div class="mut">Pas de palette complète : un seul code à biper.</div>' : '') +
       (r.manque.length ? `<div class="alert warn"><b>Pas encore de code ${r.manque.join(' ni ')} dans Odoo.</b> C’est signalé au bureau. Tu ne perds aucun point.</div>` : '');
   }
   function bilanCodes() {
-    const l = numsProduits().map(codesProduit).filter(Boolean), att = l.reduce((s, r) => s + r.att.length, 0), ok = l.reduce((s, r) => s + r.ok.length, 0);
+    const l = numsProduits().map(codesProduit).filter(Boolean), att = l.reduce((s, r) => s + r.att.length, 0), ok = l.reduce((s, r) => s + r.ok.length, 0), motifs = l.reduce((s, r) => s + r.sans.length, 0), reste = att - ok - motifs;
     if (!att) return '';
-    return `<div class="alert ${ok === att ? 'ok' : 'info'}"><b>Codes-barres prouvés : ${ok} sur ${att}</b><br>${ok === att ? 'Bravo, la qualité de cette réception est à 100 %.' : 'Encore ' + (att - ok) + ' à biper. Chaque code prouvé fait monter le score Réception.'}</div>`;
+    return `<div class="alert ${ok === att ? 'ok' : 'info'}"><b>Codes-barres prouvés : ${ok} sur ${att}</b><br>${ok === att ? 'Bravo, la qualité de cette réception est à 100 %.' : (reste ? 'Encore ' + reste + ' à biper avant de continuer. ' : motifs + ' sans bip, avec un motif. ') + 'Chaque code prouvé fait monter le score Réception.'}</div>`;
   }
   /** Redessine seulement les blocs « Codes-barres » (la quantité en cours de frappe n'est pas touchée). */
   function montrerCodes() {
@@ -1475,7 +1476,8 @@
       `<div class="scr"><div class="consigne"><span>${esc(x.nom || x.ref)}</span>${k === 'carton' ? 'Bipe le code-barres d’un carton de ce produit.' : 'Bipe l’étiquette de la palette de ce produit.'}</div>
       <div class="cam"><video id="video" playsinline muted></video><div class="viseur"></div><button id="torche" class="torche" hidden>🔦</button></div>
       <div id="msg"></div><button class="btn sec grand" id="pasCode">Pas de code-barres</button>
-      <div class="c"><label class="mut" for="cv">Code illisible ? Tape-le :</label><div class="g2"><input class="in" id="cv" autocomplete="off" placeholder="Code-barres"><button class="btn" id="go">Vérifier</button></div></div></div>`;
+      <div class="c"><label class="mut" for="cv">Code illisible ? Tape-le :</label><div class="g2"><input class="in" id="cv" autocomplete="off" placeholder="Code-barres"><button class="btn" id="go">Vérifier</button></div></div>
+      <div id="sansBip"><button class="lien" id="impossible">Impossible de biper</button></div></div>`;
     scrollTo(0, 0);
     const msg = (t, h) => { const z = document.getElementById('msg'); if (z) z.innerHTML = `<div class="alert ${t}">${h}</div>`; };
     const retour = () => { arreterCamera(); recProduits(); scrollTo(0, y0); };
@@ -1484,7 +1486,7 @@
       dernier = code; quand = t; activite();
       const est = (l) => l.some((c) => L.norm(c) === L.norm(code));
       if (est(codes[k])) {
-        x.codes = { ...(x.codes || {}), [k]: String(code).trim() }; x.colle = (x.colle || []).filter((c) => c !== k).concat(colle ? [k] : []);
+        x.codes = { ...(x.codes || {}), [k]: String(code).trim() }; if (x.sans) delete x.sans[k]; x.colle = (x.colle || []).filter((c) => c !== k).concat(colle ? [k] : []);
         garderRec(); bipOk(); return retour();
       }
       bipAlerte();
@@ -1492,6 +1494,12 @@
         : '<b>Ce n’est pas le code de cet article.</b><br>Vérifie ' + (k === 'carton' ? 'le carton' : 'la palette') + ', puis bipe à nouveau. Si l’étiquette est fausse, colle l’étiquette EJEM.');
     };
     document.getElementById('ret').onclick = retour;
+    document.getElementById('impossible').onclick = () => {
+      const z = document.getElementById('sansBip');
+      z.innerHTML = `<div class="c"><h3>Pourquoi ?</h3><div class="mut">Le motif est écrit dans la fiche. Le point n’est pas gagné.</div>${Object.keys(L.SANS_BIP).map((m) => `<button class="btn sec grand" data-sans="${m}">${esc(L.SANS_BIP[m])}</button>`).join('')}</div>`;
+      z.querySelectorAll('[data-sans]').forEach((b) => b.onclick = () => { x.sans = { ...(x.sans || {}), [k]: b.dataset.sans }; garderRec(); retour(); });
+      z.scrollIntoView({ block: 'end' });
+    };
     document.getElementById('pasCode').onclick = (e) => { colle = true; e.target.remove(); msg('warn', '<b>Colle l’étiquette EJEM, puis bipe-la.</b><br>Le point est gagné quand le code est lu.'); };
     const go = () => { const v = document.getElementById('cv').value.trim(); if (v) lu(v, true); };
     document.getElementById('go').onclick = go; document.getElementById('cv').onkeydown = (e) => { if (e.key === 'Enter') go(); };
@@ -1507,7 +1515,8 @@
     Object.keys(R.produits || {}).forEach((k) => { const x = R.produits[k]; if (x && (x.pid || x.libre || x.qte)) s.add(Number(k)); });
     return [...s].sort((a, b) => a - b);
   }
-  function produitsIncomplets() {
+  /** Ce qui manque dans les produits. `etape2` : les codes d'Odoo doivent être lus ; ailleurs, s'ils ne le sont pas, c'est le relais qui contrôle. */
+  function produitsIncomplets(etape2) {
     const nums = numsProduits();
     if (!nums.length) return 'Remplis au moins un produit.';
     for (const n of nums) {
@@ -1517,6 +1526,11 @@
       for (const [t, lib] of SLOTS.slice(0, 2)) if (!R.photos.some((p) => p.produit === n && p.type === t)) return 'Produit ' + n + ' : il manque la photo « ' + lib + ' ».';
       const c = colisageProduit(n);
       if (c && c.palettes >= 1 && !R.photos.some((p) => p.produit === n && p.type === 'palette')) return 'Produit ' + n + ' : il manque la photo de la palette (' + c.palettes + ' palette(s) d\'après Odoo).';
+      if (!x.pid) continue;
+      const cb = codesProduit(n);
+      if (!cb) { if (etape2) return 'Produit ' + n + ' : attends la lecture des codes-barres, ou touche « Réessayer ».'; continue; }
+      const k = cb.att.find((t) => !cb.ok.includes(t) && !cb.sans.includes(t));
+      if (k) return 'Produit ' + n + ' : bipe le code-barres ' + (k === 'carton' ? 'd\'un carton' : 'de la palette') + ' (sous les photos).';
     }
     return '';
   }
@@ -1619,7 +1633,7 @@
   async function recEnvoyer() {
     let r;
     try {
-      const produits = {}; numsProduits().forEach((n) => { const x = R.produits[n] || {}; produits[n] = { pid: x.pid || '', libre: x.libre || '', qte: x.qte, codes: x.codes || {}, colle: x.colle || [] }; });
+      const produits = {}; numsProduits().forEach((n) => { const x = R.produits[n] || {}; produits[n] = { pid: x.pid || '', libre: x.libre || '', qte: x.qte, codes: x.codes || {}, colle: x.colle || [], sans: x.sans || {} }; });
       r = await attendre('Création de la fiche et envoi du mail…', () => api('rec_terminer', { rec_id: R.id, debut: R.debut, fournisseur: R.fournisseur, reponses: R.reponses,
         produits, picking_id: R.picking ? R.picking.id : '', aSignaler: !!R.aSignaler, remarque: R.remarque, photos: R.photos.map(({ id, type, produit }) => ({ id, type, produit })) }));
     } catch (e) { bipAlerte(); alert('Envoi impossible : ' + e.message + '. Rien n\'est perdu, réessaie.'); return recRevue(); }
