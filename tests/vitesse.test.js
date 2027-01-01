@@ -131,7 +131,7 @@ test('fin d’inventaire : moins d’écritures qu’avant dans le classeur', ()
   assert.equal(d.ok, true);
   const f = g.appel({ action: 'finir_zone', jeton, part_id: d.inventaire.part_id, comptes: {} });
   assert.equal(f.ok, true);
-  g.ecrits.length = 0;
+  g.ecrits.length = 0; g.sansSuites = true;   // ce que le téléphone attend : le PDF et le mail partent après
   const r = g.appel({ action: 'terminer', jeton, inventaire_id: d.inventaire.id });
   assert.equal(r.ok, true, r.erreur);
   assert.ok(g.ecrits.length <= 8, 'écritures pour terminer : ' + g.ecrits.length + ' (15 avant)');

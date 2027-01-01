@@ -32,9 +32,9 @@ const google = require('./google-simule');
   const erreurs = []; p.on('pageerror', (e) => erreurs.push(e.message)); p.on('dialog', (x) => x.accept());
   await p.route('**/*', async (rt) => {
     const u = new URL(rt.request().url());
-    if (u.hostname === 'relais.test') return rt.fulfill({ body: JSON.stringify(g.appel(JSON.parse(rt.request().postData()))), contentType: 'application/json' });
+    if (u.hostname === 'script.google.com') return rt.fulfill({ body: JSON.stringify(g.appel(JSON.parse(rt.request().postData()))), contentType: 'application/json' });
     if (u.hostname === 'app.test') {
-      if (u.pathname === '/config.js') return rt.fulfill({ body: "window.RELAY_URL='https://relais.test/exec';", contentType: 'text/javascript' });
+      if (u.pathname === '/config.js') return rt.fulfill({ body: "window.RELAY_URL='https://script.google.com/exec';", contentType: 'text/javascript' });
       return rt.fulfill({ path: path.join(dir, u.pathname) });
     }
     rt.abort();

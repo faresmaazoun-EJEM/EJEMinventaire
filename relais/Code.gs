@@ -373,7 +373,7 @@ function calculRecap_(inv) {
   return r;
 }
 
-/** Fin : PDF, mail, et en mode réel la quantité comptée des seuls articles scannés dans Odoo. */
+/** Fin : en mode réel la quantité comptée des seuls articles scannés dans Odoo ; le PDF et le mail partent juste après la réponse. */
 function terminer_(m, q) {
   var inv = inventaireDe_(q.inventaire_id);
   if (enUnites_(emplacement_(inv.emplacement_id)) && !q.ss3) versionSs3_();
@@ -395,15 +395,17 @@ function terminer_(m, q) {
   }
   inv.odoo = odoo; inv.erreur = erreur;
   try { memoriserComptage_(inv); } catch (e) { erreur = (erreur ? erreur + ' ; ' : '') + 'mémoire des zones non mise à jour'; }
-  var pdf = creerPdf_(inv, r), pdfId = '';
-  try { pdfId = enregistrerPdf_(pdf); } catch (e) { erreur = (erreur ? erreur + ' ; ' : '') + 'PDF non enregistré'; }
-  try { if (q.ss3) ss3Mail_(inv, r, pdf); else envoyerMail_(inv, r, pdf); } catch (e) { erreur = (erreur ? erreur + ' ; ' : '') + 'mail non envoyé : ' + e.message; }
   majLigne_('Inventaires', 'id', inv.id, { statut: 'termine', fin: fin, nom: inv.nom, points: r.points, palettes: r.palettes, attendu: r.attendu || inv.attendu, envoi: '',
     comptes: JSON.stringify(comptesInventaire_(inv)),
-    recap: recapTexte_(r),
-    pdf_id: pdfId, odoo: odoo, erreur: erreur });
+    recap: recapTexte_(r), pdf_id: '', odoo: odoo, erreur: erreur });
+  apresReponse_('inventaire', inv.id, { ss3: !!q.ss3, r: Object.assign({}, r, { envoi: [] }) });
   if (q.ss3 && r.introuvables.length) ss3Noter_(r.introuvables.map(function (x) { return x.pid; }), JSON.parse(inv.zones)[0], 'cherche', inv.nom);
   return { inventaire: resume_(trouver_('Inventaires', 'id', inv.id)), lignes: r.envoi.length, sansCode: (r.sansCode || []).length };
+}
+/** Le PDF et le mail de l'inventaire, une minute après la réponse au téléphone (Fiabilite.gs). */
+function suiteInventaire_(id, d, pdfDe) {
+  var inv = inventaireDe_(id), pdf = pdfDe(function () { return creerPdf_(inv, d.r); });
+  if (d.ss3) ss3Mail_(inv, d.r, pdf); else envoyerMail_(inv, d.r, pdf);
 }
 
 function nomsInventaire_(inv) {

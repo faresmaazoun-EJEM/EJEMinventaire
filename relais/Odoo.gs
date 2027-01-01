@@ -284,14 +284,28 @@ function mailAnomalieEnvoi_(inv, anomalies) {
 function ecrireComptes_(locId, envoi) {
   // Date du comptage dans la colonne « Date prévue » (inventory_date) : elle reste visible jusqu'à « Appliquer ».
   // Un « Compté » non appliqué est simplement remplacé par la nouvelle valeur.
-  var parQte = {}, jour = Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd');
+  var parQte = {}, jour = Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd'), neufs = [];
   envoi.forEach(function (e) {
     if (e.quantId) (parQte[e.qte] = parQte[e.qte] || []).push(e.quantId);
-    else odoo_('stock.quant', 'create', [{ product_id: e.pid, location_id: locId, inventory_quantity: e.qte, inventory_date: jour }]);
+    else neufs.push({ product_id: e.pid, location_id: locId, inventory_quantity: e.qte, inventory_date: jour });
   });
-  Object.keys(parQte).forEach(function (q) {
-    odoo_('stock.quant', 'write', [parQte[q], { inventory_quantity: Number(q), inventory_date: jour }]);
-  });
+  if (neufs.length) odoo_('stock.quant', 'create', [neufs]);
+  ecrireQuants_(Object.keys(parQte).map(function (q) { return [parQte[q], { inventory_quantity: Number(q), inventory_date: jour }]; }));
+}
+/**
+ * Colonne « Compté » : 5 écritures Odoo à la fois, chacune sur ses propres lignes de stock. Celle qui échoue repart seule par odoo_(),
+ * avec ses règles habituelles ; la même valeur remplace la même valeur, donc la refaire ne change rien. Un vrai refus d'Odoo ressort comme avant.
+ */
+var ECRITURES_LOT = 5;
+function ecrireQuants_(l) {
+  var c = cfg_(), seule = function (a) { odoo_('stock.quant', 'write', a); };
+  for (var i = 0; i < l.length; i += ECRITURES_LOT) {
+    var lot = l.slice(i, i + ECRITURES_LOT), res = null;
+    if (lot.length > 1) try {
+      res = UrlFetchApp.fetchAll(lot.map(function (a) { return requete_(c, 'object', 'execute_kw', [c.db, uid_(c), c.key, 'stock.quant', 'write', a, { context: { inventory_mode: true } }]); }));
+    } catch (e) { res = null; }
+    lot.forEach(function (a, k) { try { if (!res) throw new Error(); reponse_(res[k]); } catch (e) { seule(a); } });
+  }
 }
 
 /** Salariés du département dépôt. Le n° d'identification n'est lisible que si le compte a les droits RH. */

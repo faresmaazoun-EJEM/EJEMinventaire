@@ -108,7 +108,7 @@ function odooFictif() {
     if (method === 'write' || method === 'create') {
       o.ecritures.push({ model, method, args, kw });
       if (model === 'stock.quant' && method === 'write') args[0].forEach((id) => { o.comptes[id] = Object.assign({}, o.comptes[id], args[1]); });
-      if (model === 'stock.quant' && method === 'create') { const id = 5000 + o.crees.length; o.crees.push(Object.assign({ id, product_id: [args[0].product_id, 'P'], location_id: [args[0].location_id, 'L'], quantity: 0 }, args[0], { product_id: [args[0].product_id, 'P'], location_id: [args[0].location_id, 'L'] })); }
+      if (model === 'stock.quant' && method === 'create') [].concat(args[0]).forEach((v) => { const id = 5000 + o.crees.length; o.crees.push(Object.assign({ id, quantity: 0 }, v, { product_id: [v.product_id, 'P'], location_id: [v.location_id, 'L'] })); });
       return method === 'create' ? 999 : true;
     }
     const dom = args[0];
@@ -302,7 +302,9 @@ function google() {
   ['Metier.gs', 'Code.gs', 'Odoo.gs', 'Pdf.gs', 'Admin.gs', 'Controle.gs', 'Bilan.gs', 'Reception.gs', 'Kpi.gs', 'Rappel.gs', 'Verif.gs', 'Haccp.gs', 'Equipe.gs', 'Scores.gs', 'Push.gs', 'Fournisseurs.gs', 'AlerteQualite.gs', 'Lac.gs', 'Ss3.gs', 'Personnel.gs', 'Qualite.gs', 'ComptageCible.gs', 'Mensuel.gs', 'Fiabilite.gs'].forEach((f) => vm.runInContext(fs.readFileSync(__dirname + '/../relais/' + f, 'utf8'), ctx));
   // Chaque appel est une exécution Apps Script neuve : la mémoire d'un appel (MEMO_) repart de zéro.
   ctx.neuf = () => { if (ctx.MEMO_) Object.assign(ctx.MEMO_, ctx.memoNeuf_ ? ctx.memoNeuf_() : { ss: null, f: {}, d: {} }); if ('ODOO_UID_' in ctx) ctx.ODOO_UID_ = null; };
-  ctx.appel = (q) => (ctx.neuf(), JSON.parse(ctx.doPost({ postData: { contents: JSON.stringify(q) } }).t));
+  // Le déclencheur du PDF et du mail part après la réponse ; sansSuites le retient, pour regarder ce qui se passe avant.
+  ctx.suites = () => { if ((ctx.actifs || []).includes('suitesEnvois')) { ctx.neuf(); ctx.suitesEnvois(); } };
+  ctx.appel = (q) => { ctx.neuf(); const r = JSON.parse(ctx.doPost({ postData: { contents: JSON.stringify(q) } }).t); if (!ctx.sansSuites) ctx.suites(); return r; };
   /** Entrer comme sur le téléphone : le visage de la personne (retrouvée par l'e-mail de sa fiche et son code), puis son code. */
   ctx.connecter = (email, pin) => {
     const l = ctx.lire_('Magasiniers').filter((m) => m.actif !== 'non' && ctx.norm_(m.email) === ctx.norm_(email)), m = l.find((x) => x.pin_hash && ctx.hash_(x.sel, pin) === x.pin_hash) || l[0];

@@ -179,7 +179,7 @@ test('fin en mode RÉEL : seuls les articles scannés partent dans la colonne «
   assert.ok(g.odoo.ecritures.every((e) => e.model === 'stock.quant' && e.kw.context.inventory_mode === true));
   const w = g.odoo.ecritures.filter((e) => e.method === 'write').map((e) => [e.args[0], e.args[1].inventory_quantity]);
   assert.deepEqual(w, [[[900], 48000]], 'B (non compté) n\'est pas mis à 0');
-  const c = g.odoo.ecritures.filter((e) => e.method === 'create').map((e) => e.args[0]);
+  const c = g.odoo.ecritures.filter((e) => e.method === 'create').flatMap((e) => e.args[0]);
   assert.deepEqual(c, [{ product_id: 102, location_id: 5, inventory_quantity: 1000, inventory_date: g.Utilities.formatDate(new Date(), 'Africa/Tunis', 'yyyy-MM-dd') }]);
   assert.ok(g.odoo.ecritures.filter((e) => e.method === 'write').every((e) => /^\d{4}-\d\d-\d\d$/.test(e.args[1].inventory_date)), 'date de comptage envoyée');
   assert.doesNotMatch(finaux(g)[0].subject, /ESSAI/);

@@ -122,7 +122,7 @@ test('RÉEL : 0 confirmé sur un article absent de l\'emplacement : conforme, au
   assert.equal(ok(g.riadh('cc_compter', { loc: 19, pid: 100, q: 0, zero: true })).conforme, true);
   assert.equal(g.odoo.ecritures.length, 0); assert.match(g.mails[0].htmlBody, /aucune ligne de stock/);
   g.riadh('cc_compter', { loc: 19, pid: 100, q: 3 }); ok(g.riadh('cc_compter', { loc: 19, pid: 100, q: 3 }));
-  assert.deepEqual(g.odoo.ecritures.filter((e) => e.method === 'create').map((e) => [e.args[0].product_id, e.args[0].location_id, e.args[0].inventory_quantity]), [[100, 19, 3]]);
+  assert.deepEqual(g.odoo.ecritures.filter((e) => e.method === 'create').flatMap((e) => e.args[0].map((x) => [x.product_id, x.location_id, x.inventory_quantity])), [[100, 19, 3]]);
 });
 
 test('RÉEL : si la relecture d\'Odoo ne retrouve pas la quantité, le mail le dit en rouge et l\'historique garde l\'anomalie', () => {

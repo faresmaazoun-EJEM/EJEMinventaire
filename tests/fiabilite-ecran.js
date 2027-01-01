@@ -10,7 +10,7 @@ const entrerTel = require('./telephone');
     p.on('pageerror', (e) => erreurs.push(e.message)); p.on('dialog', (d) => { dialogues.push(d.message()); d.accept(); });
     await p.route('**/*', async (r) => {
       const u = new URL(r.request().url());
-      if (u.hostname === 'relais.test') {
+      if (u.hostname === 'script.google.com') {
         const q = JSON.parse(r.request().postData()); recus.push(q);
         const quoi = panne && panne.a === q.action && panne.n-- > 0 ? panne.t : '';
         if (quoi === 'coupe') return r.abort();
@@ -19,7 +19,7 @@ const entrerTel = require('./telephone');
         if (quoi === 'muet') return;                     // fait sur le serveur, aucune réponse
         return r.fulfill({ body: rep, contentType: 'application/json' });
       }
-      if (u.hostname === 'app.test') return u.pathname === '/config.js' ? r.fulfill({ body: "window.RELAY_URL='https://relais.test/exec';window.DELAI_API={envoi:3000,autre:1500,reprise:200,attente:300};", contentType: 'text/javascript' }) : r.fulfill({ path: path.join(dir, u.pathname === '/' ? 'index.html' : u.pathname) });
+      if (u.hostname === 'app.test') return u.pathname === '/config.js' ? r.fulfill({ body: "window.RELAY_URL='https://script.google.com/exec';window.DELAI_API={envoi:3000,autre:1500,reprise:200,attente:300};", contentType: 'text/javascript' }) : r.fulfill({ path: path.join(dir, u.pathname === '/' ? 'index.html' : u.pathname) });
       r.abort();
     });
     return p;
