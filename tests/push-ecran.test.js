@@ -5,6 +5,7 @@ const assert = require('node:assert');
 const path = require('path');
 const { chromium } = require('playwright');
 const google = require('./google-simule');
+const entrerTel = require('./telephone');
 
 const DIR = path.join(__dirname, '..');
 const ABO = '11111111-1111-4111-8111-111111111111';
@@ -54,7 +55,7 @@ test('téléphone : activer, cloche avec pastille, page Notifications, ouverture
     g.adminMessage('abc123', 'Camion conteneur demain 9 h.');
     let { ctx, p, erreurs } = await page(b, g);
     await p.goto('https://app.test/');
-    for (const k of '11111111') await p.click(`[data-k="${k}"]`);
+    await entrerTel(p, g, '11111111');
     await p.waitForSelector('#cloche');
     assert.equal(await p.textContent('#cloche .dot'), '1');
     assert.equal(await p.$('#ban-push'), null, 'pas de bandeau sur l\'accueil');
@@ -77,7 +78,7 @@ test('téléphone : activer, cloche avec pastille, page Notifications, ouverture
     g.adminVersion('abc123', 'Version 5.0 : la cloche.');
     ({ ctx, p, erreurs } = await page(b, g));
     await p.goto('https://app.test/');
-    for (const k of '22222222') await p.click(`[data-k="${k}"]`);
+    await entrerTel(p, g, '22222222');
     await p.waitForSelector('#cloche');
     await p.goto('https://app.test/#notifs'); await p.waitForSelector('.nf.nv');
     assert.match(await p.textContent('.scr'), /Nouvelle version.*Version 5.0 : la cloche/s);
@@ -91,7 +92,7 @@ test('admin : onglet Messages (nouvelle version préparée, message, ✓/✗, re
   const g = relais(), b = await chromium.launch();
   try {
     const { ctx, p, erreurs } = await page(b, g, { viewport: { width: 1280, height: 900 } });
-    const j = g.appel({ action: 'connexion', email: 'depot.ejem@gmail.com', pin: '11111111' }).jeton;
+    const j = g.connecter('depot.ejem@gmail.com', '11111111').jeton;
     g.appel({ action: 'push', jeton: j, id: ABO });
     await p.goto('https://app.test/admin.html#k=abc123');
     await p.waitForSelector('#pin-in2', { state: 'visible' });

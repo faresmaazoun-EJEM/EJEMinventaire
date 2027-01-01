@@ -2,6 +2,7 @@
 const { chromium } = require('playwright');
 const path = require('path'), fs = require('fs');
 const google = require('./google-simule');
+const entrerTel = require('./telephone');
 (async () => {
   const g = google(); g.installer();
   g.odoo.produits[100].image_128 = fs.readFileSync(path.join(__dirname, '..', 'icon-192.png')).toString('base64');
@@ -22,7 +23,7 @@ const google = require('./google-simule');
   const ouvrir = async () => { await p.waitForSelector('#inv'); await p.click('#inv'); await p.waitForSelector('[data-z="5"]'); await p.click('[data-z="5"]'); await p.click('[data-n="A"]'); await p.waitForSelector('#nb'); };
   const liste = async () => { await p.click('#liste'); await p.waitForTimeout(1500); return p.locator('.modal.mon img.vign').count(); };
   await p.goto('https://app.test/');
-  for (const k of '11111111') await p.click(`[data-k="${k}"]`);
+  await entrerTel(p, g, '11111111');
   await ouvrir();
   const scan = async (c) => { await p.keyboard.type(c, { delay: 5 }); await p.keyboard.press('Enter'); };
   await scan('Palette de 48 CARTONS'); await p.waitForTimeout(1200);

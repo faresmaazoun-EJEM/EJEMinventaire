@@ -6,7 +6,7 @@ const J = (x) => JSON.parse(JSON.stringify(x));
 
 function pret(reel) {
   const g = google(); g.installer(); g.setReglage_('mode', 'reel'); if (reel) g.setReglage_('ss3_mode', 'reel');
-  const c = (pin) => g.appel({ action: 'connexion', email: 'depot.ejem@gmail.com', pin }).jeton;
+  const c = (pin) => g.connecter('depot.ejem@gmail.com', pin).jeton;
   const o = g.odoo;
   // F : 250 par carton (PCB 200 sur la fiche) + sac de 25 ; E : 1000 par carton ; D : aucun conditionnement carton.
   o.uoms[49] = [250, 'carton 250']; o.codes.find((x) => x.id === 6).uom_id = [49, 'carton 250'];

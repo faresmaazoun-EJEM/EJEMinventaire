@@ -11,7 +11,7 @@ function pret() {
   g.props.ADMIN_KEY = 'K';
   g.HACCP_HORLOGE = '2026-12-10T09:00:00Z';
   g.adminMagasinier('K', { nom: 'Fares Maazoun', email: 'qualite@ejem.tn', pin: '9999', role: 'qualite' });
-  const j = (email, pin) => { const r = g.appel({ action: 'connexion', email, pin }); assert.ok(r.ok, r.erreur); return r; };
+  const j = (email, pin) => { const r = g.connecter(email, pin); assert.ok(r.ok, r.erreur); return r; };
   const riadh = j(MAIL, '11111111'), louay = j(MAIL, '22222222'), fares = j('qualite@ejem.tn', '9999');
   // page admin : code PIN admin obligatoire depuis la v4 → jeton de session ajouté à chaque appel du test
   const J = g.pinAdminEntrer_('4821').jeton, porte = g.adminAppel_;

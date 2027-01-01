@@ -6,7 +6,7 @@ const google = require('./google-simule');
 const MAIL = 'depot.ejem@gmail.com', A2 = { u: 96000, n: 2 };
 function pret() {
   const g = google(); g.installer();
-  const c = (pin) => g.appel({ action: 'connexion', email: MAIL, pin }).jeton;
+  const c = (pin) => g.connecter(MAIL, pin).jeton;
   return { g, riadh: c('11111111'), louay: c('22222222') };
 }
 const journal = (g) => (g.neuf(), g.lire_('Journal').map((x) => [x.action, x.type]));
@@ -55,7 +55,7 @@ test('Odoo absent un instant : lecture et « Compté » repris une fois ; une al
 
 test('journal : ni les messages ordinaires ni les codes PIN ; appels lents et appels sans réponse notés', (t) => {
   const { g, riadh } = pret();
-  g.appel({ action: 'connexion', email: MAIL, pin: '00000000' }); g.appel({ action: 'accueil', jeton: 'x'.repeat(30) }); g.appel({ action: 'demarrer', jeton: riadh, emplacement: 'SS1' }); g.appel({ action: 'admin', fn: 'donnees', k: 'faux' });
+  g.connecter(MAIL, '00000000'); g.appel({ action: 'accueil', jeton: 'x'.repeat(30) }); g.appel({ action: 'demarrer', jeton: riadh, emplacement: 'SS1' }); g.appel({ action: 'admin', fn: 'donnees', k: 'faux' });
   assert.deepEqual(journal(g), []);
   g.appel({ action: 'accueil', jeton: riadh, incidents: [{ a: 'bl_ouvrir', s: 75, t: 'délai dépassé' }, { a: 'terminer', s: 180, t: 'délai dépassé' }, { a: '<b>', s: 'x' }] });
   assert.deepEqual(journal(g), [['bl_ouvrir', 'attente'], ['terminer', 'attente']]); assert.equal(alertes(g).length, 1, 'mail pour l\'envoi final seulement');

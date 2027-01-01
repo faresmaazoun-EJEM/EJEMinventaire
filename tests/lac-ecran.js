@@ -35,7 +35,7 @@ const google = require('./google-simule');
   const clic = (t) => p.click(`button:has-text("${t}"):visible`);
 
   // Téléphone pas encore activé : lien collé ; mauvais code ; bon code.
-  await p.goto('https://app.test/'); await p.click('#act');
+  await p.goto('https://app.test/');
   await p.fill('#lienTel', 'https://x/#tel=' + g.cleTel_()); await p.click('#lienOk');
   await p.waitForSelector('[data-v="M2"]'); assert.equal(await p.locator('[data-v]').count(), 14); assert.equal(await p.locator('.vis.deux [data-v]').count(), 1); assert.equal(await p.locator('.lieux section').count(), 2); await shot('l01-visages');
   // Lien rouvert sans réseau : les visages gardés dans le téléphone s'affichent tout de suite.

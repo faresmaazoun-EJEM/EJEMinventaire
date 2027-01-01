@@ -7,8 +7,8 @@ const zones = (g) => g.mails.filter((m) => / – zone .* terminée par /.test(m.
 const MAIL = 'depot.ejem@gmail.com';
 function pret() {
   const g = google(); g.installer();
-  const riadh = g.appel({ action: 'connexion', email: MAIL, pin: '11111111' });
-  const louay = g.appel({ action: 'connexion', email: MAIL, pin: '22222222' });
+  const riadh = g.connecter(MAIL, '11111111');
+  const louay = g.connecter(MAIL, '22222222');
   return { g, riadh: riadh.jeton, louay: louay.jeton, accueil: riadh };
 }
 const A = (n) => ({ u: 48000 * n, n });
@@ -32,11 +32,11 @@ test('sans droits RH : import des noms sans PIN', () => {
 
 test('connexion : mauvais PIN compté, blocage après 5 essais', () => {
   const g = google(); g.installer();
-  let r = g.appel({ action: 'connexion', email: MAIL, pin: '00000000' });
+  let r = g.connecter(MAIL, '00000000');
   assert.match(r.erreur, /4 essais restants/);
-  for (let i = 0; i < 4; i++) r = g.appel({ action: 'connexion', email: MAIL, pin: '00000000' });
+  for (let i = 0; i < 4; i++) r = g.connecter(MAIL, '00000000');
   assert.match(r.erreur, /bloqué 15 minutes/);
-  r = g.appel({ action: 'connexion', email: MAIL, pin: '11111111' });
+  r = g.connecter(MAIL, '11111111');
   assert.match(r.erreur, /Trop d'essais/);
   assert.equal(g.appel({ action: 'accueil', jeton: 'faux' }).erreur, 'SESSION');
 });
@@ -208,16 +208,16 @@ test('admin : clé obligatoire, PIN changé = ancien PIN refusé et téléphones
   const { g, riadh } = pret();
   const cle = g.props.ADMIN_KEY;
   assert.throws(() => g.adminDonnees('mauvaise'), /invalide/);
-  assert.match(g.doGet({ parameter: { k: 'x' } }).html, /invalide/);
-  assert.match(g.doGet({ parameter: { k: cle } }).html, /code PIN demandé/, 'ancienne page admin sans PIN : plus servie');
+  assert.match(g.doGet({ parameter: { k: 'x' } }).t, /invalide/);
+  assert.match(g.doGet({ parameter: { k: cle } }).t, /code PIN demandé/, 'ancienne page admin sans PIN : plus servie');
   const d = g.appel({ action: 'demarrer', jeton: riadh, emplacement: 'SS2', zone: 'A' });
   let a = g.adminDonnees(cle);
   assert.equal(a.inventaires[0].statut, 'en_cours');
   assert.throws(() => g.adminMagasinier(cle, { id: 'M8', nom: 'Louay Ben Hareb', email: MAIL, pin: '11111111' }), /déjà utilisé/);
   g.adminMagasinier(cle, { id: 'M3', nom: 'Riadh Sassi', email: MAIL, pin: '4321', actif: true });
   assert.equal(g.appel({ action: 'accueil', jeton: riadh }).erreur, 'SESSION');
-  assert.match(g.appel({ action: 'connexion', email: MAIL, pin: '11111111' }).erreur, /incorrect/);
-  assert.ok(g.appel({ action: 'connexion', email: MAIL, pin: '4321' }).ok);
+  assert.match(g.connecter(MAIL, '11111111').erreur, /incorrect/);
+  assert.ok(g.connecter(MAIL, '4321').ok);
   a = g.adminAnnuler(cle, d.inventaire.id);
   assert.equal(a.inventaires[0].statut, 'annule');
   g.adminMagasinier(cle, { nom: 'Nouveau Gars', email: MAIL, pin: '5555' });

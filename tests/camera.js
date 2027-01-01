@@ -2,6 +2,7 @@
 const { chromium } = require('playwright');
 const path = require('path');
 const google = require('./google-simule');
+const entrerTel = require('./telephone');
 (async () => {
   const video = process.argv[2];
   const g = google(); g.installer();
@@ -23,7 +24,7 @@ const google = require('./google-simule');
     r.abort();
   });
   await p.goto('https://app.test/');
-  for (const k of '11111111') await p.click(`[data-k="${k}"]`);
+  await entrerTel(p, g, '11111111');
   await p.click('#inv'); await p.click('[data-z="5"]'); await p.click('[data-n="A"]'); await p.waitForSelector('#nb');
   await p.waitForFunction(() => document.getElementById('nb').textContent === '1', null, { timeout: 8000 }).catch(() => {});
   console.log('BarcodeDetector :', await p.evaluate(() => 'BarcodeDetector' in window), '| compteur :', await p.textContent('#nb'), '| dernier :', (await p.textContent('#der')).replace(/\s+/g, ' ').slice(0, 80));

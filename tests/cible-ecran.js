@@ -4,6 +4,7 @@ const { chromium } = require('playwright');
 const path = require('path');
 const assert = require('assert');
 const google = require('./google-simule');
+const entrerTel = require('./telephone');
 (async () => {
   const g = google(); g.installer(); g.importerLac_(); g.setReglage_('mode', 'reel');     // dépôt en réel, comptage ciblé en essai (valeur de départ)
   const o = g.odoo;
@@ -51,7 +52,7 @@ const google = require('./google-simule');
   const chercher = async (mots, pid) => { await p.click('#lcher'); await dit('Chercher un article'); await p.fill('#lq', mots); await p.click(`#lres [data-p="${pid}"]`); await p.waitForSelector('#lqte'); };
 
   /* ---------- Dépôt : SS3 Central, mode ESSAI ---------- */
-  await p.goto('https://app.test/'); for (const k of '11111111') await p.click(`[data-k="${k}"]`);
+  await p.goto('https://app.test/'); await entrerTel(p, g, '11111111');
   await p.waitForSelector('#cib'); assert.match(await p.innerText('#cib'), /Comptage ciblé\s+Compter un seul article, tout de suite/);
   assert.ok(await p.evaluate(() => document.getElementById('inv').compareDocumentPosition(document.getElementById('cib')) & 4 && document.getElementById('cib').compareDocumentPosition(document.getElementById('bl')) & 4), 'entre Inventaire et Pointage BL');
   await shot('c01-menu');

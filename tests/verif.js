@@ -2,6 +2,7 @@
 const { chromium } = require('playwright');
 const path = require('path');
 const google = require('./google-simule');
+const entrerTel = require('./telephone');
 (async () => {
   const out = process.argv[2] || '/tmp', video = process.argv[3];
   const g = google(); g.installer();
@@ -19,7 +20,7 @@ const google = require('./google-simule');
     r.abort();
   });
   await p.goto('https://app.test/');
-  for (const k of '11111111') await p.click(`[data-k="${k}"]`);
+  await entrerTel(p, g, '11111111');
   await p.waitForSelector('#verif'); await p.screenshot({ path: out + '/v0-accueil.png' });
   await p.click('#verif'); await p.waitForSelector('#cv');
   for (const [code, nom] of [['Carton de 200 F', 'v1-carton'], ['6191234567890', 'v2-article'], ['Sac de 25 F', 'v3-sac'], ['CODE-INCONNU', 'v4-inconnu']]) {

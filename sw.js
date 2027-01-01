@@ -1,7 +1,7 @@
 // Garde l'appli installable et rapide à ouvrir ; les données passent toujours par le réseau. Le cache « photos » (miniatures des articles) est gardé d'une version à l'autre.
 // Les fichiers de l'appli s'ouvrent depuis le téléphone, puis sont relus derrière pour la prochaine ouverture. À chaque mise en ligne, changer CACHE :
 // les nouveaux fichiers sont pris sur le serveur (jamais dans la mémoire du navigateur, qui les garde 10 min) et app.js recharge l'accueil.
-const CACHE = 'inventaire-v55';
+const CACHE = 'inventaire-v56';
 const FICHIERS = ['./', 'index.html', 'style.css', 'app.js', 'lac.js', 'logique.js', 'config.js', 'libs/zxing.min.js', 'logo-ejem.jpg', 'icon-192.png', 'icon-512.png', 'apple-touch-icon.png', 'manifest.json', 'mascotte.png'];
 const APPLI = FICHIERS.map((f) => new URL(f, location.href).pathname);
 self.addEventListener('install', (e) => e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FICHIERS.map((f) => new Request(f, { cache: 'reload' })))).then(() => self.skipWaiting())));

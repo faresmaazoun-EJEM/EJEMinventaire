@@ -19,7 +19,7 @@
   function plein() { if (pleinDit) return; pleinDit = true; alert('La mémoire de ce téléphone est pleine : le travail en cours n\'y est plus gardé. Ne ferme pas l\'application avant d\'avoir terminé, puis supprime des photos ou des vidéos du téléphone.'); }
   const LONG_PIN = 8;
 
-  let jeton = stock.get('jeton'), mail = stock.get('mail') || 'depot.ejem@gmail.com', pin = '', err = '';
+  let jeton = stock.get('jeton'), pin = '', err = '';
   let accueilData = null;
   // Comptage en cours
   let S = null;        // { inv, cle, codes(fn), autres(fn), cartons, produits, attendus:Set, ailleurs, zonesArticles, comptes, comptes2, phase, liste2, histo, temps, sauveA, sale, zones }
@@ -171,14 +171,13 @@
   }
   const vignette = (pid, suite) => { const p = photo(pid, suite); return p ? `<img class="vign" src="${p}" alt="">` : (p === '' ? '' : '<span class="vign vide"></span>'); };
 
-  /* ---------- Connexion : on touche son visage, puis on tape son numéro. L'e-mail ne sert qu'à activer un téléphone. ---------- */
-  let gens = null, qui = null, parMail = false;
+  /* ---------- Connexion : on touche son visage, puis on tape son numéro. Un téléphone neuf s'active avec le lien reçu du bureau. ---------- */
+  let gens = null, qui = null;
   /** Lien d'activation du téléphone (page admin) : …/#tel=<clé>. */
   function lireActivation(texte) {
     const m = /#tel=([0-9a-f]{32})/.exec(texte || ''); if (!m) return false;
     // Même lien rouvert : les visages déjà gardés dans le téléphone restent (pas de nouveau chargement).
     if (stock.get('tel') !== m[1]) { stock.set('tel', m[1]); stock.set('visages', null); gens = null; }
-    parMail = false;
     return true;
   }
   const image64 = (b) => 'data:image/' + (b.startsWith('/9j') ? 'jpeg' : b.startsWith('UklG') ? 'webp' : b.startsWith('PHN2') || b.startsWith('PD94') ? 'svg+xml' : 'png') + ';base64,' + b;
@@ -188,7 +187,7 @@
   const brancherPave = () => A.querySelectorAll('[data-k]').forEach((b) => b.onclick = () => touche(b.dataset.k));
   function login() {
     stock.set('accueil', null); if (nouvelle) setTimeout(versionPrete, 1500);
-    if (!stock.get('tel') || parMail) return loginMail();
+    if (!stock.get('tel')) return activation();
     if (!gens) gens = JSON.parse(stock.get('visages') || 'null');
     loginVisages(); majVisages();
   }
@@ -199,10 +198,10 @@
     try {
       const recus = (await api('visages', { tel: stock.get('tel') })).gens, change = JSON.stringify(recus) !== JSON.stringify(gens);
       gens = recus; stock.set('visages', JSON.stringify(gens));
-      if (change && !jeton && !parMail) loginVisages();
+      if (change && !jeton) loginVisages();
     } catch (e) {
       visagesLe = 0;
-      if (e.message === 'TELEPHONE') { stock.set('tel', null); stock.set('visages', null); gens = null; err = 'Ce téléphone n\'est plus activé : demande le nouveau lien.'; if (!jeton) loginMail(); }
+      if (e.message === 'TELEPHONE') { stock.set('tel', null); stock.set('visages', null); gens = null; err = 'Ce téléphone n\'est plus activé : demande le nouveau lien.'; if (!jeton) activation(); }
       else if (!gens && !jeton) { err = 'Pas de réseau : réessaie.'; loginVisages(); }
     }
   }
@@ -217,32 +216,26 @@
       : `<div class="login visages">${marque}<b>Touche ton visage</b>
       <div class="lieux">${[['depot', 'Dépôt'], ['lac', 'Magasin Lac']].map(([s, t]) => de(s) ? `<section><h2>${t}</h2><div class="vis">${de(s)}</div></section>` : '').join('')}</div>${de('deux') ? `<div class="vis deux">${de('deux')}</div>` : ''}
       ${gens ? (l.length ? '' : '<p class="mut centre">Personne pour le moment.</p>') : `<p class="mut centre">${err ? '<button class="btn sec" id="re">Réessayer</button>' : 'Chargement des visages…'}</p>`}
-      <div class="err">${esc(err)}</div><button class="lien discret" id="parmail">Mon visage n'est pas là</button></div>`;
+      <div class="err">${esc(err)}</div><span class="mut centre">Ton visage n'est pas là, ou code bloqué ? Demande à l'administrateur.</span></div>`;
     A.querySelectorAll('[data-v]').forEach((b) => b.onclick = () => { activerSon(); qui = b.dataset.v; pin = ''; err = ''; loginVisages(); scrollTo(0, 0); });
     const sur = (id, fn) => { const b = document.getElementById(id); if (b) b.onclick = fn; };
     sur('ret', () => { qui = null; pin = ''; err = ''; loginVisages(); });
     sur('re', () => { err = ''; loginVisages(); majVisages(); });
-    sur('parmail', () => { parMail = true; qui = null; pin = ''; err = ''; loginMail(); });
     brancherPave();
   }
-  function loginMail() {
+  /** Téléphone pas encore activé (neuf, vidé ou lien changé) : le lien du bureau, ouvert ou collé ici. */
+  function activation() {
     A.innerHTML = `<div class="login"><img src="logo-ejem.jpg" alt="EJEM"><b class="titre">EJEM Stock</b>
-      <label class="mut" for="mail">E-mail</label>
-      <input class="in" id="mail" type="email" autocomplete="username" value="${esc(mail)}">
-      <span class="mut">Code PIN : ton numéro de CIN (8 chiffres)</span>
-      ${pave(true)}
-      ${stock.get('tel') ? '<button class="lien" id="parvis">Revenir aux visages</button>' : '<button class="lien" id="act">J\'ai reçu un lien pour ce téléphone</button>'}
-      <span class="mut centre">Code oublié ou bloqué ? Demande à l'administrateur.</span></div>`;
-    const m = document.getElementById('mail');
-    m.oninput = () => { mail = m.value.trim().toLowerCase(); };
-    if (document.getElementById('parvis')) document.getElementById('parvis').onclick = () => { parMail = false; pin = ''; err = ''; login(); };
-    if (document.getElementById('act')) document.getElementById('act').onclick = () => {
-      const f = document.createElement('div'); f.className = 'modal';
-      f.innerHTML = '<div class="boite"><b>Activer ce téléphone</b><label for="lienTel">Colle ici le lien reçu du bureau</label><input class="in" id="lienTel" autocomplete="off"><div class="err" id="lienErr"></div><div class="g2"><button class="btn sec" data-r="0">Annuler</button><button class="btn" id="lienOk">Activer</button></div></div>';
-      document.body.append(f); f.querySelector('[data-r="0"]').onclick = () => f.remove();
-      f.querySelector('#lienOk').onclick = () => { if (lireActivation(f.querySelector('#lienTel').value)) { f.remove(); err = ''; login(); } else f.querySelector('#lienErr').textContent = 'Ce n\'est pas le bon lien'; };
+      <b class="centre">Active ce téléphone</b>
+      <span class="mut centre">Demande le lien d'activation à l'administrateur, puis ouvre-le ou colle-le ici. C'est à faire une seule fois.</span>
+      <label class="mut" for="lienTel">Lien reçu du bureau</label>
+      <input class="in" id="lienTel" autocomplete="off">
+      <div class="err" id="lienErr">${esc(err)}</div>
+      <button class="btn" id="lienOk">Activer</button></div>`;
+    document.getElementById('lienOk').onclick = () => {
+      activerSon();
+      if (lireActivation(document.getElementById('lienTel').value)) { err = ''; login(); } else document.getElementById('lienErr').textContent = 'Ce n\'est pas le bon lien';
     };
-    brancherPave();
   }
   /** Retient l'accueil reçu, la clé du téléphone et l'équipe ; charge d'avance les visages pour la prochaine connexion. */
   function memoriser(d) { accueilData = d; garderAccueil(d); if (d.tel) { stock.set('tel', d.tel); stock.set('tel_site', d.site === 'lac' ? 'lac' : 'depot'); if (!stock.get('visages')) setTimeout(majVisages, 3000); } }
@@ -253,20 +246,19 @@
     if (k === '⌫') pin = pin.slice(0, -1);
     else if (k !== 'OK' && pin.length < LONG_PIN) pin += k;
     if (k === 'OK' || (k !== '⌫' && pin.length === LONG_PIN)) {
-      if (!qui && !mail) err = 'Entre d\'abord ton e-mail';
-      else if (pin.length < 4) err = 'Code PIN trop court';
+      if (pin.length < 4) err = 'Code PIN trop court';
       else {
         connexionEnCours = true;
         try {
-          const d = await attendre('Connexion…', () => qui ? api('connexion_visage', { tel: stock.get('tel'), id: qui, pin }) : api('connexion', { email: mail, pin }));
-          jeton = d.jeton; stock.set('jeton', jeton); if (!qui) stock.set('mail', mail); pin = ''; qui = null; parMail = false; activite();
+          const d = await attendre('Connexion…', () => api('connexion_visage', { tel: stock.get('tel'), id: qui, pin }));
+          jeton = d.jeton; stock.set('jeton', jeton); pin = ''; qui = null; activite();
           memoriser(d); return accueil();
         } catch (e) { err = e.reseau ? 'Pas de réseau : réessaie.' : e.message; }
         finally { connexionEnCours = false; }
         pin = '';
       }
     }
-    if (qui) loginVisages(); else login();
+    loginVisages();
   }
 
   /* ---------- Choix de l'emplacement ---------- */
@@ -312,7 +304,7 @@
   const rechargerPage = () => { nouvelle = false; location.reload(); };
   function versionPrete() {
     nouvelle = true;
-    const libre = document.getElementById('cloche') || (document.querySelector('.login') && !pin && !connexionEnCours && !document.getElementById('mail'));
+    const libre = document.getElementById('cloche') || (document.querySelector('.login') && !pin && !connexionEnCours && !document.getElementById('lienTel'));
     if (libre && !enVol && !document.querySelector('.modal, .wait')) rechargerPage();
   }
   function erreurEcran(e, refaire) {

@@ -14,8 +14,8 @@ function pret() {
   g.props.ONESIGNAL_APP_ID = 'app-ejem'; g.props.ONESIGNAL_KEY = 'cle-secrete';
   g.envois = [];
   g.onesignal = (u, o) => { g.envois.push(JSON.parse(o.payload)); return { getResponseCode: () => 200, getContentText: () => JSON.stringify({ id: 'n1' }) }; };
-  const riadh = ok(g.appel({ action: 'connexion', email: MAIL, pin: '11111111' })).jeton;
-  const fares = ok(g.appel({ action: 'connexion', email: 'direction@ejem.tn', pin: '9999' })).jeton;
+  const riadh = ok(g.connecter(MAIL, '11111111')).jeton;
+  const fares = ok(g.connecter('direction@ejem.tn', '9999')).jeton;
   ok(g.appel({ action: 'push', jeton: fares, id: ABO }));
   return { g, riadh, fares };
 }
