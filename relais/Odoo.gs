@@ -27,17 +27,23 @@ function cfg_() {
   return c;
 }
 
+var ODOO_REPRISE_MS = 2000, ODOO_REPRISE_MAX_MS = 30000;   // une seule reprise, et pas après une attente déjà longue
 function rpc_(c, service, method, args) {
   var q = requete_(c, service, method, args), url = q.url;
   delete q.url;
-  return reponse_(UrlFetchApp.fetch(url, q));
+  var res;
+  try { res = UrlFetchApp.fetch(url, q); } catch (e) { throw passager_(e.message || e); }
+  return reponse_(res);
 }
 function requete_(c, service, method, args) {
   return { url: c.url + '/jsonrpc', method: 'post', contentType: 'application/json', muteHttpExceptions: true,
     payload: JSON.stringify({ jsonrpc: '2.0', method: 'call', id: 1, params: { service: service, method: method, args: args } }) };
 }
+/** Odoo absent un instant (redémarrage, réseau de Google) : à distinguer d'un refus d'Odoo, qui ne change pas si on redemande. */
+function passager_(t) { var e = new Error('Odoo ne répond pas : réessaie dans un moment (' + String(t).slice(0, 120) + ')'); e.passager = true; return e; }
 function reponse_(res) {
-  var body = JSON.parse(res.getContentText());
+  var body;
+  try { body = JSON.parse(res.getContentText()); } catch (e) { throw passager_('code ' + res.getResponseCode()); }
   if (body.error) {
     var d = body.error.data || {}, e = new Error('Odoo : ' + (d.message || body.error.message));
     e.refus = /AccessDenied/.test(String(d.name || '')) || /^access denied$/i.test(String(d.message || ''));   // clé refusée ou compte désactivé (et non un droit manquant sur un modèle)
@@ -78,7 +84,11 @@ function odoo_(model, method, args, kwargs) {
     kwargs.context = { inventory_mode: true };
   }
   var c = cfg_(), appel = function () { return rpc_(c, 'object', 'execute_kw', [c.db, uid_(c), c.key, model, method, args, kwargs]); };
+  var t0 = Date.now();
   try { return appel(); } catch (e) {
+    // Panne d'un instant : une lecture, ou la colonne « Compté » (la même valeur remplace la même valeur), repart une fois.
+    // Jamais une alerte qualité ni une pièce jointe : la première a pu passer.
+    if (e.passager && (LECTURE.indexOf(method) >= 0 || model === 'stock.quant') && Date.now() - t0 < ODOO_REPRISE_MAX_MS) { Utilities.sleep(ODOO_REPRISE_MS); return appel(); }
     if (!uidPerdu_(e)) throw e;
     oublierUid_();
     return appel();
@@ -102,10 +112,13 @@ function odooLot_(demandes) {
   demandes.forEach(function (d) { if (d && LECTURE.indexOf(d[1]) < 0) throw new Error('Opération Odoo interdite dans un lot : ' + d[0] + '.' + d[1]); });
   var vrais = demandes.filter(Boolean), c = vrais.length ? cfg_() : null;
   var lancer = function () {
-    var res = UrlFetchApp.fetchAll(vrais.map(function (d) { return requete_(c, 'object', 'execute_kw', [c.db, uid_(c), c.key, d[0], d[1], d[2], d[3] || {}]); }));
+    var res;
+    try { res = UrlFetchApp.fetchAll(vrais.map(function (d) { return requete_(c, 'object', 'execute_kw', [c.db, uid_(c), c.key, d[0], d[1], d[2], d[3] || {}]); })); }
+    catch (e) { if (e.refus || e.passager) throw e; return vrais.map(function () { return { e: passager_(e.message || e) }; }); }
     return res.map(function (x) { try { return { r: reponse_(x) }; } catch (e) { return { e: e }; } });
   };
-  var l = vrais.length ? lancer() : [];
+  var t0 = Date.now(), l = vrais.length ? lancer() : [];
+  if (l.some(function (x) { return x.e && x.e.passager; }) && Date.now() - t0 < ODOO_REPRISE_MAX_MS) { Utilities.sleep(ODOO_REPRISE_MS); l = lancer(); }
   if (l.some(function (x) { return x.e && uidPerdu_(x.e); })) { oublierUid_(); l = lancer(); }   // que des lectures : tout le lot peut repartir
   return demandes.map(function (d) { return d ? l.shift() : { r: [] }; });
 }

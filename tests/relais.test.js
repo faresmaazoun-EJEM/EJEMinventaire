@@ -1,7 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert');
 const google = require('./google-simule');
-const finaux = (g) => g.mails.filter((m) => !/ – zone .* terminée par /.test(m.subject));
+const finaux = (g) => g.mails.filter((m) => !/ – zone .* terminée par |problème technique/.test(m.subject));
 const zones = (g) => g.mails.filter((m) => / – zone .* terminée par /.test(m.subject));
 
 const MAIL = 'depot.ejem@gmail.com';
@@ -749,7 +749,8 @@ test('journal des pointages : mode scanné / à la main / mixte / pas pointé ; 
   assert.equal(g.modeScan_([]), 'vide');
 });
 
-test('KPI : 6 indicateurs du mois, cibles datées modifiables dans l\'admin', () => {
+test('KPI : 6 indicateurs du mois, cibles datées modifiables dans l\'admin', (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: new Date('2026-12-27T12:00:00Z') });
   const { g, riadh } = pret();
   const now = new Date().toISOString().replace('T', ' ').slice(0, 19);
   g.odoo.pickings.forEach((p) => { p.date_done = now; });
@@ -871,7 +872,8 @@ test('réception v08 : actions multiples, moitié si corrigé sur place, prorata
   assert.equal(g.libelleAction_({ v: 'NC', action: 'achat' }), 'Signalé à l’achat');
 });
 
-test('évaluation des fournisseurs par année : 50/25/25, délais de l\'année, attestation sur articles livrés, KPI pondéré', () => {
+test('évaluation des fournisseurs par année : 50/25/25, délais de l\'année, attestation sur articles livrés, KPI pondéré', (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: new Date('2026-12-27T12:00:00Z') });
   const G = pret().g;
   assert.equal(G.scoreFournisseur_({ rec: 90, delai: null, att: 60 }), 80, 'délais absents : poids réparti');
   assert.equal(G.scoreFournisseur_({ rec: null, delai: null, att: null }), null);
@@ -954,7 +956,8 @@ test('délais fournisseurs : un reste recommandé compte une seule fois, à sa p
   assert.deepEqual([f.qOk, f.qTot, f.delai], [0, q, 0], 'livré après la première date : en retard, compté une fois');
 });
 
-test('KPI pour EJEM Qualité : route fermée sans clé, 4 indicateurs Achats de l\'année', () => {
+test('KPI pour EJEM Qualité : route fermée sans clé, 4 indicateurs Achats de l\'année', (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: new Date('2026-12-27T12:00:00Z') });
   const { g, riadh } = pret();
   const appel = g.appel;
   assert.equal(appel({ action: 'kpi_qualite', cle: 'x' }).ok, false, 'pas de clé définie : fermé');

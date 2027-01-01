@@ -114,7 +114,7 @@ const google = require('./google-simule');
   /* ---------- Magasin Lac : choix de l'emplacement ---------- */
   const ctxLac = await contexte(); p = await ouvrir(ctxLac);
   await p.goto('https://app.test/#tel=' + g.cleTel_()); await p.click('[data-v="M2"]'); for (const k of '33333333') await p.click(`[data-k="${k}"]`); await dit('Bonjour Houda');
-  await p.waitForSelector('#lcib'); assert.ok(await p.evaluate(() => document.getElementById('linv').compareDocumentPosition(document.getElementById('lcib')) & 4 && document.getElementById('lcib').compareDocumentPosition(document.getElementById('lver')) & 4), 'entre Inventaire et Vérificateur');
+  await p.waitForSelector('#lcib'); assert.ok(await p.evaluate(() => (!document.getElementById('linv') || document.getElementById('linv').compareDocumentPosition(document.getElementById('lcib')) & 4) && document.getElementById('lcib').compareDocumentPosition(document.getElementById('lver')) & 4), 'entre Inventaire (fin décembre seulement) et Vérificateur');
   await shot('c10-menu-lac');
   await p.click('#lcib'); await dit('Choisis l\'emplacement'); assert.equal(await p.locator('[data-l]').count(), 2); await shot('c11-lieux');
   await p.click('[data-l="31"]'); await dit('Scanne le code'); assert.match(await p.innerText('.top'), /MODE ESSAI · INSSPA/); await p.click('#ret'); await dit('Choisis l\'emplacement');

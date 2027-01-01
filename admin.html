@@ -231,6 +231,11 @@
       <button class="btn" onclick="enregistrerCle()">Tester et enregistrer la clé</button>
     </div>
     <div class="panneau">
+      <h3>Journal technique</h3>
+      <p class="aide">Pannes, envois Odoo en échec et réponses de plus de 15 secondes. Un problème grave part aussi par mail à emballages@ejem.tn.</p>
+      <div id="journal"><button class="btn sec" onclick="journal()">Voir le journal</button></div>
+    </div>
+    <div class="panneau">
       <h3>Code PIN de la page admin</h3>
       <p class="aide">Demandé à chaque ouverture de cette page (session de 6 h au plus). 5 erreurs = page bloquée 15 minutes.</p>
       <div class="champ"><label>Code actuel</label><input id="pin-anc" type="password" inputmode="numeric" autocomplete="off" maxlength="8"></div>
@@ -259,13 +264,33 @@ var FN = { adminDonnees: 'donnees', adminDetail: 'detail', adminPdf: 'pdf', admi
   adminMessages: 'messages', adminMessage: 'message', adminVersion: 'version', adminFournisseurs: 'fournisseurs',
   adminFournisseurDetail: 'fournisseurDetail', adminFournisseurPdf: 'fournisseurPdf',
   adminLac: 'lac', adminLacReglages: 'lacReglages', adminLacAction: 'lacAction', adminLacDetail: 'lacDetail', adminLacPdf: 'lacPdf', adminSs3: 'ss3', adminSs3Action: 'ss3Action', adminPersonnel: 'personnel',
-  adminCc: 'cc', adminCcAction: 'ccAction' };
-function appel(fn, args, suite) {
+  adminCc: 'cc', adminCcAction: 'ccAction', adminRenvoyer: 'renvoyer', adminJournal: 'journal' };
+function appel(fn, args, suite, rate) {
   if (!CLE) return msg('Lien d\'administration invalide : utiliser le bouton « Inventaire » dans Odoo.', false);
   fetch(window.RELAY_URL, { method: 'POST', body: JSON.stringify({ action: 'admin', fn: FN[fn], k: CLE, j: JET, args: args || [] }) })
     .then(function (r) { return r.json(); })
     .then(function (j) { if (!j.ok) throw new Error(j.erreur); suite(j.v); })
-    .catch(function (e) { if ((e.message || '') === 'PIN_REQUIS') return demanderPin(); msg(e.message || String(e), false); });
+    .catch(function (e) { if (rate) rate(); if ((e.message || '') === 'PIN_REQUIS') return demanderPin(); msg(e.message || String(e), false); });
+}
+/** Envoi Odoo en échec (dépôt, SS3) : le comptage gardé repart dans la colonne « Compté ». */
+function renvoyer(id, b) {
+  if (!confirm('Renvoyer ce comptage vers Odoo ? Les quantités iront dans la colonne « Compté » (rien n\'est appliqué). Un article qui a bougé depuis le comptage ne part pas : il sera à recompter.')) return;
+  b.disabled = true; b.textContent = 'Envoi…';
+  appel('adminRenvoyer', [id], function (d) {
+    D = d; afficher();
+    var i = D.inventaires.filter(function (x) { return x.id === id; })[0] || {};
+    msg(i.odoo === 'envoye' ? 'Comptage envoyé dans Odoo et contrôlé.' : 'Comptage envoyé, à vérifier : ' + i.erreur, i.odoo === 'envoye');
+  }, function () { b.disabled = false; b.textContent = 'Renvoyer'; });
+}
+function journal() {
+  $('journal').innerHTML = '<p class="aide">Lecture…</p>';
+  appel('adminJournal', [], function (j) {
+    var s = Object.keys(j.types).map(function (k) { return j.types[k] + ' : <b>' + (j.semaine[k] || 0) + '</b>'; }).join(' · ');
+    $('journal').innerHTML = '<p>7 derniers jours : ' + s + '.<br>Dernière copie des données : <b>' + (j.copie ? esc(j.copie.split('-').reverse().join('/')) : 'pas encore faite') + '</b>.</p>' +
+      (j.lignes.length ? '<table><thead><tr><th>Date</th><th>Action</th><th>Type</th><th>Durée</th><th>Qui</th><th>Détail</th></tr></thead><tbody>' + j.lignes.map(function (x) {
+        return '<tr><td>' + date(x.date) + '</td><td>' + esc(x.action) + '</td><td' + (x.type === 'lent' ? '' : ' class="rouge"') + '>' + esc(j.types[x.type] || x.type) + '</td><td>' + esc(String(x.duree).replace('.', ',')) + ' s</td><td>' + esc(x.qui) + '</td><td>' + esc(x.erreur) + '</td></tr>';
+      }).join('') + '</tbody></table>' : '<p class="aide">Rien à signaler.</p>');
+  });
 }
 /* Code PIN admin : demandé à l'ouverture (créé au premier passage), jeton gardé dans l'onglet seulement. */
 function envoiPin(o, suite, err) {
@@ -365,6 +390,7 @@ function afficher() {
     var n = i.nb || {};
     var st = { termine: 'Terminé', en_cours: 'En cours', annule: 'Annulé' }[i.statut] || i.statut;
     var od = { envoye: '<span class="vert">Envoyé, contrôlé</span>', anomalie: '<span class="pill p-erreur">Anomalie</span>', erreur: '<span class="pill p-erreur">Échec</span>', essai: '–' }[i.odoo] || '';
+    if (i.erreur && (i.odoo === 'erreur' || i.odoo === 'anomalie')) od += '<div class="aide rouge">' + esc(i.erreur) + '</div>';
     var zs = i.type === 'zone' ? ' <span class="aide">zone' + (i.zones.length > 1 ? 's ' : ' ') + esc(i.zones.join(', ')) + '</span>' : '';
     var ze = i.zonesEtat ? '<div class="aide">' + i.zonesEtat.map(function (x) { return esc(x.zone) + ' : ' + ({ libre: 'libre', en_cours: 'en cours (' + esc(x.nom) + ')', pause: 'pause (' + esc(x.nom) + ')', terminee: '✓ ' + esc(x.nom) }[x.statut]); }).join(' · ') + '</div>' : '';
     return '<tr class="cl" onclick="detail(\'' + esc(i.id) + '\')"><td>' + date(i.debut) + '</td><td>' + esc(i.emplacement) + zs + '</td><td>' + esc(i.nom) + ze +
@@ -372,6 +398,7 @@ function afficher() {
       '</span></td><td>' + (i.zonesEtat ? i.zonesEtat.reduce(function (t, x) { return t + (x.n || 0); }, 0) : i.palettes) + ' / ' + (i.attendu || '–') + '</td><td>' + esc(i.duree) + '</td><td' + (n.ecarts ? ' class="rouge"' : '') + '>' + (n.ecarts == null ? '' : n.ecarts) +
       '</td><td' + (n.manquants ? ' class="rouge"' : '') + '>' + (n.manquants == null ? '' : n.manquants) + '</td><td>' + (n.hors == null ? '' : n.hors) + '</td><td>' + od + '</td><td>' +
       (i.statut === 'termine' ? '<button class="btn sec" onclick="event.stopPropagation();pdf(\'' + esc(i.id) + '\')">PDF</button>' : '') +
+      (i.odoo === 'erreur' && i.mode === 'reel' && i.statut === 'termine' ? ' <button class="btn" onclick="event.stopPropagation();renvoyer(\'' + esc(i.id) + '\', this)">Renvoyer</button>' : '') +
       (i.statut === 'en_cours' ? '<button class="btn" onclick="event.stopPropagation();liberer(\'' + esc(i.id) + '\')">Libérer</button> <button class="btn dang" onclick="event.stopPropagation();annuler(\'' + esc(i.id) + '\')">Annuler</button>' : '') + '</td></tr>';
   }).join('') : '<tr><td colspan="12" class="aide">Aucun inventaire.</td></tr>';
   $('t-mag').innerHTML = D.magasiniers.map(function (m) {

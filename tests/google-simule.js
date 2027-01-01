@@ -229,7 +229,7 @@ function google() {
     const f = {
       d, getName: () => nom,
       getDataRange: () => ({ getValues: () => { compte.lectures++; return d.map((l) => l.slice()); } }),
-      getLastRow: () => d.length, getLastColumn: () => Math.max(0, ...d.map((l) => l.length)), getMaxRows: () => 1000, setFrozenRows() {}, deleteRow: (r) => { d.splice(r - 1, 1); },
+      getLastRow: () => d.length, getLastColumn: () => Math.max(0, ...d.map((l) => l.length)), getMaxRows: () => 1000, setFrozenRows() {}, deleteRow: (r) => { d.splice(r - 1, 1); }, deleteRows: (r, n) => { d.splice(r - 1, n); },
       getRange: (r, c, nr = 1, nc = 1) => {
         const g = {
           getValues: () => Array.from({ length: nr }, (_, i) => Array.from({ length: nc }, (_, j) => { const v = (d[r - 1 + i] || [])[c - 1 + j]; return v === undefined ? '' : v; })),
@@ -247,6 +247,7 @@ function google() {
   const dossier = (id) => (dossiers[id] = dossiers[id] || { id, corbeille: false, getId: () => id,
     createFolder: (n) => { const nid = 'DIR' + Object.keys(dossiers).length; dossier(nid).nom = n; return dossiers[nid]; },
     createFile: (b) => { const fid = 'F' + Object.keys(fichiers).length; fichiers[fid] = b; b.dossier = id; return { getId: () => fid }; },
+    getFiles: () => { const l = (dossiers[id].copies || []).filter((x) => !x.corbeille); let i = 0; return { hasNext: () => i < l.length, next: () => { const x = l[i++]; return { getName: () => x.nom, setTrashed: (t) => { x.corbeille = t; } }; } }; },
     setTrashed: (t) => { dossiers[id].corbeille = t; } });
   const blob = (bytes, type, name) => { const b = { bytes, type, name, getBytes: () => Buffer.from(bytes), getDataAsString: () => Buffer.from(bytes).toString('utf8'), getAs: (t) => blob(bytes, t, name), setName: (n) => { b.name = n; return b; }, getName: () => b.name }; return b; };
   const ctx = {
@@ -256,12 +257,13 @@ function google() {
     DriveApp: {
       createFolder: () => dossier('D'),
       getFolderById: (id) => dossier(id),
-      getFileById: (id) => ({ getBlob: () => fichiers[id], setTrashed: (t) => { if (fichiers[id]) fichiers[id].corbeille = t; } })
+      getFileById: (id) => ({ getBlob: () => fichiers[id], makeCopy: (n, d) => { (d.copies = d.copies || []).push({ nom: n, corbeille: false }); }, setTrashed: (t) => { if (fichiers[id]) fichiers[id].corbeille = t; } })
     },
     CacheService: { getScriptCache: () => ({ get: (k) => cache[k] || null, getAll: (l) => { const r = {}; l.forEach((k) => { if (cache[k]) r[k] = cache[k]; }); return r; }, put: (k, v) => { cache[k] = v; }, remove: (k) => { delete cache[k]; } }) },
     // Comme Google : reprendre un verrou déjà pris ne fait rien, et un seul releaseLock() le rend.
     LockService: { getScriptLock: () => ({ waitLock() { if (verrou.avantPrise && !verrou.pris) verrou.avantPrise(++verrou.prises); verrou.pris = true; }, releaseLock() { verrou.pris = false; } }) },
     Utilities: {
+      sleep: (ms) => { (ctx.pauses = ctx.pauses || []).push(ms); },
       getUuid: () => crypto.randomUUID(), base64Encode: (b) => Buffer.from(b).toString('base64'), base64Decode: (s) => [...Buffer.from(s, 'base64')],
       newBlob: blob, gzip: (b) => blob(require('zlib').gzipSync(Buffer.from(b.getBytes())), 'application/x-gzip'), ungzip: (b) => blob(require('zlib').gunzipSync(Buffer.from(b.getBytes()))), zip: (bs, nom) => blob(Buffer.from(JSON.stringify(bs.map((b) => b.getName()))), 'application/zip', nom), DigestAlgorithm: { SHA_256: 'sha256' }, computeDigest: (a, s) => crypto.createHash(a).update(s).digest(),
       formatDate: (d, tz, f) => f === 'XXX' ? '+01:00' : f === 'HHmm' ? new Date(d.getTime() + 3600000).toISOString().slice(11, 16).replace(':', '') : f === 'yyyy-MM-dd' ? new Date(d.getTime() + 3600000).toISOString().slice(0, 10) : f === 'yyyy-MM' ? d.toISOString().slice(0, 7) : f === 'yyyy' ? d.toISOString().slice(0, 4) : f === 'MM' ? d.toISOString().slice(5, 7) : f === 'u' ? String(d.getUTCDay() || 7) : f === 'dd/MM/yyyy' ? d.toISOString().slice(0, 10).split('-').reverse().join('/') : f === 'yyyyMMdd-HHmmss' ? d.toISOString().replace(/\D/g, '').slice(0, 14).replace(/^(\d{8})/, '$1-') + Math.random().toString().slice(2, 5) : d.toISOString().slice(0, 16)
@@ -274,6 +276,7 @@ function google() {
         if (u.startsWith('https://api.onesignal.com/')) { if (!ctx.onesignal) throw new Error('OneSignal injoignable'); return ctx.onesignal(u, o); }
         if (!u.endsWith('/jsonrpc')) return { getResponseCode: () => 404, getContent: () => [] };
         if (!ctx.enLot) compte.allers++;
+        if (odoo.pannes > 0) { odoo.pannes--; return { getResponseCode: () => 502, getContentText: () => '<html>502 Bad Gateway</html>' }; }
         const p = JSON.parse(o.payload).params; let result, error;
         try {
           // Comme le vrai Odoo (vérifié le 23/12/2026) : la connexion rend l'identifiant du compte (faux si la clé est refusée) ; un appel avec une clé refusée = « Access Denied » ;
@@ -290,11 +293,11 @@ function google() {
       },
       fetchAll: (l) => { compte.allers++; ctx.enLot = true; try { return l.map((r) => ctx.UrlFetchApp.fetch(r.url, r)); } finally { ctx.enLot = false; } }
     },
-    ScriptApp: { getService: () => ({ getUrl: () => 'https://script/exec' }), getProjectTriggers: () => [], deleteTrigger() {}, newTrigger: (f) => { const t = { timeBased: () => t, at: (d) => { ctx.declencheurAt = d; return t; }, atHour: () => t, nearMinute: () => t, everyDays: () => t, inTimezone: () => t, create() { (ctx.declencheurs = ctx.declencheurs || []).push(f); ctx.declencheur = f; } }; return t; } },
+    ScriptApp: { getService: () => ({ getUrl: () => 'https://script/exec' }), getProjectTriggers: () => (ctx.actifs || []).map((f) => ({ getHandlerFunction: () => f })), deleteTrigger(t) { ctx.actifs = (ctx.actifs || []).filter((f) => f !== t.getHandlerFunction()); }, newTrigger: (f) => { const t = { timeBased: () => t, at: (d) => { ctx.declencheurAt = d; return t; }, atHour: () => t, nearMinute: () => t, everyDays: () => t, inTimezone: () => t, create() { (ctx.declencheurs = ctx.declencheurs || []).push(f); (ctx.actifs = ctx.actifs || []).push(f); ctx.declencheur = f; } }; return t; } },
     Logger: { log() {} }
   };
   vm.createContext(ctx);
-  ['Metier.gs', 'Code.gs', 'Odoo.gs', 'Pdf.gs', 'Admin.gs', 'Controle.gs', 'Bilan.gs', 'Reception.gs', 'Kpi.gs', 'Rappel.gs', 'Verif.gs', 'Haccp.gs', 'Equipe.gs', 'Scores.gs', 'Push.gs', 'Fournisseurs.gs', 'AlerteQualite.gs', 'Lac.gs', 'Ss3.gs', 'Personnel.gs', 'Qualite.gs', 'ComptageCible.gs', 'Mensuel.gs'].forEach((f) => vm.runInContext(fs.readFileSync(__dirname + '/../relais/' + f, 'utf8'), ctx));
+  ['Metier.gs', 'Code.gs', 'Odoo.gs', 'Pdf.gs', 'Admin.gs', 'Controle.gs', 'Bilan.gs', 'Reception.gs', 'Kpi.gs', 'Rappel.gs', 'Verif.gs', 'Haccp.gs', 'Equipe.gs', 'Scores.gs', 'Push.gs', 'Fournisseurs.gs', 'AlerteQualite.gs', 'Lac.gs', 'Ss3.gs', 'Personnel.gs', 'Qualite.gs', 'ComptageCible.gs', 'Mensuel.gs', 'Fiabilite.gs'].forEach((f) => vm.runInContext(fs.readFileSync(__dirname + '/../relais/' + f, 'utf8'), ctx));
   // Chaque appel est une exécution Apps Script neuve : la mémoire d'un appel (MEMO_) repart de zéro.
   ctx.neuf = () => { if (ctx.MEMO_) Object.assign(ctx.MEMO_, ctx.memoNeuf_ ? ctx.memoNeuf_() : { ss: null, f: {}, d: {} }); if ('ODOO_UID_' in ctx) ctx.ODOO_UID_ = null; };
   ctx.appel = (q) => (ctx.neuf(), JSON.parse(ctx.doPost({ postData: { contents: JSON.stringify(q) } }).t));

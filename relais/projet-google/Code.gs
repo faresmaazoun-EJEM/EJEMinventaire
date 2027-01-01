@@ -60,9 +60,9 @@ var ONGLETS = {
 /* ===================== Points d'entrée ===================== */
 
 function doPost(e) {
-  var r;
+  var t0 = Date.now(), r, q = {}, m = null, err = null;
   try {
-    var q = JSON.parse((e && e.postData && e.postData.contents) || '{}');
+    q = JSON.parse((e && e.postData && e.postData.contents) || '{}') || {};
     var a = q.action;
     if (a === 'connexion') r = connexion_(q);
     else if (a === 'visages') r = visages_(q);
@@ -72,66 +72,72 @@ function doPost(e) {
     else if (a === 'preuves_qualite') r = preuvesQualite_(q);
     else if (a === 'attestation_qualite') r = attestationQualite_(q);
     else {
-      var m = session_(q.jeton);
-      if (siteDe_(m) === 'lac') r = actionLac_(m, a, q);
-      else if (a === 'accueil') r = accueilDe_(m);
-      else if (a === 'demarrer') r = demarrer_(m, q);
-      else if (a === 'sauver') r = sauver_(m, q);
-      else if (a === 'finir_zone') r = finirZone_(m, q);
-      else if (a === 'cloturer') r = cloturer_(m, q);
-      else if (a === 'recap') r = recapInventaire_(m, q);
-      else if (a === 'terminer') r = terminer_(m, q);
-      else if (a === 'ss3_ref') r = ss3Ref_();
-      else if (a === 'ss3_etat') r = ss3Etat_(m);
-      else if (a === 'ss3_ouvrir') r = ss3Ouvrir_(m, q);
-      else if (a === 'ss3_produit') r = ss3Produit_(m, q);
-      else if (a === 'ss3_terminer') r = ss3Terminer_(m);
-      else if (a === 'ss3_sauver') r = ss3Sauver_(m, q);
-      else if (a === 'ss3_finir') r = ss3Finir_(m, q);
-      else if (a === 'ss3_envoyer') r = ss3Envoyer_(m, q);
-      else if (a === 'cc_compter') r = ccCompter_(m, q);
-      else if (a === 'pdf') r = pdfBase64_(rapportOuvert_(inventaireDe_(q.inventaire_id)));
-      else if (a === 'photo') r = photo_(q.pid);
-      else if (a === 'photos') r = photos_(q.pids);
-      else if (a === 'bl_chercher') r = blChercher_(m, q);
-      else if (a === 'bl_ouvrir') r = blOuvrir_(m, q);
-      else if (a === 'bl_terminer') r = blTerminer_(m, q);
-      else if (a === 'bl_bloquer') r = blBloquer_(m, q);
-      else if (a === 'rec_debut') r = recDebut_(m);
-      else if (a === 'rec_photo') r = recPhoto_(m, q);
-      else if (a === 'rec_produits') r = recProduits_(m, q);
-      else if (a === 'rec_codes') r = recCodes_(m, q);
-      else if (a === 'rec_odoo') r = recOdoo_(m, q);
-      else if (a === 'rec_chercher') r = recChercher_(m, q);
-      else if (a === 'rec_terminer') r = recTerminer_(m, q);
-      else if (a === 'aq_photo') r = aqPhoto_(m, q);
-      else if (a === 'aq_receptions') r = aqReceptions_(m, q);
-      else if (a === 'aq_envoyer') r = aqEnvoyer_(m, q);
-      else if (a === 'verifier') r = verifier_(m, q);
-      else if (a === 'haccp_accueil') r = haccpAccueil_(m);
-      else if (a === 'haccp_photo') r = haccpPhoto_(m, q);
-      else if (a === 'haccp_modele') r = haccpModele_(m, q);
-      else if (a === 'haccp_signaler') r = haccpSignaler_(m, q);
-      else if (a === 'haccp_corriger') r = haccpCorriger_(m, q);
-      else if (a === 'haccp_economie') r = haccpEconomie_(m, q);
-      else if (a === 'haccp_malus') r = haccpMalus_(m, q);
-      else if (a === 'haccp_passage') r = haccpPassage_(m, q);
-      else if (a === 'haccp_historique') r = haccpHistorique_(m, q);
-      else if (a === 'haccp_pdf') r = haccpPdf_(m, q);
-      else if (a === 'haccp_registre_pdf') r = haccpRegistrePdf_(m, q);
-      else if (a === 'haccp_contrat') r = haccpContrat_(m, q);
-      else if (a === 'historique_stock') r = historiqueStock_(m, q);
-      else if (a === 'doc_pdf') r = docPdf_(m, q);
-      else if (a === 'haccp_img') r = imageH_(q.id);
-      else if (a === 'push') r = push_(m, q);
-      else if (a === 'notifs') r = notifs_(m);
-      else throw new Error('Action inconnue');
+      m = session_(q.jeton);
+      r = unSeulEnvoi_(m, a, q, function () { return siteDe_(m) === 'lac' ? actionLac_(m, a, q) : actionDepot_(m, a, q); });
     }
     r.ok = true;
-  } catch (err) {
-    r = { ok: false, erreur: String(err && err.message || err) };
+  } catch (x) {
+    err = x;
+    r = { ok: false, erreur: String(x && x.message || x) };
   }
+  noterAppel_(q, m, r, err, Date.now() - t0);
   return ContentService.createTextOutput(JSON.stringify(r)).setMimeType(ContentService.MimeType.JSON);
+}
+
+function actionDepot_(m, a, q) {
+  if (a === 'accueil') return accueilDe_(m);
+  if (a === 'demarrer') return demarrer_(m, q);
+  if (a === 'sauver') return sauver_(m, q);
+  if (a === 'finir_zone') return finirZone_(m, q);
+  if (a === 'cloturer') return cloturer_(m, q);
+  if (a === 'recap') return recapInventaire_(m, q);
+  if (a === 'terminer') return terminer_(m, q);
+  if (a === 'ss3_ref') return ss3Ref_();
+  if (a === 'ss3_etat') return ss3Etat_(m);
+  if (a === 'ss3_ouvrir') return ss3Ouvrir_(m, q);
+  if (a === 'ss3_produit') return ss3Produit_(m, q);
+  if (a === 'ss3_terminer') return ss3Terminer_(m);
+  if (a === 'ss3_sauver') return ss3Sauver_(m, q);
+  if (a === 'ss3_finir') return ss3Finir_(m, q);
+  if (a === 'ss3_envoyer') return ss3Envoyer_(m, q);
+  if (a === 'cc_compter') return ccCompter_(m, q);
+  if (a === 'pdf') return pdfBase64_(rapportOuvert_(inventaireDe_(q.inventaire_id)));
+  if (a === 'photo') return photo_(q.pid);
+  if (a === 'photos') return photos_(q.pids);
+  if (a === 'bl_chercher') return blChercher_(m, q);
+  if (a === 'bl_ouvrir') return blOuvrirTel_(m, q);
+  if (a === 'bl_sauver') return blSauver_(m, q);
+  if (a === 'bl_terminer') return blTerminer_(m, q);
+  if (a === 'bl_bloquer') return blBloquer_(m, q);
+  if (a === 'rec_debut') return recDebut_(m);
+  if (a === 'rec_photo') return recPhoto_(m, q);
+  if (a === 'rec_produits') return recProduits_(m, q);
+  if (a === 'rec_codes') return recCodes_(m, q);
+  if (a === 'rec_odoo') return recOdoo_(m, q);
+  if (a === 'rec_chercher') return recChercher_(m, q);
+  if (a === 'rec_terminer') return recTerminer_(m, q);
+  if (a === 'aq_photo') return aqPhoto_(m, q);
+  if (a === 'aq_receptions') return aqReceptions_(m, q);
+  if (a === 'aq_envoyer') return aqEnvoyer_(m, q);
+  if (a === 'verifier') return verifier_(m, q);
+  if (a === 'haccp_accueil') return haccpAccueil_(m);
+  if (a === 'haccp_photo') return haccpPhoto_(m, q);
+  if (a === 'haccp_modele') return haccpModele_(m, q);
+  if (a === 'haccp_signaler') return haccpSignaler_(m, q);
+  if (a === 'haccp_corriger') return haccpCorriger_(m, q);
+  if (a === 'haccp_economie') return haccpEconomie_(m, q);
+  if (a === 'haccp_malus') return haccpMalus_(m, q);
+  if (a === 'haccp_passage') return haccpPassage_(m, q);
+  if (a === 'haccp_historique') return haccpHistorique_(m, q);
+  if (a === 'haccp_pdf') return haccpPdf_(m, q);
+  if (a === 'haccp_registre_pdf') return haccpRegistrePdf_(m, q);
+  if (a === 'haccp_contrat') return haccpContrat_(m, q);
+  if (a === 'historique_stock') return historiqueStock_(m, q);
+  if (a === 'doc_pdf') return docPdf_(m, q);
+  if (a === 'haccp_img') return imageH_(q.id);
+  if (a === 'push') return push_(m, q);
+  if (a === 'notifs') return notifs_(m);
+  throw new Error('Action inconnue');
 }
 
 function doGet(e) {
@@ -549,7 +555,7 @@ function lienAdmin() { Logger.log(PAGE_ADMIN + '#k=' + PropertiesService.getScri
 /** Page admin (GitHub Pages) : appelle les fonctions admin par la même porte que le téléphone. */
 function adminAppel_(q) {
   var f = { donnees: adminDonnees, detail: adminDetail, pdf: adminPdf, magasinier: adminMagasinier, importer: adminImporter,
-    reglages: adminReglages, annuler: adminAnnuler, liberer: adminLiberer, cle: adminCleOdoo, rouvrir: adminRouvrirZone,
+    reglages: adminReglages, annuler: adminAnnuler, renvoyer: adminRenvoyer, journal: adminJournal, liberer: adminLiberer, cle: adminCleOdoo, rouvrir: adminRouvrirZone,
     nonComptes: adminNonComptes, pdfControle: adminPdfControle, pdfReception: adminPdfReception, zipReceptions: adminZipReceptions,
     supprimerReception: adminSupprimerReception, kpi: adminKpi, cible: adminCible, journalBL: adminJournalBL,
     haccp: adminHaccp, haccpImg: adminHaccpImg, haccpPdf: adminHaccpPdf, haccpCloturer: adminHaccpCloturer, haccpReglages: adminHaccpReglages,
@@ -624,7 +630,7 @@ function oublier_(nom) { if (nom) delete MEMO_.d[nom]; else MEMO_.d = {}; }
  * après avoir envoyé les écritures en attente (sinon le suivant lit la feuille d'avant).
  */
 function verrou_() {
-  if (!MEMO_.n) { var v = LockService.getScriptLock(); v.waitLock(20000); MEMO_.verrou = v; oublier_(); }
+  if (!MEMO_.n) { var v = LockService.getScriptLock(); try { v.waitLock(20000); } catch (e) { throw new Error('Serveur occupé : réessaie dans une minute'); } MEMO_.verrou = v; oublier_(); }
   MEMO_.n++;
   return { releaseLock: function () {
     if (--MEMO_.n) return;
@@ -1207,17 +1213,23 @@ function cfg_() {
   return c;
 }
 
+var ODOO_REPRISE_MS = 2000, ODOO_REPRISE_MAX_MS = 30000;   // une seule reprise, et pas après une attente déjà longue
 function rpc_(c, service, method, args) {
   var q = requete_(c, service, method, args), url = q.url;
   delete q.url;
-  return reponse_(UrlFetchApp.fetch(url, q));
+  var res;
+  try { res = UrlFetchApp.fetch(url, q); } catch (e) { throw passager_(e.message || e); }
+  return reponse_(res);
 }
 function requete_(c, service, method, args) {
   return { url: c.url + '/jsonrpc', method: 'post', contentType: 'application/json', muteHttpExceptions: true,
     payload: JSON.stringify({ jsonrpc: '2.0', method: 'call', id: 1, params: { service: service, method: method, args: args } }) };
 }
+/** Odoo absent un instant (redémarrage, réseau de Google) : à distinguer d'un refus d'Odoo, qui ne change pas si on redemande. */
+function passager_(t) { var e = new Error('Odoo ne répond pas : réessaie dans un moment (' + String(t).slice(0, 120) + ')'); e.passager = true; return e; }
 function reponse_(res) {
-  var body = JSON.parse(res.getContentText());
+  var body;
+  try { body = JSON.parse(res.getContentText()); } catch (e) { throw passager_('code ' + res.getResponseCode()); }
   if (body.error) {
     var d = body.error.data || {}, e = new Error('Odoo : ' + (d.message || body.error.message));
     e.refus = /AccessDenied/.test(String(d.name || '')) || /^access denied$/i.test(String(d.message || ''));   // clé refusée ou compte désactivé (et non un droit manquant sur un modèle)
@@ -1258,7 +1270,11 @@ function odoo_(model, method, args, kwargs) {
     kwargs.context = { inventory_mode: true };
   }
   var c = cfg_(), appel = function () { return rpc_(c, 'object', 'execute_kw', [c.db, uid_(c), c.key, model, method, args, kwargs]); };
+  var t0 = Date.now();
   try { return appel(); } catch (e) {
+    // Panne d'un instant : une lecture, ou la colonne « Compté » (la même valeur remplace la même valeur), repart une fois.
+    // Jamais une alerte qualité ni une pièce jointe : la première a pu passer.
+    if (e.passager && (LECTURE.indexOf(method) >= 0 || model === 'stock.quant') && Date.now() - t0 < ODOO_REPRISE_MAX_MS) { Utilities.sleep(ODOO_REPRISE_MS); return appel(); }
     if (!uidPerdu_(e)) throw e;
     oublierUid_();
     return appel();
@@ -1282,10 +1298,13 @@ function odooLot_(demandes) {
   demandes.forEach(function (d) { if (d && LECTURE.indexOf(d[1]) < 0) throw new Error('Opération Odoo interdite dans un lot : ' + d[0] + '.' + d[1]); });
   var vrais = demandes.filter(Boolean), c = vrais.length ? cfg_() : null;
   var lancer = function () {
-    var res = UrlFetchApp.fetchAll(vrais.map(function (d) { return requete_(c, 'object', 'execute_kw', [c.db, uid_(c), c.key, d[0], d[1], d[2], d[3] || {}]); }));
+    var res;
+    try { res = UrlFetchApp.fetchAll(vrais.map(function (d) { return requete_(c, 'object', 'execute_kw', [c.db, uid_(c), c.key, d[0], d[1], d[2], d[3] || {}]); })); }
+    catch (e) { if (e.refus || e.passager) throw e; return vrais.map(function () { return { e: passager_(e.message || e) }; }); }
     return res.map(function (x) { try { return { r: reponse_(x) }; } catch (e) { return { e: e }; } });
   };
-  var l = vrais.length ? lancer() : [];
+  var t0 = Date.now(), l = vrais.length ? lancer() : [];
+  if (l.some(function (x) { return x.e && x.e.passager; }) && Date.now() - t0 < ODOO_REPRISE_MAX_MS) { Utilities.sleep(ODOO_REPRISE_MS); l = lancer(); }
   if (l.some(function (x) { return x.e && uidPerdu_(x.e); })) { oublierUid_(); l = lancer(); }   // que des lectures : tout le lot peut repartir
   return demandes.map(function (d) { return d ? l.shift() : { r: [] }; });
 }
@@ -1997,11 +2016,15 @@ function comparerBL_(m, q) {
 
 /** Fin du contrôle d'un BL : seulement à 100 % du BL, ni moins ni plus (règle de Fares, 24/12/2026). */
 function blTerminer_(m, q) {
+  // Même pointage (même début) déjà enregistré : le téléphone n'avait pas reçu la réponse.
+  var deja = q.debut && lire_('Controles').filter(function (c) { return String(c.bl_id) === String(parseInt(q.bl_id, 10)) && c.magasinier_id === m.id && c.debut === String(q.debut) && c.statut === 'conforme'; })[0];
+  if (deja) { blOublier_(deja.bl_id); return { statut: 'conforme', ecarts: 0, manuel: Number(deja.manuel || 0), deja: true }; }
   var o = comparerBL_(m, q), r = o.r;
   if (o.vide || !r.conforme) throw new Error('BL incomplet : le camion part seulement avec 100 % du BL' + (r.ecarts.length ? ' (à revoir : ' + r.ecarts.slice(0, 5).map(function (l) { return l.ref; }).join(', ') + ')' : ''));
   ajouter_('Controles', { id: 'CTL-' + Utilities.formatDate(new Date(), TZ, 'yyyyMMdd-HHmmss') + '-' + o.bl.id, bl_id: o.bl.id, bl: o.bl.name, client: o.bl.client,
     magasinier_id: m.id, nom: m.nom, mode: essai_() ? 'essai' : 'reel', debut: q.debut || new Date().toISOString(), fin: new Date().toISOString(),
     statut: 'conforme', motif: '', texte: '', lignes: JSON.stringify(r.lignes), manuel: r.manuel, pdf_id: '' });
+  blOublier_(o.bl.id);
   return { statut: 'conforme', ecarts: 0, manuel: r.manuel };
 }
 
@@ -2118,7 +2141,8 @@ function bilanSecours(maintenant) {
   return res;
 }
 
-function bilanSoir(maintenant) {
+function bilanSoir(maintenant) { return tache_('bilanSoir', function () { return bilanSoir_(maintenant); }); }
+function bilanSoir_(maintenant) {
   // Le déclencheur horaire passe un objet « événement » en argument : seule une vraie date (tests) est prise en compte.
   var parDeclencheur = !(maintenant instanceof Date || typeof maintenant === 'string');
   var now = parDeclencheur ? new Date() : new Date(maintenant);
@@ -3847,7 +3871,7 @@ function mailH_(sujet, corps, photos) {
 }
 
 /** Clôture d'un mois : scores d'équipe, journal de bord FOR-LOG-03 (sans prime), mail, journal des rapports. La prime reste dans l'admin. */
-function cloturerMois_(mois, par) {
+function cloturerMois_(mois, par, sansFiche) {   // sansFiche : la fiche de nettoyage (25 photos) se fait dans l'étape d'après
   var s = scoreMois_(mois), sc = null;
   try { sc = scoresEquipe_(mois); } catch (e) { sc = null; }
   var pdf = pdfJournal_(mois, s, sc, par || 'clôture automatique'), pdfId = dossierHaccp_().createFile(pdf).getId();
@@ -3856,7 +3880,7 @@ function cloturerMois_(mois, par) {
   var l = { mois: mois, cloture_le: hNow_().toISOString(), mode: hEssai_() ? 'essai' : 'reel', score: s.score, prime: s.prime,
     resume: JSON.stringify({ blocs: s.blocs, kpi: s.kpi, parts: s.parts }), pdf_id: pdfId, scores: sc ? JSON.stringify(sc) : '' };
   if (ancien) majLigne_('HaccpRapports', 'mois', mois, l); else ajouter_('HaccpRapports', l);
-  try { if (mois >= FICHE_DEBUT && photosFiche_(mois).prete) ficheNettoyage_(mois, par || 'clôture automatique'); } catch (e) { /* refaite et figée à la première ouverture */ }
+  try { if (!sansFiche && mois >= FICHE_DEBUT && photosFiche_(mois).prete) ficheNettoyage_(mois, par || 'clôture automatique'); } catch (e) { /* refaite et figée à la première ouverture */ }
   try { mailJournal_(mois, s, sc, pdf); } catch (e) { /* le PDF reste dans le journal des rapports */ }
   return s;
 }
@@ -3930,42 +3954,59 @@ function activerHaccp() {
  * En plus, notifications (Push.gs) : HACCP au contrôle qualité, zones d'inventaire à compter le 18 et le 24.
  */
 function haccpQuotidien(maintenant) {
-  if (maintenant instanceof Date || typeof maintenant === 'string') HACCP_HORLOGE = new Date(maintenant).toISOString();
-  var now = hNow_(), mois = moisDe_(now), jour = jourDuMois_(now), fait = [];
-  var prec = moisPrecedent_(mois);
-  if (jour === 1 && !trouver_('HaccpRapports', 'mois', prec)) { cloturerMois_(prec, 'clôture automatique'); fait.push('journal'); }
-  var reste = HACCP_LIMITE - jour, c = campagne_(mois);
-  if (reste === 7 && c.faites < c.total) {
-    var manque = c.points.filter(function (p) { return p.statut !== 'v'; });
-    mailH_('rappel : ' + c.faites + '/' + c.total + ' photos, reste 7 jours', '<p>La campagne photo de <b>' + esc_(c.libelle) + '</b> n\'est pas finie : <b>' + c.faites + ' photos sur ' + c.total +
-      '</b>. Il reste 7 jours (fin le ' + c.fin + ').</p><p>Photos à prendre :</p><ul>' + manque.map(function (p) { return '<li>' + esc_(p.groupe + ' – ' + p.libelle) + '</li>'; }).join('') + '</ul>');
-    fait.push('rappel');
-  }
-  Object.keys(HACCP_PRESTA).forEach(function (t) {
-    var e = etatPassages_(t), cle = 'haccp_alerte_' + t, val = e.echeance || 'aucun';
-    if (!e.retard || reglage_(cle, '') === val) return;
-    mailDepot_('Passage ' + HACCP_PRESTA[t].court.toLowerCase() + ' EN RETARD', '<p>' + (e.dernier ? 'Dernier passage le ' + dateIso_(e.dernier) + ' ; le suivant était attendu le <b>' + dateIso_(e.echeance) + '</b> et n’est pas enregistré.' :
-      'Aucun passage n’est encore enregistré dans l’appli.') + '</p><p>Après le passage : accueil › ' + (t === 'nuisibles' ? 'Lutte contre les nuisibles' : 'Contrôle des extincteurs') + ', photo de la fiche du prestataire.</p>', [], 'EJEM Stock');
-    setReglage_(cle, val);
-    fait.push('retard-' + t);
-  });
-  // Équipe (Personnel.gs) : une fiche employé archivée dans Odoo coupe l'accès à l'appli.
-  try { if (comparerPersonnel_().partis.length) fait.push('departs'); } catch (e) { /* Odoo injoignable : on réessaie demain */ }
-  // Notifications (Push.gs) : rappels HACCP au contrôle qualité, zones d'inventaire le 18 et le 24.
-  try { rappelsHaccp_(now); rappelInventaire_(now); } catch (e) { /* les e-mails sont déjà partis */ }
-  // Réception (v5.4) : fiches sans réception Odoo rattachées s'il n'y a qu'une réception possible.
-  try { if (rattacherNuit_().length) fait.push('rattachement'); } catch (e) { /* on réessaie demain */ }
-  // Lac : la liste des produits à compter est prête avant l'ouverture du magasin.
-  try { lacTourAccueil_(); } catch (e) { /* refait à la première ouverture */ }
-  // Situation mensuelle du 27 : seulement si elle n'est pas partie la veille au soir (Mensuel.gs).
-  try { if (jour > MENSUEL_JOUR && mensuelAuto_(now)) fait.push('mensuel'); } catch (e) { /* nouvel essai ce soir */ }
-  // Lac : rappels et bilans des dates d'inventaire, par mail à contact@ (Lac.gs).
-  try { if (lacDatesMail_(now).length) fait.push('lac-dates'); } catch (e) { /* nouvel essai demain */ }
-  // Entretien : les connexions expirées sortent de l'onglet « Sessions », lu à chaque appel.
-  try { purgerSessions_(); } catch (e) { /* refait demain */ }
-  // EJEM Qualité : date annoncée au client des nouveaux BL (Qualite.gs), aussi notée le soir par bilanSecours.
-  try { noterDates_(now); } catch (e) { /* rattrapé au prochain passage */ }
-  return fait;
+  var date = maintenant instanceof Date || typeof maintenant === 'string';   // tests ; le déclencheur passe un objet « événement »
+  if (date) HACCP_HORLOGE = new Date(maintenant).toISOString();
+  var now = hNow_(), jour = jourDuMois_(now), prec = moisPrecedent_(moisDe_(now)), l = etapesMatin_(now);
+  var cloture = function (fait) { if (!trouver_('HaccpRapports', 'mois', prec)) { cloturerMois_(prec, 'clôture automatique', !date); fait.push('journal'); } };
+  if (date) { var fait = []; if (jour === 1) cloture(fait); l.forEach(function (e) { try { e[1](fait); } catch (x) { Logger.log(e[0] + ' : ' + x); } }); return fait; }
+  // Le plus long à la fin, chacun dans son étape. Pas réussi le 1er : réessayé jusqu'au 5.
+  if (jour <= 5) l.push(['cloture', cloture], ['fiche-nettoyage', function () {
+    var r = trouver_('HaccpRapports', 'mois', prec);
+    if (r && !r.nettoyage_id && prec >= FICHE_DEBUT && photosFiche_(prec).prete) ficheNettoyage_(prec, 'clôture automatique');
+  }]);
+  return matinParEtapes_(now, l);
+}
+/** Les étapes du matin, dans l'ordre : [nom, fonction(fait)]. Une étape en panne (Odoo injoignable…) n'arrête pas les autres : elle est refaite 9 min plus tard (Fiabilite.gs). */
+function etapesMatin_(now) {
+  var mois = moisDe_(now), jour = jourDuMois_(now);
+  return [
+    ['rappel-photos', function (fait) {
+      var reste = HACCP_LIMITE - jour, c = campagne_(mois);
+      if (reste !== 7 || c.faites >= c.total) return;
+      var manque = c.points.filter(function (p) { return p.statut !== 'v'; });
+      mailH_('rappel : ' + c.faites + '/' + c.total + ' photos, reste 7 jours', '<p>La campagne photo de <b>' + esc_(c.libelle) + '</b> n\'est pas finie : <b>' + c.faites + ' photos sur ' + c.total +
+        '</b>. Il reste 7 jours (fin le ' + c.fin + ').</p><p>Photos à prendre :</p><ul>' + manque.map(function (p) { return '<li>' + esc_(p.groupe + ' – ' + p.libelle) + '</li>'; }).join('') + '</ul>');
+      fait.push('rappel');
+    }],
+    ['prestataires', function (fait) {
+      Object.keys(HACCP_PRESTA).forEach(function (t) {
+        var e = etatPassages_(t), cle = 'haccp_alerte_' + t, val = e.echeance || 'aucun';
+        if (!e.retard || reglage_(cle, '') === val) return;
+        mailDepot_('Passage ' + HACCP_PRESTA[t].court.toLowerCase() + ' EN RETARD', '<p>' + (e.dernier ? 'Dernier passage le ' + dateIso_(e.dernier) + ' ; le suivant était attendu le <b>' + dateIso_(e.echeance) + '</b> et n’est pas enregistré.' :
+          'Aucun passage n’est encore enregistré dans l’appli.') + '</p><p>Après le passage : accueil › ' + (t === 'nuisibles' ? 'Lutte contre les nuisibles' : 'Contrôle des extincteurs') + ', photo de la fiche du prestataire.</p>', [], 'EJEM Stock');
+        setReglage_(cle, val);
+        fait.push('retard-' + t);
+      });
+    }],
+    // Équipe (Personnel.gs) : une fiche employé archivée dans Odoo coupe l'accès à l'appli.
+    ['personnel', function (fait) { if (comparerPersonnel_().partis.length) fait.push('departs'); }],
+    // Notifications (Push.gs) : rappels HACCP au contrôle qualité, zones d'inventaire le 18 et le 24.
+    ['notifications', function () { rappelsHaccp_(now); rappelInventaire_(now); }],
+    // Réception (v5.4) : fiches sans réception Odoo rattachées s'il n'y a qu'une réception possible.
+    ['rattachement', function (fait) { if (rattacherNuit_().length) fait.push('rattachement'); }],
+    // Lac : la liste des produits à compter est prête avant l'ouverture du magasin.
+    ['lac-liste', function () { lacTourAccueil_(); }],
+    // Situation mensuelle du 27 : seulement si elle n'est pas partie la veille au soir (Mensuel.gs).
+    ['mensuel', function (fait) { if (jour > MENSUEL_JOUR && mensuelAuto_(now)) fait.push('mensuel'); }],
+    // Lac : rappels et bilans des dates d'inventaire, par mail à contact@ (Lac.gs).
+    ['lac-dates', function (fait) { if (lacDatesMail_(now).length) fait.push('lac-dates'); }],
+    // Entretien : les connexions expirées sortent de l'onglet « Sessions », lu à chaque appel ; le journal technique garde 1 000 lignes.
+    ['entretien', function () { purgerSessions_(); purgerJournal_(); }],
+    // EJEM Qualité : date annoncée au client des nouveaux BL (Qualite.gs), aussi notée le soir par bilanSecours.
+    ['dates-bl', function () { noterDates_(now); }],
+    // Copie du classeur : toutes les données de l'appli y sont.
+    ['copie', function () { copierClasseur_(now); }]
+  ];
 }
 
 /* ===================== Admin ===================== */
@@ -4735,8 +4776,8 @@ function journal2027_(tab, mois) {
  *    à tous les magasiniers (date limite le 27). Les e-mails au bureau continuent.
  */
 
-var VERSION_APPLI = '7.3';
-var VERSION_NOTES = 'SS3 : on compte zone par zone, une seule personne par zone. L\'appli montre ce qui reste, demande un deuxième comptage par un collègue et signale les nouveaux produits. Caméra plus grande partout : place tout le code-barres dans le cadre. Lac : la liste du mois n\'est plus par zone.';
+var VERSION_APPLI = '7.4';
+var VERSION_NOTES = 'L\'appli est plus solide quand le réseau coupe : un envoi peut être refait sans risque de doublon, et le message dit quoi faire. Un pointage BL commencé est aussi gardé sur le serveur : si ton téléphone tombe en panne, tu le continues sur un autre.';
 var PUSH_MAX = 200, VERSION_MAX = 300, NOTIFS_JOURS = 90;
 var PUSH_API = 'https://api.onesignal.com/notifications';
 var PUSH_APPLI = 'https://faresmaazoun-ejem.github.io/EJEMinventaire/';
@@ -7934,3 +7975,214 @@ function corpsMensuel_(d) {
     h3('Anomalies principales') + (graves.length ? '<ul style="margin:0;padding-left:22px">' + graves.slice(0, 5).map(function (x) { return li(esc_(x.titre)); }).join('') + '</ul>' + plus(graves.length, 5) : '<p>Aucune anomalie.</p>') +
     h3('À faire en premier') + (acts.length ? '<ol style="margin:0;padding-left:22px">' + acts.slice(0, 5).map(function (x) { return li(esc_(x.action) + '. <b>' + esc_(x.qui) + ', ' + esc_(x.pour) + '</b>'); }).join('') + '</ol>' + plus(acts.length, 5) : '<p>Rien à faire.</p>');
 }
+
+/* ===== Fiabilite.gs ===== */
+/**
+ * EJEM Stock – fiabilité : envois sans doublon, journal des erreurs et des lenteurs, mail si c'est grave, pointage BL gardé,
+ * copie du classeur chaque jour. Rien ici n'écrit dans Odoo.
+ */
+
+/* ===================== Envois sans doublon ===================== */
+
+/** Envois qui créent quelque chose : ce qui les identifie, même envoyés deux fois ou par deux téléphones ('' = le numéro donné par le téléphone). */
+var ENVOIS = { terminer: 'inventaire_id', bl_terminer: 'bl_id', rec_terminer: 'rec_id', aq_envoyer: 'aq_id', finir_zone: '', ss3_finir: '', ss3_envoyer: '', lac_finir: '', lac_envoyer: '',
+  lac_tour_compter: '', lac_introuvable: '', haccp_signaler: '', haccp_corriger: '', haccp_economie: '', haccp_malus: '', haccp_passage: '', haccp_contrat: '' };
+var ENVOI_S = 390, ENVOI_REPONSE_S = 3600;   // Google coupe un appel à 6 min : après, la réservation ne vaut plus rien
+
+/**
+ * Le téléphone qui n'a pas reçu la réponse (réseau coupé, trop long) renvoie le même envoi avec le même numéro :
+ * pendant le travail on lui dit d'attendre, après on lui redonne la réponse, sans rien refaire.
+ */
+function unSeulEnvoi_(m, a, q, faire) {
+  if (!(a in ENVOIS)) return faire();
+  var id = /^[\w-]{8,60}$/.test(String(q.envoi_id || '')) ? m.id + '_' + q.envoi_id : '', quoi = ENVOIS[a] && q[ENVOIS[a]] ? a + '_' + String(q[ENVOIS[a]]).slice(0, 80) : id;
+  if (!quoi) return faire();
+  var c = CacheService.getScriptCache(), v = verrou_();
+  try {
+    var deja = id && c.get('reponse_' + id);
+    if (deja) return JSON.parse(deja);
+    if (c.get('envoi_' + quoi)) throw new Error('Envoi déjà en cours : attends une minute');
+    c.put('envoi_' + quoi, '1', ENVOI_S);
+  } finally { v.releaseLock(); }
+  try {
+    var r = faire();
+    if (id) try { c.put('reponse_' + id, JSON.stringify(r), ENVOI_REPONSE_S); } catch (e) { /* trop gros : le deuxième envoi répondra « déjà terminé » */ }
+    return r;
+  } finally { c.remove('envoi_' + quoi); }
+}
+
+/* ===================== Journal technique ===================== */
+
+ONGLETS.Journal = ['date', 'action', 'duree', 'type', 'erreur', 'qui'];
+var JOURNAL_LENT_S = 15, JOURNAL_TACHE_S = 120, JOURNAL_MAX = 1000, JOURNAL_MAIL = 'emballages@ejem.tn';
+var JOURNAL_TYPES = { erreur: 'Erreur', odoo: 'Envoi Odoo en échec', lent: 'Lent', attente: 'Sans réponse' };
+
+/** Panne technique (programme, Google, Odoo) ou simple message pour la personne (« zone déjà prise », code PIN faux…) ? */
+function technique_(e) {
+  var t = String(e && e.message || e);
+  return !!(e && e.name && e.name !== 'Error') || !!(e && e.passager) || /^Odoo|^Connexion Odoo refusée|^Serveur occupé|^Propriétés ODOO|^Clé API Odoo absente|^Exception/.test(t);
+}
+
+/** Une ligne dans l'onglet « Journal », et un mail si c'est grave. Ne fait jamais échouer l'action. */
+function journal_(action, ms, type, erreur, qui, grave) {
+  var s = Math.round(ms / 100) / 10, texte = String(erreur || '').replace(/\s+/g, ' ').slice(0, 300);
+  try { ajouter_('Journal', { date: new Date().toISOString(), action: action, duree: s, type: type, erreur: texte, qui: qui || '' }); } catch (e) { Logger.log('Journal : ' + e); }
+  if (!grave) return;
+  try {
+    // Un mail par heure et par action au plus : une panne d'Odoo toucherait tout le monde à la fois.
+    var c = CacheService.getScriptCache(), k = 'journal_mail_' + action;
+    if (c.get(k)) return;
+    c.put(k, '1', 3600);
+    MailApp.sendEmail({ to: reglage_('journal_mail', JOURNAL_MAIL), name: 'EJEM Stock',
+      subject: 'EJEM Stock : problème technique (' + action + ')',
+      htmlBody: '<p><b>' + esc_(JOURNAL_TYPES[type] || type) + '</b> pendant « ' + esc_(action) + ' »' + (qui ? ', ' + esc_(qui) : '') + ', le ' + dateFr_(new Date().toISOString()) + ' (' + String(s).replace('.', ',') + ' s).</p>' +
+        (texte ? '<p>' + esc_(texte) + '</p>' : '') +
+        (type === 'odoo' ? '<p><b>À faire :</b> page admin d\'EJEM Stock, bouton « Renvoyer » sur la ligne de l\'inventaire. Le comptage est gardé.</p>' : type === 'attente' ? '<p>Le téléphone n\'a pas eu de réponse. L\'envoi a pu réussir quand même : vérifier dans la page admin.</p>' : '') +
+        '<p style="color:#777">Un seul mail par heure pour la même action. Tout le détail : page admin, Réglages, « Journal technique ».</p>' });
+  } catch (e) { Logger.log('Mail du journal : ' + e); }
+}
+
+/** Fin d'un appel du téléphone ou de l'admin : rien à noter s'il a marché en moins de 15 s. */
+function noterAppel_(q, m, r, err, ms) {
+  try {
+    var a = String(q.action || '').slice(0, 40), nom = a === 'admin' ? 'admin ' + String(q.fn || '').slice(0, 40) : a, qui = m ? m.nom : '';
+    if (m) incidents_(q.incidents, qui, err ? '' : a);
+    if (err) { if (technique_(err)) journal_(nom, ms, 'erreur', err.message || err, qui, a in ENVOIS); return; }
+    var i = r.inventaire || {}, odoo = !r.deja && a in ENVOIS && (r.odoo === 'erreur' || i.odoo === 'erreur' || /alerte Odoo non créée/.test(r.erreur || ''));
+    if (odoo) journal_(nom, ms, 'odoo', r.erreur || i.erreur || (i.emplacement || ''), qui, true);
+    else if (/^erreur/.test(String(r.odoo || ''))) journal_(nom, ms, 'erreur', r.odoo, qui, false);   // fiche de réception : rattachée la nuit suivante
+    else if (ms > JOURNAL_LENT_S * 1000) journal_(nom, ms, 'lent', '', qui, false);
+  } catch (e) { Logger.log('Journal : ' + e); }
+}
+/** Ce que le téléphone a vu et pas le serveur : appels restés sans réponse (Google les a peut-être coupés). */
+function incidents_(l, qui, reussi) {
+  (Array.isArray(l) ? l : []).slice(0, 5).forEach(function (x) {
+    var a = String((x && x.a) || '').replace(/[^\w]/g, '').slice(0, 40), s = Number(x && x.s);
+    if (a && s >= 0 && s < 1000) journal_(a, s * 1000, 'attente', String(x.t || '').slice(0, 60), qui, a in ENVOIS && a !== reussi);   // le même envoi vient de réussir : pas de mail
+  });
+}
+/** Travaux automatiques (bilan, matin) : une panne ou une durée anormale est notée, et la panne envoyée par mail. */
+function tache_(nom, faire) {
+  var t0 = Date.now();
+  try { var r = faire(); } catch (e) { journal_(nom, Date.now() - t0, 'erreur', e.message || e, 'automatique', true); throw e; }
+  if (Date.now() - t0 > JOURNAL_TACHE_S * 1000) journal_(nom, Date.now() - t0, 'lent', '', 'automatique', false);
+  return r;
+}
+/** Garde les 1 000 dernières lignes. */
+function purgerJournal_() {
+  var f = feuille_('Journal'), v = verrou_();
+  try { var trop = f.getLastRow() - 1 - JOURNAL_MAX; if (trop > 0) f.deleteRows(2, trop); } finally { ecrit_('Journal'); v.releaseLock(); }
+}
+function adminJournal(cle) {
+  admin_(cle);
+  var l = lire_('Journal').reverse(), lim = new Date(Date.now() - 7 * 86400000).toISOString(), n = {};
+  l.forEach(function (x) { if (x.date >= lim) n[x.type] = (n[x.type] || 0) + 1; });
+  return { semaine: n, types: JOURNAL_TYPES, lignes: l.slice(0, 100), copie: PropertiesService.getScriptProperties().getProperty('COPIE_LE') || '' };
+}
+
+/* ===================== Renvoyer un inventaire du dépôt ou du SS3 vers Odoo ===================== */
+
+/**
+ * L'envoi vers Odoo avait échoué : le comptage gardé repart dans la colonne « Compté » (jamais « Appliquer »).
+ * Le stock a pu bouger depuis. Au SS3 les mouvements sont ajoutés au comptage ; ailleurs, un article qui a bougé n'est pas envoyé : il est à recompter.
+ */
+function adminRenvoyer(cle, id) {
+  admin_(cle);
+  return unSeulEnvoi_({ id: 'admin' }, 'terminer', { inventaire_id: id }, function () {
+    var inv = trouver_('Inventaires', 'id', id);
+    if (!inv || inv.statut !== 'termine' || inv.mode !== 'reel' || inv.odoo !== 'erreur') throw new Error('Rien à renvoyer pour cet inventaire');
+    var zs = function (x) { return JSON.parse(x.zones || '[]'); };
+    var apres = lire_('Inventaires').filter(function (x) { return x.emplacement_id === inv.emplacement_id && x.statut === 'termine' && x.mode === 'reel' && x.odoo !== 'erreur' && x.fin > inv.fin && (x.type !== 'zone' || zs(x).some(function (z) { return zs(inv).indexOf(z) >= 0; })); })[0];
+    if (apres) throw new Error('Un inventaire plus récent est déjà parti dans Odoo : ne pas renvoyer celui-ci');
+    var loc = Number(inv.emplacement_id), r = calculRecap_(inv), envoi = r.envoi, bouge = {};
+    if (!enUnites_(emplacement_(loc))) {
+      articlesBouges_(lu_(odooLot_([demMouvements_(loc, inv.debut)])[0])).forEach(function (p) { bouge[p] = true; });
+      envoi = envoi.filter(function (e) { return !bouge[e.pid]; });
+    }
+    var refs = {}; r.envoi.forEach(function (e) { if (bouge[e.pid]) refs[((r.produits || {})[e.pid] || {}).ref || e.pid] = true; });
+    ecrireComptes_(loc, envoi);   // échec : l'inventaire reste « Échec », le message part à l'écran
+    var notes = [], ctl;
+    try { ctl = controleEnvoi_(loc, envoi, r.produits); } catch (e) { ctl = ['contrôle impossible : ' + (e.message || e)]; }
+    if (ctl.length) { notes.push(ctl.length + ' anomalie(s) au contrôle Odoo'); try { mailAnomalieEnvoi_(inv, ctl); } catch (e) { /* la ligne de l'admin la montre aussi */ } }
+    refs = Object.keys(refs);
+    if (refs.length) notes.push('Pas envoyé, à recompter (stock bougé depuis le début du comptage) : ' + refs.join(', '));
+    majLigne_('Inventaires', 'id', id, { odoo: notes.length ? 'anomalie' : 'envoye', erreur: notes.join(' ; ').slice(0, 2000) });
+    return adminDonnees(cle);
+  });
+}
+
+/* ===================== Pointage BL en cours ===================== */
+
+var BL_GARDE_S = 21600;   // 6 h, dans la mémoire de Google : le classeur ne grossit pas
+function blSauver_(m, q) {
+  var id = parseInt(q.bl_id, 10);
+  if (!(id > 0)) throw new Error('BL inconnu');
+  CacheService.getScriptCache().put('bl_cours_' + id, JSON.stringify({ par_id: m.id, par: m.nom, le: new Date().toISOString(), debut: String(q.debut || '').slice(0, 30), pointes: pointesPropres_(q.pointes) }), BL_GARDE_S);
+  return {};
+}
+/** Ouverture d'un BL : avec le pointage déjà commencé, pour un téléphone qui ne l'a pas (cassé, vidé, changé). */
+function blOuvrirTel_(m, q) {
+  var r = blOuvrir_(m, q), x = null;
+  try { x = JSON.parse(CacheService.getScriptCache().get('bl_cours_' + r.bl.id) || 'null'); } catch (e) { x = null; }
+  if (x && Object.keys(x.pointes).some(function (k) { return x.pointes[k].u > 0; })) r.brouillon = { par: x.par, moi: x.par_id === m.id, le: x.le, debut: x.debut, pointes: x.pointes };
+  return r;
+}
+function blOublier_(id) { try { CacheService.getScriptCache().remove('bl_cours_' + id); } catch (e) { /* effacé tout seul après 6 h */ } }
+
+/* ===================== Copie du classeur ===================== */
+
+var COPIE_JOURS = 14, COPIE_MOIS = 12, COPIE_NOM = 'EJEM Inventaire – copie ';
+/** Une copie par jour, gardée 14 jours ; celle du 1er du mois, 12 mois. Renvoie vrai si la copie vient d'être faite. */
+function copierClasseur_(now) {
+  var p = PropertiesService.getScriptProperties(), jour = Utilities.formatDate(now, TZ, 'yyyy-MM-dd');
+  if (p.getProperty('COPIE_LE') === jour) return false;
+  var d = p.getProperty('COPIE_DOSSIER');
+  if (!d) { d = DriveApp.createFolder('EJEM Inventaire – copies').getId(); p.setProperty('COPIE_DOSSIER', d); }
+  d = DriveApp.getFolderById(d);
+  DriveApp.getFileById(p.getProperty('SHEET_ID')).makeCopy(COPIE_NOM + jour, d);
+  p.setProperty('COPIE_LE', jour);
+  var vieux = function (j) { return new Date(now.getTime() - j * 86400000).toISOString().slice(0, 10); }, l = d.getFiles();
+  while (l.hasNext()) {
+    var f = l.next(), n = String(f.getName()), x = n.indexOf(COPIE_NOM) === 0 ? n.slice(COPIE_NOM.length) : '';
+    if (/^\d{4}-\d{2}-\d{2}$/.test(x) && x < vieux(/-01$/.test(x) ? COPIE_MOIS * 31 : COPIE_JOURS)) f.setTrashed(true);
+  }
+  return true;
+}
+
+/* ===================== Travail du matin, par étapes ===================== */
+
+/*
+ * Google coupe un travail à 6 min, sans rien dire. Les étapes faites sont notées : après 2 min 30, la suite part dans un nouveau travail,
+ * qui a de nouveau 6 min. Cette suite est programmée AVANT de commencer : si Google coupe, elle part quand même. Deux essais par étape.
+ */
+var MATIN_S = 150, MATIN_SUITE_MIN = 9, MATIN_ESSAIS = 2;
+function matinParEtapes_(now, etapes) {
+  var p = PropertiesService.getScriptProperties(), jour = Utilities.formatDate(now, TZ, 'yyyy-MM-dd'), t0 = Date.now(), fait = [];
+  var s = null; try { s = JSON.parse(p.getProperty('MATIN') || 'null'); } catch (e) { s = null; }
+  if (!s || s.jour !== jour) s = { jour: jour, faites: [], essais: {} };
+  var garder = function () { p.setProperty('MATIN', JSON.stringify(s)); };
+  var reste = function () { return etapes.filter(function (e) { return s.faites.indexOf(e[0]) < 0; }); };
+  if (!reste().length) { matinSuite_(0); return fait; }
+  matinSuite_(MATIN_SUITE_MIN);
+  for (var l = reste(), i = 0; i < l.length; i++) {
+    var n = l[i][0], t1 = Date.now();
+    if (i && t1 - t0 > MATIN_S * 1000) { matinSuite_(1); return fait; }
+    s.essais[n] = (s.essais[n] || 0) + 1;
+    if (s.essais[n] > MATIN_ESSAIS) { s.faites.push(n); garder(); journal_('matin ' + n, 0, 'erreur', 'Abandonné après ' + MATIN_ESSAIS + ' essais (panne ou plus de 6 minutes)', 'automatique', true); continue; }
+    garder();
+    try { l[i][1](fait); s.faites.push(n); }
+    catch (e) { journal_('matin ' + n, Date.now() - t1, 'erreur', e.message || e, 'automatique', s.essais[n] >= MATIN_ESSAIS); if (s.essais[n] >= MATIN_ESSAIS) s.faites.push(n); }
+    garder();
+    if (Date.now() - t1 > JOURNAL_TACHE_S * 1000) journal_('matin ' + n, Date.now() - t1, 'lent', '', 'automatique', false);
+  }
+  matinSuite_(reste().length ? MATIN_SUITE_MIN : 0);
+  return fait;
+}
+/** Programme la suite dans n minutes (0 : plus rien à faire). */
+function matinSuite_(n) {
+  try {
+    supprimerDeclencheurs_(['haccpSuite']);
+    if (n) ScriptApp.newTrigger('haccpSuite').timeBased().at(new Date(Date.now() + n * 60000)).create();
+  } catch (e) { journal_('matin', 0, 'erreur', 'Suite pas programmée : ' + (e.message || e), 'automatique', false); }
+}
+function haccpSuite() { return haccpQuotidien(); }

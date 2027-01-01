@@ -105,7 +105,7 @@ window.Lac = (o) => {
     b.onclick = () => { f.remove(); suite && suite(); };
   }
   function toast(t) { document.querySelectorAll('.toast.l').forEach((x) => x.remove()); const d = document.createElement('div'); d.className = 'toast l'; d.setAttribute('role', 'status'); d.textContent = t; document.body.append(d); setTimeout(() => d.remove(), 2600); }
-  const texteErreur = (e) => /fetch|network|load failed/i.test(e.message || '') ? 'Pas de réseau. Ton comptage est gardé sur ce téléphone : réessaie dans un moment.' : e.message;
+  const texteErreur = (e) => e.reseau || /fetch|network|load failed/i.test(e.message || '') ? 'Pas de réseau. Ton comptage est gardé sur ce téléphone : réessaie dans un moment.' : e.message;
   const essai = () => (C ? C.mode === 'essai' : D && D.essai) ? '<div class="alert warn">MODE ESSAI : rien ne sera envoyé dans Odoo.</div>' : '';
 
   /* ---------- Accueil et zones ---------- */
@@ -460,7 +460,7 @@ window.Lac = (o) => {
     const u = L.uniteVente(nomA(pid)), f = feuille(`<b>${u ? 'As-tu compté en ' + u.pl + ' ou en pièces ?' : 'As-tu compté en sacs ou en pièces ?'}</b><p>Tu as tapé <b>${nf(q, 3)}</b>.${u ? ` Cet article se compte en <b>${u.pl} de ${nf(u.n)} pièces</b>.` : ''}</p><p>Vérifie, puis recompte depuis zéro.</p>`);
     const b = f.querySelector('[data-r="0"]'); b.textContent = 'Recompter'; b.className = 'btn'; b.onclick = () => { f.remove(); ficheTournant(pid, true, code); };
   }
-  const texteErreurTour = (e) => /fetch|network|load failed/i.test(e.message || '') ? 'Pas de réseau : reste sur cet écran et réessaie dans un moment.' : e.message;
+  const texteErreurTour = (e) => e.reseau || /fetch|network|load failed/i.test(e.message || '') ? 'Pas de réseau : reste sur cet écran et réessaie dans un moment.' : e.message;
 
   /* ---------- Comptage ciblé : la direction appelle, l'employé compte UN article tout de suite, sans voir le stock d'Odoo ---------- */
   let K = null;            // { essai, lieux: [{id, nom, dans}], lieu }

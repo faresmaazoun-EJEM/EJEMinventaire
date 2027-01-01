@@ -174,7 +174,8 @@ test('barème réglable dans l’admin ; Odoo en panne : inventaire et HACCP res
   g.odoo.execute = x; g.rcp(1, '2027-01-05 08:00:00'); assert.equal(g.admin('equipe', '2027-01').v.scores.metiers[1].score, 0, 'recalculé dans l’admin quand Odoo répond');
 });
 
-test('réceptions d’avant la première fiche réelle : ni −10, ni dans « réceptions avec fiche » de décembre', () => {
+test('réceptions d’avant la première fiche réelle : ni −10, ni dans « réceptions avec fiche » de décembre', (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: new Date('2026-12-28T09:00:00Z') });
   const g = pret('2026-12-28T09:00:00Z'), fiche = (d, mode, id) => g.ajouter_('Receptions', { id: 'D' + d + id, fournisseur_id: 40, fournisseur: 'LARPLAST', debut: d + 'T10:00:00Z', fin: d + 'T10:00:00Z', nom: 'Riadh', mode, reception_id: id, score: 80 });
   g.rcp(1, '2026-12-03 08:00:00'); g.rcp(2, '2026-12-14 08:00:00'); fiche('2026-12-14', 'essai', 2);
   g.rcp(3, '2026-12-15 08:00:00'); fiche('2026-12-15', 'reel', 3); g.rcp(4, '2026-12-21 08:00:00', { partner_id: [43, 'TARPOFLEX'] });

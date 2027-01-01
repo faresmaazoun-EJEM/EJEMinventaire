@@ -317,7 +317,8 @@ test('attentes d’Odoo par action, à ne pas laisser remonter', () => {
 
 /* ---------- Lot 3 : accueil de janvier 2027 ---------- */
 
-test('Accueil de janvier 2027 : une seule attente d\'Odoo pour les scores, aucune ensuite, pointages relus seulement après un pointage', () => {
+test('Accueil de janvier 2027 : une seule attente d\'Odoo pour les scores, aucune ensuite, pointages relus seulement après un pointage', (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: new Date('2026-12-27T12:00:00Z') });   // la connexion garde les scores du mois réel : autre mois que celui du test
   const { g, jeton } = pret(); g.HACCP_HORLOGE = '2027-01-20T09:00:00Z'; g.odoo.tickets = [];
   const ctl = (id, bl, fin, statut, lignes) => g.ajouter_('Controles', { id, bl_id: bl, bl: 'SH' + bl, nom: 'R', mode: 'reel', debut: fin, fin, statut, lignes: JSON.stringify(lignes) });
   g.odoo.pickings = [1, 2, 3, 4].map((i) => ({ id: i, name: 'SH' + i, partner_id: [i, 'CLIENT ' + i], date_done: '2027-01-0' + (3 + i) + ' 08:00:00', state: 'done', picking_type_id: 2 }));
@@ -341,7 +342,8 @@ test('Résumé des pointages : mêmes chiffres que l\'onglet entier, transferts 
   assert.equal(r.mois.reduce((s, x) => s + x[1], 0), l.reduce((s, c) => s + JSON.parse(c.lignes)[0].pointeU, 0));
 });
 
-test('Tickets d\'assistance refusés par Odoo : le reste du score est calculé', () => {
+test('Tickets d\'assistance refusés par Odoo : le reste du score est calculé', (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: new Date('2026-12-27T12:00:00Z') });   // la connexion garde les scores du mois réel : autre mois que celui du test
   const { g, jeton } = pret(); g.HACCP_HORLOGE = '2027-01-20T09:00:00Z'; g.odoo.pasTickets = true; g.odoo.pickings = [{ id: 1, name: 'SH1', partner_id: [1, 'CLIENT'], date_done: '2027-01-05 08:00:00', state: 'done', picking_type_id: 2 }];
   g.ajouter_('Controles', { id: 'A', bl_id: 1, bl: 'SH1', mode: 'reel', fin: '2027-01-05T07:00:00Z', statut: 'conforme', lignes: '[{"pointeU":10,"manU":0}]' });
   const p = g.appel({ action: 'accueil', jeton }).equipe.scores.find((s) => s.k === 'pointage');
