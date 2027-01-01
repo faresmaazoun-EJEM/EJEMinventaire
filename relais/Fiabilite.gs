@@ -32,6 +32,85 @@ function unSeulEnvoi_(m, a, q, faire) {
   } finally { c.remove('envoi_' + quoi); }
 }
 
+/* ===================== PDF et mail après la réponse ===================== */
+
+/*
+ * Fin d'un inventaire : le téléphone n'attend que l'essentiel (le comptage et Odoo). Le PDF et le mail sont notés dans l'onglet « Suites »,
+ * puis faits par un déclencheur une minute plus tard. Un échec est refait (10 min, puis 1 h après), et le travail du matin reprend ce qui resterait.
+ * Impossible à noter : fait tout de suite, comme avant.
+ */
+ONGLETS.Suites = ['id', 'genre', 'cle', 'le', 'pris', 'essais', 'pdf_id', 'donnees'];
+LIGNES_SUPPRIMEES.push('Suites');
+var SUITES = { inventaire: { onglet: 'Inventaires', faire: function (id, d, p) { suiteInventaire_(id, d, p); } }, lac: { onglet: 'LacComptages', faire: function (id, d, p) { suiteLac_(id, d, p); } } };
+var SUITE_ATTENTES_MIN = [10, 60], SUITE_PRISE_S = 390;   // 3 essais ; Google coupe un travail à 6 min : après, la réservation ne vaut plus rien
+
+function apresReponse_(genre, cle, d) {
+  var x = { id: Utilities.getUuid(), genre: genre, cle: cle, le: new Date().toISOString(), pris: '', essais: 0, pdf_id: '' }, note = false;
+  try {
+    x.donnees = Utilities.base64Encode(Utilities.gzip(Utilities.newBlob(JSON.stringify(d), 'application/json')).getBytes());
+    if (x.donnees.length <= LAC_CELLULE_MAX) { ajouter_('Suites', x); note = true; suiteProgrammer_(0); return; }
+  } catch (e) {
+    Logger.log('Suite : ' + e);
+    if (note && !suitePrendre_(x.id)) return;   // déjà en route
+  }
+  x.essais = SUITE_ATTENTES_MIN.length + 1;
+  suiteFaire_(x, d);
+}
+function suiteLire_(x) { return JSON.parse(Utilities.ungzip(Utilities.newBlob(Utilities.base64Decode(x.donnees), 'application/x-gzip')).getDataAsString()); }
+/** Données gardées d'un PDF pas encore fait, ou null. */
+function suiteDe_(genre, cle) { var x = lire_('Suites').filter(function (l) { return l.genre === genre && l.cle === String(cle); }).pop(); return x ? suiteLire_(x) : null; }
+/** Google refuse parfois d'effacer un déclencheur (vu le 01/01/2027) : un de trop ne trouve rien à faire, et le prochain passage l'efface. */
+function suiteEffacer_() { try { supprimerDeclencheurs_(['suitesEnvois']); } catch (e) { Logger.log('Déclencheur : ' + e); } }
+function suiteProgrammer_(min) {
+  suiteEffacer_();
+  ScriptApp.newTrigger('suitesEnvois').timeBased().at(new Date(Date.now() + (min ? min * 60000 : 1000))).create();
+}
+/** Réserve une ligne : deux travaux en même temps n'envoient pas deux fois le même mail. */
+function suitePrendre_(id) {
+  var v = verrou_();
+  try {
+    var x = trouver_('Suites', 'id', id);
+    if (!x || (x.pris && Date.now() - Number(x.pris) < SUITE_PRISE_S * 1000)) return null;
+    x.essais = Number(x.essais || 0) + 1;
+    majLigne_('Suites', 'id', id, { pris: String(Date.now()), essais: x.essais });
+    return x;
+  } finally { v.releaseLock(); }
+}
+/** Le PDF n'est enregistré qu'une fois, même si le mail est refait. Renvoie vrai si c'est fini (réussi, ou abandonné et noté). */
+function suiteFaire_(x, d) {
+  var g = SUITES[x.genre], t0 = Date.now();
+  try {
+    if (!trouver_(g.onglet, 'id', x.cle)) { supprimerLigne_('Suites', 'id', x.id); return true; }
+    g.faire(x.cle, d || suiteLire_(x), function (creer) {
+      if (x.pdf_id) return DriveApp.getFileById(x.pdf_id).getBlob();
+      var pdf = creer();
+      x.pdf_id = enregistrerPdf_(pdf);
+      majLigne_(g.onglet, 'id', x.cle, { pdf_id: x.pdf_id });
+      majLigne_('Suites', 'id', x.id, { pdf_id: x.pdf_id });
+      return pdf;
+    });
+  } catch (e) {
+    var t = String(e.message || e), fin = Number(x.essais) > SUITE_ATTENTES_MIN.length;
+    journal_('pdf et mail', Date.now() - t0, 'erreur', t, '', fin);
+    if (!fin) { majLigne_('Suites', 'id', x.id, { pris: '' }); return false; }
+    var l = trouver_(g.onglet, 'id', x.cle) || {};
+    majLigne_(g.onglet, 'id', x.cle, { erreur: ((l.erreur ? l.erreur + ' ; ' : '') + (x.pdf_id ? 'mail non envoyé : ' : 'PDF et mail non envoyés : ') + t).slice(0, 2000) });
+  }
+  supprimerLigne_('Suites', 'id', x.id);
+  return true;
+}
+function suitesFaire_() {
+  var t0 = Date.now(), attente = 0;
+  lire_('Suites').forEach(function (l) {
+    if (Date.now() - t0 > MATIN_S * 1000) { attente = attente || 1; return; }
+    var x = suitePrendre_(l.id);
+    if (x && !suiteFaire_(x)) attente = Math.max(attente, SUITE_ATTENTES_MIN[x.essais - 1]);
+  });
+  if (attente) suiteProgrammer_(attente);
+}
+/** Déclencheur : effacé d'abord, pour que l'envoi noté pendant ce travail garde le sien. */
+function suitesEnvois() { return tache_('pdf et mail', function () { suiteEffacer_(); suitesFaire_(); }); }
+
 /* ===================== Journal technique ===================== */
 
 ONGLETS.Journal = ['date', 'action', 'duree', 'type', 'erreur', 'qui'];

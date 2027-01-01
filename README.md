@@ -74,6 +74,8 @@ Tests : `tests/vitesse.test.js` (dont le nombre d'attentes d'Odoo par action).
 Code : `relais/Fiabilite.gs`, `api()` dans `app.js`. Tests : `tests/fiabilite.test.js`, parcours `tests/fiabilite-ecran.js`.
 
 - Envois : 75 s au plus (180 s pour un envoi final). Un envoi porte un numéro (`envoi_id`) : refait, il n'est fait qu'une fois. La liste `ENVOIS` est la même dans `app.js` et `Fiabilite.gs`.
+- Fin d'inventaire (dépôt, SS3, Lac) : la réponse part dès que le comptage et la colonne « Compté » d'Odoo sont faits. Le PDF et le mail sont notés dans l'onglet « Suites » et faits une minute après par le déclencheur `suitesEnvois` ; refaits à 10 min puis 1 h en cas d'échec, puis le matin. Écritures Odoo : créations en un seul appel, quantités 5 à la fois. Tests : `tests/apres-reponse.test.js`.
+- `index.html` limite les adresses que la page peut charger ou appeler (Content-Security-Policy) : toute nouvelle adresse s'y ajoute.
 - Onglet `Journal` : pannes, envois Odoo en échec, appels de plus de 15 s, appels restés sans réponse (vus par le téléphone). Mail si c'est grave, un par heure et par action au plus (réglage « journal_mail », sinon emballages@ejem.tn). À lire dans l'admin, Réglages.
 - « Renvoyer » (admin, Inventaires) : recalcule à partir du comptage gardé ; n'écrit que la colonne « Compté ».
 - Pointage BL en cours : gardé 6 h dans la mémoire de Google (CacheService), pas dans le classeur.

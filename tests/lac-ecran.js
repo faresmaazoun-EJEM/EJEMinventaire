@@ -18,9 +18,9 @@ const google = require('./google-simule');
   const erreurs = []; let coupe = false;
   await ctx.route('**/*', async (r) => {
     const u = new URL(r.request().url());
-    if (u.hostname === 'relais.test') { if (coupe) return r.abort(); return r.fulfill({ body: JSON.stringify(g.appel(JSON.parse(r.request().postData()))), contentType: 'application/json' }); }
+    if (u.hostname === 'script.google.com') { if (coupe) return r.abort(); return r.fulfill({ body: JSON.stringify(g.appel(JSON.parse(r.request().postData()))), contentType: 'application/json' }); }
     if (u.hostname === 'app.test') {
-      if (u.pathname === '/config.js') return r.fulfill({ body: "window.RELAY_URL='https://relais.test/exec';", contentType: 'text/javascript' });
+      if (u.pathname === '/config.js') return r.fulfill({ body: "window.RELAY_URL='https://script.google.com/exec';", contentType: 'text/javascript' });
       return r.fulfill({ path: path.join(dir, u.pathname === '/' ? 'index.html' : u.pathname) });
     }
     r.abort();

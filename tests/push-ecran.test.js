@@ -38,10 +38,10 @@ async function page(b, g, appareil) {
   p.on('pageerror', (e) => erreurs.push(e.message)); p.on('dialog', (d) => d.accept());
   await p.route('**/*', (r) => {
     const u = new URL(r.request().url());
-    if (u.hostname === 'relais.test') return r.fulfill({ body: JSON.stringify(g.appel(JSON.parse(r.request().postData()))), contentType: 'application/json' });
+    if (u.hostname === 'script.google.com') return r.fulfill({ body: JSON.stringify(g.appel(JSON.parse(r.request().postData()))), contentType: 'application/json' });
     if (u.hostname === 'cdn.onesignal.com') return r.fulfill({ body: FAUX_SDK, contentType: 'text/javascript' });
     if (u.hostname === 'app.test') {
-      if (u.pathname === '/config.js') return r.fulfill({ body: "window.RELAY_URL='https://relais.test/exec';", contentType: 'text/javascript' });
+      if (u.pathname === '/config.js') return r.fulfill({ body: "window.RELAY_URL='https://script.google.com/exec';", contentType: 'text/javascript' });
       return r.fulfill({ path: path.join(DIR, u.pathname === '/' ? 'index.html' : u.pathname) });
     }
     return r.abort();

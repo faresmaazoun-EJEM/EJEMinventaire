@@ -454,7 +454,7 @@ function lacTerminer_(m, c, comptes, recomptes, rec) {
   }
 }
 
-/** Calcul final, envoi Odoo (mode réel), PDF, mail et enregistrement. Sert aussi à renvoyer depuis l'admin. */
+/** Calcul final, envoi Odoo (mode réel) et enregistrement ; PDF et mail juste après. Sert aussi à renvoyer depuis l'admin. */
 function lacCloturer_(m, c, comptes, nbRec, rec) {
   var lignes = lacCalcul_(c, comptes), arts = lacArticles_(lignes.map(function (l) { return l.pid; }));
   lignes.forEach(function (l) { var a = arts[l.pid] || {}; l.ref = a.ref || String(l.pid); l.nom = a.nom || ''; l.cout = a.cout || 0; });
@@ -468,20 +468,21 @@ function lacCloturer_(m, c, comptes, nbRec, rec) {
   var ec = lignes.filter(function (l) { return Math.abs(l.ecart) > 0.0001; }), plus = 0, moins = 0;
   ec.forEach(function (l) { var x = l.ecart * l.cout; if (x > 0) plus += x; else moins += x; });
   var fin = c.fin || new Date().toISOString();
-  c.fin = fin; c.odoo = odoo; c.erreur = erreur;
-  var pdfId = '', pdf = null;
-  try { pdf = lacPdf_(c, lignes, ec, nbRec, controle); pdfId = enregistrerPdf_(pdf); } catch (e) { erreur = (erreur ? erreur + ' ; ' : '') + 'PDF non enregistré'; }
-  try { lacMail_(c, lignes, ec, controle, pdf); } catch (e) { erreur = (erreur ? erreur + ' ; ' : '') + 'mail non envoyé : ' + e.message; }
   var recap = { n: lignes.length, ok: lignes.length - ec.length, plus: Math.round(plus * 1000) / 1000, moins: Math.round(moins * 1000) / 1000, rec: nbRec,
     ecarts: ec.map(function (l) { return [l.pid, l.ref, l.nom.slice(0, 60), l.total, l.odoo, Math.round(l.ecart * l.cout * 1000) / 1000]; }),
     notes: lignes.filter(function (l) { return l.note; }).map(function (l) { return [l.ref, l.note]; }) };
   if (JSON.stringify(recap).length > LAC_CELLULE_MAX) recap.ecarts.forEach(function (x) { x[2] = ''; });
   if (JSON.stringify(recap).length > LAC_CELLULE_MAX) recap.ecarts = recap.ecarts.slice(0, 400);
   var ch = { statut: 'termine', fin: fin, maj: new Date().toISOString(), comptes: lacTexte_(comptes), recap: JSON.stringify(recap), odoo: odoo, erreur: erreur, envoi: '' };
-  if (pdfId) ch.pdf_id = pdfId;
   if (rec) ch.recomptes = lacTexte_(rec);
   majLigne_('LacComptages', 'id', c.id, ch);
+  apresReponse_('lac', c.id, { lignes: lignes, rec: nbRec, controle: controle });
   return { odoo: odoo, n: lignes.length };
+}
+/** Le PDF et le mail de la zone, une minute après la réponse au téléphone (Fiabilite.gs). */
+function suiteLac_(id, d, pdfDe) {
+  var c = trouver_('LacComptages', 'id', id), ec = d.lignes.filter(function (l) { return Math.abs(l.ecart) > 0.0001; });
+  lacMail_(c, d.lignes, ec, d.controle, pdfDe(function () { return lacPdf_(c, d.lignes, ec, d.rec, d.controle); }));
 }
 
 /* ===================== Articles introuvables ===================== */
@@ -983,6 +984,7 @@ function adminLacDetail(cle, id) {
 function adminLacPdf(cle, id) {
   admin_(cle);
   var c = trouver_('LacComptages', 'id', id);
+  if (c && suiteDe_('lac', c.id)) throw new Error('Le PDF se prépare : réessaie dans une ou deux minutes');
   if (!c || !c.pdf_id) throw new Error('Pas de PDF pour ce comptage');
   var b = DriveApp.getFileById(c.pdf_id).getBlob();
   return { nom: b.getName() || (c.id + '.pdf'), base64: Utilities.base64Encode(b.getBytes()) };

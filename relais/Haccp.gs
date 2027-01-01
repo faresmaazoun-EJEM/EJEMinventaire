@@ -834,6 +834,8 @@ function etapesMatin_(now) {
     ['entretien', function () { purgerSessions_(); purgerJournal_(); }],
     // EJEM Qualité : date annoncée au client des nouveaux BL (Qualite.gs), aussi notée le soir par bilanSecours.
     ['dates-bl', function () { noterDates_(now); }],
+    // PDF et mail d'un inventaire restés en attente (Fiabilite.gs).
+    ['suites', function () { suitesFaire_(); }],
     // Copie du classeur : toutes les données de l'appli y sont.
     ['copie', function () { copierClasseur_(now); }]
   ];
