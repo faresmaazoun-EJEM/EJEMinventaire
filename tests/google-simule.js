@@ -192,6 +192,8 @@ function odooFictif() {
     if (model === 'res.partner') return o.fournisseurs.filter((p) => p.supplier_rank > 0);
     if (model === 'product.supplierinfo') return (o.supplierinfo || []).filter((x) => !dom.some((t) => String(t[0]).includes('attestation')) || x.att);
     if (model === 'quality.check') { if (o.pasQualite) throw new Error('Accès refusé'); return o.qualite.filter((c) => filtre(c, dom.filter((t) => !String(t[0]).includes('.')))); }
+    if (model === 'quality.alert' && method === 'search_read' && dom[0][0] === 'stage_id.done') { if (o.pasAlertes) throw new Error('Accès refusé'); return (o.alertesLog || []).filter((a) => !a.date_close); }
+    if (model === 'helpdesk.ticket' && dom.length === 1 && dom[0][0] === 'close_date') { if (o.pasTickets) throw new Error('Accès refusé'); return (o.tickets || []).filter((x) => !x.close_date); }
     if (model === 'quality.alert.stage') return (o.etapesAlerte || []).filter((x) => dom[0][2].includes(x.name));
     if (model === 'quality.tag') return (o.etiquettesAlerte || []).filter((x) => dom[0][2].includes(x.name));
     if (model === 'quality.alert.team') return [{ id: 1 }];
