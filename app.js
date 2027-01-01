@@ -2537,7 +2537,7 @@
     if (b) b.click(); else if (rangNav()) history.go(-rangNav());      // accueil ou connexion : le retour suivant quitte l'appli
   });
 
-  const outils = { A, L, api, attendre, esc, nf, stock, vignette, confirmer, approuverEnvoi, activerSon, activite, bipOk, bipAlerte, fete, demarrerCamera, arreterCamera, memoriser };
+  const outils = { A, L, api, attendre, esc, nf, stock, vignette, confirmer, approuverEnvoi, activerSon, activite, bipOk, bipAlerte, fete, feteMascotte, demarrerCamera, arreterCamera, memoriser };
   const SS3 = window.Lac({ ...outils, ss3: true, retour: () => ecranInventaire(true), fini: finiSs3, menu: (frais) => accueil(frais) });
   const LAC = window.Lac({ ...outils,
     accueil: (recharger) => accueil(recharger), verificateur: () => ecranVerif(), quitter: () => { LAC.oublier(); jeton = null; stock.set('jeton', null); accueilData = null; pin = ''; err = ''; login(); } });

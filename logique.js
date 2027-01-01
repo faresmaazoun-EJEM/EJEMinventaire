@@ -148,7 +148,17 @@
     return { c: reste <= 2 ? 'bad' : reste <= 14 ? 'warn' : 'ok', t: reste ? 'J-' + reste : 'Dernier jour', s: 'Limite le ' + nom };
   }
 
-  const api = { compteurMois, compteurJours, norm, indexCodes, filtreLecture, bouger, totalPalettes, cadence, colisage, codesAttendus, SANS_BIP, texteColisage,
+  /** Unité de vente écrite dans le nom de l'article : { m: 'sac', pl: 'sacs', n: 100 } ; null si le nom ne la dit pas clairement. */
+  function uniteVente(nom) {
+    const t = String(nom || ''), mots = { sac: 'sacs', sachet: 'sachets', sleeve: 'sleeves', paquet: 'paquets', lot: 'lots', pack: 'packs', 'boîte': 'boîtes' };
+    let x = /unit[ée]s?\s*(?:de\s*)?vente\s*=\s*(?:(sac|sachet|sleeve|paquet)s?\s*(?:de\s*)?)?(\d+)/i.exec(t) || /vente\s*:\s*(sac|sachet|sleeve|paquet)s?\s*(?:de|:\s*environ)\s*(\d+)/i.exec(t);
+    let m = x && (x[1] || 'lot').toLowerCase();
+    if (!x && (x = /\bpack\s+(?:de\s+)?()(\d+)\b/i.exec(t))) m = 'pack';
+    if (!x && (x = /\d+\s+bo[iî]tes\s+de\s+()(\d+)/i.exec(t))) m = 'boîte';
+    return x && Number(x[2]) > 1 ? { m, pl: mots[m], n: Number(x[2]) } : null;
+  }
+
+  const api = { uniteVente, compteurMois, compteurJours, norm, indexCodes, filtreLecture, bouger, totalPalettes, cadence, colisage, codesAttendus, SANS_BIP, texteColisage,
     reponseLigne: reponseLigne_, actionsNC: actionsNC_, corrigeSurPlace: corrigeSurPlace_, perteLigne: perteLigne_, scoreFiche: scoreFicheV8_ };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else racine.Logique = api;
 })(this);

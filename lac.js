@@ -2,7 +2,7 @@
  * repris pour le SS3 du dépôt (o.ss3) : là, app.js choisit la zone, les boutons comptent en cartons et la quantité reste en unités.
  * Reçoit les outils de app.js (caméra, appels, sons) ; ne montre jamais le stock Odoo ni un écart à l'équipe. */
 window.Lac = (o) => {
-  const { A, L, api, attendre, esc, nf, stock, vignette, confirmer, activerSon, activite, bipOk, bipAlerte, fete, demarrerCamera, arreterCamera } = o;
+  const { A, L, api, attendre, esc, nf, stock, vignette, confirmer, activerSon, activite, bipOk, bipAlerte, fete, feteMascotte, demarrerCamera, arreterCamera } = o;
   const $ = (id) => document.getElementById(id);
   const PAS = [1, 10, 25, 50, 100], PAS_CARTON = [1, 5, 10];
   const ss3 = !!o.ss3, P = ss3 ? 'ss3_' : 'lac_';          // préfixe des actions du relais et des clés du téléphone
@@ -24,14 +24,14 @@ window.Lac = (o) => {
   const mots = (t) => String(t).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ø/g, '').split(/[^a-z0-9]+/).filter(Boolean);
   function poserRef(r) {
     const codes = {}; Object.keys(r.codes).forEach((k) => { codes[k] = { p: r.codes[k][0], u: r.codes[k][1], g: r.codes[k][2] || '' }; });
-    R = { p: r.produits, c: r.cartons || {}, code: L.indexCodes(codes), mots: Object.keys(r.produits).map((k) => [Number(k), mots(r.produits[k][0] + ' ' + r.produits[k][1]).join(' ')]) };
+    R = { p: r.produits, c: r.cartons || {}, avec: new Set(Object.values(codes).map((x) => x.p)), code: L.indexCodes(codes), mots: Object.keys(r.produits).map((k) => [Number(k), mots(r.produits[k][0] + ' ' + r.produits[k][1]).join(' ')]) };
   }
   async function chargerRef(force) {
     const garde = JSON.parse(stock.get(P + 'ref') || 'null');
     if (!R && garde) poserRef(garde);
     if (R && !force && Date.now() - Number(stock.get(P + 'ref_le') || 0) < 30 * 60000) return;
     const lu = api(P + 'ref').then((r) => { const x = { produits: r.produits, codes: r.codes, cartons: r.cartons }; poserRef(x); stock.set(P + 'ref', JSON.stringify(x)); stock.set(P + 'ref_le', String(Date.now())); });
-    if (R) lu.catch(() => { }); else await lu;       // déjà une liste : mise à jour en arrière-plan
+    if (R && !force) lu.catch(() => { }); else await lu;       // déjà une liste : mise à jour en arrière-plan
   }
   function chercher(t, max) {
     const m = mots(t); if (!m.length) return [];
@@ -112,13 +112,14 @@ window.Lac = (o) => {
     page('accueil', tete('Bonjour ' + d.magasinier.nom.split(' ')[0], 'Magasin Lac', 'Quitter') + `<div class="scr">${essai()}
       ${miennes.map((z) => `<div class="c"><b>${esc(z.nom)}</b><div class="mut">${z.etat === 'a_recompter' ? 'Articles à recompter' : nArt(z.n) + (z.n > 1 ? ' comptés' : ' compté')}</div><button class="btn" data-z="${esc(z.k)}" style="margin-top:10px">Reprendre cette zone</button></div>`).join('')}
       ${boutonTournant(d.tournant)}
-      <button class="btn grand choix sec" id="linv"><span>📋</span>Inventaire${d.produits ? `<small class="lnb"><b>${nf(d.produits)}</b> produits au total</small>` : ''}<small>${ta ? pluriel(ta.faites, 'zone comptée', 'zones comptées') + ' sur ' + ta.total : miennes.length ? 'Compter une autre zone' : 'Compter une zone'}</small>${ta ? echeance(ta) : ''}</button>
+      ${tourTrimestre(d.tournant)}
+      ${ta ? `<button class="btn grand choix sec" id="linv"><span>📋</span>Inventaire${d.produits ? `<small class="lnb"><b>${nf(d.produits)}</b> produits au total</small>` : ''}<small>${pluriel(ta.faites, 'zone comptée', 'zones comptées')} sur ${ta.total}</small>${echeance(ta)}</button>` : ''}
       ${d.cible ? boutonCible('lcib') : ''}
       <button class="btn grand choix sec" id="lver"><span>🔍</span>Vérificateur de code-barres<small>Voir quel article correspond à un code</small></button></div>`,
     () => confirmer('Se déconnecter ?', 'Tu devras retoucher ton visage et retaper ton numéro.', 'Me déconnecter', 'Annuler', (oui) => { if (oui) o.quitter(); }));
     A.querySelectorAll('[data-z]').forEach((b) => b.onclick = () => ouvrir(b.dataset.z));
     if ($('ltour')) $('ltour').onclick = tournant;
-    $('linv').onclick = () => zones();
+    if ($('linv')) $('linv').onclick = () => zones();   // comptage par zone : en décembre seulement (Fares, 01/01/2027)
     if ($('lcib')) $('lcib').onclick = () => cible(d.cible);
     $('lver').onclick = () => o.verificateur();
     chargerRef().catch(() => { });
@@ -192,14 +193,14 @@ window.Lac = (o) => {
     const cc = C.cible;
     page('compter', tete(cc && !C.second ? titreCible() : C.tour && !C.second ? 'Compter ce produit' : rec ? 'Deuxième comptage' : C.nom, cc ? sousCible() : (ss3 && C.mode === 'essai' ? 'MODE ESSAI · ' : '') + (rec ? esc(C.nom) : '<span id="lvoy"></span>')) + `<div class="scr comptage">
       <div class="cam bas"><video id="video" playsinline muted></video><div class="viseur"></div><button id="torche" class="torche" hidden aria-label="Lampe">🔦</button></div>
-      <div id="msg"></div>${cc ? '<div class="alert info">Compte tout ce qu\'il y a de cet article dans ' + esc(K.lieu.dans) + '.' + (K.lieu.pal ? ' Scanne chaque palette, ou tape le total en unités.' : '') + '</div>' : C.tour ? '<div class="alert info">Compte-le dans toutes les zones du magasin, sauf INSSPA.</div>' : rec ? ouDe(rec.pid) : '<button class="in lrech" id="lcher">🔍 Ou cherche un article</button>'}<div id="der"></div></div>
+      <div id="msg"></div>${cc ? '<div class="alert info">Compte tout ce qu\'il y a de cet article dans ' + esc(K.lieu.dans) + '.' + (K.lieu.pal ? ' Scanne chaque palette, ou tape le total en unités.' : '') + '</div>' : C.tour ? '<div class="alert info">Compte-le dans toutes les zones du magasin, sauf INSSPA et l\'appartement 1.</div>' : rec ? ouDe(rec.pid) : '<button class="in lrech" id="lcher">🔍 Ou cherche un article</button>'}<div id="der"></div></div>
       <div class="lpied">${rec ? '<button class="btn" id="lval">' + (cc ? 'Valider mon comptage' : C.tour ? 'Valider ce produit' : 'Valider ce comptage') + '</button>' : '<button class="btn sec" id="llis"></button><button class="btn sec" id="lfin">Terminer la zone</button>'}</div>`,
     () => {
       if (rec) return confirmer('Quitter ce comptage ?', cc ? (C.second ? 'Le deuxième comptage restera à faire.' : 'Rien n\'est enregistré tant que tu n\'as pas validé.') : C.tour ? 'Ce produit restera à compter.' : 'Cet article restera à recompter.', 'Quitter', 'Rester',
         (oui) => { if (!oui) return; if (cc) return retourCible(); if (C.tour) return listeTournant(); C.r = null; aRecompter(); });
       quitterZone();
     });
-    if (rec) $('lval').onclick = validerRec;
+    if (rec) { $('lval').onclick = validerRec; $('lval').disabled = !!(C.tour && T.scan && !C.code); }
     else { $('lcher').onclick = recherche; $('llis').onclick = liste; $('lfin').onclick = verifier; }
     filtre = L.filtreLecture({ absentMs: 1800, rapideMs: 0 });
     demarrerCamera($('video'), scan);
@@ -224,7 +225,8 @@ window.Lac = (o) => {
     activite(); poserSaisie();
     const x = R.code(code);
     if (C.r) {
-      if (!x || x.p !== C.r.pid) { bipAlerte(); return dire('bad', 'Ce n\'est pas cet article', x ? ref(x.p) : code); }
+      if (!x || x.p !== C.r.pid) { bipAlerte(); return dire('bad', 'Ce n\'est pas cet article', x ? ref(x.p) : code + (C.tour && !R.avec.has(C.r.pid) ? ' : ce code n\'est pas encore dans Odoo' : '')); }
+      if (C.tour && T.scan && !C.code) { C.code = code; bipOk(); dire('ok', 'Bon article', 'Compte-le maintenant : scanne ou tape la quantité.'); $('lval').disabled = false; return carte(); }
     } else if (!x) { bipAlerte(); return inconnu(code); }
     if ((x.g === 'palette' && !(C.cible && K.lieu.pal && x.u > 1)) || x.g === 'autre') {
       bipAlerte(); if (!table()[x.p]) mettre(x.p, 0, 'Mets la quantité'); else { C.cur = x.p; C.der = ''; carte(); }
@@ -255,10 +257,12 @@ window.Lac = (o) => {
     const z = $('der'); if (!z || !C) return;
     if ($('llis')) { const n = Object.keys(C.comptes).length; $('llis').textContent = 'Voir la liste (' + n + ')'; $('lfin').disabled = !ss3 && !nCpt(); $('llis').disabled = !n; }
     const pid = C.cur, x = pid && table()[pid];
+    if (C.tour && T.scan && !C.code) return aScanner(z, pid);
     if (!x) { z.innerHTML = `<div class="c mut centre">Scanne un code ou cherche ${Object.keys(C.comptes).length ? 'l\'article suivant' : 'un article pour commencer'}.</div>${C.hist.length ? '<button class="btn sec" id="lann">↶ Annuler</button>' : ''}`; if ($('lann')) $('lann').onclick = annuler; return; }
     const u = un(pid), t = taille(pid), pas = t ? PAS_CARTON : PAS, tailles = (ss3 && R.c[pid]) || [];
-    z.innerHTML = `<div class="c lcarte">${art(pid)}
-      ${t ? `<div class="ltot deux"><div><label for="lqct">Total cartons comptés</label><input class="lqte" id="lqct" data-pid="${pid}" inputmode="numeric" enterkeyhint="done" autocomplete="off" value="${nf(Math.floor(x.q / t + 1e-9))}"></div><div>` : ''}<label for="lqte">${ss3 ? 'Total unités comptées' : u ? 'Quantité comptée (' + esc(u) + ')' : 'Unités comptées'}</label>
+    const uv = !ss3 && L.uniteVente(nomA(pid));
+    z.innerHTML = `<div class="c lcarte">${art(pid, C.tour ? codeBarre(pid) : '')}${uv ? `<div class="lunite">Compte en <b>${uv.pl.toUpperCase()}</b><small>1 ${uv.m} = ${nf(uv.n)} pièces</small></div>` : ''}
+      ${t ? `<div class="ltot deux"><div><label for="lqct">Total cartons comptés</label><input class="lqte" id="lqct" data-pid="${pid}" inputmode="numeric" enterkeyhint="done" autocomplete="off" value="${nf(Math.floor(x.q / t + 1e-9))}"></div><div>` : ''}<label for="lqte">${ss3 ? 'Total unités comptées' : u ? 'Quantité comptée (' + esc(u) + ')' : uv ? 'Nombre de ' + uv.pl : 'Unités comptées'}</label>
       <input class="lqte" id="lqte" data-pid="${pid}" inputmode="decimal" enterkeyhint="done" autocomplete="off" value="${nf(x.q, 3)}">${t ? '</div></div>' : ''}
       ${t ? `<div class="lcart" id="lcart">${enCartons(x.q, t)}</div>` : ''}
       <div class="row"><span class="mut">${esc(C.der)}</span>${C.hist.length && !ss3 ? '<button class="btn sec petit" id="lann">↶ Annuler</button>' : ''}</div>
@@ -340,32 +344,53 @@ window.Lac = (o) => {
   }
 
   /* ---------- Produits à compter (inventaire tournant) ---------- */
-  let T = null, onglet = 0;       // T = liste de la période
+  let T = null, onglet = 0, filtreT = '';       // T = liste de la période
   function echeance(x) { const k = L.compteurJours(x.reste, x.faites >= x.total, x.limite, x.debut); return `<div class="ech"><b class="${k.c}">${k.t}</b><i>${k.s}</i></div>`; }
+  const jourMois = (iso) => { const [a, m, j] = iso.split('-').map(Number); return (j === 1 ? '1er' : j) + ' ' + new Date(a, m - 1, j).toLocaleDateString('fr-FR', { month: 'long' }); };
+  const nomMois = (cle, n) => new Date(Number(cle.slice(0, 4)), Number(cle.slice(5, 7)) - 1 + (n || 0), 1).toLocaleDateString('fr-FR', { month: 'long' });
+  const deMois = (m) => (/^[aoé]/i.test(m) ? 'd\'' : 'de ') + m;
   function boutonTournant(x) {
-    return !x ? '' : x.pause ? '<button class="btn grand choix" id="ltour" disabled><span>🔄</span>Produits à compter<small>Pause en août, reprise le 1er septembre</small></button>'
-      : `<button class="btn grand choix" id="ltour"><span>🔄</span>Produits à compter<small class="lnb"><b>${nf(x.total)}</b> à faire · reste <b>${nf(x.total - x.faites)}</b></small>${echeance(x)}</button>`;
+    if (!x) return '';
+    const titre = '<span>🔄</span>Produits à compter', fini = x.total && x.faites >= x.total;
+    if (x.ferme) return `<button class="btn grand choix" id="ltour" disabled>${titre}<small>La prochaine liste arrive le ${jourMois(x.suite)}</small></button>`;
+    return `<button class="btn grand choix" id="ltour">${titre}<small class="lnb"><b>${nf(x.total)}</b> à faire · reste <b>${nf(x.total - x.faites)}</b></small>${fini ? `<div class="ech"><b class="ok">✓ Terminé</b><i>prochaine liste le ${jourMois(x.suite)}</i></div>` : echeance(x)}</button>`;
+  }
+  function tourTrimestre(x) {
+    const t = x && x.tour; if (!t) return '';
+    return `<div class="c"><div class="row"><b>Tour du showroom</b><span class="mut">fin le ${jourMois(t.limite)}</span></div><div class="bar"><span style="width:${Math.round(t.faits / t.total * 100)}%"></span></div><div class="mut">${pluriel(t.faits, 'article', 'articles')} sur ${nf(t.total)} ${t.faits > 1 ? 'déjà comptés' : 'déjà compté'} ce trimestre</div></div>`;
   }
   async function tournant() {
     activerSon();
     try { T = await attendre('Liste des produits…', async () => { await chargerRef(); return api('lac_tour'); }); }
     catch (e) { return info('Liste non chargée', texteErreur(e), () => o.accueil(true)); }
-    onglet = 0; listeTournant();
+    onglet = 0; filtreT = ''; listeTournant();
   }
+  const RANG = { R: 0, E: 1, N: 2, S: 3 }, janvier = () => T.mois.slice(5) === '01';
+  const marque = (c) => { const m = { R: ['bad', 'En retard'], E: ['warn', janvier() ? 'Écart' : 'Écart en ' + nomMois(T.mois, -1)], N: ['info', 'Jamais compté'], S: ['info', 'Sort souvent'] }[c]; return m ? `<span class="pill ${m[0]}">${m[1]}</span>` : ''; };
+  const codeBarre = (pid) => R.avec.has(pid) ? '<span class="pill ok">Code-barres disponible</span>' : '<span class="pill warn">Code-barres à faire</span>';
+  const nomZone = (k) => (T.zones.find((z) => z.k === k) || { nom: 'Sans zone' }).nom;
   function listeTournant() {
     C = null;
-    const fait = (x) => x.q !== null, l = T.produits.filter((x) => fait(x) === !!onglet).sort((a, b) => ref(a.pid).localeCompare(ref(b.pid)));
-    page('tour', tete('Produits à compter', 'Magasin Lac') + `<div class="scr">${T.mode === 'essai' ? '<div class="alert warn">MODE ESSAI : rien ne sera envoyé dans Odoo.</div>' : ''}
+    const fait = (x) => x.q !== null, rang = (x) => x.c in RANG ? RANG[x.c] : 9,
+      l = T.produits.filter((x) => fait(x) === !!onglet).sort((a, b) => rang(a) - rang(b) || ref(a.pid).localeCompare(ref(b.pid)));
+    // Janvier : tri par raison ; les autres mois : par zone.
+    const choix = janvier() ? [['E', 'Avec écart'], ['N', 'Jamais comptés']] : T.zones.map((z) => [z.k, z.nom.replace(/^Zone /, '')]).concat([['-', 'Sans zone']]);
+    const sans = (x) => !R.avec.has(x.pid), nSans = l.filter(sans).length;
+    const garde = (x, k) => !k || (k === 'X' ? sans(x) : (janvier() ? x.c === k : k === '-' ? !x.z : x.z === k));
+    if (nSans) choix.push(['X', 'Code-barres à faire']);
+    page('tour', tete('Produits à compter', nomMois(T.mois).replace(/^./, (x) => x.toUpperCase()) + ' · magasin Lac') + `<div class="scr">${T.mode === 'essai' ? '<div class="alert warn">MODE ESSAI : rien ne sera envoyé dans Odoo.</div>' : ''}
       <div class="c centre"><b>${T.faites} sur ${T.total}</b><progress class="lprog" max="${T.total}" value="${T.faites}" aria-label="Produits comptés"></progress>${echeance(T)}</div>
       <button class="btn" id="lscan">📷 Scanner un produit</button>
       <div class="g2">${['À compter (' + (T.total - T.faites) + ')', 'Comptés (' + T.faites + ')'].map((t, i) => `<button class="btn ${i === onglet ? '' : 'sec'}" data-o="${i}" aria-pressed="${i === onglet}">${t}</button>`).join('')}</div>
+      <div class="chips">${[['', janvier() ? 'Tous' : 'Toutes']].concat(choix).map(([k, t]) => `<button class="chip ${filtreT === k ? 'on' : ''}" data-f="${esc(k)}" aria-pressed="${filtreT === k}">${esc(t)}${(janvier() || k === 'X') && k ? ' (' + l.filter((x) => garde(x, k)).length + ')' : ''}</button>`).join('')}</div>
       <input class="in" id="lfil" aria-label="Chercher dans la liste" placeholder="Chercher dans la liste" autocomplete="off"><div id="lli" class="lpile"></div></div>`, () => o.accueil(true));
     const voir = () => {
-      const m = mots($('lfil').value), v = l.filter((x) => { const t = mots(ref(x.pid) + ' ' + nomA(x.pid)).join(' '); return m.every((w) => t.includes(w)); });
-      $('lli').innerHTML = v.map((x) => `<button class="c lres" data-p="${x.pid}">${art(x.pid, `<small>${fait(x) ? 'Compté : ' + nf(x.q, 3) + ', par ' + esc(x.par) : x.der ? 'Dernier comptage : ' + jour(x.der) : ''}</small>`, l.length > 30)}</button>`).join('') || `<p class="mut centre">${m.length ? 'Aucun produit trouvé.' : onglet ? 'Aucun produit compté pour le moment.' : 'Tout est compté. Merci !'}</p>`;
+      const m = mots($('lfil').value), v = l.filter((x) => { if (!garde(x, filtreT)) return false; const t = mots(ref(x.pid) + ' ' + nomA(x.pid)).join(' '); return m.every((w) => t.includes(w)); });
+      $('lli').innerHTML = v.map((x) => `<button class="c lres" data-p="${x.pid}">${art(x.pid, `<small>${nomZone(x.z)}${fait(x) ? ' · compté : ' + nf(x.q, 3) + ', par ' + esc(x.par) : x.der ? ' · dernier comptage : ' + jour(x.der) : ''}</small>${fait(x) ? '' : marque(x.c)}${codeBarre(x.pid)}`, l.length > 30)}</button>`).join('') || `<p class="mut centre">${m.length ? 'Aucun produit trouvé.' : filtreT ? 'Rien ici.' : onglet ? 'Aucun produit compté pour le moment.' : 'Tout est compté. Merci !'}</p>`;
       $('lli').querySelectorAll('[data-p]').forEach((b) => b.onclick = () => ficheTournant(Number(b.dataset.p)));
     };
     A.querySelectorAll('[data-o]').forEach((b) => b.onclick = () => { onglet = Number(b.dataset.o); listeTournant(); });
+    A.querySelectorAll('[data-f]').forEach((b) => b.onclick = () => { filtreT = b.dataset.f; listeTournant(); });
     $('lscan').onclick = scanTournant; $('lfil').oninput = voir; voir();
   }
   function scanTournant() {
@@ -376,25 +401,50 @@ window.Lac = (o) => {
     if (document.querySelector('.modal') || (!douchette && (!filtre || filtre.lire(code, Date.now()) === 'present'))) return;
     activite();
     const x = R.code(code), ici = x && T.produits.some((p) => p.pid === x.p);
-    if (ici) { bipOk(); return ficheTournant(x.p); }
+    if (ici) { bipOk(); return ficheTournant(x.p, false, code); }
     bipAlerte(); const t = x ? ref(x.p) + ' n\'est pas dans la liste' : 'Code inconnu : ' + code;
     if ($('msg')) dire('warn', t, 'Scanne un autre produit.'); else toast(t);
   }
   /** Même écran que le recomptage d'une zone : un seul produit, départ de zéro, scan ou boutons. */
-  function ficheTournant(pid, second) {
+  function ficheTournant(pid, second, code) {
     activerSon();
-    C = { tour: true, second: !!second, id: '', nom: 'Produits à compter', mode: T.mode, comptes: {}, rec: [], recomptes: {}, derniers: [], signaux: [], manquants: [], ou: {}, hist: [], sale: false, v: 0, cur: pid, der: second ? 'Repars de zéro' : '', r: { pid, t: { [pid]: { q: 0 } } } };
+    C = { tour: true, code: code || '', vu: code ? { code, t: Date.now() } : null, second: !!second, id: '', nom: 'Produits à compter', mode: T.mode, comptes: {}, rec: [], recomptes: {}, derniers: [], signaux: [], manquants: [], ou: {}, hist: [], sale: false, v: 0, cur: pid, der: second ? 'Repars de zéro' : '', r: { pid, t: { [pid]: { q: 0 } } } };
     compter();
   }
+  /** Scan obligatoire (T.scan, réglage de la page admin, éteint tant que tous les articles n'ont pas leur code) : pas de quantité tant que le code-barres de l'article n'est pas scanné. Seul « il n'y en a plus » s'en passe. */
+  function aScanner(z, pid) {
+    const sans = !R.avec.has(pid);
+    z.innerHTML = `<div class="c lcarte">${art(pid)}<div class="alert ${sans ? 'bad' : 'warn'}">${sans ? '<b>Pas de code-barres dans Odoo</b><br>Mets-le sur la fiche de l\'article dans Odoo, colle l\'étiquette, puis touche « Code ajouté ».' : '<b>Scanne d\'abord cet article</b><br>La quantité s\'ouvre après le scan.'}</div>
+      ${sans ? '<button class="btn" id="lmaj">Code ajouté : vérifier</button>' : ''}<button class="btn sec" id="lzero">Il n'y en a plus au magasin</button></div>`;
+    if ($('lmaj')) $('lmaj').onclick = async () => {
+      try { await attendre('Lecture des codes…', () => chargerRef(true)); } catch (e) { return info('Codes non lus', texteErreurTour(e)); }
+      if (R.avec.has(pid)) { toast('Code trouvé. Scanne-le.'); carte(); } else info('Toujours pas de code', 'Odoo n\'a pas encore de code-barres pour ' + ref(pid) + '.');
+    };
+    $('lzero').onclick = validerTournant;
+  }
   async function validerTournant() {
-    const { pid, t } = C.r, q = t[pid].q;
+    const { pid, t } = C.r, q = t[pid].q, code = C.code;
     const ok = async () => {
-      let r; try { r = await attendre('Enregistrement…', () => api('lac_tour_compter', { pid, q, zero: !q, second: C.second })); } catch (e) { return info('Pas encore enregistré', texteErreurTour(e)); }
-      if (r.recompter) return info('Compte une deuxième fois', 'Vérifie bien toutes les zones, puis recompte ce produit depuis zéro.', () => ficheTournant(pid, true));
-      T = r; onglet = 0; listeTournant(); T.faites >= T.total ? fete('Liste terminée', 'Merci !') : toast('✓ ' + ref(pid) + ' : ' + nf(q, 3));
+      let r; try { r = await attendre('Enregistrement…', () => api('lac_tour_compter', { pid, q, code, zero: !q, second: C.second })); } catch (e) { return info('Pas encore enregistré', texteErreurTour(e)); }
+      if (r.unite) return sacsOuPieces(pid, q, code);
+      if (r.recompter) return info('Compte une deuxième fois', 'Vérifie bien toutes les zones, puis recompte ce produit depuis zéro.', () => ficheTournant(pid, true, code));
+      T = r; onglet = 0; listeTournant(); feterTournant(pid, q);
     };
     if (q > 0) return ok();
     confirmer('Confirmer 0 ?', ref(pid) + ' : tu l\'as cherché partout et il n\'y en a plus dans le magasin.', 'Confirmer 0', 'Continuer', (oui) => { if (oui) ok(); });
+  }
+  /** Liste finie (toujours avant le 28 compris : elle ferme ensuite) : la mascotte saute. Zone finie : confettis. */
+  function feterTournant(pid, q) {
+    const n = T.reste;
+    if (T.faites >= T.total) return feteMascotte('Liste ' + deMois(nomMois(T.mois)) + ' finie !', (n ? pluriel(n, 'jour', 'jours') + ' avant le ' + Number(T.limite.slice(8)) + '. ' : '') + 'Bravo à toute l’équipe !');
+    const reste = T.produits.filter((x) => x.q === null), z = (T.produits.find((x) => x.pid === pid) || {}).z, zs = new Set(reste.map((x) => x.z)), nz = [...zs].filter(Boolean).length;
+    if (z && !zs.has(z)) return fete(nomZone(z) + ' finie !', 'Il reste ' + (nz ? pluriel(nz, 'zone', 'zones') : pluriel(reste.length, 'article', 'articles') + ' sans zone') + '. Continue !');
+    toast('✓ ' + ref(pid) + ' : ' + nf(q, 3));
+  }
+  /** Quantité très loin d'Odoo : sans donner le chiffre, on demande l'unité, puis on recompte. */
+  function sacsOuPieces(pid, q, code) {
+    const u = L.uniteVente(nomA(pid)), f = feuille(`<b>${u ? 'As-tu compté en ' + u.pl + ' ou en pièces ?' : 'As-tu compté en sacs ou en pièces ?'}</b><p>Tu as tapé <b>${nf(q, 3)}</b>.${u ? ` Cet article se compte en <b>${u.pl} de ${nf(u.n)} pièces</b>.` : ''}</p><p>Vérifie, puis recompte depuis zéro.</p>`);
+    const b = f.querySelector('[data-r="0"]'); b.textContent = 'Recompter'; b.className = 'btn'; b.onclick = () => { f.remove(); ficheTournant(pid, true, code); };
   }
   const texteErreurTour = (e) => /fetch|network|load failed/i.test(e.message || '') ? 'Pas de réseau : reste sur cet écran et réessaie dans un moment.' : e.message;
 
