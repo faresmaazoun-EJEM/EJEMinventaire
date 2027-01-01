@@ -190,5 +190,5 @@ test('bilan du mois en panne : prévient, et l\'erreur reste visible', () => {
 });
 test('seules les fonctions prévues sont ouvertes au navigateur', () => {
   const f = [...(lire('Code.gs') + lire('Logique.gs')).matchAll(/^function (\w+[^_\W])\(/gm)].map((m) => m[1]).sort();
-  assert.deepEqual(f, ['ajouterEcart', 'approuverUn', 'archive', 'attestation', 'bilanMensuel', 'cloturer', 'deposer', 'doGet', 'etat', 'heure', 'installer', 'marquerEcheance', 'noterEfficacite', 'noterPresents', 'pdf', 'piece', 'preuves', 'ramasserDepot', 'rappelsEcheances', 'telecharger']);
+  assert.deepEqual(f, ['ajouterEcart', 'ajouterTache', 'approuverUn', 'archive', 'attestation', 'bilanMensuel', 'cloturer', 'deposer', 'doGet', 'etat', 'heure', 'installer', 'marquerEcheance', 'noterEfficacite', 'noterPresents', 'pdf', 'piece', 'preuves', 'ramasserDepot', 'rappelsEcheances', 'supprimerTache', 'telecharger']);
 });
