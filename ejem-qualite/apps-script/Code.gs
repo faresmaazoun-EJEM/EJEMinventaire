@@ -202,7 +202,8 @@ function piece(id) {
 }
 function historique_() {
   var v = classeur_().getSheetByName('Historique').getDataRange().getValues(); v.shift();
-  return v.map(function (l) { return { mois: String(l[0]), kpi: String(l[1]), valeur: l[2] === '' ? null : Number(l[2]) }; });
+  // Google Sheets range « 2026-12 » comme une date : on la rend en « aaaa-MM », sinon l'écran reste sur « Chargement… ».
+  return v.map(function (l) { return { mois: l[0] && l[0].getTime ? Utilities.formatDate(l[0], TZ, 'yyyy-MM') : String(l[0]), kpi: String(l[1]), valeur: l[2] === '' ? null : Number(l[2]) }; });
 }
 /** Dernière valeur relevée pour un indicateur avant le mois donné. */
 function avant_(hist, k, mois) {
