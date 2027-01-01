@@ -10,8 +10,8 @@
  *    à tous les magasiniers (date limite le 27). Les e-mails au bureau continuent.
  */
 
-var VERSION_APPLI = '7.2';
-var VERSION_NOTES = 'Magasin Lac : une liste de produits à compter chaque mois, à finir avant le 28. Chaque article dit si son code-barres est disponible ou à faire. L\'appli dit quand un article se compte en sacs. Les zones A1 et A2 deviennent la zone A. Rien ne change au dépôt.';
+var VERSION_APPLI = '7.3';
+var VERSION_NOTES = 'SS3 : on compte zone par zone, une seule personne par zone. L\'appli montre ce qui reste, demande un deuxième comptage par un collègue et signale les nouveaux produits. Caméra plus grande partout : place tout le code-barres dans le cadre. Lac : la liste du mois n\'est plus par zone.';
 var PUSH_MAX = 200, VERSION_MAX = 300, NOTIFS_JOURS = 90;
 var PUSH_API = 'https://api.onesignal.com/notifications';
 var PUSH_APPLI = 'https://faresmaazoun-ejem.github.io/EJEMinventaire/';

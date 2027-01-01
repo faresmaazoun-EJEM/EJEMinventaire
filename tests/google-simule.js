@@ -122,7 +122,7 @@ function odooFictif() {
         .map((q) => Object.assign({ inventory_quantity_set: true }, q));
     }
     // Lignes de bons de livraison par article au Lac (liste du mois).
-    if (model === 'stock.move.line' && method === 'formatted_read_group') { if (o.pasSorties) throw new Error('Accès refusé'); return Object.keys(o.sortiesLac || {}).map((id) => ({ product_id: [Number(id), 'P'], __count: o.sortiesLac[id] })); }
+    if (model === 'stock.move.line' && method === 'formatted_read_group') { if (o.pasSorties) throw new Error('Accès refusé'); if ((args[1] || kw || {}).aggregates && JSON.stringify(args).includes('"location_dest_id","="')) return (o.arrivees || []); return Object.keys(o.sortiesLac || {}).map((id) => ({ product_id: [Number(id), 'P'], __count: o.sortiesLac[id] })); }
     if (model === 'sale.order.line' && method === 'formatted_read_group') { if (o.pasVentes) throw new Error('Accès refusé'); return Object.keys(o.ventesLac || {}).map((id) => ({ product_id: [Number(id), 'P'], 'price_subtotal:sum': o.ventesLac[id] })); }
     if (model === 'stock.location') return args[0].map((id) => o.locations[id]);
     if (model === 'product.uom') return o.codes.filter((c) => filtre(c, dom));
@@ -179,7 +179,7 @@ function odooFictif() {
       const l = (o.lignesCible || []).filter((x) => domaine(x, dom)).sort((x, y) => (x.date < y.date ? -sens : x.date > y.date ? sens : 0));
       return (kw && kw.limit ? l.slice(0, kw.limit) : l).map((x, k) => ({ id: 41000 + k, ...x }));
     }
-    if (model === 'stock.move.line' && dom.some((t) => t[0] === 'move_id.is_inventory') && kw.fields.includes('location_dest_id')) return (o.ajustements || []).filter((x) => domaine({ state: 'done', inventaire: true, ...x }, dom));
+    if (model === 'stock.move.line' && dom.some((t) => t[0] === 'move_id.is_inventory' && t[2]) && kw.fields.includes('location_dest_id')) return (o.ajustements || []).filter((x) => domaine({ state: 'done', inventaire: true, ...x }, dom));
     if (model === 'stock.move.line' && dom.some((t) => t[0] === 'move_id.is_inventory')) {
       const d = dom.find((t) => t[0] === 'date')[2], pids = dom.find((t) => t[0] === 'product_id')[2];
       return o.mouvementsLac.filter((x) => x.date >= d && pids.includes(x.product_id[0]));

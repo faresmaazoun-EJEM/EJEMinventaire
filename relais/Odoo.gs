@@ -207,7 +207,9 @@ function referentielOdoo_(locId, unite, plus) {
   });
   var attendusDetail = Object.keys(detail).map(function (k) { return detail[k]; });
   attendusDetail.forEach(function (a) { delete ailleurs[a.pid]; });
-  return { codes: codes, autres: autres, cartons: cartons, produits: produits, ailleurs: ailleurs,
+  // SS3 : articles qu'un scan peut trouver ; l'étiquette de palette ne compte pas.
+  var avecCode = {}; Object.keys(tous).forEach(function (k) { if (tous[k].g !== 'palette') avecCode[tous[k].p] = true; }); Object.keys(cartons).forEach(function (k) { avecCode[cartons[k]] = true; });
+  return { codes: codes, autres: autres, avecCode: avecCode, cartons: cartons, produits: produits, ailleurs: ailleurs,
     attendusIci: attendusDetail.map(function (a) { return a.pid; }), attendusDetail: attendusDetail };
 }
 

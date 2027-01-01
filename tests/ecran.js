@@ -70,12 +70,11 @@ const google = require('./google-simule');
   await p.click('#terminer'); await p.waitForSelector('.modal .rougebtn'); await shot('08d-reel-approuver');
   await p.click('.modal [data-r="0"]'); vrai(!g.odoo.ecritures.length, 'envoyé sans approbation');
   await p.click('#terminer'); await oui(); await p.waitForSelector('.ok-rond'); console.log('envoi réel simulé :', g.odoo.ecritures.length, 'écriture(s)'); g.setReglage_('mode', 'essai');
-  // --- SS3, choix total / zone seule
+  // --- SS3 : zone par zone (détail dans ss3-ecran.js)
   await p.click('#autre'); await p.waitForSelector('[data-z="19"]'); await p.click('[data-z="19"]');
-  await p.waitForSelector('[data-t="zone"]'); await shot('09-ss3-type');
-  await p.click('[data-n="Carton"]'); await p.waitForSelector('#lcher');   // même écran que le Lac : détail dans ss3-ecran.js
+  await p.waitForSelector('[data-i="3"]'); await shot('09-ss3-zones'); await p.click('[data-i="3"]'); await p.waitForSelector('#lcher');
   await scan('Carton de 200 F'); console.log('SS3 :', await p.inputValue('#lqte'), '|', await p.textContent('#lcart')); await shot('10-ss3');
-  await p.click('#ret'); await p.waitForSelector('[data-z="19"]');
+  await p.click('#ret'); await p.waitForSelector('[data-i="3"]'); await p.click('#ret'); await p.waitForSelector('[data-z="19"]');
   // --- Pointage BL
   await p.click('#ret'); await p.waitForSelector('#bl'); await p.click('#bl'); await p.waitForSelector('#ch'); await shot('11-bl');
   await p.fill('#ch', '4305'); await p.click('#go'); await p.waitForSelector('[data-bl="500"]'); await p.click('[data-bl="500"]');
