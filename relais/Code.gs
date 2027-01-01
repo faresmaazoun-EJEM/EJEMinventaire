@@ -59,9 +59,9 @@ var ONGLETS = {
 /* ===================== Points d'entrée ===================== */
 
 function doPost(e) {
-  var r;
+  var t0 = Date.now(), r, q = {}, m = null, err = null;
   try {
-    var q = JSON.parse((e && e.postData && e.postData.contents) || '{}');
+    q = JSON.parse((e && e.postData && e.postData.contents) || '{}') || {};
     var a = q.action;
     if (a === 'connexion') r = connexion_(q);
     else if (a === 'visages') r = visages_(q);
@@ -71,66 +71,72 @@ function doPost(e) {
     else if (a === 'preuves_qualite') r = preuvesQualite_(q);
     else if (a === 'attestation_qualite') r = attestationQualite_(q);
     else {
-      var m = session_(q.jeton);
-      if (siteDe_(m) === 'lac') r = actionLac_(m, a, q);
-      else if (a === 'accueil') r = accueilDe_(m);
-      else if (a === 'demarrer') r = demarrer_(m, q);
-      else if (a === 'sauver') r = sauver_(m, q);
-      else if (a === 'finir_zone') r = finirZone_(m, q);
-      else if (a === 'cloturer') r = cloturer_(m, q);
-      else if (a === 'recap') r = recapInventaire_(m, q);
-      else if (a === 'terminer') r = terminer_(m, q);
-      else if (a === 'ss3_ref') r = ss3Ref_();
-      else if (a === 'ss3_etat') r = ss3Etat_(m);
-      else if (a === 'ss3_ouvrir') r = ss3Ouvrir_(m, q);
-      else if (a === 'ss3_produit') r = ss3Produit_(m, q);
-      else if (a === 'ss3_terminer') r = ss3Terminer_(m);
-      else if (a === 'ss3_sauver') r = ss3Sauver_(m, q);
-      else if (a === 'ss3_finir') r = ss3Finir_(m, q);
-      else if (a === 'ss3_envoyer') r = ss3Envoyer_(m, q);
-      else if (a === 'cc_compter') r = ccCompter_(m, q);
-      else if (a === 'pdf') r = pdfBase64_(rapportOuvert_(inventaireDe_(q.inventaire_id)));
-      else if (a === 'photo') r = photo_(q.pid);
-      else if (a === 'photos') r = photos_(q.pids);
-      else if (a === 'bl_chercher') r = blChercher_(m, q);
-      else if (a === 'bl_ouvrir') r = blOuvrir_(m, q);
-      else if (a === 'bl_terminer') r = blTerminer_(m, q);
-      else if (a === 'bl_bloquer') r = blBloquer_(m, q);
-      else if (a === 'rec_debut') r = recDebut_(m);
-      else if (a === 'rec_photo') r = recPhoto_(m, q);
-      else if (a === 'rec_produits') r = recProduits_(m, q);
-      else if (a === 'rec_codes') r = recCodes_(m, q);
-      else if (a === 'rec_odoo') r = recOdoo_(m, q);
-      else if (a === 'rec_chercher') r = recChercher_(m, q);
-      else if (a === 'rec_terminer') r = recTerminer_(m, q);
-      else if (a === 'aq_photo') r = aqPhoto_(m, q);
-      else if (a === 'aq_receptions') r = aqReceptions_(m, q);
-      else if (a === 'aq_envoyer') r = aqEnvoyer_(m, q);
-      else if (a === 'verifier') r = verifier_(m, q);
-      else if (a === 'haccp_accueil') r = haccpAccueil_(m);
-      else if (a === 'haccp_photo') r = haccpPhoto_(m, q);
-      else if (a === 'haccp_modele') r = haccpModele_(m, q);
-      else if (a === 'haccp_signaler') r = haccpSignaler_(m, q);
-      else if (a === 'haccp_corriger') r = haccpCorriger_(m, q);
-      else if (a === 'haccp_economie') r = haccpEconomie_(m, q);
-      else if (a === 'haccp_malus') r = haccpMalus_(m, q);
-      else if (a === 'haccp_passage') r = haccpPassage_(m, q);
-      else if (a === 'haccp_historique') r = haccpHistorique_(m, q);
-      else if (a === 'haccp_pdf') r = haccpPdf_(m, q);
-      else if (a === 'haccp_registre_pdf') r = haccpRegistrePdf_(m, q);
-      else if (a === 'haccp_contrat') r = haccpContrat_(m, q);
-      else if (a === 'historique_stock') r = historiqueStock_(m, q);
-      else if (a === 'doc_pdf') r = docPdf_(m, q);
-      else if (a === 'haccp_img') r = imageH_(q.id);
-      else if (a === 'push') r = push_(m, q);
-      else if (a === 'notifs') r = notifs_(m);
-      else throw new Error('Action inconnue');
+      m = session_(q.jeton);
+      r = unSeulEnvoi_(m, a, q, function () { return siteDe_(m) === 'lac' ? actionLac_(m, a, q) : actionDepot_(m, a, q); });
     }
     r.ok = true;
-  } catch (err) {
-    r = { ok: false, erreur: String(err && err.message || err) };
+  } catch (x) {
+    err = x;
+    r = { ok: false, erreur: String(x && x.message || x) };
   }
+  noterAppel_(q, m, r, err, Date.now() - t0);
   return ContentService.createTextOutput(JSON.stringify(r)).setMimeType(ContentService.MimeType.JSON);
+}
+
+function actionDepot_(m, a, q) {
+  if (a === 'accueil') return accueilDe_(m);
+  if (a === 'demarrer') return demarrer_(m, q);
+  if (a === 'sauver') return sauver_(m, q);
+  if (a === 'finir_zone') return finirZone_(m, q);
+  if (a === 'cloturer') return cloturer_(m, q);
+  if (a === 'recap') return recapInventaire_(m, q);
+  if (a === 'terminer') return terminer_(m, q);
+  if (a === 'ss3_ref') return ss3Ref_();
+  if (a === 'ss3_etat') return ss3Etat_(m);
+  if (a === 'ss3_ouvrir') return ss3Ouvrir_(m, q);
+  if (a === 'ss3_produit') return ss3Produit_(m, q);
+  if (a === 'ss3_terminer') return ss3Terminer_(m);
+  if (a === 'ss3_sauver') return ss3Sauver_(m, q);
+  if (a === 'ss3_finir') return ss3Finir_(m, q);
+  if (a === 'ss3_envoyer') return ss3Envoyer_(m, q);
+  if (a === 'cc_compter') return ccCompter_(m, q);
+  if (a === 'pdf') return pdfBase64_(rapportOuvert_(inventaireDe_(q.inventaire_id)));
+  if (a === 'photo') return photo_(q.pid);
+  if (a === 'photos') return photos_(q.pids);
+  if (a === 'bl_chercher') return blChercher_(m, q);
+  if (a === 'bl_ouvrir') return blOuvrirTel_(m, q);
+  if (a === 'bl_sauver') return blSauver_(m, q);
+  if (a === 'bl_terminer') return blTerminer_(m, q);
+  if (a === 'bl_bloquer') return blBloquer_(m, q);
+  if (a === 'rec_debut') return recDebut_(m);
+  if (a === 'rec_photo') return recPhoto_(m, q);
+  if (a === 'rec_produits') return recProduits_(m, q);
+  if (a === 'rec_codes') return recCodes_(m, q);
+  if (a === 'rec_odoo') return recOdoo_(m, q);
+  if (a === 'rec_chercher') return recChercher_(m, q);
+  if (a === 'rec_terminer') return recTerminer_(m, q);
+  if (a === 'aq_photo') return aqPhoto_(m, q);
+  if (a === 'aq_receptions') return aqReceptions_(m, q);
+  if (a === 'aq_envoyer') return aqEnvoyer_(m, q);
+  if (a === 'verifier') return verifier_(m, q);
+  if (a === 'haccp_accueil') return haccpAccueil_(m);
+  if (a === 'haccp_photo') return haccpPhoto_(m, q);
+  if (a === 'haccp_modele') return haccpModele_(m, q);
+  if (a === 'haccp_signaler') return haccpSignaler_(m, q);
+  if (a === 'haccp_corriger') return haccpCorriger_(m, q);
+  if (a === 'haccp_economie') return haccpEconomie_(m, q);
+  if (a === 'haccp_malus') return haccpMalus_(m, q);
+  if (a === 'haccp_passage') return haccpPassage_(m, q);
+  if (a === 'haccp_historique') return haccpHistorique_(m, q);
+  if (a === 'haccp_pdf') return haccpPdf_(m, q);
+  if (a === 'haccp_registre_pdf') return haccpRegistrePdf_(m, q);
+  if (a === 'haccp_contrat') return haccpContrat_(m, q);
+  if (a === 'historique_stock') return historiqueStock_(m, q);
+  if (a === 'doc_pdf') return docPdf_(m, q);
+  if (a === 'haccp_img') return imageH_(q.id);
+  if (a === 'push') return push_(m, q);
+  if (a === 'notifs') return notifs_(m);
+  throw new Error('Action inconnue');
 }
 
 function doGet(e) {
@@ -548,7 +554,7 @@ function lienAdmin() { Logger.log(PAGE_ADMIN + '#k=' + PropertiesService.getScri
 /** Page admin (GitHub Pages) : appelle les fonctions admin par la même porte que le téléphone. */
 function adminAppel_(q) {
   var f = { donnees: adminDonnees, detail: adminDetail, pdf: adminPdf, magasinier: adminMagasinier, importer: adminImporter,
-    reglages: adminReglages, annuler: adminAnnuler, liberer: adminLiberer, cle: adminCleOdoo, rouvrir: adminRouvrirZone,
+    reglages: adminReglages, annuler: adminAnnuler, renvoyer: adminRenvoyer, journal: adminJournal, liberer: adminLiberer, cle: adminCleOdoo, rouvrir: adminRouvrirZone,
     nonComptes: adminNonComptes, pdfControle: adminPdfControle, pdfReception: adminPdfReception, zipReceptions: adminZipReceptions,
     supprimerReception: adminSupprimerReception, kpi: adminKpi, cible: adminCible, journalBL: adminJournalBL,
     haccp: adminHaccp, haccpImg: adminHaccpImg, haccpPdf: adminHaccpPdf, haccpCloturer: adminHaccpCloturer, haccpReglages: adminHaccpReglages,
@@ -623,7 +629,7 @@ function oublier_(nom) { if (nom) delete MEMO_.d[nom]; else MEMO_.d = {}; }
  * après avoir envoyé les écritures en attente (sinon le suivant lit la feuille d'avant).
  */
 function verrou_() {
-  if (!MEMO_.n) { var v = LockService.getScriptLock(); v.waitLock(20000); MEMO_.verrou = v; oublier_(); }
+  if (!MEMO_.n) { var v = LockService.getScriptLock(); try { v.waitLock(20000); } catch (e) { throw new Error('Serveur occupé : réessaie dans une minute'); } MEMO_.verrou = v; oublier_(); }
   MEMO_.n++;
   return { releaseLock: function () {
     if (--MEMO_.n) return;

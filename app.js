@@ -7,8 +7,16 @@
   const heure = (d) => new Date(d).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
   const stock = {
     get: (k) => { try { return localStorage.getItem(k); } catch { return null; } },
-    set: (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch { } }
+    set: (k, v) => {
+      if (v == null) { try { localStorage.removeItem(k); } catch { } return; }
+      try { localStorage.setItem(k, v); } catch {
+        // Téléphone plein : les listes d'articles se rechargent toutes seules, le comptage non. Elles laissent la place.
+        try { ['lac_ref', 'lac_ref_le', 'ss3_ref', 'ss3_ref_le'].filter((x) => x !== k).forEach((x) => localStorage.removeItem(x)); localStorage.setItem(k, v); } catch { if (!/_ref(_le)?$/.test(k)) plein(); }
+      }
+    }
   };
+  let pleinDit = false;
+  function plein() { if (pleinDit) return; pleinDit = true; alert('La mémoire de ce téléphone est pleine : le travail en cours n\'y est plus gardé. Ne ferme pas l\'application avant d\'avoir terminé, puis supprime des photos ou des vidéos du téléphone.'); }
   const LONG_PIN = 8;
 
   let jeton = stock.get('jeton'), mail = stock.get('mail') || 'depot.ejem@gmail.com', pin = '', err = '';
@@ -24,10 +32,47 @@
   let filtre = L.filtreLecture();
 
   /* ---------- Serveur ---------- */
+  // Envois qui créent quelque chose (même liste que ENVOIS dans relais/Fiabilite.gs) : ils portent un numéro. Renvoyé avec le même numéro, un envoi
+  // n'est fait qu'une fois. Lectures : redemandées une fois. Le reste (enregistrements réguliers, photos) a déjà son propre nouvel essai.
+  const ENVOIS = ['terminer', 'bl_terminer', 'rec_terminer', 'aq_envoyer', 'finir_zone', 'ss3_finir', 'ss3_envoyer', 'lac_finir', 'lac_envoyer', 'lac_tour_compter', 'lac_introuvable',
+    'haccp_signaler', 'haccp_corriger', 'haccp_economie', 'haccp_malus', 'haccp_passage', 'haccp_contrat'];
+  const LECTURES = ['accueil', 'visages', 'recap', 'ss3_ref', 'ss3_etat', 'lac_ref', 'lac_tour', 'lac_introuvables', 'bl_chercher', 'bl_ouvrir', 'rec_debut', 'rec_produits', 'rec_codes', 'rec_odoo', 'rec_chercher',
+    'aq_receptions', 'verifier', 'haccp_accueil', 'haccp_historique', 'historique_stock', 'notifs'];
+  const DELAI = window.DELAI_API || { envoi: 180000, autre: 75000, reprise: 1500, attente: 5000 };   // ms ; les envois font un PDF, un mail et Odoo
+  const pause = (ms) => new Promise((ok) => setTimeout(ok, ms));
+  const numeros = new Map();   // envoi sans réponse : son numéro, pour le même envoi refait à la main
+  function panne(texte, type) { const e = new Error(texte); e.type = type; e.reseau = type === 'reseau'; return e; }
+  /** Un seul aller au serveur, avec un temps maximum. Erreurs : reseau (pas passé), delai (pas de réponse à temps), serveur (réponse illisible de Google). */
+  async function aller(corps, ms) {
+    const a = new AbortController(), t = setTimeout(() => a.abort(), ms);
+    try {
+      let r; try { r = await fetch(window.RELAY_URL, { method: 'POST', body: JSON.stringify(corps), signal: a.signal }); } catch (e) { if (a.signal.aborted) throw e; throw panne('Pas de réseau : réessaie dans un moment', 'reseau'); }
+      let x; try { x = await r.text(); } catch (e) { if (a.signal.aborted) throw e; throw panne('Pas de réseau : réessaie dans un moment', 'reseau'); }
+      try { return JSON.parse(x); } catch { throw panne('Le serveur n\'a pas répondu correctement : réessaie dans un moment', 'serveur'); }
+    } catch (e) { throw e.type ? e : panne('Le serveur met trop de temps à répondre : réessaie dans un moment', 'delai'); }
+    finally { clearTimeout(t); }
+  }
   async function api(action, q = {}) {
     if (!window.RELAY_URL) throw new Error('Serveur non configuré : prévenir l\'administrateur');
-    const r = await fetch(window.RELAY_URL, { method: 'POST', body: JSON.stringify({ action, jeton, ...q }) });
-    const j = await r.json();
+    const envoi = ENVOIS.includes(action), debut = Date.now(), fin = debut + (envoi ? DELAI.envoi : DELAI.autre), corps = { action, jeton, ...q };
+    const empreinte = envoi ? action + JSON.stringify(q) : '', refait = numeros.has(empreinte);
+    if (envoi) corps.envoi_id = numeros.get(empreinte) || (Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 12));
+    const incidents = jeton && action !== 'visages' ? JSON.parse(stock.get('incidents') || '[]') : []; if (incidents.length) corps.incidents = incidents;
+    let j;
+    for (let n = 0; ; n++) {
+      let e = null;
+      try { j = await aller(corps, Math.max(1000, fin - Date.now())); } catch (x) { e = x; }
+      if (!e && !(envoi && !j.ok && /^Envoi déjà en cours/.test(j.erreur))) break;
+      // Réponse perdue : on redemande une fois. Un envoi encore en travail sur le serveur : on attend sa réponse au lieu de tout refaire.
+      const attendre = e ? (!n && (envoi || LECTURES.includes(action)) && e.type !== 'delai' && navigator.onLine !== false ? DELAI.reprise : 0) : n || refait ? DELAI.attente : 0;
+      if (attendre && Date.now() + attendre < fin) { await pause(attendre); continue; }
+      if (!e) break;
+      if (envoi) { numeros.set(empreinte, corps.envoi_id); if (numeros.size > 5) numeros.delete(numeros.keys().next().value); }
+      if (e.type !== 'reseau') stock.set('incidents', JSON.stringify([...JSON.parse(stock.get('incidents') || '[]'), { a: action, s: Math.round((Date.now() - debut) / 1000), t: e.type === 'delai' ? 'délai dépassé' : 'réponse illisible' }].slice(-5)));
+      throw e;
+    }
+    if (incidents.length && j.erreur !== 'SESSION') stock.set('incidents', null);
+    if (envoi && !/^Envoi déjà en cours/.test(j.erreur || '')) numeros.delete(empreinte);
     if (!j.ok) {
       if (j.erreur === 'SESSION') { jeton = null; stock.set('jeton', null); arreterCamera(); S = null; B = null; V = null; LAC.oublier(); SS3.oublier(); document.querySelector('.wait')?.remove(); login(); throw new Error('Session expirée : reconnecte-toi'); }
       throw new Error(j.erreur);
@@ -216,7 +261,7 @@
           const d = await attendre('Connexion…', () => qui ? api('connexion_visage', { tel: stock.get('tel'), id: qui, pin }) : api('connexion', { email: mail, pin }));
           jeton = d.jeton; stock.set('jeton', jeton); if (!qui) stock.set('mail', mail); pin = ''; qui = null; parMail = false; activite();
           memoriser(d); return accueil();
-        } catch (e) { err = /fetch|network|load failed/i.test(e.message) ? 'Pas de réseau : réessaie.' : e.message; }
+        } catch (e) { err = e.reseau ? 'Pas de réseau : réessaie.' : e.message; }
         finally { connexionEnCours = false; }
         pin = '';
       }
@@ -816,7 +861,7 @@
   async function terminer() {
     let d;
     try { d = await attendre('Envoi du récap…', () => api('terminer', { inventaire_id: S.inv.id, comptes2: S.comptes2 })); }
-    catch (e) { alert('Envoi impossible : ' + e.message + '. Rien n\'est perdu, réessaie quand le réseau revient.'); return recap(); }
+    catch (e) { alert('Envoi pas confirmé : ' + e.message + '. Rien n\'est perdu, et réessayer ne fait pas de doublon.'); return recap(); }
     const i = d.inventaire, invId = S.inv.id, unite = S.inv.unite;
     stock.set(S.cle, null); S = null; accueilData = null;
     ecranTermine(i, invId, unite);
@@ -885,7 +930,13 @@
     if (d.deja && !recontrole) {
       return confirmer('BL déjà contrôlé', d.bl.name + ' a été contrôlé ' + (d.deja.statut === 'conforme' ? 'CONFORME' : 'NON CONFORME') + ' par ' + d.deja.nom + ' le ' + dateHeure(d.deja.fin) + '. Le recontrôler ?', 'Recontrôler', 'Annuler', (oui) => oui ? ouvrirBL(id, true) : ecranBL());
     }
-    const local = JSON.parse(stock.get('bl_' + id) || 'null');
+    let local = JSON.parse(stock.get('bl_' + id) || 'null');
+    // Ce téléphone n'a rien sur ce BL, mais un pointage y est commencé (téléphone cassé, changé, ou un collègue) : on peut le continuer.
+    const b = d.brouillon;
+    if (!local && b && !recontrole) {
+      const n = Object.values(b.pointes).filter((p) => p.u > 0).length, oui = await new Promise((ok) => confirmer('Pointage déjà commencé', (b.moi ? 'Tu as' : b.par + ' a') + ' déjà pointé ' + n + ' ligne' + (n > 1 ? 's' : '') + ' de ce BL, dernière fois le ' + dateHeure(b.le) + '. Continuer ce pointage ?', 'Continuer', 'Repartir de zéro', ok));
+      if (oui) local = { pointes: b.pointes, histo: [], debut: b.debut };
+    }
     B = { bl: d.bl, lignes: d.lignes, codes: L.indexCodes(d.codes), manuel: d.manuel, essai: d.essai,
       pointes: local ? local.pointes : {}, histo: local ? local.histo.filter((h) => 'av' in h) : [], debut: local ? local.debut : new Date().toISOString(), cur: null, der: '', pend: null, message: null, erreur: '' };
     const change = local ? alignerBL() : [];
@@ -906,7 +957,16 @@
     if (l.length) garderBL();
     return l;
   }
-  function garderBL() { if (B) stock.set('bl_' + B.bl.id, JSON.stringify({ pointes: B.pointes, histo: B.histo.slice(-200), debut: B.debut })); }
+  function garderBL() { if (B) { B.sale = true; stock.set('bl_' + B.bl.id, JSON.stringify({ pointes: B.pointes, histo: B.histo.slice(-200), debut: B.debut })); } }
+  /** Copie sur le serveur, seulement si le pointage a changé : il se continue sur un autre téléphone si celui-ci tombe en panne. */
+  function sauverBL() {
+    const b = B; if (!b || !b.sale || b.envoi) return;
+    b.sale = false; b.envoi = true;
+    api('bl_sauver', { bl_id: b.bl.id, pointes: b.pointes, debut: b.debut }).catch(() => { b.sale = true; }).finally(() => { b.envoi = false; });
+  }
+  setInterval(sauverBL, 20000);
+  window.addEventListener('online', sauverBL);
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') sauverBL(); });
   const ligneBL = (pid) => B.lignes.find((l) => l.pid === pid);
   const unites = (u) => nf(u, 3) + ' unité' + (u > 1 ? 's' : '');
   const entiers = (u, upc) => upc ? Math.floor(u / upc + 1e-9) : 0;
@@ -965,7 +1025,7 @@
         <div id="msg"></div><div id="der"></div>
         <div class="c"><div class="row"><h3>Lignes du BL</h3><span class="mut"><span id="nbl"></span> <span id="attl"></span></span></div><div class="bar"><span id="barre"></span></div><div id="lbl"></div></div>
       </div><div class="lpied"><button class="btn" id="fin">Terminer le contrôle</button></div>`;
-    document.getElementById('ret').onclick = () => { if (!attenteBL()) return; garderBL(); ecranBL(); };
+    document.getElementById('ret').onclick = () => { if (!attenteBL()) return; garderBL(); sauverBL(); ecranBL(); };
     document.getElementById('fin').onclick = terminerBL;
     demarrerCamera(document.getElementById('video'), luBL);
     rafraichirBL();
@@ -1091,7 +1151,7 @@
     let r;
     try { r = await attendre('Envoi du contrôle…', () => api('bl_terminer', { bl_id: B.bl.id, pointes: B.pointes, debut: B.debut })); }
     catch (e) {
-      alert('Envoi impossible : ' + e.message + '. Rien n\'est perdu.');
+      alert('Envoi pas confirmé : ' + e.message + '. Rien n\'est perdu, et réessayer ne fait pas de doublon.');
       return /^BL incomplet/.test(e.message) ? ouvrirBL(B.bl.id, true) : ecranPointage();   // le BL a changé dans Odoo : on relit ses lignes
     }
     const bl = B.bl; stock.set('bl_' + bl.id, null); B = null;
@@ -2088,7 +2148,7 @@
     try {
       return await attendre('Envoi de la photo…', async () => {
         const data = await reduire(f, 1200, 0.7);
-        let r; try { r = await api(action, { ...q, data }); } catch (e) { if (/réseau|fetch|Failed/i.test(e.message)) r = await api(action, { ...q, data }); else throw e; }
+        let r; try { r = await api(action, { ...q, data }); } catch (e) { if (e.type && !ENVOIS.includes(action)) r = await api(action, { ...q, data }); else throw e; }
         bipOk(); return r;
       });
     } catch (e) { bipAlerte(); alert('Photo non enregistrée : ' + e.message); return null; }

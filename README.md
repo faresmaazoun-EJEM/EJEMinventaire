@@ -68,3 +68,14 @@ Le taux de BL pointés (k1 : bilan, admin, scores, prime stock) ne compte que le
 - `verrou_` : compté. Une section verrouillée peut appeler `ajouter_` ou `majLigne_` sans rendre le verrou trop tôt.
 
 Tests : `tests/vitesse.test.js` (dont le nombre d'attentes d'Odoo par action).
+
+## Fiabilité (version 7.4)
+
+Code : `relais/Fiabilite.gs`, `api()` dans `app.js`. Tests : `tests/fiabilite.test.js`, parcours `tests/fiabilite-ecran.js`.
+
+- Envois : 75 s au plus (180 s pour un envoi final). Un envoi porte un numéro (`envoi_id`) : refait, il n'est fait qu'une fois. La liste `ENVOIS` est la même dans `app.js` et `Fiabilite.gs`.
+- Onglet `Journal` : pannes, envois Odoo en échec, appels de plus de 15 s, appels restés sans réponse (vus par le téléphone). Mail si c'est grave, un par heure et par action au plus (réglage « journal_mail », sinon emballages@ejem.tn). À lire dans l'admin, Réglages.
+- « Renvoyer » (admin, Inventaires) : recalcule à partir du comptage gardé ; n'écrit que la colonne « Compté ».
+- Pointage BL en cours : gardé 6 h dans la mémoire de Google (CacheService), pas dans le classeur.
+- Chaque matin : copie du classeur dans le dossier Drive « EJEM Inventaire – copies » (14 jours, et le 1er du mois pendant 12 mois).
+- `haccpQuotidien` travaille par étapes (propriété `MATIN`) ; la suite part par le déclencheur `haccpSuite`, créé et retiré tout seul.

@@ -701,7 +701,7 @@ function mailH_(sujet, corps, photos) {
 }
 
 /** Clôture d'un mois : scores d'équipe, journal de bord FOR-LOG-03 (sans prime), mail, journal des rapports. La prime reste dans l'admin. */
-function cloturerMois_(mois, par) {
+function cloturerMois_(mois, par, sansFiche) {   // sansFiche : la fiche de nettoyage (25 photos) se fait dans l'étape d'après
   var s = scoreMois_(mois), sc = null;
   try { sc = scoresEquipe_(mois); } catch (e) { sc = null; }
   var pdf = pdfJournal_(mois, s, sc, par || 'clôture automatique'), pdfId = dossierHaccp_().createFile(pdf).getId();
@@ -710,7 +710,7 @@ function cloturerMois_(mois, par) {
   var l = { mois: mois, cloture_le: hNow_().toISOString(), mode: hEssai_() ? 'essai' : 'reel', score: s.score, prime: s.prime,
     resume: JSON.stringify({ blocs: s.blocs, kpi: s.kpi, parts: s.parts }), pdf_id: pdfId, scores: sc ? JSON.stringify(sc) : '' };
   if (ancien) majLigne_('HaccpRapports', 'mois', mois, l); else ajouter_('HaccpRapports', l);
-  try { if (mois >= FICHE_DEBUT && photosFiche_(mois).prete) ficheNettoyage_(mois, par || 'clôture automatique'); } catch (e) { /* refaite et figée à la première ouverture */ }
+  try { if (!sansFiche && mois >= FICHE_DEBUT && photosFiche_(mois).prete) ficheNettoyage_(mois, par || 'clôture automatique'); } catch (e) { /* refaite et figée à la première ouverture */ }
   try { mailJournal_(mois, s, sc, pdf); } catch (e) { /* le PDF reste dans le journal des rapports */ }
   return s;
 }
@@ -784,42 +784,59 @@ function activerHaccp() {
  * En plus, notifications (Push.gs) : HACCP au contrôle qualité, zones d'inventaire à compter le 18 et le 24.
  */
 function haccpQuotidien(maintenant) {
-  if (maintenant instanceof Date || typeof maintenant === 'string') HACCP_HORLOGE = new Date(maintenant).toISOString();
-  var now = hNow_(), mois = moisDe_(now), jour = jourDuMois_(now), fait = [];
-  var prec = moisPrecedent_(mois);
-  if (jour === 1 && !trouver_('HaccpRapports', 'mois', prec)) { cloturerMois_(prec, 'clôture automatique'); fait.push('journal'); }
-  var reste = HACCP_LIMITE - jour, c = campagne_(mois);
-  if (reste === 7 && c.faites < c.total) {
-    var manque = c.points.filter(function (p) { return p.statut !== 'v'; });
-    mailH_('rappel : ' + c.faites + '/' + c.total + ' photos, reste 7 jours', '<p>La campagne photo de <b>' + esc_(c.libelle) + '</b> n\'est pas finie : <b>' + c.faites + ' photos sur ' + c.total +
-      '</b>. Il reste 7 jours (fin le ' + c.fin + ').</p><p>Photos à prendre :</p><ul>' + manque.map(function (p) { return '<li>' + esc_(p.groupe + ' – ' + p.libelle) + '</li>'; }).join('') + '</ul>');
-    fait.push('rappel');
-  }
-  Object.keys(HACCP_PRESTA).forEach(function (t) {
-    var e = etatPassages_(t), cle = 'haccp_alerte_' + t, val = e.echeance || 'aucun';
-    if (!e.retard || reglage_(cle, '') === val) return;
-    mailDepot_('Passage ' + HACCP_PRESTA[t].court.toLowerCase() + ' EN RETARD', '<p>' + (e.dernier ? 'Dernier passage le ' + dateIso_(e.dernier) + ' ; le suivant était attendu le <b>' + dateIso_(e.echeance) + '</b> et n’est pas enregistré.' :
-      'Aucun passage n’est encore enregistré dans l’appli.') + '</p><p>Après le passage : accueil › ' + (t === 'nuisibles' ? 'Lutte contre les nuisibles' : 'Contrôle des extincteurs') + ', photo de la fiche du prestataire.</p>', [], 'EJEM Stock');
-    setReglage_(cle, val);
-    fait.push('retard-' + t);
-  });
-  // Équipe (Personnel.gs) : une fiche employé archivée dans Odoo coupe l'accès à l'appli.
-  try { if (comparerPersonnel_().partis.length) fait.push('departs'); } catch (e) { /* Odoo injoignable : on réessaie demain */ }
-  // Notifications (Push.gs) : rappels HACCP au contrôle qualité, zones d'inventaire le 18 et le 24.
-  try { rappelsHaccp_(now); rappelInventaire_(now); } catch (e) { /* les e-mails sont déjà partis */ }
-  // Réception (v5.4) : fiches sans réception Odoo rattachées s'il n'y a qu'une réception possible.
-  try { if (rattacherNuit_().length) fait.push('rattachement'); } catch (e) { /* on réessaie demain */ }
-  // Lac : la liste des produits à compter est prête avant l'ouverture du magasin.
-  try { lacTourAccueil_(); } catch (e) { /* refait à la première ouverture */ }
-  // Situation mensuelle du 27 : seulement si elle n'est pas partie la veille au soir (Mensuel.gs).
-  try { if (jour > MENSUEL_JOUR && mensuelAuto_(now)) fait.push('mensuel'); } catch (e) { /* nouvel essai ce soir */ }
-  // Lac : rappels et bilans des dates d'inventaire, par mail à contact@ (Lac.gs).
-  try { if (lacDatesMail_(now).length) fait.push('lac-dates'); } catch (e) { /* nouvel essai demain */ }
-  // Entretien : les connexions expirées sortent de l'onglet « Sessions », lu à chaque appel.
-  try { purgerSessions_(); } catch (e) { /* refait demain */ }
-  // EJEM Qualité : date annoncée au client des nouveaux BL (Qualite.gs), aussi notée le soir par bilanSecours.
-  try { noterDates_(now); } catch (e) { /* rattrapé au prochain passage */ }
-  return fait;
+  var date = maintenant instanceof Date || typeof maintenant === 'string';   // tests ; le déclencheur passe un objet « événement »
+  if (date) HACCP_HORLOGE = new Date(maintenant).toISOString();
+  var now = hNow_(), jour = jourDuMois_(now), prec = moisPrecedent_(moisDe_(now)), l = etapesMatin_(now);
+  var cloture = function (fait) { if (!trouver_('HaccpRapports', 'mois', prec)) { cloturerMois_(prec, 'clôture automatique', !date); fait.push('journal'); } };
+  if (date) { var fait = []; if (jour === 1) cloture(fait); l.forEach(function (e) { try { e[1](fait); } catch (x) { Logger.log(e[0] + ' : ' + x); } }); return fait; }
+  // Le plus long à la fin, chacun dans son étape. Pas réussi le 1er : réessayé jusqu'au 5.
+  if (jour <= 5) l.push(['cloture', cloture], ['fiche-nettoyage', function () {
+    var r = trouver_('HaccpRapports', 'mois', prec);
+    if (r && !r.nettoyage_id && prec >= FICHE_DEBUT && photosFiche_(prec).prete) ficheNettoyage_(prec, 'clôture automatique');
+  }]);
+  return matinParEtapes_(now, l);
+}
+/** Les étapes du matin, dans l'ordre : [nom, fonction(fait)]. Une étape en panne (Odoo injoignable…) n'arrête pas les autres : elle est refaite 9 min plus tard (Fiabilite.gs). */
+function etapesMatin_(now) {
+  var mois = moisDe_(now), jour = jourDuMois_(now);
+  return [
+    ['rappel-photos', function (fait) {
+      var reste = HACCP_LIMITE - jour, c = campagne_(mois);
+      if (reste !== 7 || c.faites >= c.total) return;
+      var manque = c.points.filter(function (p) { return p.statut !== 'v'; });
+      mailH_('rappel : ' + c.faites + '/' + c.total + ' photos, reste 7 jours', '<p>La campagne photo de <b>' + esc_(c.libelle) + '</b> n\'est pas finie : <b>' + c.faites + ' photos sur ' + c.total +
+        '</b>. Il reste 7 jours (fin le ' + c.fin + ').</p><p>Photos à prendre :</p><ul>' + manque.map(function (p) { return '<li>' + esc_(p.groupe + ' – ' + p.libelle) + '</li>'; }).join('') + '</ul>');
+      fait.push('rappel');
+    }],
+    ['prestataires', function (fait) {
+      Object.keys(HACCP_PRESTA).forEach(function (t) {
+        var e = etatPassages_(t), cle = 'haccp_alerte_' + t, val = e.echeance || 'aucun';
+        if (!e.retard || reglage_(cle, '') === val) return;
+        mailDepot_('Passage ' + HACCP_PRESTA[t].court.toLowerCase() + ' EN RETARD', '<p>' + (e.dernier ? 'Dernier passage le ' + dateIso_(e.dernier) + ' ; le suivant était attendu le <b>' + dateIso_(e.echeance) + '</b> et n’est pas enregistré.' :
+          'Aucun passage n’est encore enregistré dans l’appli.') + '</p><p>Après le passage : accueil › ' + (t === 'nuisibles' ? 'Lutte contre les nuisibles' : 'Contrôle des extincteurs') + ', photo de la fiche du prestataire.</p>', [], 'EJEM Stock');
+        setReglage_(cle, val);
+        fait.push('retard-' + t);
+      });
+    }],
+    // Équipe (Personnel.gs) : une fiche employé archivée dans Odoo coupe l'accès à l'appli.
+    ['personnel', function (fait) { if (comparerPersonnel_().partis.length) fait.push('departs'); }],
+    // Notifications (Push.gs) : rappels HACCP au contrôle qualité, zones d'inventaire le 18 et le 24.
+    ['notifications', function () { rappelsHaccp_(now); rappelInventaire_(now); }],
+    // Réception (v5.4) : fiches sans réception Odoo rattachées s'il n'y a qu'une réception possible.
+    ['rattachement', function (fait) { if (rattacherNuit_().length) fait.push('rattachement'); }],
+    // Lac : la liste des produits à compter est prête avant l'ouverture du magasin.
+    ['lac-liste', function () { lacTourAccueil_(); }],
+    // Situation mensuelle du 27 : seulement si elle n'est pas partie la veille au soir (Mensuel.gs).
+    ['mensuel', function (fait) { if (jour > MENSUEL_JOUR && mensuelAuto_(now)) fait.push('mensuel'); }],
+    // Lac : rappels et bilans des dates d'inventaire, par mail à contact@ (Lac.gs).
+    ['lac-dates', function (fait) { if (lacDatesMail_(now).length) fait.push('lac-dates'); }],
+    // Entretien : les connexions expirées sortent de l'onglet « Sessions », lu à chaque appel ; le journal technique garde 1 000 lignes.
+    ['entretien', function () { purgerSessions_(); purgerJournal_(); }],
+    // EJEM Qualité : date annoncée au client des nouveaux BL (Qualite.gs), aussi notée le soir par bilanSecours.
+    ['dates-bl', function () { noterDates_(now); }],
+    // Copie du classeur : toutes les données de l'appli y sont.
+    ['copie', function () { copierClasseur_(now); }]
+  ];
 }
 
 /* ===================== Admin ===================== */

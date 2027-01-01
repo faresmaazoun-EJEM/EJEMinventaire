@@ -99,11 +99,15 @@ function comparerBL_(m, q) {
 
 /** Fin du contrôle d'un BL : seulement à 100 % du BL, ni moins ni plus (règle de Fares, 24/12/2026). */
 function blTerminer_(m, q) {
+  // Même pointage (même début) déjà enregistré : le téléphone n'avait pas reçu la réponse.
+  var deja = q.debut && lire_('Controles').filter(function (c) { return String(c.bl_id) === String(parseInt(q.bl_id, 10)) && c.magasinier_id === m.id && c.debut === String(q.debut) && c.statut === 'conforme'; })[0];
+  if (deja) { blOublier_(deja.bl_id); return { statut: 'conforme', ecarts: 0, manuel: Number(deja.manuel || 0), deja: true }; }
   var o = comparerBL_(m, q), r = o.r;
   if (o.vide || !r.conforme) throw new Error('BL incomplet : le camion part seulement avec 100 % du BL' + (r.ecarts.length ? ' (à revoir : ' + r.ecarts.slice(0, 5).map(function (l) { return l.ref; }).join(', ') + ')' : ''));
   ajouter_('Controles', { id: 'CTL-' + Utilities.formatDate(new Date(), TZ, 'yyyyMMdd-HHmmss') + '-' + o.bl.id, bl_id: o.bl.id, bl: o.bl.name, client: o.bl.client,
     magasinier_id: m.id, nom: m.nom, mode: essai_() ? 'essai' : 'reel', debut: q.debut || new Date().toISOString(), fin: new Date().toISOString(),
     statut: 'conforme', motif: '', texte: '', lignes: JSON.stringify(r.lignes), manuel: r.manuel, pdf_id: '' });
+  blOublier_(o.bl.id);
   return { statut: 'conforme', ecarts: 0, manuel: r.manuel };
 }
 
@@ -220,7 +224,8 @@ function bilanSecours(maintenant) {
   return res;
 }
 
-function bilanSoir(maintenant) {
+function bilanSoir(maintenant) { return tache_('bilanSoir', function () { return bilanSoir_(maintenant); }); }
+function bilanSoir_(maintenant) {
   // Le déclencheur horaire passe un objet « événement » en argument : seule une vraie date (tests) est prise en compte.
   var parDeclencheur = !(maintenant instanceof Date || typeof maintenant === 'string');
   var now = parDeclencheur ? new Date() : new Date(maintenant);

@@ -10,8 +10,8 @@
  *    à tous les magasiniers (date limite le 27). Les e-mails au bureau continuent.
  */
 
-var VERSION_APPLI = '7.3';
-var VERSION_NOTES = 'SS3 : on compte zone par zone, une seule personne par zone. L\'appli montre ce qui reste, demande un deuxième comptage par un collègue et signale les nouveaux produits. Caméra plus grande partout : place tout le code-barres dans le cadre. Lac : la liste du mois n\'est plus par zone.';
+var VERSION_APPLI = '7.4';
+var VERSION_NOTES = 'L\'appli est plus solide quand le réseau coupe : un envoi peut être refait sans risque de doublon, et le message dit quoi faire. Un pointage BL commencé est aussi gardé sur le serveur : si ton téléphone tombe en panne, tu le continues sur un autre.';
 var PUSH_MAX = 200, VERSION_MAX = 300, NOTIFS_JOURS = 90;
 var PUSH_API = 'https://api.onesignal.com/notifications';
 var PUSH_APPLI = 'https://faresmaazoun-ejem.github.io/EJEMinventaire/';
