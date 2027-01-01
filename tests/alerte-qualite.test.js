@@ -92,7 +92,8 @@ test('alerte qualité en mode RÉEL depuis la réception : alerte Odoo à l’é
   assert.equal(v.x_studio_stock_isole, 'Non');
   assert.equal(v.name, undefined, 'n° QA laissé à Odoo');
   assert.equal(v.title, 'NC REF-E – Percé / fuite (Réception fournisseur)');
-  assert.equal(v.x_studio_gravite, 'Mineure');
+  assert.equal(v.x_studio_gravite, undefined, 'plus de gravité (direction, 01/01/2027)');
+  assert.match(v.description, /À traiter avant le /); assert.doesNotMatch(v.description, /[Gg]ravité/);
   assert.match(v.description, /Percé \/ fuite : Trou visible, Film déchiré\. Autre : Cartons mouillés/);
   assert.match(v.description, /REC-20261220-210000-xyz12/);
   assert.ok(v.x_studio_photo_1 && v.x_studio_photo_2, 'photos dans les champs Photo 1 et 2');
@@ -140,35 +141,22 @@ test('réceptions proposées pour l’article, puis réception choisie : Transfe
   assert.match(g.mails[0].htmlBody, /RCP2612-03021 du 12\/12\/2026/);
 });
 
-test('gravité proposée et délai : hygiène ou récidive = majeure 7 jours, sinon mineure 15 jours', () => {
+test('délai unique : 15 jours pour toutes les alertes, même hygiène ou récidive, sans gravité', () => {
   const { g, riadh } = pret();
   let n = 0;
   const envoyer = (x) => { const id = 'AQT-20261225-11000' + (n++) + '-abcde', p = photo(g, riadh, id); return ok(g.appel({ action: 'aq_envoyer', jeton: riadh, ...base(id, [p]), ...x })); };
   const ligne = () => g.lire_('AlertesQualite').pop(), mail = () => g.mails[g.mails.length - 1].htmlBody;
-  assert.equal(envoyer({}).gravite, 'Mineure');
-  assert.match(mail(), /MINEURE/); assert.ok(mail().includes(jourPlus(ligne().date, 15)), 'échéance à 15 jours');
-  assert.match(mail(), /PRO-MAN-02/); assert.match(mail(), /FOR-MAN-01/); assert.match(mail(), /Inconnue \(déclaré par le dépôt\)/);
+  const verifie = (x) => { assert.equal(envoyer(x).gravite, undefined); assert.ok(mail().includes(jourPlus(ligne().date, 15)), 'échéance à 15 jours'); assert.doesNotMatch(mail(), /gravité|majeure|mineure|undefined/i); };
+  verifie({});
+  assert.match(mail(), /PRO-MAN-02/); assert.match(mail(), /FOR-MAN-01/); assert.match(mail(), /Inconnue \(déclaré par le dépôt\)/); assert.match(mail(), /prochaine réception de l’article/);
   const h = 'Sale / odeur / corps étranger';
-  assert.equal(envoyer({ defauts: [h], details: { [h]: { choix: ['Mauvaise odeur'] } } }).gravite, 'Majeure');
-  assert.match(mail(), /MAJEURE/); assert.ok(mail().includes(jourPlus(ligne().date, 7)), 'échéance à 7 jours');
+  verifie({ defauts: [h], details: { [h]: { choix: ['Mauvaise odeur'] } } });
   g.odoo.ncSemblables = 1;
-  assert.equal(envoyer({}).gravite, 'Majeure', 'récidive sur 12 mois');
+  verifie({});
   assert.equal(ligne().semblables, '1');
   g.odoo.pasAlertes = true;
-  assert.equal(envoyer({}).gravite, 'Mineure');
+  verifie({});
   assert.match(mail(), /non lu dans Odoo/, 'jamais « 0 » quand Odoo n’a pas répondu');
-});
-
-test('champ Gravité pas encore créé dans Odoo : l’alerte est créée sans lui, une seule fois', () => {
-  const { g, riadh } = pret();
-  g.setReglage_('mode', 'reel'); g.odoo.sansGravite = true;
-  const id = 'AQT-20261225-120000-abcde', p = photo(g, riadh, id);
-  const r = ok(g.appel({ action: 'aq_envoyer', jeton: riadh, ...base(id, [p]) }));
-  assert.equal(r.erreur, ''); assert.equal(r.odoo, 'QA00021');
-  const l = g.odoo.ecritures.filter((e) => e.model === 'quality.alert');
-  assert.equal(l.length, 1);
-  assert.equal(l[0].args[0].x_studio_gravite, undefined);
-  assert.match(l[0].args[0].description, /Gravité proposée : Mineure/);
 });
 
 test('page d’avant la 6.4 encore ouverte : l’alerte passe avec ses anciennes règles', () => {

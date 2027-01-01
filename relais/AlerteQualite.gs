@@ -12,7 +12,7 @@
  * Version 6.4 (25/12/2026, conformité ISO 9001 § 8.7 et § 10.2, choix de Fares) :
  *  - le n° de registre est celui d'Odoo (QA…) : on n'écrit plus le champ « name », le texte va dans « Titre » ;
  *  - tout en QCM : précision par défaut, emplacement, réception ; « Autre » ouvre un champ ;
- *  - gravité proposée (majeure 7 jours, mineure 15 jours), confirmée par l'achat dans Odoo.
+ *  - depuis le 01/01/2027 (direction) : plus de gravité, 15 jours pour toutes les alertes ; l'achat clôture à la prochaine réception de l'article.
  * Mode ESSAI : rien n'est écrit dans Odoo, le mail part avec [ESSAI].
  * Odoo : seule écriture permise ici, la création de l'alerte (quality.alert), photos comprises (champs Photo 1 / 2 / 3).
  */
@@ -32,7 +32,7 @@ var AQ_PRECISIONS = {
   'Abîmé au transport': ['Carton écrasé', 'Carton mouillé', 'Carton déchiré', 'Palette renversée']
 };
 var AQ_EMPLACEMENTS = ['Zone quarantaine', 'SS1', 'SS2', 'SS2 BIS', 'SS3'];
-var AQ_HYGIENE = 'Sale / odeur / corps étranger', AQ_DELAIS = { Majeure: 7, Mineure: 15 };   // PRO-MAN-02 § 4.3
+var AQ_DELAI = 15;   // jours, pour toutes les non-conformités (PRO-MAN-02)
 var AQ_LIEUX = { reception: 'Réception fournisseur', stockage: 'Stockage', preparation: 'Préparation', chargement: 'Chargement' };
 var AQ_ISOLE = { oui: 'Oui', non: 'Non', aucun: 'Pas de stock' };
 var AQ_ETAPE = 'Signalée par le dépôt';
@@ -147,9 +147,7 @@ function aqSemblables_(art, f) {
   try { return Number(odoo_('quality.alert', 'search_count', [dom])) || 0; } catch (e) { return null; }
 }
 
-/** Gravité proposée (PRO-MAN-02 § 4.3) : majeure si hygiène ou récidive, mineure sinon. L'achat la confirme ou la change dans Odoo. */
-function aqGravite_(defauts, semblables) { return defauts.indexOf(AQ_HYGIENE) >= 0 || semblables > 0 ? 'Majeure' : 'Mineure'; }
-function aqEcheance_(a) { return Utilities.formatDate(new Date(new Date(a.date).getTime() + AQ_DELAIS[a.gravite] * 86400000), TZ, 'dd/MM/yyyy'); }
+function aqEcheance_(a) { return Utilities.formatDate(new Date(new Date(a.date).getTime() + AQ_DELAI * 86400000), TZ, 'dd/MM/yyyy'); }
 
 /** Fournisseur : celui de la fiche de réception, sinon le premier fournisseur de l'article dans Odoo. */
 function aqFournisseur_(v, art) {
@@ -196,7 +194,7 @@ function aqEnvoyer_(m, q) {
     produit: (art.ref ? '[' + art.ref + '] ' : '') + art.nom, defauts: v.defauts.join(', '), precisions: v.precisions, quantite: v.qte,
     emplacement: v.emplacement, isole: AQ_ISOLE[v.isole], photos: tmp + ' ' + v.photos.join(' '), mode: essai ? 'essai' : 'reel', odoo_id: '', odoo_nom: '', erreur: '',
     picking_id: rec ? rec.id : '', reception: rec ? rec.name + (rec.date ? ' du ' + rec.date : '') : v.inconnue ? 'Inconnue' : '',
-    semblables: semblables === null ? '' : semblables, gravite: aqGravite_(v.defauts, semblables) };
+    semblables: semblables === null ? '' : semblables };
   var err = [];
   if (!essai) {
     try { aqOdoo_(a, art, f, v, blobs); } catch (e) { err.push('alerte Odoo non créée : ' + e.message); }
@@ -206,7 +204,7 @@ function aqEnvoyer_(m, q) {
   a.erreur = err.join(' ; ');
   ajouter_('AlertesQualite', a);
   try { aqPush_(a); } catch (e) { /* la notification n'empêche jamais l'alerte */ }
-  return { id: a.id, odoo: a.odoo_nom, essai: essai, fournisseur: f.nom, gravite: a.gravite, erreur: a.erreur };
+  return { id: a.id, odoo: a.odoo_nom, essai: essai, fournisseur: f.nom, erreur: a.erreur };
 }
 
 function aqReceptionTexte_(a) {
@@ -221,7 +219,7 @@ function aqOdoo_(a, art, f, v, blobs) {
     '<li>Défaut(s) : ' + esc_(a.defauts) + '</li>' + (a.precisions ? '<li>Précisions : ' + esc_(a.precisions) + '</li>' : '') +
     '<li>Quantité concernée : ' + esc_(nombreFr_(a.quantite)) + ' unités</li><li>Stock isolé en zone NC : ' + esc_(a.isole) + '</li>' +
     '<li>Réception : ' + esc_(aqReceptionTexte_(a)) + '</li>' +
-    '<li>Gravité proposée : ' + a.gravite + ' (à confirmer par l\'achat), traitement avant le ' + aqEcheance_(a) + '</li></ul>' +
+    '<li>À traiter avant le ' + aqEcheance_(a) + '</li></ul>' +
     '<p>L\'achat a été appelé par le dépôt avant l\'envoi. À l\'acheteuse de valider ou de rejeter la NC.</p>';
   // Pas de « name » : Odoo donne lui-même le n° de registre (QA…). Le texte va dans le champ « Titre ».
   var vals = { title: 'NC ' + (art.ref || art.nom) + ' – ' + a.defauts.split(', ')[0] + ' (' + a.lieu + ')', description: desc,
@@ -237,14 +235,7 @@ function aqOdoo_(a, art, f, v, blobs) {
   if (equipe) vals.team_id = equipe.id;
   // Photos dans les champs dédiés « Photo 1 / 2 / 3 » de l'onglet Fiche de non-conformité (choix de Fares, 20/12/2026, plutôt que le trombone).
   blobs.forEach(function (b, i) { vals['x_studio_photo_' + (i + 1)] = Utilities.base64Encode(b.getBytes()); });
-  vals.x_studio_gravite = a.gravite;
-  var id;
-  try { id = odoo_('quality.alert', 'create', [vals]); } catch (e) {
-    // Champ « Gravité » pas encore créé dans Odoo : Odoo refuse avant de créer quoi que ce soit, on repart sans lui (la gravité reste dans la description).
-    if (!/x_studio_gravite/.test(e.message)) throw e;
-    delete vals.x_studio_gravite;
-    id = odoo_('quality.alert', 'create', [vals]);
-  }
+  var id = odoo_('quality.alert', 'create', [vals]);
   id = Array.isArray(id) ? id[0] : id;
   a.odoo_id = id;
   try { a.odoo_nom = odoo_('quality.alert', 'read', [[id]], { fields: ['name'] })[0].name || ''; } catch (e) { a.odoo_nom = ''; }
@@ -256,22 +247,22 @@ function aqTable_(titre, lignes) {
     lignes.map(function (l) { return '<tr><th style="text-align:left;vertical-align:top;width:33%;background:#f7f5f7">' + esc_(l[0]) + '</th><td>' + esc_(l[1]) + '</td></tr>'; }).join('') + '</table>';
 }
 
-/** Mail de l'alerte : signalement, gravité et délai, suite à donner (qui, quoi, pour quand), procédure. */
+/** Mail de l'alerte : signalement, délai, suite à donner (qui, quoi, pour quand), procédure. */
 function aqMail_(a, blobs) {
   var dest = reglage_('aq_emails', AQ_EMAIL_DEFAUT);
   if (!dest) return;
-  var essai = a.mode !== 'reel', maj = a.gravite === 'Majeure', fin = aqEcheance_(a), num = a.odoo_nom || '';
-  var suite = [['Achat, dès réception', 'Valider ou rejeter la NC dans Odoo (Qualité › Alertes qualité), confirmer la gravité, envoyer la réclamation écrite au fournisseur'],
+  var essai = a.mode !== 'reel', fin = aqEcheance_(a), num = a.odoo_nom || '';
+  var suite = [['Achat, dès réception', 'Valider ou rejeter la NC dans Odoo (Qualité › Alertes qualité), envoyer la réclamation écrite au fournisseur'],
     ['Achat, avant le ' + fin, 'Remplir la cause, la décision sur le produit et les actions correctives'],
-    ['DO & Qualité, 30 jours après les actions', 'Vérifier l’efficacité, puis clôturer']];
+    ['Achat, à la prochaine réception de l’article (sans nouvelle réception : 30 jours après les actions)', 'Vérifier l’efficacité, puis clôturer']];
   if (a.isole === AQ_ISOLE.non) suite.unshift(['Dépôt, tout de suite', 'Isoler le stock en zone NC']);
   if (!essai && !a.odoo_id) suite.unshift(['Achat, tout de suite', 'Créer l’alerte à la main dans Odoo : elle n’a pas pu être créée (' + (a.erreur || 'erreur') + ')']);
   MailApp.sendEmail({
     to: dest, name: 'EJEM Alerte qualité',
     subject: (essai ? '[ESSAI] ' : '') + 'ALERTE QUALITÉ ' + (num ? num + ' (' + a.id + ')' : a.id) + ' – ' + a.produit + (a.fournisseur ? ' – ' + a.fournisseur : '') + ' (' + a.lieu + ')',
     htmlBody: '<div style="font-family:Arial,sans-serif;font-size:14px;color:#1f2328">' +
-      '<div style="background:' + (maj ? '#b32626' : '#b0560b') + ';color:#ffffff;padding:10px 12px;max-width:720px;margin:0 0 14px"><b>Non-conformité ' + a.gravite.toUpperCase() + '</b> (gravité proposée, à confirmer par l’achat)<br>' +
-      'Cause, décision et actions correctives avant le <b>' + fin + '</b> (' + AQ_DELAIS[a.gravite] + ' jours)</div>' +
+      '<div style="background:#b0560b;color:#ffffff;padding:10px 12px;max-width:720px;margin:0 0 14px"><b>Non-conformité à traiter en ' + AQ_DELAI + ' jours</b><br>' +
+      'Cause, décision et actions correctives avant le <b>' + fin + '</b></div>' +
       (a.odoo_id ? '<p><a href="' + esc_(cfg_().url + '/mail/view?model=quality.alert&res_id=' + a.odoo_id) + '" style="display:inline-block;background:#017E84;color:#ffffff;padding:10px 16px;font-weight:bold;text-decoration:none">Ouvrir la fiche ' + esc_(num) + ' dans Odoo</a></p>' : '') +
       aqTable_('1. Signalement', [['N° de registre', essai ? 'mode ESSAI : rien de créé dans Odoo (' + a.id + ')' : a.odoo_id ? num + ' (alerte EJEM Stock ' + a.id + '), étape « ' + AQ_ETAPE + ' »' : 'PAS CRÉÉE dans Odoo (' + a.id + ')'],
         ['Déclaré par', a.nom + ', le ' + dateFr_(a.date)], ['Lieu', a.lieu + (a.emplacement ? ' – ' + a.emplacement : '')], ['Produit', a.produit], ['Fournisseur', a.fournisseur || 'inconnu'],
@@ -291,7 +282,7 @@ function aqPush_(a) {
   var gens = aqDestinataires_();
   if (!gens.length) return;
   diffuser_(gens, 'qualite', a.nom, (a.mode !== 'reel' ? '[ESSAI] ' : '') + 'Alerte qualité ' + a.id,
-    coupe_('NC ' + a.gravite.toLowerCase() + '. ' + a.produit + ' : ' + a.defauts + ' (' + nombreFr_(a.quantite) + ' u, ' + a.lieu + ')' + (a.fournisseur ? ' – ' + a.fournisseur : '') + '. Signalée par ' + a.nom + '.', PUSH_MAX));
+    coupe_('NC. ' + a.produit + ' : ' + a.defauts + ' (' + nombreFr_(a.quantite) + ' u, ' + a.lieu + ')' + (a.fournisseur ? ' – ' + a.fournisseur : '') + '. Signalée par ' + a.nom + '.', PUSH_MAX));
 }
 
 /** Liste pour la page admin (300 dernières). */

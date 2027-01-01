@@ -46,7 +46,7 @@ const google = require('./google-simule');
   await p.click('#envoyer'); await p.waitForSelector('#fin'); await shot('aq3-envoyee');
   console.log('écran final :', (await p.textContent('.scr')).replace(/\s+/g, ' ').trim());
   const a = g.lire_('AlertesQualite')[0];
-  console.log('ligne :', a.id, a.lieu, a.produit, a.fournisseur, a.defauts, a.precisions, a.quantite, a.emplacement, a.isole, a.mode, '|', a.reception, a.gravite, a.semblables);
+  console.log('ligne :', a.id, a.lieu, a.produit, a.fournisseur, a.defauts, a.precisions, a.quantite, a.emplacement, a.isole, a.mode, '|', a.reception, a.semblables);
   require('fs').writeFileSync(out + '/aq-mail.html', g.mails[0].htmlBody);
   console.log('mail :', g.mails.map((m) => m.subject + ' (' + m.attachments.length + ' photos)').join(' | '));
   console.log('écritures Odoo :', g.odoo.ecritures.length);

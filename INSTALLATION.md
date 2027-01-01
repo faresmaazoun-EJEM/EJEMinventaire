@@ -78,6 +78,10 @@ Ajouter une rubrique qui ouvre le lien admin de l'étape 2.7, visible seulement 
 2. Coller `relais/projet-google/Code.gs`, puis **Nouvelle version** du déploiement, AVANT de publier la page. Une page d'avant la 6.4 encore ouverte continue d'envoyer ses alertes.
 3. Les précisions et les emplacements sont dans `AQ_PRECISIONS` et `AQ_EMPLACEMENTS`, à changer dans `AlerteQualite.gs` ET `app.js` (un test vérifie qu'ils sont identiques).
 
+### Depuis le 01/01/2027 : plus de gravité
+
+Toutes les alertes ont 15 jours (`AQ_DELAI`). Le relais n'écrit plus `x_studio_gravite` ; le champ est masqué dans Odoo et la colonne `gravite` du classeur reste vide pour les nouvelles alertes. Coller `relais/projet-google/Code.gs`, puis **Nouvelle version** ; rien à publier côté téléphone.
+
 ## 9. Magasin Lac et connexion par visage (v6.0)
 
 1. Coller `relais/projet-google/Code.gs` (il contient `Lac.gs`), puis **Nouvelle version** du déploiement (même lien /exec).

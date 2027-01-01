@@ -989,6 +989,9 @@ test('Attestations : en vente et en stock, sans le stock gardé à INSSPA ; la l
   o.produits[105].sale_ok = false; assert.deepEqual(v(), [1, 4], 'hors vente : pas compté');
   o.quants.find((q) => q.product_id[0] === 103).location_id = [31, 'INSSPA']; assert.deepEqual(v(), [1, 3], 'tout le stock à INSSPA : pas compté');
   o.quants.push({ id: 990, product_id: [101, 'B'], location_id: [31, 'INSSPA'], quantity: 5 }); assert.deepEqual(v(), [1, 3], 'une partie à INSSPA : compté');
+  o.quants.push({ id: 991, product_id: [104, 'E'], location_id: [40, 'APP1'], quantity: 5 }); assert.deepEqual(v(), [1, 3], 'une partie à APP1 : compté');
+  const e = o.quants.filter((q) => q.product_id[0] === 104), avant = e.map((q) => q.location_id); e.forEach((q) => { q.location_id = [40, 'APP1']; }); assert.deepEqual(v(), [1, 2], 'tout le stock à APP1 : pas compté');
+  e.forEach((q, i) => { q.location_id = avant[i]; });
   assert.deepEqual([...g.articlesAttestation_()].map((x) => [x.ref, x.ok]), [['REF-A', true], ['REF-B', false], ['REF-E', false]]);
   o.quants.find((q) => q.product_id[0] === 100).location_id = [21, 'LAC']; assert.deepEqual(v(), [1, 3], 'stock au Lac seulement : compté, même si le compte du relais est rattaché au dépôt');
 });

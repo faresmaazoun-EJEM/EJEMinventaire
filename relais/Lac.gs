@@ -9,7 +9,7 @@
  *  - mode essai / réel séparé du dépôt ; PDF par zone à emballages@ejem.tn seulement.
  */
 
-var LAC_LOC = 21, LAC_INSSPA = 31;                       // emplacements Odoo LAC/SHOWROOM LAC et LAC/SHOWROOM LAC/INSSPA
+var LAC_LOC = 21, LAC_INSSPA = 31, LAC_APP1 = 40;        // emplacements Odoo LAC/SHOWROOM LAC, et ses sous-emplacements INSSPA et APP1
 var LAC_EMPLOYES = [2, 4, 9, 10, 11, 15, 16];        // fiches employé Odoo de l'équipe Lac (liste nominative)
 var LAC_ZONES_DEFAUT = [
   { k: 'AG', nom: 'Zone A' }, { k: 'BG', nom: 'Zone B1' },
