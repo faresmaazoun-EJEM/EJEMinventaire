@@ -3,6 +3,7 @@
 const { chromium } = require('playwright');
 const path = require('path');
 const google = require('./google-simule');
+const entrerTel = require('./telephone');
 (async () => {
   const g = google(); g.installer();
   const dir = path.join(__dirname, '..');
@@ -23,7 +24,7 @@ const google = require('./google-simule');
   const shot = (n) => p.screenshot({ path: `${out}/${n}.png` });
   const oui = async () => { await p.click('.modal [data-r="1"]'); };
   const scan = async (c) => { await p.keyboard.type(c, { delay: 5 }); await p.keyboard.press('Enter'); await p.waitForTimeout(1100); };
-  for (const k of '11111111') await p.click(`[data-k="${k}"]`);
+  await entrerTel(p, g, '11111111');
   await p.waitForSelector('#inv'); await shot('01-accueil');
   // --- Inventaire SS1, zone A
   await p.click('#inv'); await p.waitForSelector('[data-z="5"]'); await shot('02-emplacements');

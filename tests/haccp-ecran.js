@@ -3,6 +3,7 @@
 const { chromium } = require('playwright');
 const path = require('path');
 const google = require('./google-simule');
+const entrerTel = require('./telephone');
 (async () => {
   const g = google(); g.installer(); g.props.ADMIN_KEY = 'K';
   g.HACCP_HORLOGE = '2026-12-10T09:00:00Z'; g.FICHE_DEBUT = '2026-12';
@@ -29,7 +30,7 @@ const google = require('./google-simule');
   const photoDe = async (p, sel) => { const [fc] = await Promise.all([p.waitForEvent('filechooser'), p.click(sel)]); await fc.setFiles(photo); await p.waitForSelector('.modal [data-c="ok"]'); await p.click('.modal [data-c="ok"]'); await p.waitForTimeout(600); };
   let p = await page(); await p.goto('https://app.test/');
   const shot = (n) => p.screenshot({ path: `${out}/${n}.png`, fullPage: true });
-  for (const k of '11111111') await p.click(`[data-k="${k}"]`);
+  await entrerTel(p, g, '11111111');
   await p.waitForSelector('#haccp'); await shot('h00-accueil');
   await p.click('[data-sc="pointage"]'); await p.waitForSelector('#okS'); await p.screenshot({ path: `${out}/h00b-score-conseils.png` }); await p.click('#okS');
   await p.click('#haccp'); await p.waitForSelector('#camp'); await shot('h01-accueil');
@@ -74,8 +75,7 @@ const google = require('./google-simule');
   // contrôle qualité
   await p.close(); await ctx.clearCookies(); p = await page(); await p.goto('https://app.test/');
   await p.evaluate(() => localStorage.clear()); await p.reload();
-  await p.waitForSelector('.login'); if (await p.locator('#parmail').count()) await p.click('#parmail');   // téléphone activé : visages d'abord, e-mail en secours
-  await p.fill('#mail', 'qualite@ejem.tn'); for (const k of '9999') await p.click(`[data-k="${k}"]`); await p.click('[data-k="OK"]');
+  await entrerTel(p, g, '9999');
   await p.waitForSelector('#haccp'); await p.click('#haccp'); await p.waitForSelector('#tache');
   await p.screenshot({ path: `${out}/h18-qualite-accueil.png`, fullPage: true });
   await p.click('#tache'); await p.click('[data-z="Abords extérieurs"]'); await p.fill('#mot', 'ranger les palettes vides'); await p.screenshot({ path: `${out}/h19-chose-a-faire.png`, fullPage: true });

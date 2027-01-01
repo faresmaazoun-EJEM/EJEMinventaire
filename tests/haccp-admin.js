@@ -7,9 +7,9 @@ const google = require('./google-simule');
   const g = google(); g.installer(); g.props.ADMIN_KEY = 'abc123';
   g.adminMagasinier('abc123', { nom: 'Fares Maazoun', email: 'qualite@ejem.tn', pin: '9999', role: 'qualite' });
   const PH = 'data:image/jpeg;base64,' + fs.readFileSync(path.join(__dirname, 'photo-test.jpg')).toString('base64');
-  const r = g.appel({ action: 'connexion', email: 'depot.ejem@gmail.com', pin: '11111111' }).jeton;
-  const l = g.appel({ action: 'connexion', email: 'depot.ejem@gmail.com', pin: '22222222' }).jeton;
-  const f = g.appel({ action: 'connexion', email: 'qualite@ejem.tn', pin: '9999' }).jeton;
+  const r = g.connecter('depot.ejem@gmail.com', '11111111').jeton;
+  const l = g.connecter('depot.ejem@gmail.com', '22222222').jeton;
+  const f = g.connecter('qualite@ejem.tn', '9999').jeton;
   // novembre : 20 photos, une anomalie corrigée, clôturé
   g.HACCP_HORLOGE = '2026-11-12T09:00:00Z';
   g.HACCP_POINTS.slice(0, 20).forEach((x, i) => g.appel({ action: 'haccp_photo', jeton: i % 2 ? r : l, point: x[0], data: PH }));

@@ -4,7 +4,7 @@ const path = require('path');
 const google = require('./google-simule');
 (async () => {
   const g = google(); g.installer();
-  const j = g.appel({ action: 'connexion', email: 'depot.ejem@gmail.com', pin: '11111111' }).jeton;
+  const j = g.connecter('depot.ejem@gmail.com', '11111111').jeton;
   const d = g.appel({ action: 'demarrer', jeton: j, emplacement: 'SS1', zone: 'A' });
   g.appel({ action: 'finir_zone', jeton: j, part_id: d.inventaire.part_id, comptes: { 100: { u: 48000, n: 1 } } });
   g.appel({ action: 'bl_terminer', jeton: j, bl_id: 500, pointes: { 104: { u: 3000, n: 1, tape: 3000 }, 105: { u: 400, n: 2 } } });

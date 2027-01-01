@@ -14,8 +14,8 @@ function monter(mode) {
   g.importerLac_();
   if (mode) g.setReglage_('cc_mode', mode);
   const entrer = (r) => { assert.ok(r.ok, r.erreur); return (action, q) => g.appel({ action, jeton: r.jeton, ...q }); };
-  g.riadh = entrer(g.appel({ action: 'connexion', email: 'depot.ejem@gmail.com', pin: '11111111' }));
-  g.louay = entrer(g.appel({ action: 'connexion', email: 'depot.ejem@gmail.com', pin: '22222222' }));
+  g.riadh = entrer(g.connecter('depot.ejem@gmail.com', '11111111'));
+  g.louay = entrer(g.connecter('depot.ejem@gmail.com', '22222222'));
   g.houda = entrer(g.appel({ action: 'connexion_visage', tel: g.cleTel_(), id: 'M2', pin: '33333333' }));
   return g;
 }

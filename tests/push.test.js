@@ -21,7 +21,7 @@ function pret(sansCles) {
     if (u === 'https://api.onesignal.com/notifications') { g.envois.push({ corps: JSON.parse(o.payload), o }); return { getResponseCode: () => 200, getContentText: () => JSON.stringify(g.reponse()) }; }
     g.lus.push(u); return { getResponseCode: () => 200, getContentText: () => JSON.stringify({ successful: 1 }) };
   };
-  const j = (email, pin) => ok(g.appel({ action: 'connexion', email, pin })).jeton;
+  const j = (email, pin) => ok(g.connecter(email, pin)).jeton;
   return { g, riadh: j(MAIL, '11111111'), louay: j(MAIL, '22222222'), fares: j('qualite@ejem.tn', '9999') };
 }
 

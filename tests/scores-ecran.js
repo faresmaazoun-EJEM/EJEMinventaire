@@ -4,6 +4,7 @@ const { chromium } = require('playwright');
 const path = require('path');
 const assert = require('assert');
 const google = require('./google-simule');
+const entrerTel = require('./telephone');
 (async () => {
   const NOW = '2027-01-09T09:00:00Z', out = process.argv[2] || '/tmp', dir = path.join(__dirname, '..');
   const g = google(); g.installer(); g.HACCP_HORLOGE = '2027-01-08T09:00:00Z';
@@ -42,7 +43,7 @@ const google = require('./google-simule');
   };
   /* ---------- Téléphone ---------- */
   const p = await page(360, 780); g.HACCP_HORLOGE = NOW;
-  await p.goto('https://app.test/'); for (const k of '11111111') await p.click(`[data-k="${k}"]`);
+  await p.goto('https://app.test/'); await entrerTel(p, g, '11111111');
   assert.ok(!/Contrôle du samedi/.test(await p.innerText('body'))); await p.dit('Réception : 1 fiche à faire'); await p.dit('Nos progrès'); await p.dit('Premier comptage juste'); await p.shot('s1-accueil');
   await p.click('[data-sc="pointage"]'); await p.dit('Comment il est calculé'); await p.dit('BL clients pointés : 2 sur 3'); await p.dit('SH2701-00002'); await p.shot('s2-pointage'); await p.click('#okS');
   await p.dit('3 produits avec écart'); await p.click('[data-sc="inventaire"]'); await p.dit('Zones justes : 2 sur 12'); await p.dit('Zones avec écart : 1'); await p.dit('SS1 B'); assert.ok(!/Écarts dus|en attente de la direction/.test(await p.innerText('body'))); await p.shot('s3-inventaire'); await p.click('#ret');

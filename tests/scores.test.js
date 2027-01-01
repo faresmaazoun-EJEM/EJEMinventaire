@@ -11,7 +11,7 @@ function pret(iso) {
   g.heure = (d) => { g.HACCP_HORLOGE = d; g.frais(); };
   g.heure(iso || '2027-01-20T09:00:00Z');
   g.odoo.pickings = []; g.odoo.tickets = [];
-  const jeton = (pin) => g.appel({ action: 'connexion', email: MAIL, pin }).jeton;
+  const jeton = (pin) => g.connecter(MAIL, pin).jeton;
   g.riadh = jeton('11111111'); g.louay = jeton('22222222');
   const s = g.pinAdminEntrer_('4821').jeton; g.admin = (fn, ...args) => g.adminAppel_({ fn, k: 'K', j: s, args });
   g.m = (k, mois) => g.scoresEquipe_(mois || '2027-01').metiers.find((x) => x.k === k);

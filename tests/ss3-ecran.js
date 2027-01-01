@@ -3,6 +3,7 @@ const { chromium } = require('playwright');
 const path = require('path');
 const assert = require('assert');
 const google = require('./google-simule');
+const entrerTel = require('./telephone');
 (async () => {
   const g = google(); g.installer(); g.setReglage_('mode', 'reel');     // dépôt en réel, SS3 en essai
   const o = g.odoo, P = o.produits;
@@ -38,7 +39,7 @@ const google = require('./google-simule');
   const val = async () => Number((await p.inputValue('#lqte')).replace(/[^\d,]/g, '').replace(',', '.')), dit = (s) => p.waitForFunction((x) => document.body.innerText.replace(/[\u202f\u00a0]/g, ' ').includes(x), s);
   const clic = (t) => p.click(`button:has-text("${t}"):visible`);
 
-  const entrer = async (q, pin) => { await q.goto('https://app.test/'); for (const k of pin) await q.click(`[data-k="${k}"]`); await q.click('#inv'); await q.click('[data-z="19"]'); await q.waitForSelector('#maj'); };
+  const entrer = async (q, pin) => { await q.goto('https://app.test/'); await entrerTel(q, g, pin); await q.click('#inv'); await q.click('[data-z="19"]'); await q.waitForSelector('#maj'); };
   const valider = () => p.click('#lsuiv');
   await entrer(p, '11111111'); await dit('0 zone sur 2'); await dit('Produits sans zone'); await shot('s01-zones');
   await p.click('#lneuf'); await dit('Arrivé le 15/12'); await dit('DPL04_H75'); await shot('s09-sans-zone'); await p.click('#ret');

@@ -55,7 +55,7 @@ test('séparation : le Lac ne voit pas le dépôt, le dépôt ne voit pas le Lac
   const a = lac('accueil');
   assert.equal(a.emplacements, undefined); assert.equal(a.zones.length, 6); assert.equal(a.zones[0].nom, 'Zone A'); assert.equal(a.zones[5].nom, 'INSSPA');
   ['demarrer', 'bl_chercher', 'haccp_accueil', 'rec_debut'].forEach((x) => assert.match(lac(x, {}).erreur, /réservée au dépôt/));
-  const r = g.appel({ action: 'connexion', email: 'depot.ejem@gmail.com', pin: '11111111' });
+  const r = g.connecter('depot.ejem@gmail.com', '11111111');
   assert.ok(r.ok && r.tel);
   assert.match(g.appel({ action: 'lac_ouvrir', jeton: r.jeton, zone: 'AG' }).erreur, /inconnue/);
   assert.equal(g.actifsPush_().length, 3);

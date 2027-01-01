@@ -1,5 +1,6 @@
 // Fiabilité dans Chromium, relais simulé : réponse perdue, serveur muet, page d'erreur de Google, pointage BL repris sur un autre téléphone, téléphone plein ; admin : Renvoyer et journal.
 const { chromium } = require('playwright'), path = require('path'), assert = require('assert'), google = require('./google-simule');
+const entrerTel = require('./telephone');
 (async () => {
   const g = google(); g.installer();
   const dir = path.join(__dirname, '..'), out = process.argv[2] || '/tmp', b = await chromium.launch({ args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream'] });
@@ -23,7 +24,7 @@ const { chromium } = require('playwright'), path = require('path'), assert = req
     });
     return p;
   }
-  const entrer = async (p, pin) => { await p.goto('https://app.test/'); for (const k of pin) await p.click(`[data-k="${k}"]`); await p.waitForSelector('#bl'); };
+  const entrer = async (p, pin) => { await p.goto('https://app.test/'); await entrerTel(p, g, pin); await p.waitForSelector('#bl'); };
   const chercher = async (p) => { await p.waitForSelector('#ch'); await p.fill('#ch', '4305'); await p.click('#go'); await p.click('[data-bl="500"]'); };
   const scan = async (p, c) => { await p.keyboard.type(c, { delay: 5 }); await p.keyboard.press('Enter'); await p.waitForTimeout(1100); };
   const fini = async (p) => { await p.click('#fin'); await p.click('.modal [data-r="1"]'); };
@@ -62,7 +63,7 @@ const { chromium } = require('playwright'), path = require('path'), assert = req
   assert.ok(await p3.evaluate(() => !!localStorage.getItem('bl_501') && !localStorage.getItem('ss3_ref'))); assert.equal(dialogues.length, 0);
 
   // 7. Admin : envoi Odoo en échec, bouton Renvoyer, journal.
-  g.setReglage_('mode', 'reel'); const jeton = g.appel({ action: 'connexion', email: 'depot.ejem@gmail.com', pin: '11111111' }).jeton; let inv;
+  g.setReglage_('mode', 'reel'); const jeton = g.connecter('depot.ejem@gmail.com', '11111111').jeton; let inv;
   ['A', 'B', 'C'].forEach((zone) => { const d = g.appel({ action: 'demarrer', jeton, emplacement: 'SS1', zone }); inv = d.inventaire.id; g.appel({ action: 'finir_zone', jeton, part_id: d.inventaire.part_id, comptes: zone === 'A' ? { 100: { u: 96000, n: 2 } } : {} }); });
   const ex = g.odoo.execute; g.odoo.execute = (m, me, a, k) => { if (me === 'write') throw new Error('Serveur arrêté'); return ex(m, me, a, k); };
   g.appel({ action: 'terminer', jeton, inventaire_id: inv, comptes2: { 101: { u: 0, n: 0, x: 1 } } });

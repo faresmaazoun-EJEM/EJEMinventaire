@@ -3,7 +3,7 @@
  * EJEM Inventaire – relais (Google Apps Script, compte contact@ejem.tn).
  * ------------------------------------------------------------------
  * - Reçoit les appels de l'appli téléphone (doPost) : connexion, démarrage, sauvegarde, récap, fin.
- * - Ouvre la page d'administration PC (doGet avec la clé ADMIN_KEY dans le lien).
+ * - Sert la page d'administration PC (action « admin », clé ADMIN_KEY et code PIN).
  * - Lit Odoo ; n'écrit QUE la colonne « Compté » (inventory_quantity) des lignes de stock, en mode réel.
  *   Le stock ne bouge qu'au clic « Appliquer » d'un administrateur dans Odoo.
  *
@@ -64,8 +64,7 @@ function doPost(e) {
   try {
     q = JSON.parse((e && e.postData && e.postData.contents) || '{}') || {};
     var a = q.action;
-    if (a === 'connexion') r = connexion_(q);
-    else if (a === 'visages') r = visages_(q);
+    if (a === 'visages') r = visages_(q);
     else if (a === 'connexion_visage') r = connexionVisage_(q);
     else if (a === 'admin') r = adminAppel_(q);
     else if (a === 'kpi_qualite') r = kpiQualite_(q);
@@ -140,35 +139,18 @@ function actionDepot_(m, a, q) {
   throw new Error('Action inconnue');
 }
 
+/**
+ * Du texte simple, jamais une page HtmlService : une telle page donne à celui qui la reçoit toutes les fonctions du relais
+ * sans « _ » à la fin, sans connexion ni code PIN (tests/acces.test.js).
+ */
 function doGet(e) {
   var k = e && e.parameter && e.parameter.k;
-  if (!k || k !== PropertiesService.getScriptProperties().getProperty('ADMIN_KEY')) {
-    return HtmlService.createHtmlOutput('<p style="font-family:sans-serif">Lien d\'administration invalide. Utiliser le bouton « Inventaire » dans Odoo.</p>');
-  }
-  // L'ancienne page admin servie ici n'avait pas de code PIN : on renvoie vers la page admin (avec PIN).
-  return HtmlService.createHtmlOutput('<p style="font-family:sans-serif">La page d\'administration est ici : <a href="' + PAGE_ADMIN + '#k=' + k + '" target="_top">EJEM Stock – Administration</a> (code PIN demandé).</p>');
+  return ContentService.createTextOutput(!k || k !== PropertiesService.getScriptProperties().getProperty('ADMIN_KEY')
+    ? 'Lien d\'administration invalide. Utiliser le bouton « Inventaire » dans Odoo.'
+    : 'La page d\'administration a changé d\'adresse (code PIN demandé) : ' + PAGE_ADMIN + '#k=' + k);
 }
 
 /* ===================== Connexion ===================== */
-
-function connexion_(q) {
-  var email = norm_(q.email), pin = String(q.pin || '').replace(/\D/g, '');
-  if (!email || !pin) throw new Error('Entre ton e-mail et ton code PIN');
-  var p = PropertiesService.getScriptProperties(), cle = 'BLOQUE_' + email;
-  var bloque = Number(p.getProperty(cle) || 0);
-  if (Date.now() < bloque) throw new Error('Trop d\'essais : réessaie dans ' + Math.ceil((bloque - Date.now()) / 60000) + ' min');
-  var m = lire_('Magasiniers').filter(function (x) {
-    return x.actif !== 'non' && norm_(x.email) === email && x.pin_hash && hash_(x.sel, pin) === x.pin_hash;
-  })[0];
-  if (!m) {
-    var n = Number(p.getProperty('ECHECS_' + email) || 0) + 1;
-    if (n >= ESSAIS_MAX) { p.setProperty(cle, String(Date.now() + BLOCAGE_MIN * 60000)); p.setProperty('ECHECS_' + email, '0'); throw new Error('Trop d\'essais : accès bloqué ' + BLOCAGE_MIN + ' minutes'); }
-    p.setProperty('ECHECS_' + email, String(n));
-    throw new Error('E-mail ou code PIN incorrect (' + (ESSAIS_MAX - n) + ' essais restants)');
-  }
-  p.setProperty('ECHECS_' + email, '0');
-  return ouvrirSession_(m);
-}
 
 function session_(jeton) {
   if (!/^[\w-]{20,60}$/.test(String(jeton || ''))) throw new Error('SESSION');
@@ -1895,23 +1877,6 @@ function adminAnnuler(cle, id) {
   if (!i || i.statut !== 'en_cours') throw new Error('Seul un inventaire en cours peut être annulé');
   majLigne_('Inventaires', 'id', id, { statut: 'annule', fin: new Date().toISOString() });
   return adminDonnees(cle);
-}
-
-/**
- * Go live (15/12, demande de Fares) : efface les inventaires d'essai (faits ou commencés) pour repartir de zéro.
- * À lancer UNE fois depuis l'éditeur. Chaque onglet est d'abord copié en « Sauvegarde … » (rien n'est perdu),
- * puis vidé (en-têtes gardés). Ne touche ni aux réceptions, ni aux pointages BL, ni aux magasiniers, ni à Odoo.
- */
-function remiseAZeroInventaires() {
-  var ss = SpreadsheetApp.openById(PropertiesService.getScriptProperties().getProperty('SHEET_ID'));
-  var jour = Utilities.formatDate(new Date(), TZ, 'dd-MM-yyyy HH.mm'), r = {};
-  ['Inventaires', 'Parts', 'DernierComptage', 'ZonesArticles'].forEach(function (nom) {
-    var f = feuille_(nom), n = f.getLastRow() - 1;
-    if (n > 0) { f.copyTo(ss).setName('Sauvegarde ' + nom + ' ' + jour); f.deleteRows(2, n); }
-    r[nom] = Math.max(n, 0);
-  });
-  Logger.log('Lignes effacées (copie gardée dans les onglets « Sauvegarde … ») : ' + JSON.stringify(r));
-  return r;
 }
 
 /* ===== Controle.gs ===== */
@@ -4776,8 +4741,8 @@ function journal2027_(tab, mois) {
  *    à tous les magasiniers (date limite le 27). Les e-mails au bureau continuent.
  */
 
-var VERSION_APPLI = '7.4';
-var VERSION_NOTES = 'L\'appli est plus solide quand le réseau coupe : un envoi peut être refait sans risque de doublon, et le message dit quoi faire. Un pointage BL commencé est aussi gardé sur le serveur : si ton téléphone tombe en panne, tu le continues sur un autre.';
+var VERSION_APPLI = '7.5';
+var VERSION_NOTES = 'Pour entrer dans l\'appli : touche ton visage, puis tape ton numéro de carte d\'identité. La connexion par e-mail n\'existe plus. Téléphone neuf ou changé : demande le lien d\'activation au bureau.';
 var PUSH_MAX = 200, VERSION_MAX = 300, NOTIFS_JOURS = 90;
 var PUSH_API = 'https://api.onesignal.com/notifications';
 var PUSH_APPLI = 'https://faresmaazoun-ejem.github.io/EJEMinventaire/';

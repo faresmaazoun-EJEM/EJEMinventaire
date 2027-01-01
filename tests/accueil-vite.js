@@ -3,6 +3,7 @@
 const http = require('http'), fs = require('fs'), path = require('path'), assert = require('assert');
 const { chromium } = require('playwright');
 const google = require('./google-simule');
+const entrerTel = require('./telephone');
 (async () => {
   const dir = path.join(__dirname, '..'), T = { '.js': 'text/javascript', '.css': 'text/css', '.html': 'text/html', '.json': 'application/json', '.png': 'image/png', '.jpg': 'image/jpeg' };
   const g = google(); g.installer(); g.setReglage_('mode', 'reel');
@@ -22,7 +23,7 @@ const google = require('./google-simule');
   const dit = (x) => p.waitForFunction((t) => document.body.innerText.includes(t), x), vrai = (f, a) => p.waitForFunction(f, a), corps = () => p.innerText('body');
   const n = (a) => srv.actions.filter((x) => x === a).length;
 
-  await p.goto(u); for (const k of '11111111') await p.click(`[data-k="${k}"]`);
+  await p.goto(u); await entrerTel(p, g, '11111111');
   await dit('Que veux-tu faire'); await vrai(() => navigator.serviceWorker.controller); await p.waitForTimeout(500);
   assert.ok(!srv.demandes.includes('/libs/zxing.min.js') || !(await p.evaluate(() => !!window.ZXing)), 'lecteur iPhone pas chargé à l\'ouverture');
 

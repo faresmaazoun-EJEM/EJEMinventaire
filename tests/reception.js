@@ -2,6 +2,7 @@
 const { chromium } = require('playwright');
 const path = require('path');
 const google = require('./google-simule');
+const entrerTel = require('./telephone');
 (async () => {
   const g = google(); g.installer();
   const dir = path.join(__dirname, '..'), out = process.argv[2] || '/tmp', photo = path.join(__dirname, 'photo-test.jpg');
@@ -22,7 +23,7 @@ const google = require('./google-simule');
   });
   await p.goto('https://app.test/');
   const shot = async (n, full) => { await p.evaluate(() => document.querySelectorAll('.flash').forEach(e => e.remove())); return p.screenshot({ path: `${out}/${n}.png`, fullPage: !!full }); };
-  for (const k of '11111111') await p.click(`[data-k="${k}"]`);
+  await entrerTel(p, g, '11111111');
   await p.waitForSelector('#rec'); await shot('r0-accueil');
   await p.click('#rec'); await p.waitForSelector('#q');
   await p.fill('#q', 'larp'); await shot('r1-fournisseur');

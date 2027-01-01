@@ -1,5 +1,6 @@
 // Pointage d'un transfert dépôt → Lac (#02304) dans Chromium, relais simulé : scan du papier, cartons, fin conforme ; #… refusé s'il ne va pas au Lac ; BL client inchangé.
 const { chromium } = require('playwright'), path = require('path'), assert = require('assert'), google = require('./google-simule');
+const entrerTel = require('./telephone');
 (async () => {
   const g = google(); g.installer();
   const dir = path.join(__dirname, '..'), out = process.argv[2] || '/tmp';
@@ -18,7 +19,7 @@ const { chromium } = require('playwright'), path = require('path'), assert = req
   const shot = (n) => p.screenshot({ path: `${out}/${n}.png` });
   const scan = async (c) => { await p.keyboard.type(c, { delay: 5 }); await p.keyboard.press('Enter'); await p.waitForTimeout(1100); };
   await p.goto('https://app.test/');
-  for (const k of '11111111') await p.click(`[data-k="${k}"]`);
+  await entrerTel(p, g, '11111111');
   await p.waitForSelector('#bl'); await p.click('#bl'); await p.waitForSelector('#ch'); await shot('t1-scan');
   await viser('#02306'); assert.match(await p.textContent('#msg'), /ni un transfert vers le Lac : #02306/); await shot('t2-refuse');
   await viser('#02304'); await p.waitForSelector('#lbl'); assert.match(await p.textContent('body'), /Transfert vers le Lac/); await shot('t3-lignes');

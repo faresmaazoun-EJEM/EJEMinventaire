@@ -300,6 +300,11 @@ function google() {
   // Chaque appel est une exécution Apps Script neuve : la mémoire d'un appel (MEMO_) repart de zéro.
   ctx.neuf = () => { if (ctx.MEMO_) Object.assign(ctx.MEMO_, ctx.memoNeuf_ ? ctx.memoNeuf_() : { ss: null, f: {}, d: {} }); if ('ODOO_UID_' in ctx) ctx.ODOO_UID_ = null; };
   ctx.appel = (q) => (ctx.neuf(), JSON.parse(ctx.doPost({ postData: { contents: JSON.stringify(q) } }).t));
+  /** Entrer comme sur le téléphone : le visage de la personne (retrouvée par l'e-mail de sa fiche et son code), puis son code. */
+  ctx.connecter = (email, pin) => {
+    const l = ctx.lire_('Magasiniers').filter((m) => m.actif !== 'non' && ctx.norm_(m.email) === ctx.norm_(email)), m = l.find((x) => x.pin_hash && ctx.hash_(x.sel, pin) === x.pin_hash) || l[0];
+    return ctx.appel({ action: 'connexion_visage', tel: ctx.cleTel_(), id: m ? m.id : '', pin });
+  };
   Object.assign(ctx, { verrou, mails, feuilles, props, odoo, fichiers, dossiers, cache, ecrits, compte });
   return ctx;
 }

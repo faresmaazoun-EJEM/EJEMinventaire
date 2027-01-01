@@ -2,6 +2,7 @@
 const { chromium } = require('playwright');
 const path = require('path');
 const google = require('./google-simule');
+const entrerTel = require('./telephone');
 (async () => {
   const out = process.argv[2] || '/tmp';
   const g = google(); g.installer();
@@ -23,7 +24,7 @@ const google = require('./google-simule');
     r.abort();
   });
   await p.goto('https://app.test/');
-  for (const k of '11111111') await p.click(`[data-k="${k}"]`);
+  await entrerTel(p, g, '11111111');
   await p.click('#verif'); await p.waitForSelector('.recam', { timeout: 15000 });
   console.log('message :', (await p.textContent('#msg')).replace(/\s+/g, ' ').trim(), '| essais :', await p.evaluate(() => window.__appels));
   await p.screenshot({ path: out + '/c1-camera-occupee.png' });

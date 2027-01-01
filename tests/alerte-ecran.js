@@ -2,6 +2,7 @@
 const { chromium } = require('playwright');
 const path = require('path');
 const google = require('./google-simule');
+const entrerTel = require('./telephone');
 (async () => {
   const g = google(); g.installer();
   g.odoo.supplierinfo = [{ id: 1, partner_id: [40, 'LARPLAST'] }];
@@ -21,7 +22,7 @@ const google = require('./google-simule');
   });
   await p.goto('https://app.test/');
   const shot = async (n, full) => { await p.evaluate(() => document.querySelectorAll('.flash').forEach(e => e.remove())); return p.screenshot({ path: `${out}/${n}.png`, fullPage: !!full }); };
-  for (const k of '11111111') await p.click(`[data-k="${k}"]`);
+  await entrerTel(p, g, '11111111');
   await p.waitForSelector('#aq'); await shot('aq0-accueil', true);
   // « Non, j'appelle d'abord » : rien ne s'ouvre
   await p.click('#aq'); await p.waitForSelector('.aqm'); await shot('aq1-fenetre');

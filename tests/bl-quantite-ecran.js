@@ -1,5 +1,6 @@
 // Pointage BL « scan + nombre total » dans Chromium, relais simulé : total, partiel, refus, à la main, annuler, BL bloqué, BL corrigé dans Odoo, fin à 100 %.
 const { chromium } = require('playwright'), path = require('path'), assert = require('assert'), google = require('./google-simule');
+const entrerTel = require('./telephone');
 (async () => {
   const g = google(); g.installer();
   g.odoo.moves.find((m) => m.id === 1).quantity = 48000;   // REF-E : 48 cartons de 1 000 ; REF-F : 2 cartons de 200
@@ -20,7 +21,7 @@ const { chromium } = require('playwright'), path = require('path'), assert = req
   const shot = (n) => p.screenshot({ path: `${out}/${n}.png`, fullPage: true });
   const msg = () => p.textContent('#msg'), ligne = (i) => p.textContent(`#lbl .ligne >> nth=${i}`), E = '6191111111111', F = 'Carton de 200 F';
   const ouvrir = async () => { await p.waitForSelector('#ch'); await p.fill('#ch', '4305'); await p.click('#go'); await p.click('[data-bl="500"]'); await p.waitForSelector('#lbl .ligne'); };
-  await p.goto('https://app.test/'); for (const k of '11111111') await p.click(`[data-k="${k}"]`);
+  await p.goto('https://app.test/'); await entrerTel(p, g, '11111111');
   await p.click('#bl'); await ouvrir();
 
   const n = async (id) => (await p.inputValue('#' + id)).replace(/\s/g, ''), pm = (x) => p.click(`[data-pm="${x}"]`), der = () => p.textContent('#der');

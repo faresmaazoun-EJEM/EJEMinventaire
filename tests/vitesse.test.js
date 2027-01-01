@@ -6,7 +6,7 @@ const google = require('./google-simule');
 const MAIL = 'depot.ejem@gmail.com';
 function pret() {
   const g = google(); g.installer();
-  const jeton = g.appel({ action: 'connexion', email: MAIL, pin: '11111111' }).jeton;
+  const jeton = g.connecter(MAIL, '11111111').jeton;
   return { g, jeton };
 }
 const photos = (g, jeton) => g.appel({ action: 'photos', jeton, pids: [100] });
@@ -139,9 +139,9 @@ test('fin d’inventaire : moins d’écritures qu’avant dans le classeur', ()
 
 test('connexions expirées retirées de l’onglet « Sessions », les autres gardées', () => {
   const { g, jeton } = pret();
-  const louay = g.appel({ action: 'connexion', email: MAIL, pin: '22222222' }).jeton;
-  const vieux = g.appel({ action: 'connexion', email: MAIL, pin: '11111111' }).jeton;
-  const illisible = g.appel({ action: 'connexion', email: MAIL, pin: '11111111' }).jeton;
+  const louay = g.connecter(MAIL, '22222222').jeton;
+  const vieux = g.connecter(MAIL, '11111111').jeton;
+  const illisible = g.connecter(MAIL, '11111111').jeton;
   g.majLigne_('Sessions', 'jeton', vieux, { expire: new Date(Date.now() - 60000).toISOString() });
   g.majLigne_('Sessions', 'jeton', louay, { expire: '2000-01-01T00:00:00.000Z' });   // « Déconnecter » de la page admin
   g.majLigne_('Sessions', 'jeton', illisible, { expire: 'pas une date' });
@@ -157,7 +157,7 @@ test('connexions expirées retirées de l’onglet « Sessions », les autres ga
 
 test('le passage quotidien de 7 h retire les connexions expirées', () => {
   const { g, jeton } = pret();
-  const vieux = g.appel({ action: 'connexion', email: MAIL, pin: '22222222' }).jeton;
+  const vieux = g.connecter(MAIL, '22222222').jeton;
   g.majLigne_('Sessions', 'jeton', vieux, { expire: '2000-01-01T00:00:00.000Z' });
   g.haccpQuotidien('2026-12-19T06:00:00Z');
   assert.deepEqual(g.lire_('Sessions').map((s) => s.jeton), [jeton]);
@@ -171,7 +171,7 @@ function autreTelephone(g, f) { const m = { ...g.MEMO_ }; const r = f(); Object.
 
 test('verrou : deux magasiniers démarrent la même zone au même instant : un seul la prend, une seule ligne', () => {
   const { g, jeton } = pret();
-  const louay = g.appel({ action: 'connexion', email: MAIL, pin: '22222222' }).jeton;
+  const louay = g.connecter(MAIL, '22222222').jeton;
   let prises = 0, dedans = false, second = null;
   // Louay appuie dès que le verrou est libre, juste avant que Riadh le reprenne pour écrire sa zone.
   g.verrou.avantPrise = () => { if (dedans || ++prises < 2) return; dedans = true; second = autreTelephone(g, () => demarrer(g, louay)); dedans = false; };
@@ -226,14 +226,14 @@ test('connexion et réglages gardés : le deuxième appel ne lit plus la feuille
 
 test('connexion gardée : téléphone déconnecté, personne désactivée ou connexion expirée = refusés tout de suite', () => {
   const { g, jeton } = pret(); photos(g, jeton);
-  const louay = g.appel({ action: 'connexion', email: MAIL, pin: '22222222' }).jeton; photos(g, louay);
+  const louay = g.connecter(MAIL, '22222222').jeton; photos(g, louay);
   g.neuf(); g.majLigne_('Magasiniers', 'nom', 'Louay Ben Hareb', { actif: 'non' });
   assert.equal(photos(g, louay).erreur, 'SESSION');
   assert.equal(photos(g, jeton).ok, true);
   g.neuf(); g.majLigne_('Sessions', 'jeton', jeton, { expire: '2000-01-01T00:00:00.000Z' });
   assert.equal(photos(g, jeton).erreur, 'SESSION');
   // Expirée pendant qu’elle est gardée, sans aucune écriture dans la feuille.
-  const j = g.appel({ action: 'connexion', email: MAIL, pin: '11111111' }).jeton; photos(g, j);
+  const j = g.connecter(MAIL, '11111111').jeton; photos(g, j);
   const k = 'session_' + j, x = JSON.parse(g.cache[k]); x.d.expire = new Date(Date.now() - 1000).toISOString(); g.cache[k] = JSON.stringify(x);
   assert.equal(photos(g, j).erreur, 'SESSION');
 });
