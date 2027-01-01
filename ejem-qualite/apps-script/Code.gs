@@ -75,7 +75,8 @@ function retirer_(d) {
 }
 
 /** Ramasse les PDF du dossier « À déposer » (nom : CODE_vNN_Titre.pdf). Les noms hors règle restent sur place. */
-function ramasserDepot() {
+function ramasserDepot() { return surveiller_('le ramassage des documents déposés', 2, ramasserDepot_); }
+function ramasserDepot_() {
   var it = DriveApp.getFolderById(props_().getProperty('DEPOT_ID')).getFiles(), n = 0;
   while (it.hasNext()) {
     var f = it.next(), info = lireNomFichier_(f.getName());
@@ -289,8 +290,14 @@ function noterPresents(k, n) {
   return etat();
 }
 
-/** Chaque jour à 8 h : un seul e-mail pour les actions qui atteignent J-60, J-30 ou J-15 et ne sont pas faites. */
+/** Chaque jour à 8 h : copies de secours, pannes de l'historique, puis rappels. Une copie ratée n'arrête jamais les rappels. */
 function rappelsEcheances() {
+  essayer_('la copie de secours du registre', copieRegistre_);
+  essayer_('le contrôle de l\'historique Dolibarr', veilleHistorique_);
+  return surveiller_('les rappels d\'échéances', 1, rappelsEcheances_);
+}
+/** Un seul e-mail pour les actions qui atteignent J-60, J-30 ou J-15 et ne sont pas faites. */
+function rappelsEcheances_() {
   var envoyes = lireJson_('RAPPELS_ENVOYES'), cle = function (e) { return e.k + '|' + e.date + '|' + palier_(e.j); };
   var l = sansDoublon_(echeancesDuJour_()).filter(function (e) { return !e.fait && palier_(e.j) && !envoyes[cle(e)]; });
   if (!l.length) return 0;
@@ -306,6 +313,78 @@ function rappelsEcheances() {
   return l.length;
 }
 
+/* ---------- Copies de secours et pannes ---------- */
+var COPIE_JOURS = 14, COPIE_MOIS = 12;   // gardées 14 jours, et celle du 1er de chaque mois 12 mois
+var REGLAGES_COPIES = ['ECHEANCES_FAITES', 'FORMATIONS_EFFICACES', 'FORMATIONS_PRESENTS', 'RAPPELS_ENVOYES'];   // jamais une clé d'accès
+
+/** Registre et réglages saisis dans l'appli (actions faites, présents…), une fois par jour. */
+function copieRegistre_() {
+  copier_('COPIE_LE', 'EJEM Qualité – copie ', function (nom, dossier) {
+    DriveApp.getFileById(props_().getProperty('SHEET_ID')).makeCopy(nom, dossier);
+    var r = {}; REGLAGES_COPIES.forEach(function (k) { r[k] = lireJson_(k); });
+    dossier.createFile(nom + ' (réglages).json', JSON.stringify(r, null, 1), 'application/json');
+  });
+}
+/** Une copie par jour et par nom, puis ménage. Le jour n'est noté qu'après la copie : un échec est retenté au prochain passage. */
+function copier_(marque, prefixe, faire) {
+  var p = props_(), jour = Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd');
+  if (p.getProperty(marque) === jour) return false;
+  var id = p.getProperty('COPIE_DOSSIER');
+  if (!id) { id = DriveApp.createFolder('EJEM Qualité – copies').getId(); p.setProperty('COPIE_DOSSIER', id); }
+  var d = DriveApp.getFolderById(id);
+  faire(prefixe + jour, d);
+  p.setProperty(marque, jour);
+  var avant = function (n) { return new Date(Date.parse(jour) - n * 86400000).toISOString().slice(0, 10); }, l = d.getFiles();
+  while (l.hasNext()) {
+    var f = l.next(), n = String(f.getName()), j = n.indexOf(prefixe) === 0 ? n.slice(prefixe.length, prefixe.length + 10) : '';
+    if (/^\d{4}-\d{2}-\d{2}$/.test(j) && j < avant(/-01$/.test(j) ? COPIE_MOIS * 31 : COPIE_JOURS)) f.setTrashed(true);
+  }
+  return true;
+}
+
+/**
+ * Historique Dolibarr : ses données ne changent plus, seul son journal vit. Il est copié ici, et ses lignes « Panne : … » partent en un e-mail.
+ * HISTORIQUE_JOURNAL = identifiant du classeur du journal ; absent, rien n'est fait.
+ */
+function veilleHistorique_() {
+  var p = props_(), id = p.getProperty('HISTORIQUE_JOURNAL');
+  if (!id) return;
+  var v = SpreadsheetApp.openById(id).getSheets()[0].getDataRange().getValues();
+  copier_('COPIE_HISTO_LE', 'Historique Dolibarr, journal – copie ', function (nom, dossier) { DriveApp.getFileById(id).makeCopy(nom, dossier); });
+  var vu = Number(p.getProperty('HISTORIQUE_VU') || 0), fin = vu;
+  var l = v.filter(function (x) { var t = x[0] && x[0].getTime ? x[0].getTime() : 0; if (t > fin) fin = t; return t > vu && /^Panne : /.test(String(x[2])); });
+  if (l.length) mailPanne_('Historique Dolibarr : ' + l.length + (l.length > 1 ? ' pannes' : ' panne') + ' depuis le dernier contrôle',
+    l.slice(-10).map(function (x) { return Utilities.formatDate(x[0], TZ, 'dd/MM/yyyy HH:mm') + ' : ' + String(x[2]).slice(8); }));
+  p.setProperty('HISTORIQUE_VU', String(fin));
+}
+
+/** Travail automatique : prévient au bout de « seuil » échecs de suite, puis laisse l'erreur visible dans le journal Google. */
+function surveiller_(quoi, seuil, faire) {
+  var p = props_(), k = 'ECHECS_' + faire.name, n = Number(p.getProperty(k) || 0), r;
+  try { r = faire(); } catch (e) {
+    p.setProperty(k, String(n + 1));
+    if (n + 1 >= seuil) alerte_(quoi, e);
+    throw e;
+  }
+  if (n) p.setProperty(k, '0');
+  return r;
+}
+/** Comme surveiller_, mais la suite du travail continue. */
+function essayer_(quoi, faire) { try { surveiller_(quoi, 1, faire); } catch (e) { Logger.log(quoi + ' : ' + e); } }
+/** Un e-mail par sujet toutes les 6 heures au plus. Ne fait jamais échouer le travail. */
+function alerte_(quoi, erreur) {
+  try {
+    var c = CacheService.getScriptCache(), k = 'alerte_' + quoi;
+    if (c.get(k)) return;
+    mailPanne_('EJEM Qualité : ' + quoi + ' n\'a pas marché', [String(erreur && erreur.message || erreur).slice(0, 300)]);
+    c.put(k, '1', 21600);
+  } catch (e) { Logger.log('Alerte : ' + e); }
+}
+function mailPanne_(sujet, lignes) {
+  var net = function (t) { return String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;'); };
+  MailApp.sendEmail({ to: emails_(), subject: sujet, htmlBody: '<p>' + lignes.map(net).join('<br>') + '</p><p>Une panne de quelques minutes chez Google se répare seule. Si ce message revient, envoie-le à Claude.</p>' });
+}
+
 /** Tout ce que l'écran affiche. */
 function etat(forcer) {
   var tous = sansRetires_(lireDocs_()), docs = tous.filter(function (d) { return d.statut !== 'remplace'; }), K = kpis_(forcer), ech = echeancesDuJour_();
@@ -313,7 +392,8 @@ function etat(forcer) {
 }
 
 /** Le 1er du mois à 8 h : relève les valeurs du mois écoulé, puis envoie le bilan avec la variation. */
-function bilanMensuel() {
+function bilanMensuel() { return surveiller_('le bilan du mois', 1, bilanMensuel_); }
+function bilanMensuel_() {
   var d = new Date(); d.setDate(0);
   var mois = Utilities.formatDate(d, TZ, 'yyyy-MM'), K = kpis_(true, Number(mois.slice(0, 4)), mois);   // année du mois écoulé : le 1er janvier, c'est l'année d'avant
   var f = classeur_().getSheetByName('Historique'), quand = maintenant_();
