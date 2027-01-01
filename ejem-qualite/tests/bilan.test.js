@@ -115,3 +115,11 @@ test('onglet Actions absent : l\'appli marche, plan vide', () => {
   const a = appli('2027-07-01T07:30:00Z', stock);
   assert.equal(a.c.kpis_(false).liste.find((k) => k.k === 'dirActions').v, null);
 });
+
+test('le classeur range « 2026-12 » comme une date : l\'historique rend bien « 2026-12 », sans second relevé', () => {
+  const a = appli('2027-01-01T07:36:00Z', stock); a.c.bilanMensuel();
+  a.histo.slice(1).forEach((l) => { l[0] = new Date(l[0] + '-01T00:00:00+01:00'); });   // ce que fait Google Sheets à l'enregistrement
+  assert.deepEqual([...new Set(a.c.historique_().map((h) => h.mois))], ['2026-12']);
+  assert.equal(a.c.kpis_(false).liste.find((k) => k.k === 'conformite').avant, 84.6);
+  const n = a.histo.length; a.c.bilanMensuel(); assert.equal(a.histo.length, n);
+});
