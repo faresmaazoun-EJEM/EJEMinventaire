@@ -42,7 +42,7 @@ test('cloche : documents en attente, KPI sous la cible, alertes anciennes', () =
   assert.deepEqual(n.map((x) => x.t), ['appro', 'kpi', 'nc']);
   assert.match(n[0].txt, /^1 document attend .* PRO-ACH-01 v01\.$/);
   assert.match(n[1].txt, /57 %, sous la cible de 75 %/);
-  assert.match(n[2].txt, /3 alertes qualité ouvertes/);
+  assert.match(n[2].txt, /3 alertes qualité sans actions correctives après 15 jours/);
   assert.equal(L.notifications_([], [{ v: null, cible: 51 }], 0).length, 0, 'un KPI pas encore mesuré ne sonne pas');
 });
 
@@ -113,4 +113,13 @@ test('À faire : chaque tâche une fois, une ligne groupée attend ses étapes',
   const o = go({}, { ouvertes: { odoo: 'https://o', alertes: null, tickets: [{ id: 5, nom: '5', objet: '', le: '2026-11-13', etape: '', qui: 'SARRA' }] }, anciennes: 2 });
   const c = o.find((x) => x.k === 'ticket-5'); assert.deepEqual([c.j, c.qui.join(), c.url], [-20, 'Asma,Ibtissem', 'https://o/odoo/helpdesk.ticket/5']); assert.ok(k(o).includes('anciennes'));
   assert.deepEqual([...L.personnes_('Responsables Logistique et Commercial')], ['Asma', 'Ibtissem', 'Riadh']); assert.deepEqual([...L.personnes_('Cabinet X')], ['Cabinet X']);
+});
+
+test('À faire : délais de PRO-MAN-02 v09', () => {
+  const t = L.taches_({ jour: '2027-01-02', docs: [], echeances: [], formations: [], kpis: [], fiches: [], faits: {}, anciennes: 0, ouvertes: { odoo: '',
+    alertes: [{ id: 1, nom: 'A', le: '2026-12-25', etape: 'Déclarée', qui: '' }, { id: 2, nom: 'B', le: '2026-12-01', etape: "Vérification de l'efficacité", verif: '2027-01-14', qui: '' }, { id: 3, nom: 'C', le: '2026-12-01', etape: 'Vérification de l’efficacité', verif: '', qui: '' }],
+    tickets: [{ id: 1, nom: 'T', le: '2026-12-25', etape: '', qui: '' }, { id: 2, nom: 'U', le: '2026-12-25', etape: '', qui: '', urgent: true }] } });
+  const d = (k) => t.find((x) => x.k === k).date;
+  assert.deepEqual(['alerte-1', 'alerte-2', 'alerte-3', 'ticket-1', 'ticket-2'].map(d), ['2027-01-09', '2027-01-14', '', '2027-01-24', '2027-01-05']);
+  assert.match(t.find((x) => x.k === 'alerte-2').t, /^Vérifier l'efficacité/);
 });

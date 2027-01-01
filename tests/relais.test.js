@@ -1087,7 +1087,7 @@ test('Preuves pour EJEM Qualité : route fermée sans clé, mêmes nombres que l
   assert.equal(p.cas.err.filter((x) => x.compte).length, l.logErreurs.n); assert.equal(p.cas.err.find((x) => x.type === 'ticket' && x.id === 10).compte, false, 'déjà compté par son alerte');
   assert.equal(p.alertes[0].etape, 'Déclarée'); assert.equal(p.tickets.length, 2); assert.equal(p.commandes, null, 'aucune date notée');
   assert.equal(JSON.stringify(p).includes('undefined'), false);
-  const ouv = g.ouvertes_(); assert.deepEqual([ouv.alertes.length, ouv.tickets.map((x) => x.id).join()], [1, '10'], 'seulement ce qui est encore ouvert');
+  const ouv = g.ouvertes_(); assert.deepEqual([ouv.alertes.length, ouv.tickets.map((x) => x.id).join()], [1, '10'], 'seulement ce qui est encore ouvert'); assert.equal(ouv.tickets[0].urgent, false);
   g.odoo.pasAlertes = true; assert.equal(g.ouvertes_().alertes, null, 'illisible : null, jamais une liste vide'); g.odoo.pasAlertes = false;
   const un = q({ forcer: true }); assert.equal(un.ok, true); g.odoo.alertesLog = []; assert.equal(q().alertes.length, 1, 'gardées'); assert.equal(q({ forcer: true }).alertes.length, 0);
   g.odoo.pasTickets = true; const e = q({ forcer: true }); assert.equal(e.tickets, null, 'illisible : null, jamais une liste vide'); assert.match(e.erreurs.join(), /Réclamations clients/);

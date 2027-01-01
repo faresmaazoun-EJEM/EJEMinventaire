@@ -366,7 +366,7 @@ function bilanMensuel() {
   var html = '<p>Bonjour Jamel,</p><p>Bilan qualité du mois (' + mois + ').</p>' +
     '<table border="1" cellpadding="6" style="border-collapse:collapse;font-family:Arial;font-size:13px"><tr><th>Processus</th><th>Indicateur</th><th>Valeur</th><th>Mois précédent</th><th>Variation</th><th>Cible</th></tr>' + lignes + '</table>' +
     '<p><b>Documents en attente d\'approbation :</b> ' + (att.length ? att.map(function (x) { return x.code + ' v' + x.version; }).join(', ') : 'aucun') + '.</p>' +
-    '<p><b>Alertes qualité ouvertes depuis plus de 30 jours :</b> ' + K.alertesAnciennes + '.</p>' +
+    '<p><b>Alertes qualité sans actions correctives après 15 jours :</b> ' + K.alertesAnciennes + '.</p>' +
     (K.erreur ? '<p>Attention : ' + K.erreur + '</p>' : '') + '<p><a href="' + (props_().getProperty('APP_URL') || '') + '">Ouvrir EJEM Qualité</a></p>';
   MailApp.sendEmail({ to: emails_(), subject: 'EJEM Qualité – bilan du mois ' + mois, htmlBody: html });
 }

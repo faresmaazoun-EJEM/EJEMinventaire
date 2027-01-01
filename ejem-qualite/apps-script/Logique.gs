@@ -181,7 +181,7 @@ function notifications_(docs, kpis, alertesAnciennes, echeances) {
   kpis.forEach(function (k) {
     if (etatKpi_(k.v, k.cible, k.max) === 'sous') n.push({ t: 'kpi', txt: k.processus + ' : ' + k.nom + ' à ' + unite_(k, k.v) + (k.max ? ', au-dessus du maximum de ' : ', sous la cible de ') + unite_(k, k.cible) + '.' });
   });
-  if (alertesAnciennes > 0) n.push({ t: 'nc', txt: 'Non-conformités : ' + alertesAnciennes + ' alerte' + (alertesAnciennes > 1 ? 's' : '') + ' qualité ouverte' + (alertesAnciennes > 1 ? 's' : '') + ' depuis plus de 30 jours.' });
+  if (alertesAnciennes > 0) n.push({ t: 'nc', txt: 'Non-conformités : ' + alertesAnciennes + ' alerte' + (alertesAnciennes > 1 ? 's' : '') + ' qualité sans actions correctives après 15 jours.' });
   sansDoublon_(echeances || []).forEach(function (e) { if (!e.fait && e.j <= 60) n.push({ t: 'ech', txt: compteur_(e.j) + ' : ' + e.txt + ' (' + e.qui + ', ' + e.date + ').' }); });
   return n;
 }
@@ -263,14 +263,21 @@ function taches_(d) {
     l.push({ k: 'suite-' + f.k, t: 'Noter les présents et l\'efficacité : ' + f.txt, qui: personnes_(f.qui), date: '', src: 'Formations', w: 'La formation est faite, il manque sa vérification.', e: ['Noter le nombre de présents', 'Vérifier au poste, quelques semaines après, puis répondre Oui ou Non'], p: 'Feuille de présence signée', menu: 'rh', onglet: 'form', auto: true });
   });
 
+  // Délais de PRO-MAN-02 v09 : alerte 15 jours jusqu'aux actions correctives, puis vérification (date de l'activité Odoo) ;
+  // réclamation 30 jours ; ticket urgent (3 étoiles) 72 heures de travail, soit 9 jours ouvrés.
+  var ouvres = function (x, n) { var j = x; while (n > 0) { j = plus(j, 1); if (new Date(j).getUTCDay() !== 0) n--; } return j; };
   var o = d.ouvertes || {}, ouverte = function (x, type) {
-    var al = type === 'alerte', q = personnes_(x.qui).filter(function (p) { return PRENOMS.indexOf(p) >= 0; }), n = -jours(x.le);
-    l.push({ k: type + '-' + x.id, t: (al ? 'Fermer l\'alerte qualité ' + x.nom : 'Fermer la réclamation client n° ' + x.nom) + (x.objet ? ' : ' + x.objet : ''), qui: q.length ? q : pilotes_(al ? 'ach' : 'com'), date: plus(x.le, 30), src: (al ? 'Odoo Qualité' : 'Odoo Assistance') + (x.etape ? ' · ' + x.etape : ''),
-      w: 'Ouverte depuis ' + n + ' jour' + (n > 1 ? 's' : '') + '. Au-delà de 30 jours, elle compte comme un retard.', e: al ? ['Noter l\'origine et la cause', 'Contacter le fournisseur si la cause vient de lui', 'Noter la solution, puis fermer l\'alerte'] : ['Confirmer la solution avec le client', 'Fermer le ticket'], p: al ? 'Alerte fermée avec sa cause' : 'Ticket fermé', url: o.odoo ? o.odoo + '/odoo/' + (al ? 'quality.alert' : 'helpdesk.ticket') + '/' + x.id : '', auto: true });
+    var al = type === 'alerte', ver = al && /efficacit/i.test(x.etape), q = personnes_(x.qui).filter(function (p) { return PRENOMS.indexOf(p) >= 0; }), n = -jours(x.le);
+    var regle = ver ? 'Le défaut ne doit pas revenir à la prochaine réception de l\'article ; sans réception, 30 jours après les actions.' : al ? 'Délai : 15 jours pour les actions correctives (PRO-MAN-02).' : x.urgent ? 'Ticket urgent, 3 étoiles : 72 heures de travail, environ 9 jours ouvrés (PRO-MAN-02).' : 'Délai : 30 jours au plus (PRO-MAN-02).';
+    l.push({ k: type + '-' + x.id, t: (ver ? 'Vérifier l\'efficacité de l\'alerte qualité ' : al ? 'Traiter l\'alerte qualité ' : 'Résoudre la réclamation client n° ') + x.nom + (x.objet ? ' : ' + x.objet : ''), qui: q.length ? q : pilotes_(al ? 'ach' : 'com'),
+      date: ver ? x.verif || '' : al ? plus(x.le, 15) : x.urgent ? ouvres(x.le, 9) : plus(x.le, 30), src: (al ? 'Odoo Qualité' : 'Odoo Assistance') + (x.etape ? ' · ' + x.etape : ''),
+      w: 'Ouverte depuis ' + n + ' jour' + (n > 1 ? 's' : '') + '. ' + regle,
+      e: ver ? ['Contrôler la prochaine réception de l\'article', 'Noter « Efficace » ou « Non efficace »', 'Clôturer l\'alerte'] : al ? ['Noter la cause et la décision', 'Noter les actions correctives, avec le fournisseur s\'il est en cause', 'Passer l\'alerte à « Vérification de l\'efficacité »'] : ['Confirmer la solution avec le client', 'Remplir « Solution apportée »', 'Passer le ticket à « Résolu »'],
+      p: ver ? 'Alerte clôturée avec son efficacité' : al ? 'Cause, décision et actions correctives dans l\'alerte' : 'Date de création et date de clôture du ticket', url: o.odoo ? o.odoo + '/odoo/' + (al ? 'quality.alert' : 'helpdesk.ticket') + '/' + x.id : '', auto: true });
   };
   (o.alertes || []).forEach(function (x) { ouverte(x, 'alerte'); });
   (o.tickets || []).forEach(function (x) { ouverte(x, 'ticket'); });
-  if (!o.alertes && d.anciennes > 0) l.push({ k: 'anciennes', t: 'Fermer ' + d.anciennes + ' alerte' + (d.anciennes > 1 ? 's' : '') + ' qualité de plus de 30 jours', qui: pilotes_('ach'), date: '', src: 'Odoo Qualité', w: '', e: ['Ouvrir Odoo, Qualité', 'Noter la cause et la solution, puis fermer'], p: 'Alertes fermées avec leur cause', auto: true });
+  if (!o.alertes && d.anciennes > 0) l.push({ k: 'anciennes', t: 'Traiter ' + d.anciennes + ' alerte' + (d.anciennes > 1 ? 's' : '') + ' qualité de plus de 15 jours', qui: pilotes_('ach'), date: '', src: 'Odoo Qualité', w: '', e: ['Ouvrir Odoo, Qualité', 'Noter la cause, la décision et les actions correctives'], p: 'Cause, décision et actions correctives dans chaque alerte', auto: true });
 
   var ouvert = {}; l.forEach(function (x) { if (!x.fait) ouvert[x.k] = 1; });
   // Une ligne qui regroupe d'autres lignes n'apparaît qu'une fois celles-ci faites.
