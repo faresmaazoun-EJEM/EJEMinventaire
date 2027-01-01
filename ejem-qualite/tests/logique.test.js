@@ -42,7 +42,7 @@ test('cloche : documents en attente, KPI sous la cible, alertes anciennes', () =
   assert.deepEqual(n.map((x) => x.t), ['appro', 'kpi', 'nc']);
   assert.match(n[0].txt, /^1 document attend .* PRO-ACH-01 v01\.$/);
   assert.match(n[1].txt, /57 %, sous la cible de 75 %/);
-  assert.match(n[2].txt, /3 alertes qualité ouvertes/);
+  assert.match(n[2].txt, /3 alertes qualité sans actions correctives après 15 jours/);
   assert.equal(L.notifications_([], [{ v: null, cible: 51 }], 0).length, 0, 'un KPI pas encore mesuré ne sonne pas');
 });
 
@@ -97,4 +97,29 @@ test('objectifs atteints : part des indicateurs mesurés, sans se compter lui-m�
   const o = (s) => ({ ...L.objectifs_(s) });
   assert.deepEqual(o({}), { v: null, n: 0, t: 0 });
   assert.deepEqual(o({ achats: { classesA: { v: 60 }, conformite: { v: 10 } }, log: { logNuisibles: { v: 0 }, logErreurs: { v: 2 } }, dir: { dirActions: { v: 100 }, dirObjectifs: { v: 100 } } }), { v: 60, n: 3, t: 5 });
+});
+
+test('À faire : chaque tâche une fois, une ligne groupée attend ses étapes', () => {
+  const act = L.actions_([['risque02', 'Plan et rappel', 'Responsable Logistique, Responsable RH', '2027-03-31'], ['rappel', 'Test', 'DO & Qualité', '2027-06-30'], ['r1', 'Attestations', 'Responsables Achats', '2027-12-31']]);
+  const fiches = L.fichesTaches_([['risque02', '', '', '', '', '', '', '', '', '', 'pieges,formation', ''], ['r1', 'Attestations à obtenir', '', '', '', '', 'A | B', '', '', '', '', 'attestations'], ['tq-x', 'Organisme', 'Fares', '2027-01-31'], ['', 'vide']]);
+  const go = (faits, plus) => L.taches_({ jour: '2027-01-02', docs: [], echeances: L.echeances_(faits, '2027-01-02', act), formations: L.formations_(L.echeances_(faits, '2027-01-02', act), {}, {}), fiches, faits, ouvertes: { alertes: [], tickets: [] }, anciennes: 0,
+    kpis: [{ p: 'ach', processus: 'Achats', k: 'attestations', nom: 'Attestations', cible: 95, v: 80 }, { p: 'log', processus: 'Logistique', k: 'logBph', nom: 'Contrôles', cible: 80, v: 0, n: 0, t: 23 }, { p: 'dir', processus: 'Direction', k: 'dirObjectifs', nom: 'O', cible: 90, v: 50 }], ...plus });
+  const k = (l) => [...l.map((x) => x.k)], t = go({});
+  assert.equal(new Set(k(t)).size, t.length, 'pas de doublon');
+  assert.ok(!k(t).includes('risque02') && k(t).includes('pieges')); assert.ok(!k(t).includes('kpi-attestations') && !k(t).includes('kpi-dirObjectifs'));
+  const b = t.find((x) => x.k === 'kpi-logBph'); assert.deepEqual([b.date, b.qui.join(), b.auto], ['2027-01-31', 'Riadh', true]);
+  const r = t.find((x) => x.k === 'r1'); assert.deepEqual([r.t, r.qui.join(), r.e.join()], ['Attestations à obtenir', 'Mariem,Houda', 'A,B']);
+  const f = go({ pieges: 'x', formation: 'x', r1: 'x' }); assert.ok(k(f).includes('risque02') && k(f).includes('suite-formation') && k(f).includes('kpi-attestations'));
+  const o = go({}, { ouvertes: { odoo: 'https://o', alertes: null, tickets: [{ id: 5, nom: '5', objet: '', le: '2026-11-13', etape: '', qui: 'SARRA' }] }, anciennes: 2 });
+  const c = o.find((x) => x.k === 'ticket-5'); assert.deepEqual([c.j, c.qui.join(), c.url], [-20, 'Asma,Ibtissem', 'https://o/odoo/helpdesk.ticket/5']); assert.ok(k(o).includes('anciennes'));
+  assert.deepEqual([...L.personnes_('Responsables Logistique et Commercial')], ['Asma', 'Ibtissem', 'Riadh']); assert.deepEqual([...L.personnes_('Cabinet X')], ['Cabinet X']);
+});
+
+test('À faire : délais de PRO-MAN-02 v09', () => {
+  const t = L.taches_({ jour: '2027-01-02', docs: [], echeances: [], formations: [], kpis: [], fiches: [], faits: {}, anciennes: 0, ouvertes: { odoo: '',
+    alertes: [{ id: 1, nom: 'A', le: '2026-12-25', etape: 'Déclarée', qui: '' }, { id: 2, nom: 'B', le: '2026-12-01', etape: "Vérification de l'efficacité", verif: '2027-01-14', qui: '' }, { id: 3, nom: 'C', le: '2026-12-01', etape: 'Vérification de l’efficacité', verif: '', qui: '' }],
+    tickets: [{ id: 1, nom: 'T', le: '2026-12-25', etape: '', qui: '' }, { id: 2, nom: 'U', le: '2026-12-25', etape: '', qui: '', urgent: true }] } });
+  const d = (k) => t.find((x) => x.k === k).date;
+  assert.deepEqual(['alerte-1', 'alerte-2', 'alerte-3', 'ticket-1', 'ticket-2'].map(d), ['2027-01-09', '2027-01-14', '', '2027-01-24', '2027-01-05']);
+  assert.match(t.find((x) => x.k === 'alerte-2').t, /^Vérifier l'efficacité/);
 });

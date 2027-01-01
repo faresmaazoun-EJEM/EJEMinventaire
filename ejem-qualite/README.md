@@ -13,6 +13,17 @@ Appli de pilotage ISO 9001 / HACCP de la direction d'EJEM : menu par processus (
 3. Propriétés du script : `STOCK_URL` (adresse /exec du relais EJEM Stock), `QUALITE_KEY` (la même valeur dans les deux projets, jamais dans le code), `APP_URL` (adresse de l'appli, pour les e-mails), `EMAILS` (facultatif, défaut contact@ejem.tn).
 4. Déployer › Nouveau déploiement › Application Web.
 
+## À faire
+
+Premier écran de Gérer : tout ce qui reste à faire, une seule fois, par échéance, avec un filtre par personne. `taches_()` (Logique.gs) réunit documents en attente, échéances, plan d'actions, formations, indicateurs sous la cible, et alertes et réclamations encore ouvertes dans Odoo (lues par le relais EJEM Stock, `ouvertes_()`).
+
+L'onglet `Taches` du classeur, créé par `installer()`, donne le détail. Colonnes : k, titre, qui, date, source, pourquoi, etapes (séparées par ` | `), preuve, ou, des (pas avant le), attend (cachée tant que ces k ne sont pas faits), couvre (indicateurs déjà traités par cette tâche).
+
+- k d'une échéance ou d'une action existante : la ligne complète son texte, case vide = texte d'origine.
+- k `tq-…` : tâche libre écrite dans le classeur. k `ta-…` : tâche ajoutée depuis l'écran, la seule qui s'y retire.
+- Une tâche libre ne va jamais dans l'onglet Actions : elle changerait l'indicateur « Plan d'actions tenu ».
+- Les lignes avec un point (documents, Odoo, indicateurs) disparaissent seules une fois le travail fait.
+
 ## Vue de l'auditeur
 
 L'appli s'ouvre sur `Auditeur.html` : un plan (activité, puis la règle, le résultat, la preuve). Chaque chiffre s'ouvre sur son calcul, puis sur les fiches qui le composent, puis sur le document. « Gérer » ouvre les écrans d'approbation et de saisie d'`Index.html`.

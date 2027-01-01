@@ -181,7 +181,7 @@ function notifications_(docs, kpis, alertesAnciennes, echeances) {
   kpis.forEach(function (k) {
     if (etatKpi_(k.v, k.cible, k.max) === 'sous') n.push({ t: 'kpi', txt: k.processus + ' : ' + k.nom + ' à ' + unite_(k, k.v) + (k.max ? ', au-dessus du maximum de ' : ', sous la cible de ') + unite_(k, k.cible) + '.' });
   });
-  if (alertesAnciennes > 0) n.push({ t: 'nc', txt: 'Non-conformités : ' + alertesAnciennes + ' alerte' + (alertesAnciennes > 1 ? 's' : '') + ' qualité ouverte' + (alertesAnciennes > 1 ? 's' : '') + ' depuis plus de 30 jours.' });
+  if (alertesAnciennes > 0) n.push({ t: 'nc', txt: 'Non-conformités : ' + alertesAnciennes + ' alerte' + (alertesAnciennes > 1 ? 's' : '') + ' qualité sans actions correctives après 15 jours.' });
   sansDoublon_(echeances || []).forEach(function (e) { if (!e.fait && e.j <= 60) n.push({ t: 'ech', txt: compteur_(e.j) + ' : ' + e.txt + ' (' + e.qui + ', ' + e.date + ').' }); });
   return n;
 }
@@ -194,4 +194,102 @@ function docsCourants_(docs) {
     if (!a || Number(d.version) > Number(a.version)) par[d.code] = d;
   });
   return par;
+}
+
+/* ---------- Menu « À faire » (Fares, 01/01/2027) : une seule liste, chaque tâche une fois ---------- */
+var PRENOMS = ['Fares', 'Jamel', 'Mariem', 'Houda', 'Riadh', 'Asma', 'Ibtissem', 'Belkis'];
+var ROLES = [[/DO & Qualité/i, ['Fares']], [/Direction/i, ['Jamel']], [/Achats/i, ['Mariem', 'Houda']], [/Commercia/i, ['Asma', 'Ibtissem']], [/Logistique|HACCP/i, ['Riadh']], [/\bRH\b|Ressources/i, ['Houda']]];
+/** Personnes d'un texte libre : prénoms connus, sinon fonctions, sinon le texte tel quel. */
+function personnes_(txt) {
+  var t = String(txt || ''), l = PRENOMS.filter(function (p) { return new RegExp('\\b' + p + '\\b', 'i').test(t); });
+  if (!l.length) ROLES.forEach(function (r) { if (r[0].test(t)) l = l.concat(r[1].filter(function (p) { return l.indexOf(p) < 0; })); });
+  return l.length ? l : t ? [t] : [];
+}
+function pilotes_(id) { return personnes_(PROCESSUS.filter(function (P) { return P.id === id; })[0].pilote); }
+
+/** Onglet « Taches ». etapes : une par « | ». attend : k à finir avant que la ligne apparaisse. couvre : indicateurs déjà traités par cette ligne. */
+var COL_TACHES = ['k', 'titre', 'qui', 'date', 'source', 'pourquoi', 'etapes', 'preuve', 'ou', 'des', 'attend', 'couvre'];
+function fichesTaches_(lignes) {
+  var liste = function (t, sep) { return String(t || '').split(sep).map(function (x) { return x.trim(); }).filter(String); }, jour = function (d) { return /^\d{4}-\d{2}-\d{2}$/.test(d) ? d : ''; };
+  return lignes.filter(function (l) { return l[0]; }).map(function (l) {
+    return { k: String(l[0]), t: l[1] || '', qui: l[2] || '', date: jour(l[3]), src: l[4] || '', w: l[5] || '', e: liste(l[6], '|'), p: l[7] || '', ou: l[8] || '', des: jour(l[9]), attend: liste(l[10], ','), couvre: liste(l[11], ','), libre: /^(ta|tq)-/.test(l[0]) };
+  });
+}
+
+/** Que faire quand un indicateur n'est pas à la cible : étapes, preuve. */
+var AGIR = {
+  classesA: [['Ouvrir l\'évaluation des fournisseurs dans EJEM Stock, admin', 'Envoyer leur bilan aux fournisseurs B et C', 'Demander un engagement sur les délais'], 'Bilans envoyés'],
+  conformite: [['Ouvrir les fiches de réception sous 70 %', 'Envoyer la fiche au fournisseur', 'Demander la correction'], 'Fiches envoyées'],
+  ponctualite: [['Trouver les fournisseurs les plus en retard', 'Les relancer et convenir d\'un délai réel', 'Corriger le délai dans Odoo s\'il est faux'], 'Délais confirmés par écrit'],
+  attestations: [['Prendre la liste des articles sans attestation', 'Demander le PDF au fournisseur', 'Le joindre à la fiche article dans Odoo'], 'PDF sur la fiche article'],
+  logReceptions: [['Ouvrir les fiches de réception sous 70 %', 'Prévenir les Achats'], 'Fiches de réception'],
+  logBph: [['Prendre dans EJEM Stock les photos d\'hygiène qui manquent ce mois-ci'], 'Photos du mois'],
+  logHygiene: [['Regarder les anomalies photographiées', 'Corriger et prendre la photo « après »'], 'Photos avant et après'],
+  logNuisibles: [['Appeler le prestataire', 'Noter l\'action et le prochain passage'], 'Rapport de passage'],
+  logErreurs: [['Lire chaque erreur de l\'année', 'Chercher la cause avec le préparateur'], 'Cause écrite dans l\'alerte'],
+  logReclamations: [['Lire chaque réclamation de stockage ou de transport', 'Corriger la cause'], 'Cause écrite dans l\'alerte'],
+  logEcartValeur: [['Ouvrir les écarts sans cause', 'Chercher et écrire la cause de chacun'], 'Cause écrite dans EJEM Stock'],
+  logEcartNombre: [['Ouvrir les écarts sans cause', 'Chercher et écrire la cause de chacun'], 'Cause écrite dans EJEM Stock'],
+  comConformes: [['Lire les commandes non conformes', 'Corriger la cause la plus fréquente'], 'Cause et action notées'],
+  comResolues: [['Fermer les réclamations encore ouvertes'], 'Tickets fermés dans Odoo'],
+  comSatisfaction: [['Appeler les clients mécontents', 'Noter l\'action décidée'], 'Résultat de l\'enquête et actions'],
+  rhEncadrement: [['Revoir l\'organisation avec la direction'], 'Organigramme à jour']
+};
+var KPI_SANS_TACHE = ['dirObjectifs', 'dirActions', 'rhPlan'];   // conséquences d'autres lignes de la liste
+
+/**
+ * Tout ce qui reste à faire. d = { jour, docs, echeances, formations, kpis, ouvertes, anciennes, fiches, faits }.
+ * auto : la ligne disparaît seule quand le travail est fait, elle n'a pas de bouton « Fait ».
+ */
+function taches_(d) {
+  var l = [], iso = function (x) { return x.split('/').reverse().join('-'); }, jours = function (x) { return Math.round((Date.parse(x) - Date.parse(d.jour)) / 86400000); };
+  var plus = function (x, n) { return new Date(Date.parse(x) + n * 86400000).toISOString().slice(0, 10); };
+  var par = {}; (d.fiches || []).forEach(function (f) { par[f.k] = f; });
+  var finMois = new Date(Date.UTC(+d.jour.slice(0, 4), +d.jour.slice(5, 7), 0)).toISOString().slice(0, 10);
+
+  var att = d.docs.filter(function (x) { return x.statut === 'attente'; });
+  if (att.length) l.push({ k: 'docs', t: 'Approuver ' + (att.length > 1 ? att.length + ' documents' : 'un document'), qui: personnes_('Jamel'), date: '', src: 'Approbations', w: 'En attente : ' + att.map(function (x) { return x.code + ' v' + x.version; }).join(', ') + '.', e: ['Ouvrir Approbations', 'Lire, cocher, puis « Tout approuver »'], p: 'Mention d\'approbation sur le PDF', menu: 'appro', auto: true });
+
+  sansDoublon_(d.echeances).forEach(function (x) {
+    var f = par[x.k] || {}, date = iso(x.date), form = FORMATIONS.some(function (y) { return y.k === x.k; });
+    l.push({ k: x.k, t: f.t || x.txt, qui: personnes_(f.qui || x.qui), date: f.date && f.date < date ? f.date : date, src: f.src || (x.audit ? 'Écart d\'audit interne' : x.p === 'actions' ? 'Plan d\'actions' : x.g === 'dirAudits' ? 'Audits internes' : x.g === 'dirRevue' ? 'Revue de direction' : form ? 'Formations' : 'HACCP'),
+      w: f.w || (x.cause ? 'Cause : ' + x.cause : ''), e: f.e, p: f.p, menu: form ? 'rh' : x.p === 'actions' ? 'dir' : x.p, onglet: form ? 'form' : x.p === 'actions' ? 'act' : 'ech', fait: x.fait, attend: f.attend, couvre: f.couvre });
+  });
+  (d.fiches || []).filter(function (f) { return f.libre; }).forEach(function (f) {
+    l.push({ k: f.k, t: f.t, qui: personnes_(f.qui), date: f.date, des: f.des, src: f.src || 'Ajoutée à la main', w: f.w, e: f.e, p: f.p, ou: f.ou, fait: d.faits[f.k] || '', attend: f.attend, couvre: f.couvre, sup: /^ta-/.test(f.k) });
+  });
+  d.formations.forEach(function (f) {
+    if (!f.k || !f.fait || (f.efficace && (!f.n || f.presents !== null))) return;
+    l.push({ k: 'suite-' + f.k, t: 'Noter les présents et l\'efficacité : ' + f.txt, qui: personnes_(f.qui), date: '', src: 'Formations', w: 'La formation est faite, il manque sa vérification.', e: ['Noter le nombre de présents', 'Vérifier au poste, quelques semaines après, puis répondre Oui ou Non'], p: 'Feuille de présence signée', menu: 'rh', onglet: 'form', auto: true });
+  });
+
+  // Délais de PRO-MAN-02 v09 : alerte 15 jours jusqu'aux actions correctives, puis vérification (date de l'activité Odoo) ;
+  // réclamation 30 jours ; ticket urgent (3 étoiles) 72 heures de travail, soit 9 jours ouvrés.
+  var ouvres = function (x, n) { var j = x; while (n > 0) { j = plus(j, 1); if (new Date(j).getUTCDay() !== 0) n--; } return j; };
+  var o = d.ouvertes || {}, ouverte = function (x, type) {
+    var al = type === 'alerte', ver = al && /efficacit/i.test(x.etape), q = personnes_(x.qui).filter(function (p) { return PRENOMS.indexOf(p) >= 0; }), n = -jours(x.le);
+    var regle = ver ? 'Le défaut ne doit pas revenir à la prochaine réception de l\'article ; sans réception, 30 jours après les actions.' : al ? 'Délai : 15 jours pour les actions correctives (PRO-MAN-02).' : x.urgent ? 'Ticket urgent, 3 étoiles : 72 heures de travail, environ 9 jours ouvrés (PRO-MAN-02).' : 'Délai : 30 jours au plus (PRO-MAN-02).';
+    l.push({ k: type + '-' + x.id, t: (ver ? 'Vérifier l\'efficacité de l\'alerte qualité ' : al ? 'Traiter l\'alerte qualité ' : 'Résoudre la réclamation client n° ') + x.nom + (x.objet ? ' : ' + x.objet : ''), qui: q.length ? q : pilotes_(al ? 'ach' : 'com'),
+      date: ver ? x.verif || '' : al ? plus(x.le, 15) : x.urgent ? ouvres(x.le, 9) : plus(x.le, 30), src: (al ? 'Odoo Qualité' : 'Odoo Assistance') + (x.etape ? ' · ' + x.etape : ''),
+      w: 'Ouverte depuis ' + n + ' jour' + (n > 1 ? 's' : '') + '. ' + regle,
+      e: ver ? ['Contrôler la prochaine réception de l\'article', 'Noter « Efficace » ou « Non efficace »', 'Clôturer l\'alerte'] : al ? ['Noter la cause et la décision', 'Noter les actions correctives, avec le fournisseur s\'il est en cause', 'Passer l\'alerte à « Vérification de l\'efficacité »'] : ['Confirmer la solution avec le client', 'Remplir « Solution apportée »', 'Passer le ticket à « Résolu »'],
+      p: ver ? 'Alerte clôturée avec son efficacité' : al ? 'Cause, décision et actions correctives dans l\'alerte' : 'Date de création et date de clôture du ticket', url: o.odoo ? o.odoo + '/odoo/' + (al ? 'quality.alert' : 'helpdesk.ticket') + '/' + x.id : '', auto: true });
+  };
+  (o.alertes || []).forEach(function (x) { ouverte(x, 'alerte'); });
+  (o.tickets || []).forEach(function (x) { ouverte(x, 'ticket'); });
+  if (!o.alertes && d.anciennes > 0) l.push({ k: 'anciennes', t: 'Traiter ' + d.anciennes + ' alerte' + (d.anciennes > 1 ? 's' : '') + ' qualité de plus de 15 jours', qui: pilotes_('ach'), date: '', src: 'Odoo Qualité', w: '', e: ['Ouvrir Odoo, Qualité', 'Noter la cause, la décision et les actions correctives'], p: 'Cause, décision et actions correctives dans chaque alerte', auto: true });
+
+  var ouvert = {}; l.forEach(function (x) { if (!x.fait) ouvert[x.k] = 1; });
+  // Une ligne qui regroupe d'autres lignes n'apparaît qu'une fois celles-ci faites.
+  l = l.filter(function (x) { return x.fait || !(x.attend || []).some(function (k) { return ouvert[k]; }); });
+  var couverts = KPI_SANS_TACHE.concat((o.tickets || []).length ? ['comResolues'] : []);
+  l.forEach(function (x) { if (!x.fait) couverts = couverts.concat(x.couvre || []); });
+  d.kpis.forEach(function (k) {
+    if (etatKpi_(k.v, k.cible, k.max) !== 'sous' || couverts.indexOf(k.k) >= 0) return;
+    var a = AGIR[k.k] || [[], ''];
+    l.push({ k: 'kpi-' + k.k, t: 'Ramener à la cible : ' + k.nom.charAt(0).toLowerCase() + k.nom.slice(1), qui: pilotes_(k.p), date: finMois, src: k.processus + ' · indicateur', w: unite_(k, k.v) + (k.max ? ', maximum ' : ', cible ') + unite_(k, k.cible) + (k.t ? ' (' + k.n + ' sur ' + k.t + ')' : '') + '.', e: a[0], p: a[1], menu: k.p, onglet: 'kpi', auto: true });
+  });
+  return l.map(function (x) {
+    return { k: x.k, t: x.t, qui: x.qui, date: x.date, j: x.date ? jours(x.date) : null, des: x.des && x.des > d.jour ? x.des : '', src: x.src, w: x.w || '', e: x.e || [], p: x.p || '', ou: x.ou || '', menu: x.menu || '', onglet: x.onglet || '', url: x.url || '', fait: x.fait || '', auto: !!x.auto, sup: !!x.sup };
+  }).sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : 0; });
 }
