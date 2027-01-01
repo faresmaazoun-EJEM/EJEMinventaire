@@ -23,6 +23,7 @@ function installer() {
     ss.getSheets()[0].getRange('A:L').setNumberFormat('@');   // tout en texte : la version « 01 » garde son zéro
     var hi = ss.insertSheet('Historique'); hi.appendRow(['mois', 'kpi', 'valeur', 'n', 't', 'releve_le']); hi.getRange('A:A').setNumberFormat('@');
     var ac = ss.insertSheet('Actions'); ac.getRange('A:E').setNumberFormat('@'); ac.appendRow(['k', 'action', 'responsable', 'date', 'cause']);   // plan d'actions, date « aaaa-MM-jj »
+    feuilleTaches_(ss);
     p.setProperty('SHEET_ID', ss.getId());
   }
   if (!p.getProperty('DOSSIER_ID')) {
@@ -225,7 +226,7 @@ function kpis_(forcer, annee, moisVoulu) {
     });
   });
   var ach = s.achats || {};
-  return { liste: l, mois: mois, historique: hist, erreur: s.erreur || '', erreurs: (ach.erreurs || []).concat((s.log || {}).erreurs || [], (s.com || {}).erreurs || [], rhErr), alertesAnciennes: ach.alertesAnciennes || 0,
+  return { liste: l, mois: mois, historique: hist, erreur: s.erreur || '', erreurs: (ach.erreurs || []).concat((s.log || {}).erreurs || [], (s.com || {}).erreurs || [], rhErr), alertesAnciennes: ach.alertesAnciennes || 0, ouvertes: s.ouvertes || {},
     mesure_le: ach.calcule_le ? Utilities.formatDate(new Date(ach.calcule_le), TZ, 'dd/MM/yyyy HH:mm') : '' };
 }
 
@@ -242,13 +243,48 @@ function echeancesDuJour_() { return echeances_(lireJson_('ECHEANCES_FAITES'), U
 
 function formationsDuJour_(ech) { return formations_(ech || echeancesDuJour_(), lireJson_('FORMATIONS_EFFICACES'), lireJson_('FORMATIONS_PRESENTS')); }
 
+/** Texte saisi, sur une ligne, jamais une formule. */
+function net_(t, n) { t = String(t || '').replace(/\s+/g, ' ').trim().slice(0, n); return /^[=+\-@]/.test(t) ? "'" + t : t; }
+
+/* ---------- Menu « À faire » ---------- */
+/** Onglet « Taches » du registre, hors du code car le dépôt GitHub est public : précisions sur une échéance existante (même k) ou tâche libre. */
+function feuilleTaches_(ss) {
+  var f = (ss || classeur_()).getSheetByName('Taches');
+  if (!f) { f = (ss || classeur_()).insertSheet('Taches'); f.getRange('A:L').setNumberFormat('@'); f.appendRow(COL_TACHES); }
+  return f;
+}
+var TACHES_LUES = null;
+function lireTaches_() {
+  if (TACHES_LUES) return TACHES_LUES;
+  var f = classeur_().getSheetByName('Taches'), v = f ? f.getDataRange().getValues().slice(1) : [];
+  return TACHES_LUES = fichesTaches_(v.map(function (l) { return l.map(function (x) { return x && x.getTime ? Utilities.formatDate(x, TZ, 'yyyy-MM-dd') : String(x === null || x === undefined ? '' : x); }); }));
+}
+/** « Ajouter une tâche » : elle ne compte dans aucun indicateur, contrairement à une ligne de l'onglet « Actions ». */
+function ajouterTache(titre, qui, date) {
+  var t = net_(titre, 200);
+  if (!t) throw new Error('Écris la tâche à faire');
+  if (PRENOMS.indexOf(qui) < 0) throw new Error('Choisis une personne');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || isNaN(Date.parse(date))) throw new Error('Choisis une date');
+  feuilleTaches_().appendRow(['ta-' + Utilities.getUuid().slice(0, 8), t, qui, date, '', '', '', '', '', '', '', '']);
+  TACHES_LUES = null;
+  return etat();
+}
+/** Supprime une tâche ajoutée à la main (k « ta-… »), jamais une ligne du système qualité. */
+function supprimerTache(k) {
+  var f = feuilleTaches_(), v = f.getDataRange().getValues(), i = /^ta-/.test(k) ? v.map(function (l) { return String(l[0]); }).indexOf(k) : -1;
+  if (i < 1) throw new Error('Tâche introuvable');
+  f.deleteRow(i + 1);
+  var faits = lireJson_('ECHEANCES_FAITES'); delete faits[k]; props_().setProperty('ECHEANCES_FAITES', JSON.stringify(faits));
+  TACHES_LUES = null;
+  return etat();
+}
+
 /**
  * Écart trouvé en audit interne (Fares, 01/01/2027) : une ligne de plus dans l'onglet « Actions », avec sa cause, un responsable et une date.
  * Elle suit les mêmes rappels et le même indicateur que les actions du registre des risques.
  */
 function ajouterEcart(action, cause, qui, date) {
-  var net = function (t, n) { t = String(t || '').replace(/\s+/g, ' ').trim().slice(0, n); return /^[=+\-@]/.test(t) ? "'" + t : t; };   // jamais une formule
-  var l = [net(action, 300), net(qui, 80), String(date || ''), net(cause, 300)];
+  var l = [net_(action, 300), net_(qui, 80), String(date || ''), net_(cause, 300)];
   if (!l[0] || !l[1] || !l[3]) throw new Error('Remplis l\'action, la cause et le responsable');
   if (!/^\d{4}-\d{2}-\d{2}$/.test(l[2]) || isNaN(Date.parse(l[2]))) throw new Error('Choisis une date');
   var f = classeur_().getSheetByName('Actions');
@@ -260,7 +296,7 @@ function ajouterEcart(action, cause, qui, date) {
 
 /** Bouton « Fait » (fait = true) ou « Annuler » (false) d'une échéance : une action faite n'a plus de rappel. */
 function marquerEcheance(k, fait) {
-  if (!ECHEANCES.concat(lireActions_()).some(function (e) { return e.k === k; })) throw new Error('Échéance introuvable');
+  if (!ECHEANCES.concat(lireActions_(), lireTaches_().filter(function (t) { return t.libre; })).some(function (e) { return e.k === k; })) throw new Error('Échéance introuvable');
   var f = lireJson_('ECHEANCES_FAITES');
   if (fait) f[k] = maintenant_();
   else { delete f[k]; ['FORMATIONS_EFFICACES', 'FORMATIONS_PRESENTS'].forEach(function (c) { var x = lireJson_(c); delete x[k]; props_().setProperty(c, JSON.stringify(x)); }); }
@@ -308,8 +344,9 @@ function rappelsEcheances() {
 
 /** Tout ce que l'écran affiche. */
 function etat(forcer) {
-  var tous = sansRetires_(lireDocs_()), docs = tous.filter(function (d) { return d.statut !== 'remplace'; }), K = kpis_(forcer), ech = echeancesDuJour_();
-  return { processus: PROCESSUS, anciens: anciens_(docs), docs: docs, histo: tous, kpis: K, echeances: ech, formations: formationsDuJour_(ech), notifs: notifications_(docs, K.liste, K.alertesAnciennes, ech), approbateur: APPROBATEUR };
+  var tous = sansRetires_(lireDocs_()), docs = tous.filter(function (d) { return d.statut !== 'remplace'; }), K = kpis_(forcer), ech = echeancesDuJour_(), form = formationsDuJour_(ech), jour = Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd');
+  return { processus: PROCESSUS, anciens: anciens_(docs), docs: docs, histo: tous, kpis: K, echeances: ech, formations: form, jour: jour, prenoms: PRENOMS,
+    taches: taches_({ jour: jour, docs: docs, echeances: ech, formations: form, kpis: K.liste, ouvertes: K.ouvertes, anciennes: K.alertesAnciennes, fiches: lireTaches_(), faits: lireJson_('ECHEANCES_FAITES') }), notifs: notifications_(docs, K.liste, K.alertesAnciennes, ech), approbateur: APPROBATEUR };
 }
 
 /** Le 1er du mois à 8 h : relève les valeurs du mois écoulé, puis envoie le bilan avec la variation. */
