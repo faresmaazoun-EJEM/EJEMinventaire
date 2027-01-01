@@ -848,7 +848,9 @@ function lacAcces(L) {
   return '<div class="panneau"><h3>Zones du magasin</h3><div id="lac-zones">' + L.zones.filter(function (z) { return !z.fixe; }).map(lz).join('') + '</div><p class="aide">Vider un nom supprime la zone. INSSPA est toujours compté à part.</p>' +
     '<button class="btn sec" onclick="$(\'lac-zones\').insertAdjacentHTML(\'beforeend\', \'<div class=champ><input data-lz placeholder=Nom&nbsp;de&nbsp;la&nbsp;zone maxlength=40></div>\')">Ajouter une zone</button>' +
     '<h3 style="margin-top:20px">Mode du Lac</h3><div class="champ"><select id="lac-mode"><option value="essai">ESSAI : rien n\'est envoyé dans Odoo</option><option value="reel"' + (L.mode === 'reel' ? ' selected' : '') + '>RÉEL : la quantité comptée est remplie dans Odoo, à appliquer par toi</option></select><span class="aide">Séparé du mode du dépôt. Les comptages d\'essai ne comptent pas en réel.</span></div>' +
-    '<h3>PDF de chaque zone envoyé à</h3><div class="champ"><input id="lac-dest" value="' + esc(L.destinataires) + '"></div><button class="btn" onclick="lacEnregistrer()">Enregistrer</button></div>' +
+    '<h3>PDF de chaque zone envoyé à</h3><div class="champ"><input id="lac-dest" value="' + esc(L.destinataires) + '"></div>' +
+    '<h3>Mail « comptage terminé » envoyé à</h3><div class="champ"><input id="lac-perso" type="email" value="' + esc(L.perso || '') + '"><span class="aide">Ta boîte personnelle : un mail avec le rapport dès que la liste du mois est finie, pour appliquer dans Odoo.</span></div>' +
+    '<h3>Produits à compter</h3><div class="champ"><label><input type="checkbox" id="lac-scan"' + (L.scan ? ' checked' : '') + '> Scan obligatoire avant de compter</label><span class="aide">À cocher quand tous les articles ont leur code-barres. Un article sans code ne pourra plus être compté.</span></div><button class="btn" onclick="lacEnregistrer()">Enregistrer</button></div>' +
     '<div class="panneau"><h3>Équipe du Lac</h3><table><thead><tr><th>Nom</th><th>Code</th><th>Actif</th><th></th></tr></thead><tbody>' + (gens.map(function (m) {
       return '<tr><td>' + esc(m.nom) + '</td><td>' + (m.pin === 'aucun' ? '<span class="rouge">Aucun : à remplir dans Odoo puis réimporter, ou à saisir ici</span>' : esc(m.pin)) + '</td><td>' + (m.actif ? 'Oui' : '<span class="rouge">Non</span>') + '</td><td><button class="btn sec mini" onclick="document.querySelector(\'[data-o=mag]\').click();editer(\'' + esc(m.id) + '\')">Modifier</button></td></tr>'; }).join('') || '<tr><td colspan="4" class="aide">Personne pour le moment.</td></tr>') + '</tbody></table>' +
     '<div class="barre" style="margin-top:12px"><button class="btn" onclick="lacAct(\'importer\')">Importer l\'équipe depuis Odoo</button></div></div>' +
@@ -861,7 +863,7 @@ function lacEnregistrer() {
   var m = $('lac-mode').value;
   if (m === 'reel' && LA.mode !== 'reel' && !confirm('Passer le Lac en RÉEL ? Les prochaines zones rempliront la quantité comptée dans Odoo.')) return;
   var z = [].map.call(document.querySelectorAll('[data-lz]'), function (x) { return { k: x.dataset.lz, nom: x.value }; });
-  appel('adminLacReglages', [{ mode: m, destinataires: $('lac-dest').value, zones: z }], function (v) { lac(v); msg('Réglages du Lac enregistrés.', true); });
+  appel('adminLacReglages', [{ mode: m, destinataires: $('lac-dest').value, perso: $('lac-perso').value, scan: $('lac-scan').checked, zones: z }], function (v) { lac(v); msg('Réglages du Lac enregistrés.', true); });
 }
 
 /* ===================== HACCP dépôt ===================== */

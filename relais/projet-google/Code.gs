@@ -4731,7 +4731,7 @@ function journal2027_(tab, mois) {
  */
 
 var VERSION_APPLI = '7.2';
-var VERSION_NOTES = 'Magasin Lac : une liste de produits à compter chaque mois, à finir avant le 28. L\'appli dit quand un article se compte en sacs. Les zones A1 et A2 deviennent la zone A. Rien ne change au dépôt.';
+var VERSION_NOTES = 'Magasin Lac : une liste de produits à compter chaque mois, à finir avant le 28. Chaque article dit si son code-barres est disponible ou à faire. L\'appli dit quand un article se compte en sacs. Les zones A1 et A2 deviennent la zone A. Rien ne change au dépôt.';
 var PUSH_MAX = 200, VERSION_MAX = 300, NOTIFS_JOURS = 90;
 var PUSH_API = 'https://api.onesignal.com/notifications';
 var PUSH_APPLI = 'https://faresmaazoun-ejem.github.io/EJEMinventaire/';
@@ -6219,9 +6219,11 @@ function lacDansJours_(n) { return n === 1 ? 'demain' : 'dans ' + n + ' jours'; 
 function lacEtape_(avant, seuils) { var k = 0; seuils.forEach(function (x) { if (avant >= 1 && avant <= x && (!k || x < k)) k = x; }); return k; }
 /** Un mail par date et par étape : les mails partis sont notés dans le réglage « lac_dates_faits » (24 derniers). */
 function lacDatesEnvoyer_(id, sujet, corps, pdf) {
-  var faits = String(reglage_('lac_dates_faits', '')).split(',').filter(Boolean), essai = lacEssai_();
-  if (faits.indexOf(id) >= 0) return false;
-  var x = { to: LAC_DATES_A, name: 'EJEM Inventaire Lac', subject: (essai ? '[ESSAI] ' : '') + 'Magasin Lac – ' + sujet,
+  var faits = String(reglage_('lac_dates_faits', '')).split(',').filter(Boolean), essai = lacEssai_(), fini = /-fini$/.test(id), perso = reglage_('lac_mail_perso', '');
+  if (faits.indexOf(id) >= 0 || (fini && !perso)) return false;
+  // Boîte de la direction : dès que tout est compté ; sinon avec le bilan, quand le comptage est fermé.
+  var a = fini ? perso : LAC_DATES_A + (perso && /-bilan$/.test(id) && faits.indexOf(id.replace(/bilan$/, 'fini')) < 0 ? ',' + perso : '');
+  var x = { to: a, name: 'EJEM Inventaire Lac', subject: (essai ? '[ESSAI] ' : '') + 'Magasin Lac – ' + sujet,
     htmlBody: '<div style="font-family:Arial,sans-serif;font-size:14px;color:#222;max-width:720px">' + corps + '</div>' };
   if (pdf) { x.attachments = [pdf]; try { enregistrerPdf_(pdf); } catch (e) { /* gardé au moins dans le mail */ } }
   MailApp.sendEmail(x);
@@ -6301,7 +6303,8 @@ function lacDatesListe_(j, cle) {
   if (k) {
     var e, lt;
     try { lt = lacTourListe_(p); e = lacTourEtat_(p, lt); } catch (x) { return false; }   // Odoo ne répond pas : nouvel essai demain
-    if (!e.total || e.faites >= e.total) return false;
+    if (!e.total) return false;
+    if (e.faites >= e.total) return lacDatesBilan_(p, lt, mode, true);   // déjà parti au dernier comptage, sauf panne de mail
     var n = e.total - e.faites, zs = lacZonesArticles_(mode), par = {};
     lt.forEach(function (x) { if (!x.date) { var z = zs[x.pid] ? zs[x.pid].nom : 'Sans zone'; par[z] = (par[z] || 0) + 1; } });
     return lacDatesEnvoyer_('liste-' + cle + '-r' + k, 'il reste ' + n + (n > 1 ? ' articles' : ' article') + ' à compter avant le ' + nom,
@@ -6311,14 +6314,19 @@ function lacDatesListe_(j, cle) {
   }
   if (p.reste > -1 || p.reste < -LAC_DATES_BILAN) return false;
   var l = lacTourLignes_(p, mode);
-  if (!l.length) return false;
+  return l.length ? lacDatesBilan_(p, l, mode) : false;
+}
+/** Bilan d'une liste : le lendemain de la limite, ou « fini » dès que le dernier article est compté (boîte de la direction). */
+function lacDatesBilan_(p, l, mode, fini) {
+  var cle = p.cle, libelle = moisFr_(cle), essai = mode === 'essai';
   var ok = l.filter(function (x) { return x.date; }), manque = l.length - ok.length, ec = ok.filter(lacEnEcart_), plus = 0, moins = 0, suivant = MOIS_FR[p.mois % 12], noms = {};
   ec.forEach(function (x) { var v = Number(x.valeur || 0); if (v > 0) plus += v; else moins += v; });
   ec.sort(function (x, y) { return Math.abs(y.valeur) - Math.abs(x.valeur); });
   var gros = ec.slice(0, LAC_DATES_NOMS), pdf = null;
   try { noms = lacArticles_(ec.concat(l.filter(function (x) { return !x.date; })).map(function (x) { return Number(x.pid); })); } catch (x) { /* Odoo ne répond pas : le numéro suffit */ }
   try { pdf = lacListePdf_(p, l, noms, mode); } catch (x) { /* le mail part sans le rapport */ }
-  return lacDatesEnvoyer_('liste-' + cle + '-bilan', 'bilan de l\'inventaire de ' + libelle + ' : ' + ok.length + ' comptés sur ' + l.length,
+  return lacDatesEnvoyer_('liste-' + cle + (fini ? '-fini' : '-bilan'), fini ? 'comptage de ' + libelle + ' terminé : à appliquer dans Odoo' : 'bilan de l\'inventaire de ' + libelle + ' : ' + ok.length + ' comptés sur ' + l.length,
+    (fini ? '<p>La liste est finie. Tu peux appliquer les quantités dans Odoo.</p>' : '') +
     '<p><b>' + ok.length + '</b> articles comptés sur ' + l.length + '. <b>' + manque + '</b> ' + (p.mois === 12 ? 'non comptés' : 'reportés en ' + suivant) + '. <b>' + ec.length + '</b> avec un écart' + (ec.length && p.mois !== 12 ? ', à recompter en ' + suivant : '') + '.</p>' +
     lacTableau_(['Écarts', 'Valeur'], [['En plus', lacTnd_(plus)], ['En moins', lacTnd_(moins)], ['<b>Net</b>', '<b>' + lacTnd_(plus + moins) + '</b>']]) +
     (ok.length ? '<p><b>Par personne</b></p>' + lacTableau_(['Personne', 'Produits comptés', 'Écarts trouvés'], lacParPersonne_(ok).map(function (x) { return [esc_(x[0]), x[1], x[2]]; })) : '') +
@@ -6340,10 +6348,12 @@ function lacTourOuverte_() {
   if (p.ferme) throw new Error('La liste du mois est fermée : la prochaine arrive le ' + lacJourMois_(p.suite));
   return p;
 }
+/** Scan obligatoire avant de compter : éteint jusqu'à ce que tous les articles aient leur code-barres (Fares, 01/01/2027). */
+function lacScan_() { return reglage_('lac_scan', '') === 'oui'; }
 function lacTourVue_() {
   var p = lacTourOuverte_(), l = lacTourListe_(p), mode = lacMode_(), der = {}, r = lacTourEtat_(p, l), zs = lacZonesArticles_(mode);
   lire_('LacTournant').forEach(function (x) { if (x.mode === mode && x.date && x.periode !== p.cle && (der[x.pid] || '') < x.date) der[x.pid] = x.date; });
-  r.mode = mode; r.mois = p.cle;
+  r.mode = mode; r.mois = p.cle; r.scan = lacScan_();
   r.zones = lacZones_().filter(function (z) { return z.loc === LAC_LOC; }).map(function (z) { return { k: z.k, nom: z.nom }; });
   // c : pourquoi l'article est dans la liste (R en retard, E à vérifier une 2e fois, S sort souvent, N jamais compté). Jamais de stock ni de chiffre d'écart.
   r.produits = l.map(function (x) {
@@ -6358,6 +6368,7 @@ function lacTourCompter_(m, q) {
   var x = lacTourLignes_(p, mode).filter(function (y) { return Number(y.pid) === pid; })[0];
   if (!x) throw new Error('Ce produit n\'est plus dans la liste : reviens à la liste');
   if (q.q === null || q.q === undefined || !isFinite(n) || n < 0 || n > 9999999) throw new Error('Tape la quantité');
+  if (n && !q.code && lacScan_()) throw new Error('Scanne d\'abord le code-barres de l\'article. Si l\'écran ne le demande pas, ferme puis rouvre l\'application');
   if (!n && !q.zero) throw new Error('Confirme 0 avant d\'enregistrer');
   var lot = odooLot_([demStock_(LAC_LOC), demArticles_([pid])]), s = stockDe_(lu_(lot[0]))[pid] || { q: 0, ids: [] }, ecart = Math.round((n - s.q) * 1000) / 1000;
   if (ecart && !(q.second && x.q1 !== '')) {
@@ -6371,6 +6382,8 @@ function lacTourCompter_(m, q) {
     catch (e) { throw new Error('Odoo ne répond pas : rien n\'est enregistré, réessaie (' + (e.message || e) + ')'); }
   }
   majLigne_('LacTournant', 'cle', x.cle, { q: n, odoo_q: s.q, valeur: Math.round(ecart * ((arts[pid] || {}).cout || 0) * 1000) / 1000, par: m.nom, date: hNow_().toISOString(), odoo: odoo, erreur: erreur });
+  var l = lacTourLignes_(p, mode);
+  if (l.every(function (y) { return y.date; })) try { lacDatesBilan_(p, l, mode, true); } catch (e) { /* mail en panne : nouvel essai le 21 et le 26, puis avec le bilan */ }
   return lacTourVue_();
 }
 /** Page admin : avancement de la liste et derniers écarts. */
@@ -6451,7 +6464,7 @@ function adminLac(cle) {
       .forEach(function (x) { attente[m2o_(x.location_id) === LAC_INSSPA ? 'insspa' : 'magasin']++; });
   } catch (e) { attente = null; }
   return {
-    mode: mode, destinataires: reglage_('lac_destinataires', LAC_DESTINATAIRES), attente: attente, regarder: regarder.sort(function (a, b) { return a.date < b.date ? 1 : -1; }), inventaires: invs,
+    mode: mode, destinataires: reglage_('lac_destinataires', LAC_DESTINATAIRES), perso: reglage_('lac_mail_perso', ''), scan: lacScan_(), attente: attente, regarder: regarder.sort(function (a, b) { return a.date < b.date ? 1 : -1; }), inventaires: invs,
     mois: Object.keys(mois).sort().reverse().slice(0, 12).map(function (m) { return { mois: m, libelle: moisFr_(m), zones: mois[m] }; }),
     introuvables: intr.reverse().slice(0, 50).map(function (x) { return { date: x.date, par: x.par, ref: x.ref, nom: x.nom, type: x.type, zone: x.zone, q: Number(x.q || 0), odoo: Number(x.odoo_q || 0), valeur: Number(x.valeur || 0), mode: x.mode, erreur: x.erreur }; }),
     zones: lacZones_().map(function (z) {
@@ -6466,6 +6479,8 @@ function adminLacReglages(cle, x) {
   admin_(cle);
   if (x.mode === 'essai' || x.mode === 'reel') setReglage_('lac_mode', x.mode);
   if (x.destinataires !== undefined) setReglage_('lac_destinataires', String(x.destinataires).trim());
+  if (x.scan !== undefined) setReglage_('lac_scan', x.scan ? 'oui' : '');
+  if (x.perso !== undefined) setReglage_('lac_mail_perso', String(x.perso).trim());
   if (x.zones) {
     var noms = {}, cles = {}, l = x.zones.map(function (z) { return { k: String(z.k || '').trim(), nom: String(z.nom || '').trim().slice(0, 40) }; }).filter(function (z) { return z.nom; });
     if (!l.length) throw new Error('Il faut au moins une zone');

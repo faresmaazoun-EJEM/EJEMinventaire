@@ -11,7 +11,7 @@
  */
 
 var VERSION_APPLI = '7.2';
-var VERSION_NOTES = 'Magasin Lac : une liste de produits à compter chaque mois, à finir avant le 28. L\'appli dit quand un article se compte en sacs. Les zones A1 et A2 deviennent la zone A. Rien ne change au dépôt.';
+var VERSION_NOTES = 'Magasin Lac : une liste de produits à compter chaque mois, à finir avant le 28. Chaque article dit si son code-barres est disponible ou à faire. L\'appli dit quand un article se compte en sacs. Les zones A1 et A2 deviennent la zone A. Rien ne change au dépôt.';
 var PUSH_MAX = 200, VERSION_MAX = 300, NOTIFS_JOURS = 90;
 var PUSH_API = 'https://api.onesignal.com/notifications';
 var PUSH_APPLI = 'https://faresmaazoun-ejem.github.io/EJEMinventaire/';

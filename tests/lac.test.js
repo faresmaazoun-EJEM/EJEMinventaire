@@ -305,6 +305,26 @@ test('liste du mois : figée, à l\'aveugle, écart recompté une fois, essai sa
   g.setReglage_('lac_mode', 'reel'); assert.equal(lac('accueil').tournant.faites, 0, 'passage en réel : on repart de zéro');
 });
 
+test('scan obligatoire (réglage) : pas de quantité sans code-barres, sauf 0', () => {
+  const g = monterTour('', FEV), lac = g.entrer('M2', '33333333');
+  assert.equal(lac('lac_tour').scan, false, 'éteint au départ'); g.setReglage_('lac_scan', 'oui'); assert.equal(lac('lac_tour').scan, true);
+  assert.match(lac('lac_tour_compter', { pid: 200, q: 10 }).erreur, /Scanne d'abord/); assert.equal(lac('lac_tour').faites, 0);
+  lac('lac_tour_compter', { pid: 200, q: 0, zero: true }); assert.equal(lac('lac_tour_compter', { pid: 200, q: 0, zero: true, second: true }).faites, 1);
+});
+
+test('comptage terminé : un seul mail à la direction, avec le rapport ; liste pas finie = bilan aux deux boîtes', () => {
+  const P = 'direction@exemple.tn', fin = (perso) => {
+    const g = monterTour('', FEV), lac = g.entrer('M2', '33333333'); if (perso) g.setReglage_('lac_mail_perso', P); lac('lac_tour');
+    g.lire_('LacTournant').filter((x) => Number(x.pid) !== 200).forEach((x) => g.majLigne_('LacTournant', 'cle', x.cle, FAIT)); return { g, lac };
+  };
+  let { g, lac } = fin(true), m = () => g.mails.filter((x) => x.to.includes(P));
+  lac('lac_tour_compter', { pid: 200, q: 10 }); assert.equal(m().length, 1); assert.equal(m()[0].to, P);
+  assert.equal(m()[0].subject, '[ESSAI] Magasin Lac – comptage de février 2027 terminé : à appliquer dans Odoo'); assert.equal(m()[0].attachments.length, 1);
+  g.haccpQuotidien('2027-02-21T06:00:00.000Z'); g.haccpQuotidien('2027-03-01T06:00:00.000Z'); assert.equal(m().length, 1, 'un seul'); assert.equal(recus(g).length, 1, 'bilan du mois à emballages@');
+  ({ g, lac } = fin(true)); g.haccpQuotidien('2027-03-01T06:00:00.000Z'); assert.deepEqual(plain(m().map((x) => x.to)), [POUR + ',' + P]);
+  ({ g, lac } = fin(false)); assert.ok(lac('lac_tour_compter', { pid: 200, q: 10 }).ok); assert.equal(m().length, 0, 'pas d\'adresse : pas de mail');
+});
+
 test('sacs ou pièces : question posée seulement si le chiffre est 5 fois plus grand ou plus petit, sans montrer Odoo', () => {
   const g = monterTour('', FEV), lac = g.entrer('M2', '33333333'), c = (q) => plain(lac('lac_tour_compter', { pid: 200, q, zero: !q }));
   assert.deepEqual(c(50), { ok: true, recompter: true, unite: true }); assert.deepEqual(c(2), { ok: true, recompter: true, unite: true });
