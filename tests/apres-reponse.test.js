@@ -60,6 +60,13 @@ test('mise en attente impossible (déclencheur refusé, ou trop gros) : tout est
   const h = pret(), t2 = ss1(h.g, h.jeton); h.g.sansSuites = true; h.g.LAC_CELLULE_MAX = 50; h.g.appel(t2); assert.equal(finaux(h.g).length, 1); assert.equal(lire(h.g, 'Suites').length, 0);
 });
 
+test('Google refuse d\'effacer le déclencheur : le PDF et le mail partent quand même, une seule fois', () => {
+  const { g, jeton } = pret(), t = ss1(g, jeton), efface = g.ScriptApp.deleteTrigger; g.sansSuites = true; g.appel(t);
+  g.ScriptApp.deleteTrigger = () => { throw new Error('Unexpected error'); };
+  g.suites(); g.suites(); assert.equal(finaux(g).length, 1); assert.equal(lire(g, 'Journal').length, 0);
+  g.ScriptApp.deleteTrigger = efface; g.suites(); assert.ok(!g.actifs.includes('suitesEnvois')); assert.equal(finaux(g).length, 1);
+});
+
 test('Odoo : articles nouveaux en un seul appel, quantités par lots de 5 ; une écriture ratée repart seule ; un refus arrête', () => {
   const { g } = pret(), envoi = Array.from({ length: 12 }, (_, i) => ({ quantId: 2000 + i, pid: 100, qte: i + 1 })).concat([{ pid: 101, qte: 7 }, { pid: 102, qte: 8 }]);
   g.neuf(); g.odoo_('res.partner', 'search_read', [[]], {}); let n = g.compte.allers; g.ecrireComptes_(5, envoi);

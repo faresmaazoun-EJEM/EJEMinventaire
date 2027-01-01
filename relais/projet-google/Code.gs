@@ -8052,8 +8052,10 @@ function apresReponse_(genre, cle, d) {
 function suiteLire_(x) { return JSON.parse(Utilities.ungzip(Utilities.newBlob(Utilities.base64Decode(x.donnees), 'application/x-gzip')).getDataAsString()); }
 /** Données gardées d'un PDF pas encore fait, ou null. */
 function suiteDe_(genre, cle) { var x = lire_('Suites').filter(function (l) { return l.genre === genre && l.cle === String(cle); }).pop(); return x ? suiteLire_(x) : null; }
+/** Google refuse parfois d'effacer un déclencheur (vu le 01/01/2027) : un de trop ne trouve rien à faire, et le prochain passage l'efface. */
+function suiteEffacer_() { try { supprimerDeclencheurs_(['suitesEnvois']); } catch (e) { Logger.log('Déclencheur : ' + e); } }
 function suiteProgrammer_(min) {
-  supprimerDeclencheurs_(['suitesEnvois']);
+  suiteEffacer_();
   ScriptApp.newTrigger('suitesEnvois').timeBased().at(new Date(Date.now() + (min ? min * 60000 : 1000))).create();
 }
 /** Réserve une ligne : deux travaux en même temps n'envoient pas deux fois le même mail. */
@@ -8100,7 +8102,7 @@ function suitesFaire_() {
   if (attente) suiteProgrammer_(attente);
 }
 /** Déclencheur : effacé d'abord, pour que l'envoi noté pendant ce travail garde le sien. */
-function suitesEnvois() { return tache_('pdf et mail', function () { supprimerDeclencheurs_(['suitesEnvois']); suitesFaire_(); }); }
+function suitesEnvois() { return tache_('pdf et mail', function () { suiteEffacer_(); suitesFaire_(); }); }
 
 /* ===================== Journal technique ===================== */
 
