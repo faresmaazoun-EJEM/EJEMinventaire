@@ -381,6 +381,7 @@ test('liste du mois par mail : rappels le 21 et le 26, bilan et rapport FOR-LOG-
   const b = m()[n0 + 2], h = String(b.attachments[0].bytes);
   assert.equal(b.subject, '[ESSAI] Magasin Lac – bilan de l\'inventaire de février 2027 : 2 comptés sur ' + total);
   assert.match(b.htmlBody, /<b>11<\/b> reportés en mars/); assert.match(b.htmlBody, /<b>1<\/b> avec un écart, à recompter en mars/); assert.match(b.attachments[0].name, /FOR-LOG-10_Inventaire-Lac_2027-02_ESSAI\.pdf/);
+  assert.match(h, /<b>M2<\/b><\/td><td>2<\/td><td>1<\/td>/, 'par personne : comptés, écarts'); assert.match(b.htmlBody, /Par personne/);
   assert.match(h, /FOR-LOG-10/); assert.match(h, /PCS-LOG-01/); assert.match(h, /hors du périmètre de certification/); assert.match(h, /2e mois de suite/); assert.match(h, /Directeur des opérations<\/td><td><b>08\/03/); assert.match(h, /<td>10<\/td><td>6<\/td><td>7<\/td><td>−3<\/td>/);
 });
 

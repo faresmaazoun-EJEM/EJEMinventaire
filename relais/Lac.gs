@@ -716,6 +716,13 @@ function lacTableau_(tetes, lignes) {
   return '<table style="border-collapse:collapse"><tr>' + tetes.map(function (x, i) { return c('th', x, i); }).join('') + '</tr>' + lignes.map(function (l) { return '<tr>' + l.map(function (x, i) { return c('td', x, i); }).join('') + '</tr>'; }).join('') + '</table>';
 }
 function lacTnd_(v) { return (v > 0 ? '+\u00a0' : v < 0 ? '−\u00a0' : '') + nb_(Math.round(Math.abs(v))) + '\u00a0TND'; }
+/** Par personne : [prénom, produits comptés, écarts trouvés], du plus grand nombre au plus petit. */
+function lacParPersonne_(ok) {
+  var r = {};
+  ok.forEach(function (x) { var n = prenom_(x.par), y = r[x.par] = r[x.par] || [n, 0, 0]; y[1]++; if (lacEnEcart_(x)) y[2]++; });
+  var l = Object.keys(r).map(function (k) { if (Object.keys(r).some(function (j) { return j !== k && r[j][0] === r[k][0]; })) return [k].concat(r[k].slice(1)); return r[k]; });
+  return l.sort(function (a, b) { return b[1] - a[1]; });
+}
 /**
  * Rapport d'inventaire FOR-LOG-10 d'une liste du mois, selon PCS-LOG-01 : à l'aveugle, 2e comptage des écarts, cause, nouveau comptage le mois suivant.
  * Le showroom est hors du périmètre de certification : ses écarts restent hors des deux indicateurs de stock du dépôt (EN-QUA-05).
@@ -741,9 +748,10 @@ function lacListePdf_(p, l, noms, mode) {
     '<table class="t"><tr>' + tuiles.map(function (x) { return '<td style="border-top-color:' + x[3] + '">' + gras_(x[0], x[3]) + '<br><strong>' + x[1] + '</strong><br><small>' + x[2] + '</small></td>'; }).join('') + '</tr></table>' +
     (tour ? '<p><b>Tour du showroom :</b> ' + tour.faits + ' articles sur ' + tour.total + ' comptés ce trimestre, à finir le ' + lacJourMois_(tour.limite) + '.</p>' : '') +
     '<h2>1. Résultat par zone</h2>' + tab(['Zone', 'À compter', 'Comptés', 'En écart', 'Non comptés'], Object.keys(par).sort(function (x, y) { return (x === 'Sans zone') - (y === 'Sans zone') || x.localeCompare(y); }).map(function (z) { return ['<b>' + esc_(z) + '</b>'].concat(par[z]); }), [32, 17, 17, 17, 17]) +
-    '<h2>2. Articles en écart</h2>' + (ec.length ? tab(['Article', 'Zone', 'Odoo', '1er', '2e', 'Écart', 'Valeur', 'Compté par', 'Cause'], ec.map(function (x) { var d = Number(x.q) - Number(x.odoo_q); return [art(x) + (avant[x.pid] ? '<br>' + gras_('2e mois de suite', MENSUEL_ROUGE) : ''), esc_(zone(x).replace('Zone ', '')), nb_(x.odoo_q), nb_(x.q1), nb_(x.q), (d > 0 ? '+' : '−') + nb_(Math.abs(d)), lacTnd_(Number(x.valeur || 0)), esc_(prenom_(x.par)), 'À chercher']; }), [30, 7, 7, 7, 7, 7, 12, 11, 12]) : '<p>Aucun écart.</p>') +
-    '<h2>3. Articles non comptés</h2>' + (manque.length ? '<p>' + (dec ? 'Comptés avec tout le magasin les 30 et 31 décembre' : 'En tête de la liste suivante, marqués « En retard »') + ' : ' + manque.map(function (x) { return esc_((noms[x.pid] || {}).ref || x.pid); }).join(', ') + '.</p>' : '<p>Tout est compté.</p>') +
-    '<h2>4. Choses à faire</h2>' + (faire.length ? tab(['', 'Action', 'Qui', 'Pour le'], faire, [4, 58, 24, 14]) : '<p>Rien à faire.</p>') +
+    '<h2>2. Résultat par personne</h2>' + (ok.length ? tab(['Personne', 'Produits comptés', 'Écarts trouvés'], lacParPersonne_(ok).map(function (x) { return ['<b>' + esc_(x[0]) + '</b>', x[1], x[2]]; }), [50, 25, 25]) : '<p>Aucun comptage.</p>') +
+    '<h2>3. Articles en écart</h2>' + (ec.length ? tab(['Article', 'Zone', 'Odoo', '1er', '2e', 'Écart', 'Valeur', 'Compté par', 'Cause'], ec.map(function (x) { var d = Number(x.q) - Number(x.odoo_q); return [art(x) + (avant[x.pid] ? '<br>' + gras_('2e mois de suite', MENSUEL_ROUGE) : ''), esc_(zone(x).replace('Zone ', '')), nb_(x.odoo_q), nb_(x.q1), nb_(x.q), (d > 0 ? '+' : '−') + nb_(Math.abs(d)), lacTnd_(Number(x.valeur || 0)), esc_(prenom_(x.par)), 'À chercher']; }), [30, 7, 7, 7, 7, 7, 12, 11, 12]) : '<p>Aucun écart.</p>') +
+    '<h2>4. Articles non comptés</h2>' + (manque.length ? '<p>' + (dec ? 'Comptés avec tout le magasin les 30 et 31 décembre' : 'En tête de la liste suivante, marqués « En retard »') + ' : ' + manque.map(function (x) { return esc_((noms[x.pid] || {}).ref || x.pid); }).join(', ') + '.</p>' : '<p>Tout est compté.</p>') +
+    '<h2>5. Choses à faire</h2>' + (faire.length ? tab(['', 'Action', 'Qui', 'Pour le'], faire, [4, 58, 24, 14]) : '<p>Rien à faire.</p>') +
     '<p style="color:#555;font-size:8.5pt;margin-top:10px">Règles : PCS-LOG-01. Seul un comptage fait dans l’appli est pris en compte. Le showroom est hors du périmètre de certification (MAN-01) : ses écarts ne comptent pas dans les deux indicateurs de stock d’EN-QUA-05, qui suivent le dépôt. Rapport gardé 5 ans dans Google Drive (PRO-MAN-01).</p></body></html>';
   return Utilities.newBlob(html, 'text/html', 'liste-lac.html').getAs('application/pdf').setName('FOR-LOG-10_Inventaire-Lac_' + p.cle + (essai ? '_ESSAI' : '') + '.pdf');
 }
@@ -774,6 +782,7 @@ function lacDatesListe_(j, cle) {
   return lacDatesEnvoyer_('liste-' + cle + '-bilan', 'bilan de l\'inventaire de ' + libelle + ' : ' + ok.length + ' comptés sur ' + l.length,
     '<p><b>' + ok.length + '</b> articles comptés sur ' + l.length + '. <b>' + manque + '</b> ' + (p.mois === 12 ? 'non comptés' : 'reportés en ' + suivant) + '. <b>' + ec.length + '</b> avec un écart' + (ec.length && p.mois !== 12 ? ', à recompter en ' + suivant : '') + '.</p>' +
     lacTableau_(['Écarts', 'Valeur'], [['En plus', lacTnd_(plus)], ['En moins', lacTnd_(moins)], ['<b>Net</b>', '<b>' + lacTnd_(plus + moins) + '</b>']]) +
+    (ok.length ? '<p><b>Par personne</b></p>' + lacTableau_(['Personne', 'Produits comptés', 'Écarts trouvés'], lacParPersonne_(ok).map(function (x) { return [esc_(x[0]), x[1], x[2]]; })) : '') +
     (gros.length ? '<p><b>Les plus gros écarts</b></p>' + lacTableau_(['Article', 'Odoo', 'Compté', 'Écart'], gros.map(function (x) { var a = noms[x.pid] || {}; return [esc_((a.ref || x.pid) + (a.nom ? ' – ' + a.nom : '')), nb_(Number(x.odoo_q)), nb_(Number(x.q)), lacTnd_(Number(x.valeur || 0))]; })) : '') +
     (p.mois === 12 ? '<p>Tout le magasin est recompté les 30 et 31 décembre.</p>' : '') +
     (essai ? '<p>Mode ESSAI : rien n\'a été envoyé dans Odoo.</p>' : '<p>Les quantités comptées attendent dans Odoo : Inventaire > Opérations > Ajustements > Inventaire physique, à vérifier puis « Appliquer ».</p>') +
