@@ -107,7 +107,6 @@ function odooFictif() {
     o.appels.push({ model, method, args, kw });
     if (method === 'write' || method === 'create') {
       o.ecritures.push({ model, method, args, kw });
-      if (model === 'quality.alert' && args[0].x_studio_gravite && o.sansGravite) { o.ecritures.pop(); throw new Error("Invalid field 'x_studio_gravite' in 'quality.alert'"); }
       if (model === 'stock.quant' && method === 'write') args[0].forEach((id) => { o.comptes[id] = Object.assign({}, o.comptes[id], args[1]); });
       if (model === 'stock.quant' && method === 'create') { const id = 5000 + o.crees.length; o.crees.push(Object.assign({ id, product_id: [args[0].product_id, 'P'], location_id: [args[0].location_id, 'L'], quantity: 0 }, args[0], { product_id: [args[0].product_id, 'P'], location_id: [args[0].location_id, 'L'] })); }
       return method === 'create' ? 999 : true;

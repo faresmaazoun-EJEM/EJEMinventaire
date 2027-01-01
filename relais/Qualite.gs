@@ -11,13 +11,13 @@ function cleQualite_(cle) {
 }
 
 /**
- * Articles alimentaires en vente et en stock (dépôt et Lac), sans le stock gardé à l'emplacement INSSPA (direction, 28/12/2026) ; ok = attestation sanitaire jointe. Le PDF n'est jamais lu.
+ * Articles alimentaires en vente et en stock (dépôt et Lac), sans le stock gardé aux emplacements INSSPA et APP1 (direction, 28/12/2026 et 01/01/2027) ; ok = attestation sanitaire jointe. Le PDF n'est jamais lu.
  * Le stock est lu par emplacement : pour le compte du relais, qty_available ne compte que le dépôt, et l'entrepôt du Lac lui est refusé.
  */
 function articlesAttestation_() {
   var art = 'product_id.product_tmpl_id.', stock = {}, a = {};
   odoo_('stock.quant', 'search_read', [[['location_id.usage', '=', 'internal'], ['quantity', '!=', 0], [art + 'x_studio_article_alimentaire', '=', true], [art + 'sale_ok', '=', true]]], { fields: ['product_tmpl_id', 'location_id', 'quantity'] })
-    .forEach(function (q) { var id = q.product_tmpl_id && q.product_tmpl_id[0]; if (id && q.location_id[0] !== LAC_INSSPA) stock[id] = (stock[id] || 0) + q.quantity; });
+    .forEach(function (q) { var id = q.product_tmpl_id && q.product_tmpl_id[0]; if (id && [LAC_INSSPA, LAC_APP1].indexOf(q.location_id[0]) < 0) stock[id] = (stock[id] || 0) + q.quantity; });
   var base = [['id', 'in', Object.keys(stock).filter(function (k) { return stock[k] > 0.001; }).map(Number)], ['x_studio_article_alimentaire', '=', true], ['sale_ok', '=', true]];
   odoo_('product.template', 'search_read', [base.concat([['x_studio_attestation_sanitaire', '!=', false]])], { fields: ['id'] }).forEach(function (x) { a[x.id] = true; });
   return odoo_('product.template', 'search_read', [base], { fields: ['default_code', 'name', 'categ_id', 'description_sale'], order: 'default_code asc' })
@@ -215,8 +215,8 @@ function preuves_(annee, mois, maintenant) {
   });
   lire('cas', 'Erreurs et réclamations', function () { return casQualite_(P); });
   lire('alertes', 'Alertes qualité', function () {
-    return odoo_('quality.alert', 'search_read', [[['create_date', '>=', utcOdoo_(P.debut)], ['create_date', '<', utcOdoo_(P.fin)]]], { fields: ['name', 'title', 'partner_id', 'create_date', 'stage_id', 'reason_id', 'x_studio_origine_de_la_nc', 'x_studio_gravite', 'x_studio_ticket_assistance', 'date_close'], order: 'id desc' })
-      .map(function (a) { return { id: a.id, nom: a.name || '', objet: a.title || '', f: m2n(a.partner_id), le: a.create_date, etape: m2n(a.stage_id), cause: m2n(a.reason_id), origine: a.x_studio_origine_de_la_nc || '', gravite: a.x_studio_gravite || '', ticket: m2o_(a.x_studio_ticket_assistance), clos: a.date_close || '' }; });
+    return odoo_('quality.alert', 'search_read', [[['create_date', '>=', utcOdoo_(P.debut)], ['create_date', '<', utcOdoo_(P.fin)]]], { fields: ['name', 'title', 'partner_id', 'create_date', 'stage_id', 'reason_id', 'x_studio_origine_de_la_nc', 'x_studio_ticket_assistance', 'date_close'], order: 'id desc' })
+      .map(function (a) { return { id: a.id, nom: a.name || '', objet: a.title || '', f: m2n(a.partner_id), le: a.create_date, etape: m2n(a.stage_id), cause: m2n(a.reason_id), origine: a.x_studio_origine_de_la_nc || '', ticket: m2o_(a.x_studio_ticket_assistance), clos: a.date_close || '' }; });
   });
   lire('tickets', 'Réclamations clients', function () {
     var lim = utcOdoo_(P.jusqua - 30 * 86400000);
