@@ -829,10 +829,10 @@ function lacSuivi(L, essai) {
 }
 function lacTour(t, essai) {
   var p = t.periode, j = function (d) { return d.split('-').reverse().join('/'); };
-  return '<div class="panneau"><h3>Produits à compter' + (essai ? ' (essai)' : '') + '</h3><p>' + (t.erreur ? '<span class="rouge">Liste pas encore créée : ' + esc(t.erreur) + '</span>' : '<b>' + p.faites + ' sur ' + p.total + '</b> comptés, liste du ' + j(p.debut) + ' au ' + j(p.limite) + (p.pause ? ' (pause en août)' : '') + '. Sans écart : ' + t.sansEcart + '.') + '</p>' +
+  return '<div class="panneau"><h3>Produits à compter' + (essai ? ' (essai)' : '') + '</h3><p>' + (t.erreur ? '<span class="rouge">Liste pas encore créée : ' + esc(t.erreur) + '</span>' : '<b>' + p.faites + ' sur ' + p.total + '</b> comptés, liste du ' + j(p.debut) + ' au ' + j(p.limite) + '. Sans écart : ' + t.sansEcart + '.' + (p.tour ? ' Tour du showroom : <b>' + p.tour.faits + ' sur ' + p.tour.total + '</b> avant le ' + j(p.tour.limite) + '.' : '')) + '</p>' +
     (t.ecarts.length ? '<table><thead><tr><th>Article</th><th>Compté</th><th>Stock Odoo</th><th>Écart</th><th>Valeur</th><th>Par</th><th>Date</th></tr></thead><tbody>' + t.ecarts.map(function (x) {
       return '<tr><td><b>' + esc(x.ref) + '</b><br>' + esc(x.nom) + (x.erreur ? '<div class="aide rouge">' + esc(x.erreur) + '</div>' : '') + '</td><td>' + qte(x.q) + '</td><td>' + qte(x.odoo) + '</td><td>' + (x.q > x.odoo ? '+' : '') + qte(x.q - x.odoo) + '</td><td>' + tnd(x.valeur) + '</td><td>' + esc(x.par) + '</td><td>' + date(x.date) + '</td></tr>'; }).join('') + '</tbody></table>' : '') +
-    '<p class="aide">Liste choisie au début de la période selon les ventes du Lac des 3 derniers mois. Dans Odoo, ces quantités attendent « Appliquer » comme celles des zones.</p></div>';
+    '<p class="aide">Liste créée le 1er du mois : articles en retard, en écart le mois d\'avant, ceux qui sortent souvent (12 bons de livraison ou plus en 3 mois), puis une part des autres. En janvier : articles non comptés fin décembre ou en écart. Dans Odoo, ces quantités attendent « Appliquer » comme celles des zones.</p></div>';
 }
 function lacDetail(id) {
   appel('adminLacDetail', [id], function (v) {

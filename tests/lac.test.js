@@ -17,7 +17,7 @@ function monter(mode) {
   g.entrer = (id, pin) => { const r = g.appel({ action: 'connexion_visage', tel: g.tel, id, pin }); assert.ok(r.ok, r.erreur); return (action, q) => g.appel({ action, jeton: r.jeton, ...q }); };
   return g;
 }
-const ZONES = ['AG', 'AD', 'BG', 'BD', 'CG', 'CD'];
+const ZONES = ['AG', 'BG', 'BD', 'CG', 'CD'];
 /** Compte une zone, recompte les écarts avec les mêmes quantités, termine. */
 function compter(lac, zone, qtes, rec) {
   const o = lac('lac_ouvrir', { zone }); assert.ok(o.ok, o.erreur);
@@ -53,7 +53,7 @@ test('blocage par personne : 5 erreurs de Houda ne bloquent pas Mariem ni le dé
 test('séparation : le Lac ne voit pas le dépôt, le dépôt ne voit pas le Lac ; e-mail + code marche toujours', () => {
   const g = monter(), lac = g.entrer('M2', '33333333');
   const a = lac('accueil');
-  assert.equal(a.emplacements, undefined); assert.equal(a.zones.length, 7); assert.equal(a.zones[6].nom, 'INSSPA');
+  assert.equal(a.emplacements, undefined); assert.equal(a.zones.length, 6); assert.equal(a.zones[0].nom, 'Zone A'); assert.equal(a.zones[5].nom, 'INSSPA');
   ['demarrer', 'bl_chercher', 'haccp_accueil', 'rec_debut'].forEach((x) => assert.match(lac(x, {}).erreur, /réservée au dépôt/));
   const r = g.appel({ action: 'connexion', email: 'depot.ejem@gmail.com', pin: '11111111' });
   assert.ok(r.ok && r.tel);
@@ -99,9 +99,9 @@ test('zone sans écart : terminée tout de suite, essai = rien dans Odoo, PDF et
   const r = compter(lac, 'AG', { 104: 420, 105: 100 });
   assert.equal(r.recomptes, undefined);
   assert.equal(g.odoo.ecritures.length, 0);
-  assert.equal(g.mails.length, 1); assert.equal(g.mails[0].to, 'emballages@ejem.tn'); assert.match(g.mails[0].subject, /^\[ESSAI\] Magasin Lac – Zone A1/);
+  assert.equal(g.mails.length, 1); assert.equal(g.mails[0].to, 'emballages@ejem.tn'); assert.match(g.mails[0].subject, /^\[ESSAI\] Magasin Lac – Zone A –/);
   const c = g.lire_('LacComptages')[0], html = String(g.fichiers[c.pdf_id].bytes);
-  assert.match(html, /FOR-LOG-10/); assert.match(html, /Magasin Lac – Zone A1/);
+  assert.match(html, /FOR-LOG-10/); assert.match(html, /Magasin Lac – Zone A</);
 });
 
 test('écart : recompté sans montrer la quantité, puis envoyé en réel avec « Assigné à »', () => {
@@ -163,7 +163,7 @@ test('zone prise : occupée pour les autres, reprise après 15 minutes, l\'ancie
   h('lac_sauver', { id: o.comptage.id, comptes: { 104: { q: 5 } }, signaux: [{ code: 'XX1', pid: 104, ref: 'REF-E' }] });
   h('lac_sauver', { id: o.comptage.id, comptes: { 104: { q: 5 } }, signaux: [{ code: 'XX1', pid: 104, ref: 'REF-E' }] });
   assert.equal(g.lire_('LacSignaux').length, 1);
-  assert.equal(m('accueil').zones[2].etat, 'occupee');
+  assert.equal(m('accueil').zones[1].etat, 'occupee');
   assert.match(m('lac_ouvrir', { zone: 'BG' }).erreur, /Houda compte cette zone/);
   g.majLigne_('LacComptages', 'id', o.comptage.id, { maj: new Date(Date.now() - 16 * 60000).toISOString() });
   const r = m('lac_ouvrir', { zone: 'BG' });
@@ -171,9 +171,9 @@ test('zone prise : occupée pour les autres, reprise après 15 minutes, l\'ancie
   assert.match(h('lac_sauver', { id: o.comptage.id, comptes: {} }).erreur, /^REPRISE:Mariem/);
 });
 
-test('introuvables après les 6 zones : confirmer 0 un par un, ou trouvé ; puis un nouveau tour', () => {
+test('introuvables après les 5 zones : confirmer 0 un par un, ou trouvé ; puis un nouveau tour', () => {
   const g = monter('reel'), lac = g.entrer('M2', '33333333');
-  ZONES.slice(0, 5).forEach((z) => compter(lac, z, { 102: 1 }));
+  ZONES.slice(0, 4).forEach((z) => compter(lac, z, { 102: 1 }));
   assert.equal(lac('accueil').introuvables.ouvert, false);
   assert.equal(lac('lac_introuvables').liste.length, 0);
   const f = compter(lac, 'CD', { 104: 420 });
@@ -229,161 +229,174 @@ test('admin : indicateurs, à regarder, zones modifiables, lien des téléphones
   const o = lac('lac_ouvrir', { zone: 'BG' });
   lac('lac_sauver', { id: o.comptage.id, comptes: { 104: { q: 1 } }, signaux: [{ code: 'ZZ9', pid: 104, ref: 'REF-E' }] });
   let a = g.adminLac(cle);
-  assert.deepEqual(plain(a.mois[0].zones['Zone A1']), { n: 2, ok: 1, plus: 0, moins: -20 });
+  assert.deepEqual(plain(a.mois[0].zones['Zone A']), { n: 2, ok: 1, plus: 0, moins: -20 });
   assert.equal(a.regarder[0].texte, 'Code inconnu : ZZ9');
   a = g.adminLacAction(cle, 'code', a.regarder[0].id); assert.equal(a.regarder.length, 0);
   const z = a.zones.filter((x) => !x.fixe).map((x) => ({ k: x.k, nom: x.nom }));
   assert.throws(() => g.adminLacReglages(cle, { zones: z.filter((x) => x.k !== 'BG') }), /comptage en cours/);
   z[0].nom = 'Entrée'; z.push({ k: '', nom: 'Mezzanine' });
   a = g.adminLacReglages(cle, { zones: z, mode: 'reel' });
-  assert.equal(a.zones.length, 8); assert.equal(a.zones[0].k, 'AG'); assert.equal(a.zones[7].nom, 'INSSPA');
+  assert.equal(a.zones.length, 7); assert.equal(a.zones[0].k, 'AG'); assert.equal(a.zones[6].nom, 'INSSPA');
   assert.ok(g.essai_(), 'le mode du dépôt ne change pas'); assert.equal(g.lacMode_(), 'reel');
   g.adminLacAction(cle, 'lien');
   assert.equal(g.appel({ action: 'visages', tel: g.tel }).erreur, 'TELEPHONE');
   assert.throws(() => g.adminLac('faux'), /invalide/);
 });
 
-/** Produits de 200 à 219 en stock au Lac, 10 unités chacun ; 200 fait 80 % des ventes, 201 et 202 les 15 % suivants. */
+/** Produits de 200 à 219 en stock au Lac (10 unités, 2 TND) avec E, F, D : 23 articles ; 200 et 201 sortent souvent. */
 function monterTour(mode, date) {
   const g = monter(mode); g.HACCP_HORLOGE = date;
   for (let i = 0; i < 20; i++) { g.odoo.produits[200 + i] = { default_code: 'T' + i, name: 'Produit ' + i, standard_price: 2 }; g.odoo.quants.push({ id: 1200 + i, product_id: [200 + i, 'T'], location_id: [21, 'LAC'], quantity: 10 }); }
-  g.odoo.ventesLac = { 200: 850, 201: 60, 202: 50, 203: 40 };
+  g.odoo.sortiesLac = { 200: 30, 201: 12, 202: 11 };
   return g;
 }
-const T1 = '2027-01-04T09:00:00.000Z';
+const T1 = '2027-01-04T09:00:00.000Z', FEV = '2027-02-03T09:00:00.000Z', MARS = '2027-03-02T09:00:00.000Z';
+/** Lignes de liste déjà comptées (q contre 10 dans Odoo). */
+const poser = (g, cle, pids, x) => g.majLot_('LacTournant', 'cle', pids.map((pid) => ({ cle: cle + ':' + g.lacMode_() + ':' + pid, periode: cle, mode: g.lacMode_(), pid, classe: 'autre', ...x })));
+const FAIT = { q: 10, odoo_q: 10, par: 'M2', date: '2027-01-20T10:00:00.000Z', valeur: 0 };
 
-test('tournant : 4 listes par an, pause en août, rien avant janvier 2027 ni en décembre', () => {
-  const g = google(), p = (d) => { const x = g.lacPeriode_(new Date(d + 'T11:00:00Z')); return x && [x.cle, x.limite, x.reste, x.pause]; };
+test('liste du mois : du 1er au 28, fermée ensuite, août comme les autres, fin de trimestre le 28', () => {
+  const g = google(), p = (d) => { const x = g.lacPeriode_(new Date(d + 'T11:00:00Z')); return x && [x.cle, x.limite, x.reste, x.ferme, x.finTrim, x.suite]; };
   assert.equal(p('2026-12-31'), null);
-  assert.deepEqual(p('2027-01-01'), ['2027-1', '2027-03-31', 89, false]); assert.deepEqual(p('2027-03-31'), ['2027-1', '2027-03-31', 0, false]);
-  assert.deepEqual(p('2027-04-01'), ['2027-2', '2027-05-31', 60, false]); assert.deepEqual(p('2027-06-01'), ['2027-3', '2027-09-30', 121, false]);
-  assert.equal(p('2027-08-01')[3], true); assert.equal(p('2027-08-31')[3], true); assert.equal(p('2027-09-01')[3], false);
-  assert.deepEqual(p('2027-10-01'), ['2027-4', '2027-11-30', 60, false]); assert.equal(p('2027-12-01'), null); assert.equal(p('2028-01-01')[0], '2028-1');
+  assert.deepEqual(p('2027-01-01'), ['2027-01', '2027-01-28', 27, false, '2027-03-28', '2027-02-01']);
+  assert.deepEqual(p('2027-01-28').slice(2, 4), [0, false]); assert.deepEqual(p('2027-01-29').slice(2, 4), [-1, true]);
+  assert.deepEqual(p('2027-08-10'), ['2027-08', '2027-08-28', 18, false, '2027-09-28', '2027-09-01']);
+  assert.deepEqual(p('2027-12-05'), ['2027-12', '2027-12-28', 23, false, '2027-12-28', '2028-01-01']);
+  assert.equal(g.lacPeriode_(new Date('2028-01-02T11:00:00Z')).avant, '2027-12');
 });
 
-test('tournant : fortes ventes à chaque liste, moyennes 2 fois par an, faibles une fois par an', () => {
-  const g = google(), pids = [], ventes = { 1: 800, 2: 75, 3: 75, 4: 50 }, n = {};
-  for (let i = 1; i <= 24; i++) pids.push(i);
-  for (let i = 0; i < 4; i++) g.lacTourChoix_(pids, ventes, i).forEach((x) => { (n[x.pid] = n[x.pid] || []).push(x.classe); });
-  assert.deepEqual([n[1].length, n[2].length, n[3].length], [4, 2, 2]); assert.equal(n[1][0], 'fort'); assert.equal(n[2][0], 'moyen');
-  for (let i = 4; i <= 24; i++) assert.deepEqual(n[i], ['faible'], 'produit ' + i);
+test('liste du mois : retards, écarts, sorties fréquentes, puis tout le reste une fois par trimestre', () => {
+  const g = google(), stock = []; for (let i = 1; i <= 30; i++) stock.push(i);
+  const f = g.lacTourChoix_({ stock, sorties: { 1: 12, 2: 11 }, avant: [{ pid: 5 }, { pid: 6, date: 'x', q: 3, odoo_q: 4 }, { pid: 7, date: 'x', q: 4, odoo_q: 4 }], trim: [{ pid: 5 }, { pid: 6, date: 'x' }, { pid: 7, date: 'x' }] }, 1);
+  assert.deepEqual(plain(f.slice(0, 3)), [{ pid: 5, classe: 'retard' }, { pid: 6, classe: 'ecart' }, { pid: 1, classe: 'souvent' }]);
+  assert.equal(f.length, 3 + 13, '26 autres, sur les 2 mois qui restent'); assert.ok(!f.some((x) => x.pid === 7), 'déjà compté ce trimestre');
+  const trim = f.map((x) => ({ pid: x.pid, date: 'x', q: 1, odoo_q: 1 })).concat([{ pid: 7, date: 'x', q: 1, odoo_q: 1 }]);
+  const m = g.lacTourChoix_({ stock, sorties: { 1: 12 }, avant: trim, trim }, 2), vus = new Set(trim.concat(m).map((x) => x.pid));
+  assert.equal(vus.size, 30, 'tout le magasin est compté à la fin du trimestre');
 });
 
-test('tournant : liste figée, comptage à l\'aveugle, écart recompté une fois, essai sans Odoo', () => {
-  const g = monterTour('', T1), lac = g.entrer('M2', '33333333'), a = lac('accueil').tournant;
-  assert.equal(a.limite, '2027-03-31'); assert.equal(a.faites, 0); assert.ok(a.total > 3 && a.total < 20);
-  g.odoo.ventesLac = { 215: 9999 };
-  const l = lac('lac_tour'); assert.equal(l.total, a.total, 'liste figée'); assert.ok(l.produits.some((x) => x.pid === 200));
+test('janvier : articles en écart dans Odoo, même à 0, et articles pas comptés depuis le 30 décembre ; jamais de service', () => {
+  const g = monterTour('', T1), q = (id) => g.odoo.quants.find((x) => x.id === id);
+  for (let i = 0; i < 20; i++) Object.assign(q(1200 + i), { last_count_date: '2026-12-31' });
+  Object.assign(q(950), { last_count_date: '2026-12-30' }); Object.assign(q(951), { last_count_date: '2026-06-01' });   // F : pas compté
+  Object.assign(q(952), { inventory_quantity_set: true, inventory_diff_quantity: 0 });                                        // D : compté, juste
+  Object.assign(q(1200), { inventory_quantity_set: true, inventory_diff_quantity: -3 });
+  Object.assign(q(1201), { quantity: 0, inventory_quantity_set: true, inventory_diff_quantity: 5 });
+  g.odoo.produits[300] = { default_code: 'SERV', name: 'Impression', type: 'service' }; g.odoo.quants.push({ id: 1300, product_id: [300, 'S'], location_id: [21, 'LAC'], quantity: 250 });
+  const lac = g.entrer('M2', '33333333'), l = lac('lac_tour'); assert.deepEqual(plain(l.produits.map((x) => [x.pid, x.c])), [[200, 'E'], [201, 'E'], [105, 'N']]);
+  assert.deepEqual(plain(lac('accueil').tournant.tour), { faits: 0, total: 22, limite: '2027-03-28' });
+});
+
+test('liste du mois : figée, à l\'aveugle, écart recompté une fois, essai sans Odoo', () => {
+  const g = monterTour('', FEV), lac = g.entrer('M2', '33333333'), a = lac('accueil').tournant;
+  assert.deepEqual([a.limite, a.faites, a.total], ['2027-02-28', 0, 2 + 11]);
+  g.odoo.sortiesLac = { 219: 99 };
+  const l = lac('lac_tour'); assert.equal(l.total, a.total, 'liste figée'); assert.equal(l.mois, '2027-02'); assert.equal(l.produits.find((x) => x.pid === 200).c, 'S');
   assert.ok(!/odoo|stock|ecart/i.test(JSON.stringify(l)), 'stock jamais envoyé au téléphone');
   assert.equal(lac('lac_tour_compter', { pid: 200, q: 10 }).faites, 1, 'juste du premier coup');
-  const p = l.produits.find((x) => x.pid !== 200 && x.pid >= 200).pid;
-  assert.deepEqual(lac('lac_tour_compter', { pid: p, q: 7, second: true }), { ok: true, recompter: true }, 'pas de 2e comptage sans le 1er');
+  assert.deepEqual(lac('lac_tour_compter', { pid: 201, q: 7, second: true }), { ok: true, recompter: true }, 'pas de 2e comptage sans le 1er');
   assert.equal(lac('lac_tour').faites, 1);
-  assert.match(lac('lac_tour_compter', { pid: p, q: 0, second: true }).erreur, /Confirme 0/);
-  assert.equal(lac('lac_tour_compter', { pid: p, q: 8, second: true }).produits.find((x) => x.pid === p).q, 8);
+  assert.match(lac('lac_tour_compter', { pid: 201, q: 0, second: true }).erreur, /Confirme 0/);
+  assert.equal(lac('lac_tour_compter', { pid: 201, q: 8, second: true }).produits.find((x) => x.pid === 201).q, 8);
   assert.match(lac('lac_tour_compter', { pid: 9999, q: 1 }).erreur, /plus dans la liste/);
   assert.equal(g.odoo.ecritures.length, 0, 'essai : rien dans Odoo');
   const adm = g.adminLac(g.props.ADMIN_KEY).tournant;
-  assert.equal(adm.sansEcart, 1); assert.deepEqual(plain(adm.ecarts.map((x) => [x.q, x.odoo, x.valeur])), [[8, 10, -4]]);
-  // Liste séparée : une zone comptée n'enlève rien à la liste. Passage en réel : on repart de zéro.
-  compter(lac, 'AG', { 200: 10 }); assert.equal(lac('accueil').tournant.faites, 2);
-  g.setReglage_('lac_mode', 'reel'); assert.equal(lac('accueil').tournant.faites, 0);
+  assert.equal(adm.sansEcart, 1); assert.deepEqual(plain(adm.ecarts.map((x) => [x.q, x.odoo, x.valeur])), [[8, 10, -4]]); assert.equal(adm.periode.tour.faits, 2);
+  g.setReglage_('lac_mode', 'reel'); assert.equal(lac('accueil').tournant.faites, 0, 'passage en réel : on repart de zéro');
 });
 
-test('tournant : en réel, « Compté » est rempli dans Odoo ; panne = rien de coché ; période suivante = nouvelle liste', () => {
-  const g = monterTour('reel', T1), lac = g.entrer('M2', '33333333'), ex = g.odoo.execute;
-  lac('accueil');
+test('sacs ou pièces : question posée seulement si le chiffre est 5 fois plus grand ou plus petit, sans montrer Odoo', () => {
+  const g = monterTour('', FEV), lac = g.entrer('M2', '33333333'), c = (q) => plain(lac('lac_tour_compter', { pid: 200, q, zero: !q }));
+  assert.deepEqual(c(50), { ok: true, recompter: true, unite: true }); assert.deepEqual(c(2), { ok: true, recompter: true, unite: true });
+  assert.deepEqual(c(49), { ok: true, recompter: true }); assert.deepEqual(c(3), { ok: true, recompter: true }); assert.deepEqual(c(0), { ok: true, recompter: true });
+  assert.equal(lac('lac_tour_compter', { pid: 200, q: 50, second: true }).faites, 1, 'le 2e comptage est gardé');
+});
+
+test('liste du mois : en réel, « Compté » est rempli dans Odoo ; panne = rien de coché ; mois suivant = nouvelle liste', () => {
+  const g = monterTour('reel', FEV), lac = g.entrer('M2', '33333333'), ex = g.odoo.execute;
+  const n = lac('accueil').tournant.total;
   g.odoo.execute = (m, me, a, k) => { if (me === 'write') throw new Error('panne'); return ex(m, me, a, k); };
   assert.match(lac('lac_tour_compter', { pid: 200, q: 10 }).erreur, /rien n'est enregistré/); assert.equal(lac('lac_tour').faites, 0);
   g.odoo.execute = ex;
   assert.equal(lac('lac_tour_compter', { pid: 200, q: 10 }).faites, 1); assert.equal(g.odoo.comptes[1200].inventory_quantity, 10); assert.equal(g.odoo.comptes[1200].user_id, 6);
-  g.HACCP_HORLOGE = '2027-04-01T09:00:00.000Z';
-  const l = lac('lac_tour'); assert.equal(l.faites, 0); assert.equal(l.produits.find((x) => x.pid === 200).der, '2027-01-04');
+  lac('lac_tour_compter', { pid: 201, q: 9 }); lac('lac_tour_compter', { pid: 201, q: 9, second: true });
+  g.HACCP_HORLOGE = MARS;
+  const l = lac('lac_tour'), c = (x) => l.produits.filter((y) => y.c === x).map((y) => y.pid);
+  assert.equal(l.faites, 0); assert.equal(c('R').length, n - 2, 'pas comptés en février : en retard'); assert.deepEqual(plain(c('E')), [201]);
+  assert.equal(l.total, 23, 'mars finit le trimestre'); assert.equal(l.produits.find((x) => x.pid === 200).der, '2027-02-03');
 });
 
-test('tournant : pause d\'août, ventes illisibles, décembre = 7 zones les 30 et 31', () => {
-  const g = monterTour('', '2027-08-10T09:00:00.000Z'), lac = g.entrer('M2', '33333333');
-  assert.deepEqual(lac('accueil').tournant, { pause: true }); assert.match(lac('lac_tour').erreur, /Pause en août/);
-  g.HACCP_HORLOGE = '2027-09-02T09:00:00.000Z'; g.odoo.pasVentes = true;
-  const a = lac('accueil'); assert.ok(a.ok && a.tournant === null && a.zones.length === 7, 'l\'accueil marche sans la liste');
-  assert.equal(a.produits, 24, '23 au magasin + 1 à INSSPA');
-  assert.match(g.adminLac(g.props.ADMIN_KEY).tournant.erreur, /Accès refusé/);
+test('zone de chaque article : dernier comptage par zone, A2 rangée dans la zone A, sinon sans zone', () => {
+  const g = monterTour('', FEV), lac = g.entrer('M2', '33333333');
+  compter(lac, 'BG', { 200: 10 }); g.ajouter_('LacComptages', { id: 'V', zone: 'AD', zone_nom: 'Zone A2', mode: 'essai', statut: 'termine', fin: '2026-12-30T10:00:00.000Z', debut: '2026-12-30T09:00:00.000Z', comptes: '{"201":{"q":4}}' });
+  const l = lac('lac_tour'), z = (p) => l.produits.find((x) => x.pid === p).z;
+  assert.deepEqual([z(200), z(201), z(103)], ['BG', 'AG', '']); assert.deepEqual(plain(l.zones.map((x) => x.nom)), ['Zone A', 'Zone B1', 'Zone B2', 'Zone C1', 'Zone C2']);
+});
+
+test('réglage des zones déjà enregistré avec A1 et A2 : une seule zone A', () => {
+  const g = monter(); g.setReglage_('lac_zones', JSON.stringify([{ k: 'AG', nom: 'Zone A1' }, { k: 'AD', nom: 'Zone A2' }, { k: 'BG', nom: 'Zone B1' }]));
+  assert.deepEqual(plain(g.lacZones_().map((z) => z.nom)), ['Zone A', 'Zone B1', 'INSSPA']);
+});
+
+test('après le 28 : liste fermée ; sorties illisibles : l\'accueil marche ; décembre = 6 zones les 30 et 31', () => {
+  const g = monterTour('', FEV), lac = g.entrer('M2', '33333333'); lac('lac_tour');
+  g.HACCP_HORLOGE = '2027-04-29T09:00:00.000Z';
+  const f = lac('accueil').tournant; assert.equal(f.ferme, true); assert.equal(f.suite, '2027-05-01'); assert.match(lac('lac_tour').erreur, /la prochaine arrive le 1er mai/);
+  g.HACCP_HORLOGE = '2027-09-02T09:00:00.000Z'; g.odoo.pasSorties = true;
+  const a = lac('accueil'); assert.ok(a.ok && a.tournant === null && a.zones.length === 6, 'l\'accueil marche sans la liste'); assert.equal(a.totalAnnee, null);
+  assert.match(g.adminLac(g.props.ADMIN_KEY).tournant.erreur, /Accès refusé/); g.odoo.pasSorties = false;
   g.HACCP_HORLOGE = '2027-12-20T09:00:00.000Z';
-  const d = lac('accueil'); assert.equal(d.tournant, null); assert.deepEqual(d.totalAnnee, { faites: 0, total: 7, debut: '2027-12-30', limite: '2027-12-31', reste: 11 });
-  compter(lac, 'AG', { 200: 10 }); const f = g.lire_('LacComptages').pop(); g.majLigne_('LacComptages', 'id', f.id, { fin: '2027-12-20T10:00:00.000Z' });
+  const d = lac('accueil'); assert.ok(d.tournant.total, 'décembre a aussi sa liste'); assert.deepEqual(d.totalAnnee, { faites: 0, total: 6, debut: '2027-12-30', limite: '2027-12-31', reste: 11 });
+  compter(lac, 'AG', { 200: 10 }); const c = g.lire_('LacComptages').pop(); g.majLigne_('LacComptages', 'id', c.id, { fin: '2027-12-20T10:00:00.000Z' });
   assert.equal(lac('accueil').totalAnnee.faites, 0, 'comptée avant le 30 : ne compte pas');
-  g.majLigne_('LacComptages', 'id', f.id, { fin: '2027-12-30T10:00:00.000Z' }); assert.equal(lac('accueil').totalAnnee.faites, 1);
-  // Demande de Fares (24/12/2026) : le compteur des 30 et 31 apparaît dès décembre 2026 ; les listes de produits démarrent toujours en janvier 2027.
-  g.HACCP_HORLOGE = '2026-12-24T09:00:00.000Z'; const h = lac('accueil'); assert.equal(h.tournant, null);
-  assert.deepEqual(h.totalAnnee, { faites: 0, total: 7, debut: '2026-12-30', limite: '2026-12-31', reste: 7 }, 'la zone comptée en 2027 ne compte pas pour 2026');
-  g.HACCP_HORLOGE = '2026-11-30T09:00:00.000Z'; assert.equal(lac('accueil').totalAnnee, null, 'rien avant décembre');
+  g.majLigne_('LacComptages', 'id', c.id, { fin: '2027-12-30T10:00:00.000Z' }); assert.equal(lac('accueil').totalAnnee.faites, 1);
 });
 
-const POUR = 'contact@ejem.tn';
-test('dates du Lac par mail à contact@ : inventaire total, rappels 3 jours avant et la veille, bilan le 1er janvier, une seule fois', () => {
-  const g = monterTour('', '2026-12-26T06:00:00.000Z'), lac = g.entrer('M2', '33333333'), m = () => g.mails.filter((x) => x.to === POUR);
-  g.haccpQuotidien('2026-12-26T06:00:00.000Z'); assert.equal(m().length, 0, 'J-4 : rien');
-  assert.ok(g.haccpQuotidien('2026-12-27T06:00:00.000Z').includes('lac-dates')); assert.equal(m().length, 1);
+const POUR = 'emballages@ejem.tn', recus = (g) => g.mails.filter((x) => x.to === POUR && !/terminée|^.*Zone \S+ – /.test(x.subject));
+test('inventaire total par mail : rappels 3 jours avant et la veille, bilan le 1er janvier, une seule fois', () => {
+  const g = monterTour('', '2027-12-26T06:00:00.000Z'), lac = g.entrer('M2', '33333333'), m = () => recus(g).filter((x) => /inventaire total/.test(x.subject));
+  g.haccpQuotidien('2027-12-26T06:00:00.000Z'); assert.equal(m().length, 0, 'J-4 : rien');
+  g.haccpQuotidien('2027-12-27T06:00:00.000Z'); assert.equal(m().length, 1);
   assert.equal(m()[0].subject, '[ESSAI] Magasin Lac – inventaire total les 30 et 31 décembre : dans 3 jours');
-  assert.match(m()[0].htmlBody, /30 et 31 décembre 2026/); assert.match(m()[0].htmlBody, /7 zones/); assert.match(m()[0].htmlBody, /Zone A1/); assert.match(m()[0].htmlBody, /INSSPA/);
-  assert.match(m()[0].htmlBody, /mode ESSAI/); assert.match(m()[0].htmlBody, /Magasin Lac › Zones et accès › Mode du Lac/);
+  assert.match(m()[0].htmlBody, /6 zones/); assert.match(m()[0].htmlBody, /Zone A</); assert.match(m()[0].htmlBody, /INSSPA/); assert.match(m()[0].htmlBody, /mode ESSAI/);
   assert.ok(!/#k=|admin\.html/.test(m()[0].htmlBody), 'jamais le lien admin dans un mail de boîte partagée');
-  g.haccpQuotidien('2026-12-27T09:00:00.000Z'); g.haccpQuotidien('2026-12-28T06:00:00.000Z'); assert.equal(m().length, 1, 'un seul mail par étape');
-  g.haccpQuotidien('2026-12-29T06:00:00.000Z'); assert.equal(m().length, 2); assert.equal(m()[1].subject, '[ESSAI] Magasin Lac – inventaire total les 30 et 31 décembre : demain');
-  g.haccpQuotidien('2026-12-30T06:00:00.000Z'); g.haccpQuotidien('2026-12-31T06:00:00.000Z'); assert.equal(m().length, 2, 'rien pendant les deux jours');
-  g.HACCP_HORLOGE = '2026-12-30T09:00:00.000Z'; compter(lac, 'AG', { 200: 10 });
-  g.majLigne_('LacComptages', 'id', g.lire_('LacComptages').pop().id, { fin: '2026-12-30T10:00:00.000Z' });
-  g.HACCP_HORLOGE = '2026-12-22T09:00:00.000Z'; compter(lac, 'AD', { 201: 10 });
-  g.majLigne_('LacComptages', 'id', g.lire_('LacComptages').pop().id, { fin: '2026-12-22T10:00:00.000Z' });
-  g.haccpQuotidien('2027-01-01T06:00:00.000Z'); assert.equal(m().length, 3);
-  assert.equal(m()[2].subject, '[ESSAI] Magasin Lac – bilan de l\'inventaire total des 30 et 31 décembre : 1 zone comptée sur 7, 6 en retard');
-  assert.match(m()[2].htmlBody, /Zone A1<\/td><td[^>]*>Comptée/); assert.match(m()[2].htmlBody, /Zone A2<\/td><td[^>]*>En retard/, 'comptée le 22 : en retard');
-  assert.match(m()[2].htmlBody, /rien n.a été envoyé dans Odoo/);
-  g.haccpQuotidien('2027-01-01T09:00:00.000Z'); g.haccpQuotidien('2027-01-02T06:00:00.000Z'); assert.equal(m().length, 3, 'un seul bilan');
+  g.haccpQuotidien('2027-12-28T06:00:00.000Z'); assert.equal(m().length, 1, 'un seul mail par étape');
+  g.haccpQuotidien('2027-12-29T06:00:00.000Z'); assert.equal(m().length, 2);
+  g.HACCP_HORLOGE = '2027-12-30T09:00:00.000Z'; compter(lac, 'AG', { 200: 10 });
+  g.majLigne_('LacComptages', 'id', g.lire_('LacComptages').pop().id, { fin: '2027-12-30T10:00:00.000Z' });
+  g.haccpQuotidien('2028-01-01T06:00:00.000Z'); assert.equal(m().length, 3);
+  assert.equal(m()[2].subject, '[ESSAI] Magasin Lac – bilan de l\'inventaire total des 30 et 31 décembre : 1 zone comptée sur 6, 5 en retard');
+  assert.match(m()[2].htmlBody, /liste « Produits à compter » de janvier/);
+  g.haccpQuotidien('2028-01-02T06:00:00.000Z'); assert.equal(m().length, 3, 'un seul bilan'); assert.equal(g.mails.filter((x) => x.to === 'contact@ejem.tn').length, 0);
 });
 
-test('dates du Lac par mail : jour manqué rattrapé, mode réel, tout compté', () => {
-  const g = monterTour('reel', '2026-12-28T06:00:00.000Z'), lac = g.entrer('M2', '33333333'), m = () => g.mails.filter((x) => x.to === POUR);
-  g.haccpQuotidien('2026-12-28T06:00:00.000Z'); assert.equal(m().length, 1, 'le 27 a été manqué : le rappel part le 28');
-  assert.equal(m()[0].subject, 'Magasin Lac – inventaire total les 30 et 31 décembre : dans 2 jours'); assert.ok(!/mode ESSAI/.test(m()[0].htmlBody));
-  g.HACCP_HORLOGE = '2026-12-31T09:00:00.000Z';
-  ZONES.concat('INSSPA').forEach((z, i) => { compter(lac, z, z === 'INSSPA' ? { 100: 10 } : { [200 + i]: 10 }); g.majLigne_('LacComptages', 'id', g.lire_('LacComptages').pop().id, { fin: '2026-12-31T10:00:00.000Z' }); });
-  g.haccpQuotidien('2027-01-03T06:00:00.000Z'); assert.equal(m().length, 2, 'bilan rattrapé le 3');
-  assert.equal(m()[1].subject, 'Magasin Lac – bilan de l\'inventaire total des 30 et 31 décembre : 7 zones comptées sur 7');
-  assert.match(m()[1].htmlBody, /Inventaire physique/); assert.ok(!/En retard/.test(m()[1].htmlBody));
-  g.haccpQuotidien('2027-01-09T06:00:00.000Z'); assert.equal(m().length, 2);
-  const g2 = monterTour('', '2027-01-09T06:00:00.000Z'); g2.haccpQuotidien('2027-01-09T06:00:00.000Z');
-  assert.equal(g2.mails.filter((x) => x.to === POUR).length, 0, 'plus de 7 jours après : pas de bilan');
+test('liste du mois par mail : rappels le 21 et le 26, bilan et rapport FOR-LOG-10 le lendemain du 28', () => {
+  const g = monterTour('', FEV), lac = g.entrer('M2', '33333333'), m = () => recus(g); compter(lac, 'BG', { 200: 10 }); const n0 = m().length;
+  poser(g, '2027-01', [201], { ...FAIT, q: 8, valeur: -4 });
+  lac('lac_tour'); g.majLigne_('LacTournant', 'cle', '2027-02:essai:200', FAIT); g.majLigne_('LacTournant', 'cle', '2027-02:essai:201', { ...FAIT, q1: 6, q: 7, valeur: -6 });
+  const total = lac('lac_tour').total, d = (x) => { g.haccpQuotidien(x + 'T06:00:00.000Z'); return m().length - n0; };
+  assert.equal(d('2027-02-20'), 0); assert.equal(d('2027-02-21'), 1); const r = m()[n0];
+  assert.equal(r.subject, '[ESSAI] Magasin Lac – il reste ' + (total - 2) + ' articles à compter avant le 28 février'); assert.match(r.htmlBody, /Sans zone<\/td><td[^>]*>11/); assert.ok(!/#k=|admin\.html/.test(r.htmlBody));
+  assert.equal(d('2027-02-22'), 1); assert.equal(d('2027-02-26'), 2); assert.equal(d('2027-02-28'), 2, 'dernier jour : pas de mail'); assert.equal(d('2027-03-01'), 3); assert.equal(d('2027-03-02'), 3, 'un seul bilan');
+  const b = m()[n0 + 2], h = String(b.attachments[0].bytes);
+  assert.equal(b.subject, '[ESSAI] Magasin Lac – bilan de l\'inventaire de février 2027 : 2 comptés sur ' + total);
+  assert.match(b.htmlBody, /<b>11<\/b> reportés en mars/); assert.match(b.htmlBody, /<b>1<\/b> avec un écart, à recompter en mars/); assert.match(b.attachments[0].name, /FOR-LOG-10_Inventaire-Lac_2027-02_ESSAI\.pdf/);
+  assert.match(h, /FOR-LOG-10/); assert.match(h, /PCS-LOG-01/); assert.match(h, /hors du périmètre de certification/); assert.match(h, /2e mois de suite/); assert.match(h, /Directeur des opérations<\/td><td><b>08\/03/); assert.match(h, /<td>10<\/td><td>6<\/td><td>7<\/td><td>−3<\/td>/);
 });
 
-test('dates du Lac par mail : liste « Produits à compter », rappels 14 et 3 jours avant la limite, bilan le lendemain', () => {
-  const g = monterTour('', T1), lac = g.entrer('M2', '33333333'), m = () => g.mails.filter((x) => x.to === POUR);
-  const total = lac('lac_tour').total; assert.ok(total > 3);
-  g.haccpQuotidien('2027-03-16T06:00:00.000Z'); assert.equal(m().length, 0, 'J-15 : rien');
-  g.haccpQuotidien('2027-03-17T06:00:00.000Z'); assert.equal(m().length, 1);
-  assert.equal(m()[0].subject, '[ESSAI] Magasin Lac – produits à compter avant le 31 mars : reste ' + total + ' sur ' + total + ', dans 14 jours');
-  g.haccpQuotidien('2027-03-20T06:00:00.000Z'); assert.equal(m().length, 1);
-  g.haccpQuotidien('2027-03-28T06:00:00.000Z'); assert.equal(m().length, 2); assert.match(m()[1].subject, /dans 3 jours$/);
-  g.haccpQuotidien('2027-03-31T06:00:00.000Z'); assert.equal(m().length, 2, 'dernier jour : pas de mail');
-  g.haccpQuotidien('2027-04-01T06:00:00.000Z'); assert.equal(m().length, 3);
-  assert.equal(m()[2].subject, '[ESSAI] Magasin Lac – bilan des produits à compter avant le 31 mars : 0 compté sur ' + total + ', ' + total + ' en retard');
-  assert.match(m()[2].htmlBody, /T0 – Produit 0/, 'les produits non comptés sont nommés');
-  g.haccpQuotidien('2027-04-02T06:00:00.000Z'); assert.equal(m().length, 3);
+test('liste du mois par mail : liste finie = pas de rappel ; Odoo en panne = bilan avec les numéros', () => {
+  const g = monterTour('', FEV), lac = g.entrer('M2', '33333333'), m = () => recus(g);
+  lac('lac_tour'); g.lire_('LacTournant').forEach((x) => g.majLigne_('LacTournant', 'cle', x.cle, FAIT));
+  g.haccpQuotidien('2027-02-21T06:00:00.000Z'); g.haccpQuotidien('2027-02-26T06:00:00.000Z'); assert.equal(m().length, 0);
+  g.odoo.execute = () => { throw new Error('panne'); };
+  assert.doesNotThrow(() => g.haccpQuotidien('2027-03-01T06:00:00.000Z')); assert.equal(m().length, 1); assert.match(m()[0].htmlBody, /<b>0<\/b> reportés/);
+  assert.match(String(m()[0].attachments[0].bytes), /Tout est compté/);
 });
 
-test('dates du Lac par mail : liste finie = pas de rappel, Odoo en panne = bilan sans les noms, pas de rappel en août', () => {
-  const g = monterTour('', T1), lac = g.entrer('M2', '33333333'), m = () => g.mails.filter((x) => x.to === POUR);
-  lac('lac_tour');
-  g.lire_('LacTournant').forEach((x) => g.majLigne_('LacTournant', 'cle', x.cle, { date: '2027-01-05T10:00:00.000Z', q: 10, par: 'M2' }));
-  g.haccpQuotidien('2027-03-17T06:00:00.000Z'); g.haccpQuotidien('2027-03-28T06:00:00.000Z'); assert.equal(m().length, 0, 'liste finie : aucun rappel');
-  g.haccpQuotidien('2027-04-01T06:00:00.000Z'); assert.equal(m().length, 1); assert.match(m()[0].subject, /: \d+ comptés sur \d+$/); assert.ok(!/en retard/i.test(m()[0].subject + m()[0].htmlBody));
-  g.haccpQuotidien('2027-05-17T06:00:00.000Z'); assert.equal(m().length, 2, 'rappel de la 2e liste');
-  const execute = g.odoo.execute; g.odoo.execute = () => { throw new Error('panne'); };
-  assert.doesNotThrow(() => g.haccpQuotidien('2027-06-01T06:00:00.000Z')); assert.equal(m().length, 3, 'bilan de la 2e liste malgré la panne Odoo');
-  assert.match(m()[2].subject, /bilan des produits à compter avant le 31 mai/);
-  assert.ok(/en retard/.test(m()[2].subject) && !/Produit \d/.test(m()[2].htmlBody), 'sans les noms, Odoo ne répond pas');
-  g.odoo.execute = execute;
-  g.haccpQuotidien('2027-08-10T06:00:00.000Z'); assert.equal(m().length, 3, 'août : rien');
+test('unité de vente lue dans le nom : sacs, lots, packs ; rien si le nom n\'est pas clair', () => {
+  const u = (n) => { const x = require('../logique').uniteVente(n); return x && x.n + ' ' + x.pl; };
+  assert.equal(u('Fourchettes en bois HYG — Vente : sac de 100 pièces · 10 sacs par carton'), '100 sacs'); assert.equal(u('Coupe (1 unité de vente = 25 pièces) (500 pièces / carton)'), '25 lots');
+  assert.equal(u('Pack 50 cuillères DAR PACK'), '50 packs'); assert.equal(u('Gant nitrile — 10 boîtes de 100 gants'), '100 boîtes'); assert.equal(u('Bol 500 ml — 10 sacs × 50 unités · 500 / carton'), null); assert.equal(u(''), null);
 });
 
 test('le fichier à coller dans Apps Script est à jour', () => {
