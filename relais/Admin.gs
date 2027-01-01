@@ -163,6 +163,7 @@ function adminLiberer(cle, id) {
   var i = trouver_('Inventaires', 'id', id);
   if (!i || i.statut !== 'en_cours') throw new Error('Seul un inventaire en cours peut être libéré');
   partsDe_(id).forEach(function (p) {
+    if (p.statut === 'terminee' && i.second) majLigne_('Inventaires', 'id', id, { maj: new Date(Date.now() - (PAUSE_MIN + 1) * 60000).toISOString() });   // SS3 : second comptage à reprendre
     if (p.statut !== 'terminee') majLigne_('Parts', 'id', p.id, { maj: new Date(Date.now() - (PAUSE_MIN + 1) * 60000).toISOString() });
   });
   return adminDonnees(cle);
@@ -175,7 +176,7 @@ function adminRouvrirZone(cle, id, zone) {
   if (!i || i.statut !== 'en_cours') throw new Error('Seul un inventaire en cours peut être modifié');
   var p = partsDe_(id).filter(function (x) { return x.zone === zone; })[0];
   if (!p) throw new Error('Zone pas commencée');
-  if (i.a_recompter) majLigne_('Inventaires', 'id', id, { a_recompter: '', comptes2: '{}' });   // SS3 : la liste à recompter sera refaite
+  if (i.a_recompter) majLigne_('Inventaires', 'id', id, { a_recompter: '', comptes2: '{}', second: '', second_id: '' });   // SS3 : la liste à recompter sera refaite
   majLigne_('Parts', 'id', p.id, { statut: 'en_cours', fin: '', maj: new Date(Date.now() - (PAUSE_MIN + 1) * 60000).toISOString() });
   return adminDonnees(cle);
 }

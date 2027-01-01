@@ -1,4 +1,4 @@
-/* EJEM Inventaire – appli magasinier : connexion, inventaire par zone (palettes SS1/SS2/SS2 BIS, unités et cartons au SS3 avec l'écran de lac.js), récap, 2e comptage, pointage des BL, réception, HACCP dépôt. */
+/* EJEM Inventaire – appli magasinier : connexion, inventaire par zone (palettes SS1/SS2/SS2 BIS, SS3 zone par zone dans lac.js), récap, 2e comptage, pointage des BL, réception, HACCP dépôt. */
 (() => {
   const L = window.Logique;
   const A = document.getElementById('app');
@@ -356,7 +356,7 @@
     const vite = accueilData && accueilData === provisoire && !recharger && enVol;
     let d; try { d = vite ? accueilData : await chargerAccueil(recharger); } catch (e) { return erreurEcran(e, () => accueil(true)); }
     if (d.site === 'lac') return LAC.accueil(d);
-    const ec = d.emplacements.filter((z) => z.enCours), eq = d.equipe || { scores: null, todo: [], ouvertes: 0 }, ci = d.compteurInventaire, cp = eq.campagne;
+    const ec = d.emplacements.filter((z) => z.enCours || (z.ss3 && z.ss3.enCours)), eq = d.equipe || { scores: null, todo: [], ouvertes: 0 }, ci = d.compteurInventaire, cp = eq.campagne;
     const pr = (t) => compteurPresta((eq.presta || {})[t]);
     A.innerHTML = entete('Bonjour ' + d.magasinier.nom.split(' ')[0], vite ? 'Mise à jour…' : 'Que veux-tu faire ?', cloche() + '<button id="sortir" class="q">Quitter</button>').replace('<small>', vite ? '<small data-maj="1">' : '<small>') +
       `<div class="scr">${d.essai ? '<div class="alert warn">MODE ESSAI : rien ne sera envoyé dans Odoo.</div>' : ''}
@@ -403,8 +403,9 @@
         const ec = z.enCours, un = motU(z.unite);
         return `<button class="c emp" data-z="${z.id}">
           <div class="row"><b class="code">${esc(z.code)}</b><span class="mut">${z.attendu != null ? nf(z.attendu) + ' palettes' : z.unite === 'unite' ? (z.essai ? 'mode essai' : 'cartons et unités') : ''}</span></div>
-          <div class="mut">${esc(z.nom)}${z.zones.length > 1 ? ' · zones ' + z.zones.map(esc).join(', ') : ''}</div>
-          ${ec ? `<div class="pill warn">${ec.type === 'zone' ? 'Zone(s) en cours' : 'Inventaire en cours'} : ${nf(ec.n)} ${un}${ec.attendu ? ' / ' + nf(ec.attendu) : ''}</div>
+          <div class="mut">${esc(z.nom)}${z.zones.length > 1 && !z.ss3 ? ' · zones ' + z.zones.map(esc).join(', ') : ''}</div>
+          ${z.ss3 ? `<div class="pill ${z.ss3.faites >= z.ss3.total ? 'ok' : 'info'}">${z.ss3.faites} zone${z.ss3.faites > 1 ? 's' : ''} sur ${z.ss3.total} ce mois${z.ss3.enCours ? ' · ' + z.ss3.enCours + ' en cours' : ''}</div>`
+          : ec ? `<div class="pill warn">Inventaire en cours : ${nf(ec.n)} ${un}${ec.attendu ? ' / ' + nf(ec.attendu) : ''}</div>
             <div class="mut zl">${ec.zones.map(libZone).join(' · ')}</div>`
           : `<div class="mut">${z.dernier ? 'Dernier inventaire : ' + z.dernier.split('-').reverse().join('/') : 'Jamais compté avec l\'appli'}</div>`}
         </button>`;
@@ -412,72 +413,67 @@
       <button class="btn sec" id="histInv">📜 Historique des inventaires</button>
       <button class="lien" id="maj">Actualiser</button></div>`;
     document.getElementById('histInv').onclick = () => histoStock('inventaire', () => ecranInventaire());
-    A.querySelectorAll('[data-z]').forEach((b) => b.onclick = () => ecranZones(d.emplacements.find((e) => String(e.id) === b.dataset.z)));
+    A.querySelectorAll('[data-z]').forEach((b) => b.onclick = () => ouvrirEmplacement(d.emplacements.find((e) => String(e.id) === b.dataset.z)));
     document.getElementById('ret').onclick = () => accueil();
     document.getElementById('maj').onclick = () => ecranInventaire(true);
     document.getElementById('scanEmp').onclick = scannerEmplacement;
   }
 
-  /** Choix de la zone (et, pour SS3, inventaire total ou une zone seule). */
-  function ecranZones(z, type) {
+  /** Le SS3 se compte zone par zone (écrans dans lac.js) ; les palettes, toutes les zones de l'emplacement. */
+  const ouvrirEmplacement = (z) => { if (!z.ss3) return ecranZones(z); arreterCamera(); accueilData = null; SS3.zones(); };
+  function ecranZones(z) {
     arreterCamera();
     const ec = z.enCours;
     if (ec && ec.toutesFinies) {
       A.innerHTML = entete(z.code + ' : toutes les zones sont finies', '', '<button id="ret">Retour</button>') +
         `<div class="scr"><div class="c"><div class="mut zl">${ec.zones.map(libZone).join(' · ')}</div><div class="big">${nf(ec.n)} <span class="mut">${motU(z.unite)}${ec.attendu ? ' / ' + nf(ec.attendu) : ''}</span></div></div>
-        <button class="btn grand" id="clot">${z.unite === 'unite' ? 'Second comptage et fin' : 'Vérifier et terminer ' + esc(z.code)}</button></div>`;
+        <button class="btn grand" id="clot">Vérifier et terminer ${esc(z.code)}</button></div>`;
       document.getElementById('ret').onclick = () => ecranInventaire();
       document.getElementById('clot').onclick = () => cloturer(ec.id);
       return;
     }
-    if (!ec && z.zones.length === 1) return demarrer(z.id, z.zones[0], 'total');
-    type = ec ? ec.type : (type || 'total');
+    if (!ec && z.zones.length === 1) return demarrer(z.id, z.zones[0]);
     const etat = {}; (ec ? ec.zones : []).forEach((x) => { etat[x.zone] = x; });
-    const zones = z.zones.filter((n) => !ec || etat[n] || (ec.type === 'zone'));
+    const zones = z.zones.filter((n) => !ec || etat[n]);
     A.innerHTML = entete(z.code + (ec ? ' · comptage en cours' : ''), 'Choisis ta zone', '<button id="ret">Retour</button>') +
       `<div class="scr">
-      ${z.zonesRangement && !ec ? `<div class="g2 type"><button class="btn ${type === 'total' ? '' : 'sec'}" data-t="total">Inventaire total</button><button class="btn ${type === 'zone' ? '' : 'sec'}" data-t="zone">Une zone seule</button></div>
-        <p class="mut">${type === 'total' ? 'Toutes les zones de ' + esc(z.code) + ' : chacun prend une zone. Clôture quand les ' + z.zones.length + ' zones sont finies.' : 'Seulement la zone choisie. Seuls les articles scannés partent dans Odoo.'}</p>` : ''}
-      ${ec && ec.type === 'zone' ? '<p class="mut">Comptage par zone en cours. Tu peux prendre une autre zone : elle s\'ajoute à ce comptage.</p>' : ''}
       ${zones.map((n) => {
         const x = etat[n] || { statut: 'libre' }, pris = x.statut === 'en_cours' && !x.moi, fini = x.statut === 'terminee';
-        const txt = fini ? 'Terminée' + (x.nom ? ' par ' + esc(x.nom) : '') : x.statut === 'libre' ? 'Libre' : x.moi ? 'Ta zone en cours : ' + x.n + ' ' + (z.unite === 'unite' ? 'articles' : 'pal.') + ' → reprendre'
+        const txt = fini ? 'Terminée' + (x.nom ? ' par ' + esc(x.nom) : '') : x.statut === 'libre' ? 'Libre' : x.moi ? 'Ta zone en cours : ' + x.n + ' pal. → reprendre'
           : x.statut === 'pause' ? 'En pause : ' + esc(x.nom) + ', ' + x.n + ' → continuer' : 'En cours par ' + esc(x.nom) + ' (' + x.n + ')';
         return `<button class="c emp zone ${pris || fini ? 'pris' : ''}" data-n="${esc(n)}" ${pris || fini ? 'disabled' : ''}><div class="row"><b class="code">Zone ${esc(n)}</b>${fini ? '<span class="vert">✓</span>' : ''}</div>
           <div class="pill ${fini ? 'ok' : pris ? 'bad' : x.statut === 'libre' ? 'info' : 'warn'}">${txt}</div></button>`;
       }).join('')}</div>`;
     document.getElementById('ret').onclick = () => ecranInventaire(true);
-    A.querySelectorAll('[data-t]').forEach((b) => b.onclick = () => ecranZones(z, b.dataset.t));
     A.querySelectorAll('[data-n]').forEach((b) => b.onclick = () => {
       const x = etat[b.dataset.n];
-      if (x && x.statut === 'pause' && !x.moi) return confirmer('Continuer cette zone ?', 'La zone ' + x.zone + ' a été commencée par ' + x.nom + ' (' + x.n + ') et est en pause. Tu continues le même comptage, rien n\'est perdu.', 'Continuer', 'Annuler', (oui) => { if (oui) demarrer(z.id, x.zone, type, true); });
-      demarrer(z.id, b.dataset.n, type);
+      if (x && x.statut === 'pause' && !x.moi) return confirmer('Continuer cette zone ?', 'La zone ' + x.zone + ' a été commencée par ' + x.nom + ' (' + x.n + ') et est en pause. Tu continues le même comptage, rien n\'est perdu.', 'Continuer', 'Annuler', (oui) => { if (oui) demarrer(z.id, x.zone, true); });
+      demarrer(z.id, b.dataset.n);
     });
   }
 
   function scannerEmplacement() {
     A.innerHTML = entete('Scanner l\'emplacement', 'Vise le code SS1, SS2, SS2BIS ou SS3', '<button id="ret">Retour</button>') +
-      `<div class="scr"><div class="cam"><video id="video" playsinline muted></video><div class="viseur"></div></div><div id="info" class="mut centre">Recherche du code…</div></div>`;
+      `<div class="scr">${camera('plein')}<div id="info" class="mut centre">Recherche du code…</div></div>`;
     document.getElementById('ret').onclick = () => ecranInventaire();
     demarrerCamera(document.getElementById('video'), (code) => {
       let c = L.norm(code).replace(/\s/g, ''); if (c === 'SS3CENTRAL') c = 'SS3';
       const z = accueilData.emplacements.find((e) => e.code === c);
-      if (z) { bipOk(); arreterCamera(); ecranZones(z); }
+      if (z) { bipOk(); arreterCamera(); ouvrirEmplacement(z); }
       else { bipAlerte(); document.getElementById('info').textContent = 'Ce n\'est pas un code d\'emplacement : ' + code; }
     });
   }
 
   /* ---------- Démarrage / reprise ---------- */
-  async function demarrer(empId, zone, type, reprendre) {
+  async function demarrer(empId, zone, reprendre) {
     activerSon(); activite();
     let d;
-    try { d = await attendre('Préparation du comptage…', () => api('demarrer', { v: 2, emplacement: empId, zone, type, reprendre: !!reprendre })); }
+    try { d = await attendre('Préparation du comptage…', () => api('demarrer', { emplacement: empId, zone, reprendre: !!reprendre })); }
     catch (e) {
-      if (e.message === 'REPRISE') return confirmer('Zone en pause', 'Quelqu\'un a commencé cette zone. Continuer son comptage ?', 'Continuer', 'Annuler', (oui) => { if (oui) demarrer(empId, zone, type, true); else ecranInventaire(true); });
+      if (e.message === 'REPRISE') return confirmer('Zone en pause', 'Quelqu\'un a commencé cette zone. Continuer son comptage ?', 'Continuer', 'Annuler', (oui) => { if (oui) demarrer(empId, zone, true); else ecranInventaire(true); });
       alert(e.message); return ecranInventaire(true);
     }
     accueilData = null;
-    if (d.ss3) return SS3.commencer(d);
     preparer(d, 'part_' + d.inventaire.part_id);
     garderLocal(); ecranComptage();
   }
@@ -486,10 +482,9 @@
   async function cloturer(invId) {
     activerSon(); activite();
     let d;
-    try { d = await attendre('Récap de l\'emplacement…', () => api('cloturer', { v: 2, inventaire_id: invId })); }
+    try { d = await attendre('Récap de l\'emplacement…', () => api('cloturer', { inventaire_id: invId })); }
     catch (e) { alert(e.message); return ecranInventaire(true); }
     accueilData = null;
-    if (d.ss3) return SS3.commencer(d);
     preparer(d, 'clo_' + d.inventaire.id);
     if (S.phase === 2 && S.liste2) return ecran2();
     recap();
@@ -606,7 +601,7 @@
       `<div class="scr comptage">
         <div class="c compteur"><div class="row"><span class="big" id="nb"></span><span class="mut" id="att"></span></div>
           <div class="bar"><span id="barre"></span></div><div class="row mut"><span id="glob"></span><span id="voyant" class="voyant"></span></div><div class="mut" id="cad"></div></div>
-        <div class="cam"><video id="video" playsinline muted></video><div class="viseur"></div><button id="torche" class="torche" hidden>🔦</button></div>
+        ${camera()}
         <div id="msg"></div>
         <div id="der"></div>
         <div class="g2"><button class="btn sec" id="annuler">↶ Annuler le dernier scan</button><button class="btn sec" id="liste">Mon comptage</button></div>
@@ -788,7 +783,7 @@
   function ecran2() {
     A.innerHTML = entete('2e comptage ' + S.inv.emplacement.code, 'Obligatoire avant la fin', '<button id="ret">Retour</button>') +
       `<div class="scr comptage">
-        <div class="cam"><video id="video" playsinline muted></video><div class="viseur"></div><button id="torche" class="torche" hidden>🔦</button></div>
+        ${camera()}
         <div class="alert info">Recompte seulement les articles de la liste, dans tout ${esc(S.inv.emplacement.code)}. Pas trouvé ? Touche « Pas trouvé ».</div>
         <div id="msg"></div><div id="der"></div>
         <div class="c"><h3>À recompter <span id="fait"></span></h3><div id="l2"></div></div>
@@ -827,22 +822,8 @@
     ecranTermine(i, invId, unite);
   }
 
-  /** SS3 : zone finie, ou inventaire terminé après le second comptage. Ni stock Odoo, ni nombre d'écarts. */
-  function finiSs3(r, x) {
-    accueilData = null;
-    if (r.inventaire) return ecranTermine(r.inventaire, '', 'unite');
-    const reste = r.zones.filter((z) => z.statut !== 'terminee');
-    fete('Zone ' + x.zone + ' terminée, bravo !', nf(x.n) + ' article' + (x.n > 1 ? 's' : '') + ' compté' + (x.n > 1 ? 's' : ''));
-    A.innerHTML = entete('Zone ' + x.zone + ' terminée', 'SS3') + `<div class="scr"><div class="c centre"><div class="ok-rond">✓</div><b>${nf(x.n)} article${x.n > 1 ? 's' : ''} dans la zone ${esc(x.zone)}</b></div>
-      <div class="c"><h3>SS3 : où en sont les zones</h3><div class="mut zl">${r.zones.map(libZone).join(' · ')}</div></div>
-      ${r.toutesFinies ? '<button class="btn grand" id="clot">Faire le second comptage</button>' : `<p class="mut centre">Le second comptage s'ouvrira quand ${reste.map((z) => 'la zone ' + esc(z.zone)).join(', ')} ${reste.length > 1 ? 'seront finies' : 'sera finie'}.</p>`}
-      <button class="btn ${r.toutesFinies ? 'sec' : ''} grand" id="autre">${r.toutesFinies ? 'Plus tard' : 'Prendre une autre zone'}</button></div>`;
-    if (r.toutesFinies) document.getElementById('clot').onclick = () => cloturer(r.inventaire_id);
-    document.getElementById('autre').onclick = () => ecranInventaire(true);
-  }
-
   function ecranTermine(i, invId, unite) {
-    const un = motU(unite), ss3 = unite === 'unite';
+    const un = motU(unite);
     fete('Inventaire ' + i.emplacement + ' terminé, champion !', nf(i.palettes) + ' ' + un + ' comptés');
     const odoo = { envoye: '<div class="alert ok">Quantités comptées envoyées dans Odoo. Le responsable doit les vérifier puis cliquer « Appliquer ».</div>',
       anomalie: '<div class="alert warn">Quantités envoyées dans Odoo, mais le contrôle a trouvé une différence : le responsable est prévenu par mail.</div>',
@@ -850,12 +831,12 @@
       essai: '<div class="alert warn">Mode essai : rien n\'a été envoyé dans Odoo.</div>' }[i.odoo] || '';
     A.innerHTML = entete('Inventaire terminé', i.emplacement) +
       `<div class="scr"><div class="c centre"><div class="ok-rond">✓</div><b>${esc(i.emplacement)} terminé</b><div class="mut">${esc(i.nom)} · ${esc(i.duree)}</div>
-        <div class="big">${nf(i.palettes)} <span class="mut">${ss3 ? '' : '/ ' + nf(i.attendu) + ' '}${un}</span></div>${ss3 ? '' : `<div class="mut">${i.points ?? 0} point(s) à voir</div>`}</div>
+        <div class="big">${nf(i.palettes)} <span class="mut">/ ${nf(i.attendu)} ${un}</span></div><div class="mut">${i.points ?? 0} point(s) à voir</div></div>
         ${odoo}<p class="mut centre">Le récap PDF a été envoyé par mail au dépôt et aux emballages.</p>
-        ${ss3 ? '' : '<button class="btn sec grand" id="pdf">Télécharger le PDF</button>'}
+        <button class="btn sec grand" id="pdf">Télécharger le PDF</button>
         <button class="btn grand" id="autre">Compter un autre emplacement</button></div>`;
     document.getElementById('autre').onclick = () => ecranInventaire(true);
-    if (!ss3) document.getElementById('pdf').onclick = async () => {
+    document.getElementById('pdf').onclick = async () => {
       try {
         const p = await attendre('PDF…', () => api('pdf', { inventaire_id: invId }));
         const b = atob(p.base64), a = new Uint8Array(b.length);
@@ -871,7 +852,7 @@
   function ecranBL(msg) {
     arreterCamera(); S = null; B = null; V = null;
     A.innerHTML = entete('Pointage BL', 'Scanne le code-barres du BL ou du transfert', '<button id="ret">Accueil</button>') +
-      `<div class="scr"><div class="cam"><video id="video" playsinline muted></video><div class="viseur"></div><button id="torche" class="torche" hidden>🔦</button></div>
+      `<div class="scr">${camera('plein')}
       <div id="msg">${msg ? `<div class="alert bad">${esc(msg)}</div>` : ''}</div>
       <div class="c"><label class="mut" for="ch">Papier abîmé ? Tape les derniers chiffres du numéro :</label>
         <div class="g2"><input class="in" id="ch" inputmode="numeric" pattern="[0-9]*" placeholder="ex. 4305"><button class="btn" id="go">Chercher</button></div></div>
@@ -980,7 +961,7 @@
   function ecranPointage() {
     A.innerHTML = entete('BL ' + B.bl.name, B.bl.client + (B.essai ? ' · ESSAI' : ''), '<button id="ret">Quitter</button>') +
       `<div class="scr comptage">
-        <div class="cam bas"><video id="video" playsinline muted></video><div class="viseur"></div><button id="torche" class="torche" hidden>🔦</button><div class="pause" id="pause" hidden>Caméra en pause : touche OK sur le clavier pour continuer.</div></div>
+        ${camera('', '<div class="pause" id="pause" hidden>Caméra en pause : touche OK sur le clavier pour continuer.</div>')}
         <div id="msg"></div><div id="der"></div>
         <div class="c"><div class="row"><h3>Lignes du BL</h3><span class="mut"><span id="nbl"></span> <span id="attl"></span></span></div><div class="bar"><span id="barre"></span></div><div id="lbl"></div></div>
       </div><div class="lpied"><button class="btn" id="fin">Terminer le contrôle</button></div>`;
@@ -1474,7 +1455,7 @@
     const x = R.produits[n], codes = recRef.codes[x.pid], autre = k === 'carton' ? 'palette' : 'carton', y0 = scrollY; let colle = false, dernier = '', quand = 0;
     A.innerHTML = entete('Code-barres ' + k, x.ref, '<button id="ret">Retour</button>') +
       `<div class="scr"><div class="consigne"><span>${esc(x.nom || x.ref)}</span>${k === 'carton' ? 'Bipe le code-barres d’un carton de ce produit.' : 'Bipe l’étiquette de la palette de ce produit.'}</div>
-      <div class="cam"><video id="video" playsinline muted></video><div class="viseur"></div><button id="torche" class="torche" hidden>🔦</button></div>
+      ${camera('plein')}
       <div id="msg"></div><button class="btn sec grand" id="pasCode">Pas de code-barres</button>
       <div class="c"><label class="mut" for="cv">Code illisible ? Tape-le :</label><div class="g2"><input class="in" id="cv" autocomplete="off" placeholder="Code-barres"><button class="btn" id="go">Vérifier</button></div></div>
       <div id="sansBip"><button class="lien" id="impossible">Impossible de biper</button></div></div>`;
@@ -1810,7 +1791,7 @@
   function ecranVerif() {
     arreterCamera(); S = null; B = null; V = { dernier: '', quand: 0, occupe: false };
     A.innerHTML = entete('Vérificateur', 'Scanne un code-barres', '<button id="ret">Accueil</button>') +
-      `<div class="scr"><div class="cam"><video id="video" playsinline muted></video><div class="viseur"></div><button id="torche" class="torche" hidden>🔦</button></div>
+      `<div class="scr">${camera('plein')}
       <div id="msg"></div>
       <div class="c"><label class="mut" for="cv">Code illisible ? Tape-le :</label>
         <div class="g2"><input class="in" id="cv" autocomplete="off" placeholder="Code-barres"><button class="btn" id="go">Vérifier</button></div></div>
@@ -1919,6 +1900,24 @@
     return true;
   }
 
+  /** Image de la caméra, la même sur tous les écrans : le cadre, la lampe, la consigne. « plein » : écran qui ne fait que scanner. */
+  const camera = (cls = '', plus = '') => `<div class="cam ${cls}"><video id="video" playsinline muted></video><div class="viseur"></div><button id="torche" class="torche" hidden aria-label="Lampe">🔦</button><div class="aide">${AIDE_CAM}</div>${plus}</div>`;
+  const AIDE_CAM = 'Place tout le code-barres dans le cadre';
+  /** Le cadre blanc, en pixels de la vidéo (l'image est coupée pour remplir l'écran). Seuls les codes dans ce cadre sont lus. */
+  function cadreVideo(video) {
+    const v = video.getBoundingClientRect(), k = video.parentElement && video.parentElement.querySelector('.viseur'), w = video.videoWidth, h = video.videoHeight;
+    if (!k || !v.width || !w) return { x: 0, y: 0, l: w, h };
+    const c = k.getBoundingClientRect(), e = Math.max(v.width / w, v.height / h), x0 = (v.width - w * e) / 2, y0 = (v.height - h * e) / 2;
+    const x = Math.max(0, (c.left - v.left - x0) / e), y = Math.max(0, (c.top - v.top - y0) / e);
+    return { x, y, l: Math.min(w - x, c.width / e), h: Math.min(h - y, c.height / e) };
+  }
+  /** Cadre vert et code affiché pendant 1,5 s. */
+  function codeVu(c, code) {
+    const k = c.video.parentElement, a = k && k.querySelector('.aide');
+    if (a) { k.classList.add('lu'); a.textContent = '✓ Code lu : ' + code; clearTimeout(c.vert); c.vert = setTimeout(() => { k.classList.remove('lu'); a.textContent = AIDE_CAM; }, 1500); }
+    c.surCode(code);
+  }
+
   async function demarrerCamera(video, surCode, essais = 0) {
     arreterCamera();
     filtre = L.filtreLecture();
@@ -1962,8 +1961,6 @@
     try { navigator.wakeLock?.request('screen').then((w) => { c.wake = w; }).catch(() => { }); } catch { }
     const piste = c.stream.getVideoTracks()[0], cap = piste.getCapabilities?.() || {};
     const bt = document.getElementById('torche');
-    // Zoom x2 quand le téléphone le permet : les barres fines deviennent lisibles à 25-30 cm.
-    if (cap.zoom && cap.zoom.max >= 2) piste.applyConstraints({ advanced: [{ zoom: Math.min(2, cap.zoom.max) }] }).catch(() => { });
     if (cap.torch && bt) { bt.hidden = false; let on = false; bt.onclick = () => { on = !on; piste.applyConstraints({ advanced: [{ torch: on }] }).catch(() => { }); }; }
     let detecteur = null;
     if ('BarcodeDetector' in window) {
@@ -1975,35 +1972,37 @@
     if (detecteur) {
       const boucle = async () => {
         if (cam !== c) return;
-        try { if (video.readyState >= 2) { const r = await detecteur.detect(video); r.forEach((x) => x.rawValue && c.surCode(x.rawValue)); } } catch { }
+        try { if (video.readyState >= 2) { 
+          // Un seul code par image : celui du cadre, le plus près du centre. Un carton voisin visible au bord n'est plus compté.
+          const k = cadreVideo(video), mx = k.x + k.l / 2, my = k.y + k.h / 2, loin = (x) => Math.hypot(x.cx - mx, x.cy - my);
+          const r = (await detecteur.detect(video)).filter((x) => x.rawValue).map((x) => { const b = x.boundingBox || { x: mx, y: my, width: 0, height: 0 }; return { code: x.rawValue, cx: b.x + b.width / 2, cy: b.y + b.height / 2 }; })
+            .filter((x) => x.cx >= k.x && x.cx <= k.x + k.l && x.cy >= k.y && x.cy <= k.y + k.h).sort((a, b) => loin(a) - loin(b))[0];
+          if (r && cam === c) codeVu(c, r.code);
+        } } catch { }
         c.timer = setTimeout(boucle, 120);
       };
       boucle();
     } else if (await chargerZxing()) {
       if (cam !== c) return;
-      // iPhone (Safari) et autres : pas de lecteur intégré. On lit nous-mêmes l'image : zone du viseur, agrandie,
+      // iPhone (Safari) et autres : pas de lecteur intégré. On lit nous-mêmes l'image : seulement le cadre,
       // décodée par ZXing (Code 128 en priorité), environ 6 fois par seconde.
       const Z = window.ZXing, indices = new Map();
       indices.set(Z.DecodeHintType.POSSIBLE_FORMATS, [Z.BarcodeFormat.CODE_128, Z.BarcodeFormat.CODE_39, Z.BarcodeFormat.EAN_13, Z.BarcodeFormat.QR_CODE, Z.BarcodeFormat.DATA_MATRIX]);
       indices.set(Z.DecodeHintType.TRY_HARDER, true);
       const lecteur = new Z.MultiFormatReader(); lecteur.setHints(indices);
       const toile = document.createElement('canvas'), ctx = toile.getContext('2d', { willReadFrequently: true });
-      let tour = 0;
       const boucle = () => {
         if (cam !== c) return;
         try {
           const w = video.videoWidth, h = video.videoHeight;
           if (w && h) {
-            // une fois sur deux : bande centrale (comme le viseur) ; sinon image entière
-            const bande = tour++ % 2 === 0;
-            const sx = bande ? Math.round(w * 0.05) : 0, sw = bande ? Math.round(w * 0.9) : w;
-            const sy = bande ? Math.round(h * 0.25) : 0, sh = bande ? Math.round(h * 0.5) : h;
+            const k = cadreVideo(video), sx = Math.round(k.x), sy = Math.round(k.y), sw = Math.round(k.l), sh = Math.round(k.h);
             const echelle = Math.min(1, 1920 / sw);
             toile.width = Math.round(sw * echelle); toile.height = Math.round(sh * echelle);
             ctx.drawImage(video, sx, sy, sw, sh, 0, 0, toile.width, toile.height);
             const src = new Z.HTMLCanvasElementLuminanceSource(toile);
             const res = lecteur.decode(new Z.BinaryBitmap(new Z.HybridBinarizer(src)));
-            if (res && res.getText()) c.surCode(res.getText());
+            if (res && res.getText()) codeVu(c, res.getText());
           }
         } catch (e) { /* pas de code dans cette image */ }
         c.timer = setTimeout(boucle, 150);
@@ -2023,7 +2022,7 @@
   }
   function arreterCamera() {
     const c = cam; cam = null; if (!c) return;
-    clearTimeout(c.timer);
+    clearTimeout(c.timer); clearTimeout(c.vert);
     c.stream?.getTracks().forEach((t) => t.stop());
     try { c.wake?.release(); } catch { }
   }
@@ -2537,8 +2536,8 @@
     if (b) b.click(); else if (rangNav()) history.go(-rangNav());      // accueil ou connexion : le retour suivant quitte l'appli
   });
 
-  const outils = { A, L, api, attendre, esc, nf, stock, vignette, confirmer, approuverEnvoi, activerSon, activite, bipOk, bipAlerte, fete, feteMascotte, demarrerCamera, arreterCamera, memoriser };
-  const SS3 = window.Lac({ ...outils, ss3: true, retour: () => ecranInventaire(true), fini: finiSs3, menu: (frais) => accueil(frais) });
+  const outils = { A, L, api, attendre, esc, nf, stock, vignette, confirmer, approuverEnvoi, activerSon, activite, bipOk, bipAlerte, fete, feteMascotte, demarrerCamera, arreterCamera, camera, memoriser };
+  const SS3 = window.Lac({ ...outils, ss3: true, retour: () => ecranInventaire(true), menu: (frais) => accueil(frais) });
   const LAC = window.Lac({ ...outils,
     accueil: (recharger) => accueil(recharger), verificateur: () => ecranVerif(), quitter: () => { LAC.oublier(); jeton = null; stock.set('jeton', null); accueilData = null; pin = ''; err = ''; login(); } });
   const activer = () => { if (lireActivation(location.hash)) { history.replaceState(null, '', location.pathname); if (!jeton) login(); } };

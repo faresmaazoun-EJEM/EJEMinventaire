@@ -117,7 +117,7 @@ function creerPdf_(inv, r) {
     (r.controle && r.controle.length ? '<h2 style="color:#c0392b">Anomalies du contrôle Odoo après envoi (' + r.controle.length + ')</h2><ul>' + r.controle.map(function (a) { return '<li>' + esc_(a) + '</li>'; }).join('') + '</ul>' : '') +
     tableau_('Par zone', r.parZone || [], [['Zone', function (l) { return l.zone; }], ['Magasinier', function (l) { return l.nom; }], [T, function (l) { return nb_(l.n); }]], '#714B67') +
     tableau_('Écarts', r.ecarts, colsEcart, '#c0392b') +
-    tableau_('Non comptés (rien envoyé dans Odoo, à vérifier)', r.manquants, colsEcart, '#c0392b') +
+    tableau_('Non comptés (rien envoyé dans Odoo, à vérifier)', r.manquants.concat(r.introuvables || []), colsEcart, '#c0392b') +
     tableau_('Scannés ici mais rangés ailleurs dans Odoo', r.hors, colsHors, '#d35400') +
     tableau_('Mouvements Odoo pendant le comptage (à vérifier)', r.mouvements, colsEcart, '#017E84') +
     tableau_('Corrigés à la main par le magasinier (−/+ ou retrait)', r.corriges || [], colsEcart.slice(0, 2).concat([
