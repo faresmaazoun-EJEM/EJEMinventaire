@@ -193,7 +193,7 @@ window.Lac = (o) => {
     const cc = C.cible;
     page('compter', tete(cc && !C.second ? titreCible() : C.tour && !C.second ? 'Compter ce produit' : rec ? 'Deuxième comptage' : C.nom, cc ? sousCible() : (ss3 && C.mode === 'essai' ? 'MODE ESSAI · ' : '') + (rec ? esc(C.nom) : '<span id="lvoy"></span>')) + `<div class="scr comptage">
       <div class="cam bas"><video id="video" playsinline muted></video><div class="viseur"></div><button id="torche" class="torche" hidden aria-label="Lampe">🔦</button></div>
-      <div id="msg"></div>${cc ? '<div class="alert info">Compte tout ce qu\'il y a de cet article dans ' + esc(K.lieu.dans) + '.' + (K.lieu.pal ? ' Scanne chaque palette, ou tape le total en unités.' : '') + '</div>' : C.tour ? '<div class="alert info">Compte-le dans toutes les zones du magasin, sauf INSSPA et l\'appartement 1.</div>' : rec ? ouDe(rec.pid) : '<button class="in lrech" id="lcher">🔍 Ou cherche un article</button>'}<div id="der"></div></div>
+      <div id="msg"></div>${cc ? '<div class="alert info">Compte tout ce qu\'il y a de cet article dans ' + esc(K.lieu.dans) + '.' + (K.lieu.pal ? ' Scanne chaque palette, ou tape le total en unités.' : '') + '</div>' : C.tour ? '<div class="alert info">Compte-le partout où il est rangé dans le magasin, sauf INSSPA et l\'appartement 1.</div>' : rec ? ouDe(rec.pid) : '<button class="in lrech" id="lcher">🔍 Ou cherche un article</button>'}<div id="der"></div></div>
       <div class="lpied">${rec ? '<button class="btn" id="lval">' + (cc ? 'Valider mon comptage' : C.tour ? 'Valider ce produit' : 'Valider ce comptage') + '</button>' : '<button class="btn sec" id="llis"></button><button class="btn sec" id="lfin">Terminer la zone</button>'}</div>`,
     () => {
       if (rec) return confirmer('Quitter ce comptage ?', cc ? (C.second ? 'Le deuxième comptage restera à faire.' : 'Rien n\'est enregistré tant que tu n\'as pas validé.') : C.tour ? 'Ce produit restera à compter.' : 'Cet article restera à recompter.', 'Quitter', 'Rester',
@@ -368,25 +368,24 @@ window.Lac = (o) => {
   const RANG = { R: 0, E: 1, N: 2, S: 3 }, janvier = () => T.mois.slice(5) === '01';
   const marque = (c) => { const m = { R: ['bad', 'En retard'], E: ['warn', janvier() ? 'Écart' : 'Écart en ' + nomMois(T.mois, -1)], N: ['info', 'Jamais compté'], S: ['info', 'Sort souvent'] }[c]; return m ? `<span class="pill ${m[0]}">${m[1]}</span>` : ''; };
   const codeBarre = (pid) => R.avec.has(pid) ? '<span class="pill ok">Code-barres disponible</span>' : '<span class="pill warn">Code-barres à faire</span>';
-  const nomZone = (k) => (T.zones.find((z) => z.k === k) || { nom: 'Sans zone' }).nom;
   function listeTournant() {
     C = null;
     const fait = (x) => x.q !== null, rang = (x) => x.c in RANG ? RANG[x.c] : 9,
       l = T.produits.filter((x) => fait(x) === !!onglet).sort((a, b) => rang(a) - rang(b) || ref(a.pid).localeCompare(ref(b.pid)));
-    // Janvier : tri par raison ; les autres mois : par zone.
-    const choix = janvier() ? [['E', 'Avec écart'], ['N', 'Jamais comptés']] : T.zones.map((z) => [z.k, z.nom.replace(/^Zone /, '')]).concat([['-', 'Sans zone']]);
+    // Janvier : tri par raison. Jamais par zone : les zones servent seulement à l'inventaire des 30 et 31 décembre (Fares, 01/01/2027).
+    const choix = janvier() ? [['E', 'Avec écart'], ['N', 'Jamais comptés']] : [];
     const sans = (x) => !R.avec.has(x.pid), nSans = l.filter(sans).length;
-    const garde = (x, k) => !k || (k === 'X' ? sans(x) : (janvier() ? x.c === k : k === '-' ? !x.z : x.z === k));
+    const garde = (x, k) => !k || (k === 'X' ? sans(x) : x.c === k);
     if (nSans) choix.push(['X', 'Code-barres à faire']);
     page('tour', tete('Produits à compter', nomMois(T.mois).replace(/^./, (x) => x.toUpperCase()) + ' · magasin Lac') + `<div class="scr">${T.mode === 'essai' ? '<div class="alert warn">MODE ESSAI : rien ne sera envoyé dans Odoo.</div>' : ''}
       <div class="c centre"><b>${T.faites} sur ${T.total}</b><progress class="lprog" max="${T.total}" value="${T.faites}" aria-label="Produits comptés"></progress>${echeance(T)}</div>
       <button class="btn" id="lscan">📷 Scanner un produit</button>
       <div class="g2">${['À compter (' + (T.total - T.faites) + ')', 'Comptés (' + T.faites + ')'].map((t, i) => `<button class="btn ${i === onglet ? '' : 'sec'}" data-o="${i}" aria-pressed="${i === onglet}">${t}</button>`).join('')}</div>
-      <div class="chips">${[['', janvier() ? 'Tous' : 'Toutes']].concat(choix).map(([k, t]) => `<button class="chip ${filtreT === k ? 'on' : ''}" data-f="${esc(k)}" aria-pressed="${filtreT === k}">${esc(t)}${(janvier() || k === 'X') && k ? ' (' + l.filter((x) => garde(x, k)).length + ')' : ''}</button>`).join('')}</div>
+      ${choix.length ? `<div class="chips">${[['', 'Tous']].concat(choix).map(([k, t]) => `<button class="chip ${filtreT === k ? 'on' : ''}" data-f="${esc(k)}" aria-pressed="${filtreT === k}">${esc(t)}${k ? ' (' + l.filter((x) => garde(x, k)).length + ')' : ''}</button>`).join('')}</div>` : ''}
       <input class="in" id="lfil" aria-label="Chercher dans la liste" placeholder="Chercher dans la liste" autocomplete="off"><div id="lli" class="lpile"></div></div>`, () => o.accueil(true));
     const voir = () => {
       const m = mots($('lfil').value), v = l.filter((x) => { if (!garde(x, filtreT)) return false; const t = mots(ref(x.pid) + ' ' + nomA(x.pid)).join(' '); return m.every((w) => t.includes(w)); });
-      $('lli').innerHTML = v.map((x) => `<button class="c lres" data-p="${x.pid}">${art(x.pid, `<small>${nomZone(x.z)}${fait(x) ? ' · compté : ' + nf(x.q, 3) + ', par ' + esc(x.par) : x.der ? ' · dernier comptage : ' + jour(x.der) : ''}</small>${fait(x) ? '' : marque(x.c)}${codeBarre(x.pid)}`, l.length > 30)}</button>`).join('') || `<p class="mut centre">${m.length ? 'Aucun produit trouvé.' : filtreT ? 'Rien ici.' : onglet ? 'Aucun produit compté pour le moment.' : 'Tout est compté. Merci !'}</p>`;
+      $('lli').innerHTML = v.map((x) => `<button class="c lres" data-p="${x.pid}">${art(x.pid, `${fait(x) ? '<small>Compté : ' + nf(x.q, 3) + ', par ' + esc(x.par) + '</small>' : x.der ? '<small>Dernier comptage : ' + jour(x.der) + '</small>' : ''}${fait(x) ? '' : marque(x.c)}${codeBarre(x.pid)}`, l.length > 30)}</button>`).join('') || `<p class="mut centre">${m.length ? 'Aucun produit trouvé.' : filtreT ? 'Rien ici.' : onglet ? 'Aucun produit compté pour le moment.' : 'Tout est compté. Merci !'}</p>`;
       $('lli').querySelectorAll('[data-p]').forEach((b) => b.onclick = () => ficheTournant(Number(b.dataset.p)));
     };
     A.querySelectorAll('[data-o]').forEach((b) => b.onclick = () => { onglet = Number(b.dataset.o); listeTournant(); });
@@ -427,18 +426,16 @@ window.Lac = (o) => {
     const ok = async () => {
       let r; try { r = await attendre('Enregistrement…', () => api('lac_tour_compter', { pid, q, code, zero: !q, second: C.second })); } catch (e) { return info('Pas encore enregistré', texteErreurTour(e)); }
       if (r.unite) return sacsOuPieces(pid, q, code);
-      if (r.recompter) return info('Compte une deuxième fois', 'Vérifie bien toutes les zones, puis recompte ce produit depuis zéro.', () => ficheTournant(pid, true, code));
+      if (r.recompter) return info('Compte une deuxième fois', 'Vérifie bien tout le magasin, puis recompte ce produit depuis zéro.', () => ficheTournant(pid, true, code));
       T = r; onglet = 0; listeTournant(); feterTournant(pid, q);
     };
     if (q > 0) return ok();
     confirmer('Confirmer 0 ?', ref(pid) + ' : tu l\'as cherché partout et il n\'y en a plus dans le magasin.', 'Confirmer 0', 'Continuer', (oui) => { if (oui) ok(); });
   }
-  /** Liste finie (toujours avant le 28 compris : elle ferme ensuite) : la mascotte saute. Zone finie : confettis. */
+  /** Liste finie (toujours avant le 28 compris : elle ferme ensuite) : la mascotte saute. */
   function feterTournant(pid, q) {
     const n = T.reste;
     if (T.faites >= T.total) return feteMascotte('Liste ' + deMois(nomMois(T.mois)) + ' finie !', (n ? pluriel(n, 'jour', 'jours') + ' avant le ' + Number(T.limite.slice(8)) + '. ' : '') + 'Bravo à toute l’équipe !');
-    const reste = T.produits.filter((x) => x.q === null), z = (T.produits.find((x) => x.pid === pid) || {}).z, zs = new Set(reste.map((x) => x.z)), nz = [...zs].filter(Boolean).length;
-    if (z && !zs.has(z)) return fete(nomZone(z) + ' finie !', 'Il reste ' + (nz ? pluriel(nz, 'zone', 'zones') : pluriel(reste.length, 'article', 'articles') + ' sans zone') + '. Continue !');
     toast('✓ ' + ref(pid) + ' : ' + nf(q, 3));
   }
   /** Quantité très loin d'Odoo : sans donner le chiffre, on demande l'unité, puis on recompte. */
