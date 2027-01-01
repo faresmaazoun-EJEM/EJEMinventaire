@@ -411,7 +411,7 @@ button.gr:hover{background:#f3edf1}button.gr:hover .n{text-decoration:underline;
    <sc-if value="{{ l.ex }}"><p class="not">{{ l.ex }}</p></sc-if>
    {{ l.gr }}
    <sc-if value="{{ l.tir }}"><div class="bts"><button class="bt" onClick="{{ l.goS }}">Tirer 5 preuves au hasard</button><sc-if value="{{ l.sam }}"><button class="bt s" onClick="{{ l.addS }}">Mettre ces 5 dans mon dossier</button></sc-if></div></sc-if>
-   <sc-if value="{{ l.sam }}"><p class="sam">Voici 5 preuves choisies au hasard. La procédure d’audit (PRO-MAN-03) en demande au moins 5 par sujet important.</p></sc-if>
+   <sc-if value="{{ l.sam }}"><p class="sam">Voici 5 preuves choisies au hasard. La fiche Direction (PCS-DIR-01) en demande au moins 5 par sujet important.</p></sc-if>
    <sc-if value="{{ l.hasT }}"><div class="chips"><sc-for list="{{ l.tabs }}" as="t"><button class="{{ t.cls }}" onClick="{{ t.go }}">{{ t.t }}</button></sc-for></div></sc-if>
    <div class="rows"><sc-for list="{{ l.r }}" as="r"><button class="row" onClick="{{ r.go }}"><b>{{ r.t }}</b><small>{{ r.s }}</small><em class="{{ r.cls }}">{{ r.v }}</em></button></sc-for></div>
    <sc-if value="{{ l.more }}"><div class="bts"><button class="bt s" onClick="{{ l.goM }}">{{ l.moreT }}</button></div></sc-if>
@@ -458,7 +458,7 @@ const by = (a, k, v) => a.find((x) => x[k] === v);
 const ab = (l) => l.map((x) => ({ a: x[0], b: x[1] }));
 const nf = (x) => String(Math.round(x)).replace(/\B(?=(\d{3})+$)/g, '\u00a0');
 const pl = (n, s, p) => nf(n) + ' ' + (n > 1 ? p : s);
-const vf = (x) => String(Math.round(x * 100) / 100).replace('.', ',');
+const vf = (x) => { const m = Math.abs(x) < 1 ? 1000 : 100; return String(Math.round(x * m) / m).replace('.', ','); };   // sous 1 : trois décimales, pour qu'un écart de 0,094 % ne se lise pas 0,09 %
 const ty = (s) => String(s === null || s === undefined ? '' : s).replace(/'/g, '’');
 const MO = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'], ML = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
 const maj = (s) => s.charAt(0).toUpperCase() + s.slice(1);
@@ -481,33 +481,34 @@ const VIS = [
   ['La règle', 'Le document qui dit comment faire. C’est la fin de l’exemple : toutes les activités se lisent pareil.', { t: 'doc', id: 'PRO-ACH-01', p: 'ach' }]
 ];
 /* ---------- Textes fixes ---------- */
+/** Les documents supprimés (RETIRES, Logique.gs) gardent leur phrase : ils restent visibles jusqu’à l’approbation de leur remplaçant. */
 const DOCS = {
-  "MAN-01": "Présente l’entreprise, sa politique qualité et la façon dont elle est organisée.",
+  "MAN-01": "Présente l’entreprise, sa politique qualité, qui fait quoi, et comment on gère les documents.",
   "MAN-HACCP-01": "Liste les dangers pour l’hygiène des emballages et la façon de les maîtriser.",
   "PCS-ACH-01": "Résume l’activité Achats sur une fiche : qui, quoi, avec quels objectifs.",
-  "PRO-ACH-01": "Explique comment on note chaque fournisseur, chaque année.",
+  "PRO-ACH-01": "Explique comment on valide un nouveau fournisseur, puis comment on note chacun, chaque année.",
   "PRO-ACH-02": "Explique comment on visite et on valide un nouveau fournisseur, puis comment on met en place ses produits.",
   "FOR-ACH-01": "La fiche remplie à la visite d’un nouveau fournisseur, avec la décision.",
   "FOR-ACH-07": "La liste des fournisseurs chez qui les Achats peuvent commander.",
   "PCS-LOG-01": "Résume l’activité Logistique sur une fiche : qui, quoi, avec quels objectifs.",
-  "PRO-LOG-01": "Explique comment on contrôle une livraison avant de la ranger.",
+  "PRO-LOG-01": "Explique comment on contrôle une livraison avant de la ranger, puis comment on retrouve d’où vient un produit et à qui il est parti.",
   "PRO-LOG-02": "Explique comment on range, on nettoie et on éloigne les nuisibles.",
   "PRO-LOG-03": "Explique comment on retrouve d’où vient un produit et à qui il est parti.",
   "PCS-COM-01": "Résume l’activité Commercial sur une fiche : qui, quoi, avec quels objectifs.",
   "PCS-GRH-01": "Résume l’activité Ressources humaines sur une fiche : qui, quoi, avec quels objectifs.",
   "EN-RH-02": "Rassemble les règles du dépôt, la sécurité et le règlement intérieur. Toute l’équipe le signe chaque année.",
   "EN-RH-01": "Décrit en une page chacun des cinq postes qui touchent la qualité.",
-  "PCS-DIR-01": "Résume le travail de la direction sur une fiche : qui, quoi, avec quels objectifs.",
+  "PCS-DIR-01": "Résume le travail de la direction sur une fiche, avec les audits internes et la revue annuelle.",
   "PRO-MAN-01": "Explique comment un document est écrit, approuvé, changé et gardé.",
   "PRO-MAN-02": "Explique quoi faire quand un produit a un défaut ou qu’un client se plaint.",
   "PRO-MAN-03": "Explique comment l’entreprise se contrôle elle-même.",
   "PRO-MAN-04": "Explique comment la direction fait le point une fois par an.",
   "PRO-MAN-05": "Explique comment on suit les changements de la loi et des normes.",
   "FOR-MAN-01": "Le modèle de fiche qui raconte un problème, sa cause et sa solution.",
-  "FOR-MAN-02": "La liste des lois et des normes que l’entreprise doit respecter.",
+  "FOR-MAN-02": "La liste des lois et des normes à respecter, et la façon de suivre leurs changements.",
   "EN-QUA-01": "Les forces, les faiblesses, les chances et les menaces de l’entreprise, sur une page.",
   "EN-QUA-02": "Qui compte pour l’entreprise, ce que chacun attend, et comment on y répond.",
-  "EN-QUA-03": "La liste des risques trouvés et ce que l’on fait pour chacun.",
+  "EN-QUA-03": "Ce qui aide ou gêne l’entreprise, qui attend quoi d’elle, les risques, les occasions de progresser et le savoir à garder.",
   "EN-QUA-04": "Les occasions de progresser, avec une action et une date pour chacune.",
   "EN-QUA-05": "La liste des indicateurs : comment chacun se calcule, et son objectif.",
   "EN-QUA-06": "Le savoir à garder : qui le possède, qui le remplace, et où c’est écrit."
@@ -522,25 +523,25 @@ const LW = {
   "nuis": "Les visites de l’entreprise qui lutte contre les rongeurs et les insectes.",
   "att": "Chaque article, avec ou sans attestation : le papier officiel qui dit que l’emballage peut toucher un aliment.",
   "fourn": "La note de chaque fournisseur : qualité, délais, papiers.",
-  "actions": "Ce que l’on a décidé de faire contre les risques, et pour quand.",
+  "actions": "Ce que l’on a décidé de faire contre les risques et après les audits, et pour quand.",
   "audits": "Les contrôles que l’entreprise fait sur elle-même.",
   "revue": "La réunion annuelle où la direction fait le point.",
   "form": "Les formations faites et celles qui sont prévues.",
   "emp": "La liste des employés, et ceux qui dirigent ou pilotent.",
   "qa": "Chaque produit avec un défaut, sa cause et sa solution.",
+  "ecarts": "Les articles dont la quantité comptée ne correspond pas à Odoo, même après un deuxième comptage.",
   "obj": "Tous les indicateurs, avec leur objectif.",
   "recl": "Les plaintes de clients sur un produit abîmé chez nous ou en route."
 };
-const LU = {"att": ["article", "articles"], "emp": ["employé", "employés"], "fourn": ["fournisseur", "fournisseurs"], "actions": ["action", "actions"], "audits": ["audit", "audits"], "revue": ["réunion", "réunions"], "form": ["formation", "formations"], "obj": ["indicateur", "indicateurs"], "cmd": ["commande", "commandes"], "recep": ["fiche", "fiches"], "tick": ["réclamation", "réclamations"], "qa": ["alerte", "alertes"], "photos": ["photo", "photos"], "nuis": ["passage", "passages"], "anos": ["anomalie", "anomalies"], "err": ["cas", "cas"], "recl": ["réclamation", "réclamations"]};
+const LU = {"att": ["article", "articles"], "emp": ["employé", "employés"], "fourn": ["fournisseur", "fournisseurs"], "actions": ["action", "actions"], "audits": ["audit", "audits"], "revue": ["réunion", "réunions"], "form": ["formation", "formations"], "obj": ["indicateur", "indicateurs"], "cmd": ["commande", "commandes"], "recep": ["fiche", "fiches"], "tick": ["réclamation", "réclamations"], "qa": ["alerte", "alertes"], "photos": ["photo", "photos"], "nuis": ["passage", "passages"], "anos": ["anomalie", "anomalies"], "ecarts": ["écart", "écarts"], "err": ["cas", "cas"], "recl": ["réclamation", "réclamations"]};
 const ACT = [
-  { id: 'ach', n: 'Acheter', o: 'Achats', x: 'Valider les fournisseurs, commander et vérifier ce qu’ils livrent.', d: ['PCS-ACH-01', 'PRO-ACH-02', 'PRO-ACH-01', 'FOR-ACH-01', 'FOR-ACH-07'], l: ['recep', 'fourn', 'att'] },
-  { id: 'log', n: 'Stocker et livrer', o: 'Logistique', x: 'Recevoir, ranger, garder propre, préparer et livrer.', d: ['PCS-LOG-01', 'PRO-LOG-01', 'PRO-LOG-02', 'PRO-LOG-03', 'FOR-LOG-02', 'FOR-LOG-13', 'FOR-LOG-14'], l: ['recep', 'photos', 'anos', 'nuis', 'err', 'recl'] },
+  { id: 'ach', n: 'Acheter', o: 'Achats', x: 'Valider les fournisseurs, commander et vérifier ce qu’ils livrent.', d: ['PCS-ACH-01', 'PRO-ACH-01'], l: ['recep', 'fourn', 'att'] },
+  { id: 'log', n: 'Stocker et livrer', o: 'Logistique', x: 'Recevoir, ranger, garder propre, préparer et livrer.', d: ['PCS-LOG-01', 'PRO-LOG-01', 'PRO-LOG-02'], l: ['recep', 'ecarts', 'photos', 'anos', 'nuis', 'err', 'recl'] },
   { id: 'com', n: 'Servir les clients', o: 'Commercial', x: 'Tenir ce qui est promis et régler les réclamations.', d: ['PCS-COM-01'], l: ['cmd', 'tick'] },
   { id: 'rh', n: 'Former l’équipe', o: 'Ressources humaines', x: 'Savoir qui fait quoi, et former chacun à son poste.', d: ['PCS-GRH-01', 'EN-RH-01', 'EN-RH-02'], l: ['form', 'emp'] },
-  { id: 'dir', n: 'Diriger et améliorer', o: 'Direction', x: 'Fixer les objectifs, contrôler, corriger.', d: ['PCS-DIR-01', 'PRO-MAN-01', 'PRO-MAN-02', 'PRO-MAN-03', 'PRO-MAN-04', 'PRO-MAN-05', 'FOR-MAN-01', 'FOR-MAN-02', 'EN-QUA-01', 'EN-QUA-02', 'EN-QUA-03', 'EN-QUA-04', 'EN-QUA-05', 'EN-QUA-06'], l: ['qa', 'actions', 'audits', 'revue'] },
+  { id: 'dir', n: 'Diriger et améliorer', o: 'Direction', x: 'Fixer les objectifs, contrôler, corriger.', d: ['PCS-DIR-01', 'PRO-MAN-02', 'FOR-MAN-02', 'EN-QUA-03', 'EN-QUA-05'], l: ['qa', 'actions', 'audits', 'revue'] },
   { id: 'base', n: 'Textes de base', o: '', x: 'Les deux manuels qui valent pour toute l’entreprise.', d: ['MAN-01', 'MAN-HACCP-01'], l: [] }
 ];
-const ABS = { 'FOR-LOG-02': ['Fiche de réception', 'Le modèle vit dans EJEM Stock ; le PDF du modèle reste à déposer.'], 'FOR-LOG-13': ['Formulaire HACCP du dépôt', 'Pas encore déposé.'], 'FOR-LOG-14': ['Formulaire HACCP du dépôt', 'Pas encore déposé.'] };
 /** Un indicateur : k = sa clé dans etat() ; li, lt = listes derrière ses deux nombres ; ph = la phrase, faite avec les vrais nombres. */
 const KPI = [
   { id: 'conf', k: 'conformite', p: 'ach', li: 'recep', nl: ['fiche conforme', 'fiches conformes'], tl: ['fiche remplie', 'fiches remplies'], ph: (k) => pl(k.n, 'fiche', 'fiches') + ' de réception sur ' + nf(k.t) + (k.n > 1 ? ' ont' : ' a') + ' un score de 70 % ou plus.', b: (x, t) => 'il faut ' + pl(x, 'fiche conforme', 'fiches conformes') + ' de plus.',
@@ -551,7 +552,7 @@ const KPI = [
   { id: 'ponct', k: 'ponctualite', p: 'ach', li: 'fourn', nl: ['unité reçue à l’heure', 'unités reçues à l’heure'], tl: ['unité commandée', 'unités commandées'], ph: (k) => 'Sur 100 unités commandées, ' + vf(k.v) + ' sont arrivées au plus tard le jour prévu.',
     oui: ['La quantité reçue au plus tard le jour prévu', 'Les commandes dont la date prévue est passée, depuis le 1er janvier'], non: ['Une quantité reçue après la date : elle compte comme en retard', 'Un reste commandé de nouveau chez le même fournisseur : il compte une seule fois, à sa première date prévue'], src: 'Odoo, commandes d’achat', qui: 'Les responsables Achats fixent la date prévue', freq: 'Tous les mois', d: ['PRO-ACH-01', 'PCS-ACH-01'], iso: ['8.4'], g: ['ponct', 'psup'] },
   { id: 'attest', k: 'attestations', p: 'ach', li: 'att', nl: ['article avec attestation', 'articles avec attestation'], tl: ['article alimentaire en vente et en stock', 'articles alimentaires en vente et en stock'], ph: (k) => pl(k.n, 'article alimentaire', 'articles alimentaires') + ' en vente et en stock sur ' + nf(k.t) + (k.n > 1 ? ' ont leur' : ' a son') + ' attestation. Il en manque ' + nf(k.t - k.n) + '.', b: (x, t) => 'il faut ' + pl(x, 'attestation', 'attestations') + ' de plus sur les ' + nf(t) + ' articles.',
-    oui: ['Les articles cochés « Article alimentaire » dans Odoo', 'Ceux qui sont en vente et qui ont du stock aujourd’hui'], non: ['Les articles non alimentaires', 'Les articles sans stock ou retirés de la vente', 'Le stock gardé à l’emplacement INSSPA'], src: 'Odoo, fiche de chaque article', qui: 'Les responsables Achats', freq: 'Tous les mois', d: ['PRO-ACH-01', 'PCS-ACH-01', 'FOR-MAN-02'], iso: ['8.4', 'HACCP'], g: ['attest'] },
+    oui: ['Les articles cochés « Article alimentaire » dans Odoo', 'Ceux qui sont en vente et qui ont du stock aujourd’hui'], non: ['Les articles non alimentaires', 'Les articles sans stock ou retirés de la vente', 'Le stock gardé aux emplacements INSSPA et APP1'], src: 'Odoo, fiche de chaque article', qui: 'Les responsables Achats', freq: 'Tous les mois', d: ['PRO-ACH-01', 'PCS-ACH-01', 'FOR-MAN-02'], iso: ['8.4', 'HACCP'], g: ['attest'] },
   { id: 'lrec', k: 'logReceptions', p: 'log', li: 'recep', nl: ['fiche conforme', 'fiches conformes'], tl: ['fiche remplie', 'fiches remplies'], ph: (k) => pl(k.n, 'fiche', 'fiches') + ' de réception sur ' + nf(k.t) + (k.n > 1 ? ' ont' : ' a') + ' un score de 70 % ou plus.', b: (x) => 'il faut ' + pl(x, 'fiche conforme', 'fiches conformes') + ' de plus.',
     oui: ['Chaque réception contrôlée avec la fiche FOR-LOG-02', 'Conforme veut dire : score de 70 % ou plus'], non: ['Les réceptions sans fiche'], src: 'EJEM Stock, fiches remplies au quai', qui: 'Les magasiniers', freq: 'Tous les mois', d: ['PRO-LOG-01', 'PCS-LOG-01'], iso: ['8.6'], g: ['conf'] },
   { id: 'bph', k: 'logBph', p: 'log', li: 'photos', nl: ['point photographié', 'points photographiés'], tl: ['point à contrôler', 'points à contrôler'], ph: (k, m) => (k.n >= k.t ? 'Les ' + nf(k.t) + ' points du dépôt ont été photographiés en ' : pl(k.n, 'point', 'points') + ' du dépôt sur ' + nf(k.t) + (k.n > 1 ? ' ont été photographiés en ' : ' a été photographié en ')) + m + '.', b: (x) => 'il faut encore photographier ' + pl(x, 'point', 'points') + ' ce mois-ci.',
@@ -564,21 +565,21 @@ const KPI = [
     oui: ['Les alertes d’origine « Préparation »', 'Les tickets « Mauvais article » ou « Quantité manquante »'], non: ['Un ticket dont la cause est chez le fournisseur', 'Un ticket déjà suivi par une alerte, pour ne pas compter deux fois'], src: 'Odoo, alertes qualité et tickets', qui: 'L’équipe commerciale et Fares', freq: 'Tous les mois', d: ['PCS-LOG-01', 'PRO-MAN-02'], iso: ['8.5', '8.7'], g: [] },
   { id: 'recl', k: 'logReclamations', p: 'log', li: 'recl', nl: ['réclamation', 'réclamations'], tl: ['bon de livraison du dépôt', 'bons de livraison du dépôt'], ph: (k) => (k.n ? pl(k.n, 'réclamation', 'réclamations') : 'Aucune réclamation') + ' de ce type sur ' + pl(k.t, 'bon de livraison', 'bons de livraison') + '.',
     oui: ['Les alertes d’origine « Stockage » ou « Chargement »', 'Les tickets « Abîmé au transport »'], non: ['Les défauts de fabrication'], src: 'Odoo, alertes qualité et tickets', qui: 'L’équipe commerciale et Fares', freq: 'Tous les mois', d: ['PCS-LOG-01', 'PRO-MAN-02'], iso: ['8.5'], g: [] },
+  { id: 'ecv', k: 'logEcartValeur', p: 'log', li: 'ecarts', nl: ['dinar d’écart sans explication', 'dinars d’écart sans explication'], tl: ['dinar de stock au dépôt', 'dinars de stock au dépôt'], ph: (k) => (k.n ? 'Les écarts sans explication valent ' + nf(k.n) + ' TND' : 'Aucun écart sans explication') + ', pour un stock de ' + nf(k.t) + ' TND au dépôt.', na: 'Le chiffre arrive avec le premier comptage fini de l’année.',
+    oui: ['Les manquants et les surplus, additionnés depuis le 1er janvier', 'Un article encore différent d’Odoo après le deuxième comptage'], non: ['Un écart dont la cause est trouvée et écrite, comme une erreur de saisie', 'Un comptage fait hors d’EJEM Stock', 'Le showroom, hors du périmètre de certification'], src: 'EJEM Stock, comptages ; coût des articles dans Odoo', qui: 'Les magasiniers comptent, Riadh Sassi cherche la cause', freq: 'Tous les mois, en cumul', d: ['PCS-LOG-01', 'EN-QUA-05'], iso: ['8.5', '9.1'], g: [] },
+  { id: 'ecn', k: 'logEcartNombre', p: 'log', li: 'ecarts', nl: ['écart sans explication', 'écarts sans explication'], tl: ['écart trouvé', 'écarts trouvés'], ph: (k) => (k.n ? pl(k.n, 'écart', 'écarts') : 'Aucun écart') + ' sans explication depuis le 1er janvier.', na: 'Le chiffre arrive avec le premier comptage fini de l’année.',
+    oui: ['Chaque article en écart sans explication, une fois par mois'], non: ['Un écart dont la cause est trouvée et écrite', 'Un comptage fait hors d’EJEM Stock', 'Le showroom, hors du périmètre de certification'], src: 'EJEM Stock, comptages', qui: 'Les magasiniers comptent, Riadh Sassi cherche la cause', freq: 'Tous les mois, en cumul', d: ['PCS-LOG-01', 'EN-QUA-05'], iso: ['8.5', '9.1'], g: [] },
   { id: 'cmd', k: 'comConformes', p: 'com', li: 'cmd', nl: ['commande conforme', 'commandes conformes'], tl: ['commande livrée', 'commandes livrées'], ph: (k) => pl(k.n, 'commande', 'commandes') + ' sur ' + nf(k.t) + (k.n > 1 ? ' sont livrées' : ' est livrée') + ' en une fois, à la date annoncée et sans réclamation.', b: (x) => 'il faut ' + pl(x, 'commande conforme', 'commandes conformes') + ' de plus.',
     oui: ['Livrée en un seul bon de livraison', 'Au plus tard à la première date annoncée au client', 'Sans réclamation du client'], non: ['Les commandes dont la date annoncée n’était pas encore notée'], src: 'Odoo, bons de livraison du dépôt', qui: 'L’équipe commerciale annonce la date', freq: 'Tous les mois', d: ['PCS-COM-01'], iso: ['8.2', '8.5'], g: ['cmd', 'cmdw'] },
   { id: 'res', k: 'comResolues', p: 'com', li: 'tick', nl: ['réclamation résolue', 'réclamations résolues'], tl: ['réclamation comptée', 'réclamations comptées'], ph: (k) => pl(k.n, 'réclamation', 'réclamations') + ' sur ' + nf(k.t) + (k.n > 1 ? ' sont résolues.' : ' est résolue.'), b: (x) => 'il reste ' + pl(x, 'réclamation', 'réclamations') + ' à résoudre.',
     oui: ['Tous les tickets résolus de l’année', 'Un ticket encore ouvert après 30 jours compte comme non résolu'], non: ['Les tickets ouverts depuis moins de 30 jours'], src: 'Odoo Assistance', qui: 'L’équipe commerciale', freq: 'Tous les mois', d: ['PCS-COM-01', 'PRO-MAN-02'], iso: ['8.2', '9.1', '10.2'], g: ['res', 'delai'] },
   { id: 'sat', k: 'comSatisfaction', p: 'com', na: 'Le chiffre viendra des réponses à l’enquête annuelle envoyée aux clients. Pas de chiffre avant leurs réponses.', oui: ['« Très satisfait » et « Satisfait » à la question 1'], non: ['Les notes données après une réclamation, montrées pour information'], src: 'Odoo Sondages, enquête annuelle', qui: 'L’équipe commerciale', freq: 'Tous les ans', d: ['PCS-COM-01'], iso: ['9.1'], g: [] },
   { id: 'plan', k: 'rhPlan', p: 'rh', li: 'form', nl: ['formation faite', 'formations faites'], tl: ['formation à faire à ce jour', 'formations à faire à ce jour'], ph: (k) => pl(k.n, 'formation faite', 'formations faites') + ' sur ' + nf(k.t) + ' à faire à ce jour.', na: 'Le chiffre arrive dès que la première formation du plan est faite, ou quand sa date est passée.', oui: ['Les formations faites', 'Les formations dont la date est passée'], non: ['Les formations d’avant le plan 2027'], src: 'EJEM Qualité, plan de formation', qui: 'Houda Tezi', freq: 'Tous les ans', d: ['PCS-GRH-01'], iso: ['7.2'], g: ['cal'], ec: ['formation'] },
-  { id: 'eff', k: 'rhEfficacite', p: 'rh', li: 'form', nl: ['formation efficace', 'formations efficaces'], tl: ['formation évaluée', 'formations évaluées'], ph: (k) => pl(k.n, 'formation jugée efficace', 'formations jugées efficaces') + ' sur ' + nf(k.t) + '.', na: 'L’équipe est vérifiée à son poste quelques semaines après la formation. Le chiffre arrive après cette vérification.', oui: ['Les formations jugées efficaces'], non: ['Les formations pas encore évaluées'], src: 'EJEM Qualité, plan de formation', qui: 'Houda Tezi et Fares', freq: 'Tous les ans', d: ['PCS-GRH-01'], iso: ['7.2'], g: [] },
   { id: 'enc', k: 'rhEncadrement', p: 'rh', li: 'emp', nl: ['direction et pilotes', 'direction et pilotes'], tl: ['employé actif', 'employés actifs'], ph: (k) => pl(k.n, 'employé', 'employés') + ' sur ' + nf(k.t) + (k.n > 1 ? ' dirigent' : ' dirige') + ' l’entreprise ou pilote' + (k.n > 1 ? 'nt' : '') + ' un processus.', b: (x) => 'il faut ' + pl(x, 'personne', 'personnes') + ' de plus dans l’encadrement.', oui: ['La direction', 'Les pilotes des cinq processus'], non: ['Une personne qui pilote deux processus compte une seule fois'], src: 'Odoo Employés', qui: 'Houda Tezi', freq: 'Tous les ans', d: ['PCS-GRH-01', 'MAN-01', 'EN-RH-01'], iso: ['5.3', '7.2'], g: ['enc'] },
   { id: 'obj', k: 'dirObjectifs', p: 'dir', li: 'obj', nl: ['indicateur à l’objectif', 'indicateurs à l’objectif'], tl: ['indicateur mesuré', 'indicateurs mesurés'], ph: (k) => pl(k.n, 'indicateur', 'indicateurs') + ' sur les ' + nf(k.t) + ' déjà mesurés ' + (k.n > 1 ? 'sont à leur objectif.' : 'est à son objectif.'), b: (x) => pl(x, 'indicateur', 'indicateurs') + ' de plus ' + (x > 1 ? 'doivent arriver à leur objectif.' : 'doit arriver à son objectif.'), oui: ['Tous les indicateurs des cinq processus qui ont un chiffre'], non: ['Les indicateurs encore à mesurer', 'Celui-ci, pour ne pas se compter lui-même'], src: 'EJEM Qualité', qui: 'Calcul automatique', freq: 'Tous les ans', d: ['EN-QUA-05', 'PCS-DIR-01'], iso: ['6.2', '9.1'], g: ['gap'] },
-  { id: 'rev', k: 'dirRevue', p: 'dir', li: 'revue', nl: ['revue faite', 'revues faites'], tl: ['revue à faire à ce jour', 'revues à faire à ce jour'], ph: (k) => k.n ? 'La revue de direction est faite.' : 'La date de la revue est passée et elle n’est pas encore faite.', na: 'Le chiffre arrive quand la revue est faite, ou quand sa date est passée.', oui: ['La revue faite dans l’année, avec son compte rendu'], src: 'EJEM Qualité, échéances', qui: 'Jamel Maazoun', freq: 'Tous les ans', d: ['PRO-MAN-04', 'PCS-DIR-01'], iso: ['9.3'], g: ['cal'] },
-  { id: 'act', k: 'dirActions', p: 'dir', li: 'actions', nl: ['action faite', 'actions faites'], tl: ['action à faire à ce jour', 'actions à faire à ce jour'], ph: (k) => pl(k.n, 'action faite', 'actions faites') + ' sur ' + nf(k.t) + ' à faire à ce jour.', na: 'Aucune date n’est encore passée : le chiffre arrive avec la première action faite.', b: (x) => 'il faut terminer ' + pl(x, 'action', 'actions') + ' de plus.', oui: ['Les actions faites', 'Les actions dont la date est passée'], non: ['Les actions dont la date n’est pas passée'], src: 'EJEM Qualité, plan d’actions', qui: 'Fares Maazoun', freq: 'Tous les 6 mois', d: ['EN-QUA-03', 'PCS-DIR-01'], iso: ['6.1', '10.2'], g: ['cal'] },
-  { id: 'aud', k: 'dirAudits', p: 'dir', li: 'audits', nl: ['audit fait', 'audits faits'], tl: ['audit à faire à ce jour', 'audits à faire à ce jour'], ph: (k) => pl(k.n, 'audit interne fait', 'audits internes faits') + ' sur ' + nf(k.t) + ' à faire à ce jour.', na: 'Le chiffre arrive avec le premier audit fait, ou quand la date est passée.', b: (x) => 'il reste ' + pl(x, 'audit', 'audits') + ' à faire.', oui: ['Les audits faits, avec leur rapport'], non: ['Les audits dont la date n’est pas passée'], src: 'EJEM Qualité, échéances', qui: 'Belkis Ibn Fraj et Fares Maazoun', freq: 'Tous les ans', d: ['PRO-MAN-03'], iso: ['9.2'], g: ['cal'] },
-  { id: 'for', k: 'dirFormes', p: 'dir', li: 'form', nl: ['personne présente', 'personnes présentes'], tl: ['personne attendue', 'personnes attendues'], ph: (k) => pl(k.n, 'personne formée', 'personnes formées') + ' sur ' + nf(k.t) + ' attendues.', na: 'Le chiffre arrive quand la séance est faite et que le nombre de présents est noté.', oui: ['Les personnes présentes, sur la feuille signée'], src: 'EJEM Qualité, plan de formation', qui: 'Houda Tezi', freq: 'Tous les ans', d: ['PCS-GRH-01', 'PRO-LOG-02'], iso: ['7.2', 'HACCP'], g: ['cal'], ec: ['formation'] }
+  { id: 'act', k: 'dirActions', p: 'dir', li: 'actions', nl: ['action faite', 'actions faites'], tl: ['action à faire à ce jour', 'actions à faire à ce jour'], ph: (k) => pl(k.n, 'action faite', 'actions faites') + ' sur ' + nf(k.t) + ' à faire à ce jour.', na: 'Aucune date n’est encore passée : le chiffre arrive avec la première action faite.', b: (x) => 'il faut terminer ' + pl(x, 'action', 'actions') + ' de plus.', oui: ['Les actions faites', 'Les actions dont la date est passée'], non: ['Les actions dont la date n’est pas passée'], src: 'EJEM Qualité, plan d’actions', qui: 'Fares Maazoun', freq: 'Tous les 6 mois', d: ['EN-QUA-03', 'PCS-DIR-01'], iso: ['6.1', '10.2'], g: ['cal'] }
 ];
-/** Méthode de mesure écrite dans EN-QUA-05 : [nom de la ligne, texte]. À changer en même temps que le document. */
+/** Méthode de mesure écrite dans EN-QUA-05 : [nom de la ligne, texte]. À changer en même temps que le document, sans ses montants en dinars (dépôt de code public). */
 const REGLE = {
   "conf": [
    "Taux de conformité des achats à la réception",
@@ -586,7 +587,7 @@ const REGLE = {
   ],
   "classe": [
    "Taux de fournisseurs classés A",
-   "Réceptions de l’année venant de fournisseurs classés A / réceptions de l’année des fournisseurs notés (pondéré par le nombre de réceptions) ; classe A : score ≥ 80 ; B ≥ 60 ; C en dessous, dès 1 réception ; période = année civile (01/01 au 31/12) ; périmètre = fournisseurs ayant une réception d’achat d’articles en vente au dépôt dans l’année ; score = 50 % fiches de réception FOR-LOG-02 de l’année + 25 % délais de l’année (quantité reçue au plus tard le jour prévu / quantité commandée, un reste non livré puis recommandé au même fournisseur compte une seule fois, à sa première date prévue ; le taux Odoo 12 mois glissants est affiché pour information) + 25 % conformité au certificat sanitaire ((articles alimentaires certifiés + articles non alimentaires) / articles livrés dans l’année) ; critère sans donnée retiré ; moins un malus de 5 points par alerte qualité de cause fournisseur (Défaut de fabrication, Erreur de conditionnement fournisseur) dans l’année, 20 points au plus ; calcul automatique : admin EJEM Stock › KPI › Évaluation des fournisseurs (filtres Année et Fournisseur, bilan annuel PDF). Prestataires HACCP : évaluation annuelle séparée"
+   "Réceptions de l’année venant de fournisseurs classés A / réceptions de l’année des fournisseurs notés (pondéré par le nombre de réceptions) ; classe A : score ≥ 80 ; B ≥ 60 ; C en dessous, dès 1 réception ; période = année civile (01/01 au 31/12) ; périmètre = fournisseurs ayant une réception d’achat d’articles en vente au dépôt dans l’année ; score = 50 % fiches de réception FOR-LOG-02 de l’année + 25 % délais de l’année (quantité reçue au plus tard le jour prévu / quantité commandée, un reste non livré puis recommandé au même fournisseur compte une seule fois, à sa première date prévue ; le taux Odoo 12 mois glissants est affiché pour information) + 25 % conformité à l’attestation sanitaire ((articles alimentaires certifiés + articles non alimentaires) / articles livrés dans l’année) ; critère sans donnée retiré ; moins un malus de 5 points par alerte qualité de cause fournisseur (Défaut de fabrication, Erreur de conditionnement fournisseur) dans l’année, 20 points au plus ; calcul automatique : admin EJEM Stock › Indicateurs (KPI) › Évaluation des fournisseurs (filtres Année et Fournisseur, bilan annuel PDF). Prestataires HACCP : évaluation annuelle séparée"
   ],
   "ponct": [
    "Taux de livraisons fournisseurs dans les délais",
@@ -594,7 +595,7 @@ const REGLE = {
   ],
   "attest": [
    "Taux de couverture des attestations sanitaires",
-   "Articles alimentaires (case « Article alimentaire » de la fiche article Odoo) en vente et en stock, avec attestation sanitaire / articles alimentaires en vente et en stock. Le stock gardé à l’emplacement INSSPA n’est pas compté (28/12/2026 : 565 / 640 = 88,3 %)"
+   "Articles alimentaires (case « Article alimentaire » de la fiche article Odoo) en vente et en stock, avec attestation sanitaire / articles alimentaires en vente et en stock. Le stock gardé à l’emplacement INSSPA n’est pas compté."
   ],
   "lrec": [
    "Taux de conformité des réceptions",
@@ -620,6 +621,14 @@ const REGLE = {
    "Taux de réclamations liées au stockage / transport",
    "Alertes qualité d’Origine « Stockage » ou « Chargement » + tickets d’étiquette « Abîmé au transport » / BL du dépôt validés depuis le 1er janvier ; Odoo Qualité › Analyse › Analyse alertes qualité"
   ],
+  "ecv": [
+   "Écart de stock en valeur",
+   "Valeur des écarts sans explication de l’année (manquants et surplus additionnés, cumul depuis le 1er janvier) / valeur du stock du dépôt à la fin du mois. Un article est en écart si sa quantité comptée reste différente du stock Odoo après le second comptage. Un écart dont la cause est trouvée et écrite (erreur de saisie, échange de codes) n’est pas compté. Seul un comptage fait dans l’appli EJEM Stock est pris en compte (rapports FOR-LOG-10). Mesuré à partir de janvier 2027."
+  ],
+  "ecn": [
+   "Nombre d’écarts de stock",
+   "Nombre d’écarts sans explication du dépôt depuis le 1er janvier, avec la même règle de comptage. Un article en écart deux mois différents compte deux fois. Les articles manquants sont listés à part, avec leur cause (PCS-LOG-01, étape 5). Repère 2026, de mai à décembre : 11 écarts"
+  ],
   "cmd": [
    "Taux de conformité des commandes livrées",
    "Commandes conformes / commandes livrées depuis le 1er janvier. Conforme = livrée en un seul BL, au plus tard à la première date annoncée au client (« Date planifiée » du BL, notée le jour de sa création), et sans réclamation du client. BL du dépôt ; calcul automatique : appli EJEM Qualité. Mesuré à partir du 24/12/2026"
@@ -640,51 +649,35 @@ const REGLE = {
    "Taux de réalisation du plan de formation",
    "Formations faites / formations du plan dont la date est passée (ou déjà faites), année civile. Le plan et les formations faites sont notés dans l’appli EJEM Qualité, menu Ressources humaines, onglet Formations"
   ],
-  "eff": [
-   "Efficacité des formations",
-   "Formations jugées efficaces / formations évaluées, année civile. Efficace = l’équipe applique ce qu’elle a appris, vérifié au poste quelques semaines après ; réponse Oui / Non dans l’appli EJEM Qualité"
-  ],
   "obj": [
    "Taux de réalisation des objectifs SMI",
    "Indicateurs à la cible / indicateurs mesurés, tous processus, sans compter celui-ci ; calcul automatique : appli EJEM Qualité"
   ],
-  "rev": [
-   "Réalisation de la Revue de Direction",
-   "Revue faite / revue prévue, année civile ; 2027 : au plus tard le 15/09/2027 ; notée dans l’appli EJEM Qualité, menu Direction, onglet Échéances"
-  ],
   "act": [
    "Taux de réalisation du plan d’actions d’amélioration",
-   "Actions faites / actions dont la date est passée (ou déjà faites) ; 2027 : les 12 actions du registre des risques EN-QUA-03 ; appli EJEM Qualité, menu Direction, onglet Plan d’actions"
-  ],
-  "aud": [
-   "Taux de réalisation du programme d’audit interne",
-   "Audits faits / audits du programme dont la date est passée (ou déjà faits), année civile ; 2027 : 5 audits au plus tard le 30/06/2027 ; appli EJEM Qualité, menu Direction, onglet Échéances"
-  ],
-  "for": [
-   "Personnel formé à l’hygiène / HACCP",
-   "Personnes présentes à la formation de l’année / personnes concernées (équipe du dépôt et des livraisons : 6 en 2027) ; feuille de présence signée ; nombre noté dans l’appli EJEM Qualité, menu Ressources humaines, onglet Formations"
+   "Actions faites / actions dont la date est passée (ou déjà faites) ; 2027 : les 12 actions du registre des risques EN-QUA-03 et les écarts des audits internes ; appli EJEM Qualité, menu Direction, onglet Plan d’actions"
   ]
 };
 /** Questions de l'auditeur : [chapitre, thème, question, règles, résultats, preuves]. Ce qui reste à faire est calculé dans reste(). */
 const QUES = [
   ['4', 'Contexte et processus', 'Quel est votre métier, votre périmètre, et comment travaillez-vous ?', ['MAN-01', 'PCS-ACH-01', 'PCS-LOG-01', 'PCS-COM-01', 'PCS-GRH-01', 'PCS-DIR-01'], [], []],
-  ['4.1', 'Enjeux et parties intéressées', 'Qu’est-ce qui peut aider ou gêner l’entreprise, et qui attend quoi de vous ?', ['EN-QUA-01', 'EN-QUA-02'], [], []],
+  ['4.1', 'Enjeux et parties intéressées', 'Qu’est-ce qui peut aider ou gêner l’entreprise, et qui attend quoi de vous ?', ['EN-QUA-03'], [], []],
   ['5.3', 'Rôles et responsabilités', 'Qui est responsable de quoi ?', ['MAN-01', 'EN-RH-01', 'EN-RH-02'], ['enc'], ['emp']],
-  ['6.1', 'Risques et opportunités', 'Quels risques et quelles opportunités avez-vous trouvés, et que faites-vous ?', ['EN-QUA-03', 'EN-QUA-04'], ['act'], ['actions']],
+  ['6.1', 'Risques et opportunités', 'Quels risques et quelles opportunités avez-vous trouvés, et que faites-vous ?', ['EN-QUA-03'], ['act'], ['actions']],
   ['6.2', 'Objectifs qualité', 'Quels sont vos objectifs, et où en êtes-vous ?', ['EN-QUA-05'], ['obj'], ['obj']],
-  ['7.1', 'Connaissances', 'Que se passe-t-il si une personne clé est absente ?', ['EN-QUA-06'], [], []],
-  ['7.2', 'Compétences', 'Comment savez-vous que vos équipes sont formées ?', ['PCS-GRH-01', 'EN-RH-01'], ['plan', 'eff', 'for'], ['form']],
-  ['7.5', 'Documents', 'Comment gérez-vous vos documents et leurs versions ?', ['PRO-MAN-01'], [], []],
+  ['7.1', 'Connaissances', 'Que se passe-t-il si une personne clé est absente ?', ['EN-QUA-03'], [], []],
+  ['7.2', 'Compétences', 'Comment savez-vous que vos équipes sont formées ?', ['PCS-GRH-01', 'EN-RH-01'], ['plan'], ['form']],
+  ['7.5', 'Documents', 'Comment gérez-vous vos documents et leurs versions ?', ['MAN-01'], [], []],
   ['8.2', 'Exigences des clients', 'Comment tenez-vous ce que vous promettez au client ?', ['PCS-COM-01'], ['cmd', 'res'], ['cmd', 'tick']],
-  ['8.4', 'Fournisseurs', 'Comment choisissez-vous et notez-vous vos fournisseurs ?', ['PRO-ACH-02', 'PRO-ACH-01', 'FOR-ACH-07', 'PCS-ACH-01'], ['classe', 'conf', 'ponct', 'attest'], ['fourn', 'recep', 'att']],
-  ['8.5', 'Stockage, hygiène et traçabilité', 'Comment protégez-vous et retrouvez-vous les produits ?', ['PRO-LOG-02', 'PRO-LOG-03', 'PRO-MAN-02'], ['bph', 'hyg', 'nuis', 'err', 'recl'], ['photos', 'anos', 'nuis']],
+  ['8.4', 'Fournisseurs', 'Comment choisissez-vous et notez-vous vos fournisseurs ?', ['PRO-ACH-01', 'PCS-ACH-01'], ['classe', 'conf', 'ponct', 'attest'], ['fourn', 'recep', 'att']],
+  ['8.5', 'Stockage, hygiène et traçabilité', 'Comment protégez-vous et retrouvez-vous les produits ?', ['PRO-LOG-02', 'PRO-LOG-01', 'PRO-MAN-02'], ['bph', 'hyg', 'nuis', 'err', 'recl', 'ecv', 'ecn'], ['photos', 'anos', 'nuis', 'ecarts']],
   ['8.6', 'Contrôle à la réception', 'Comment vérifiez-vous une livraison avant de la ranger ?', ['PRO-LOG-01'], ['lrec'], ['recep']],
-  ['8.7', 'Produits non conformes', 'Où vont les produits non conformes ?', ['PRO-MAN-02', 'FOR-MAN-01'], ['err'], ['qa']],
+  ['8.7', 'Produits non conformes', 'Où vont les produits non conformes ?', ['PRO-MAN-02'], ['err'], ['qa']],
   ['9.1', 'Mesure et satisfaction', 'Que mesurez-vous, et vos clients sont-ils satisfaits ?', ['EN-QUA-05', 'PCS-COM-01'], ['obj', 'sat', 'res'], ['obj', 'tick']],
-  ['9.2', 'Audits internes', 'Qui vous audite, et quand ?', ['PRO-MAN-03'], ['aud'], ['audits']],
-  ['9.3', 'Revue de direction', 'La direction fait-elle le point sur le système ?', ['PRO-MAN-04'], ['rev'], ['revue']],
-  ['10.2', 'Actions correctives', 'Que faites-vous quand un problème arrive ?', ['PRO-MAN-02', 'FOR-MAN-01'], ['res', 'act'], ['qa', 'tick', 'actions']],
-  ['HACCP', 'Sécurité des emballages alimentaires', 'Quels sont les dangers, et comment les maîtrisez-vous ?', ['MAN-HACCP-01', 'PRO-LOG-02', 'PRO-MAN-02', 'FOR-MAN-02'], ['bph', 'hyg', 'nuis', 'attest', 'for'], ['photos', 'anos', 'nuis', 'att']]
+  ['9.2', 'Audits internes', 'Qui vous audite, et quand ?', ['PCS-DIR-01'], [], ['audits']],
+  ['9.3', 'Revue de direction', 'La direction fait-elle le point sur le système ?', ['PCS-DIR-01'], [], ['revue']],
+  ['10.2', 'Actions correctives', 'Que faites-vous quand un problème arrive ?', ['PRO-MAN-02', 'PCS-DIR-01'], ['res', 'act'], ['qa', 'tick', 'actions']],
+  ['HACCP', 'Sécurité des emballages alimentaires', 'Quels sont les dangers, et comment les maîtrisez-vous ?', ['MAN-HACCP-01', 'PRO-LOG-02', 'PRO-MAN-02', 'FOR-MAN-02'], ['bph', 'hyg', 'nuis', 'attest'], ['photos', 'anos', 'nuis', 'att']]
 ];
 /* ---------- Des données lues aux pages ---------- */
 /** Fichier joint : Drive (même compte que l'appli), fiche Odoo ou attestation d'un article. */
@@ -714,16 +707,18 @@ function listes() {
   const casL = Rq.cas ? [] : null, bl = 'Les bons de livraison eux-mêmes sont dans Odoo.';
   ajoute('err', 'Cas examinés pour les erreurs', '', 'Erreurs d’EJEM', casL, cas('err'), { nul: 'Pas comptés', ex: bl, vide: 'Aucun cas à examiner cette année.' });
   ajoute('recl', 'Réclamations stockage et transport', '', 'Comptées', casL, cas('rec'), { nul: 'Pas comptées', ex: bl, vide: 'Aucune réclamation de ce type cette année : il n’y a rien à ouvrir.' });
+  ajoute('ecarts', 'Écarts de stock', '', 'Sans explication', Rq.ecarts, (Rq.ecarts || []).map((x) => ({ t: ty(x.nom) || x.ref, s: x.lieu + ', compté le ' + dt(x.le).j, v: (x.ecart > 0 ? '+' : '') + String(x.ecart).replace('.', ','), ok: x.compte ? false : null,
+    f: [['Article', x.nom + ' (' + x.ref + ')'], ['Endroit', x.lieu], ['Compté le', dt(x.le).j], ['Écart', x.constat], ['Valeur', nf(x.valeur) + ' TND, au coût Odoo'], ['Cause', x.cause || 'Pas encore trouvée'], ['Dans le calcul', x.compte ? 'Compté : sans explication, ou perte' : 'Pas compté : la cause est trouvée']], p: [], d: ['PCS-LOG-01', 'EN-QUA-05'] })), { nul: 'Expliqués', vide: R && Rq.ecarts === null && !(R.erreurs || []).some((e) => /^Écarts/.test(e)) ? 'Aucun comptage fini cette année pour le moment.' : 'Aucun écart de stock cette année.' });
   const C = Rq.commandes, ret = C ? (Rq.tickets || []).filter((t) => dt(t.le).i >= C.debut) : [];
   ajoute('cmd', 'Commandes livrées', 'Conformes', 'Écarts', C ? C.liste : null, !C ? [] : ret.map((t) => ({ t: 'Ticket ' + t.ref, s: 'Réclamation reçue le ' + dt(t.le).j, v: '1 commande retirée', ok: false, x: 1, f: [['Objet', t.objet], ['Effet sur le calcul', 'Une commande conforme est retirée du total'], ['Pourquoi', 'Une commande avec réclamation du client n’est pas conforme'], ['Alerte qualité liée', lie(t.id)]], p: [odo('Réclamation dans Odoo', 'helpdesk.ticket', t.id)], d: ['PRO-MAN-02'] })).concat(C.liste.map((x) => ({ t: 'Commande ' + x.nom, s: x.bl.map((b) => b.nom).join(', '), v: 'Livrée le ' + lej(x.bl[x.bl.length - 1].livre).slice(0, 5), ok: x.ok, why: ty(x.pourquoi),
     f: [['Bons de livraison', x.bl.map((b) => b.nom).join(', ')], ['Date annoncée au client', lej(x.bl[0].annonce)], ['Livrée le', x.bl.map((b) => lej(b.livre)).join(', ')], ['Résultat', x.ok ? 'Conforme' : 'Non conforme'], ['Pourquoi', x.pourquoi || 'Un seul bon de livraison, livré au plus tard à la date annoncée']], p: [odo('Commande dans Odoo', 'sale.order', x.id)].concat(x.bl.map((b) => odo('Bon ' + b.nom, 'stock.picking', b.id))), d: ['PCS-COM-01'] }))),
     { g: ['cmd', 'cmdw'], tot: C ? C.t : 0, ex: C ? pl(C.n, 'commande est conforme', 'commandes sont conformes') + ' sur ' + nf(C.t) + ', depuis le ' + lej(C.debut) + '.' + (ret.length ? ' ' + pl(ret.length, 'réclamation en retire', 'réclamations en retirent') + ' ' + ret.length + ' : il en reste ' + nf(Math.max(0, C.n - ret.length)) + '.' : '') + (C.liste.length < C.t ? ' La liste montre tous les écarts et les dernières commandes conformes.' : '') : '' });
-  ajoute('tick', 'Réclamations clients', 'Résolues', 'Non résolues', Rq.tickets, (Rq.tickets || []).map((x) => { const a = dt(x.le), c = dt(x.clos); return { t: 'Ticket ' + x.ref, s: ty(x.objet), v: c.j ? 'Résolu le ' + c.c : 'Ouvert depuis le ' + a.c, ok: c.j ? true : x.compte ? false : null, a, c, f: [['Objet', x.objet], ['Reçu le', a.j], ['Étape', x.etape], ['Résolu le', c.j || 'Encore ouvert'], ['Alerte qualité liée', lie(x.id)], ['Dans le calcul', c.j ? 'Compté, résolu' : x.compte ? 'Compté, non résolu : ouvert depuis plus de 30 jours' : 'Pas compté : ouvert depuis moins de 30 jours']], p: [odo('Réclamation dans Odoo', 'helpdesk.ticket', x.id)], d: ['PRO-MAN-02', 'FOR-MAN-01'] }; }), { g: ['res', 'delai'], nul: 'Récentes, pas encore comptées' });
-  ajoute('qa', 'Alertes qualité' + (R ? ' ' + R.annee : ''), 'Clôturées', 'Ouvertes', Rq.alertes, (Rq.alertes || []).map((x) => { const ok = !!x.clos || /^Cl[oô]tur/.test(x.etape); return { t: ty(x.objet) || 'Alerte sans titre', s: x.nom + (x.f ? ', ' + ty(x.f) : ''), v: ty(x.etape), ok, cause: ty(x.cause), four: ty(x.f), nom: x.nom, f: [['Alerte', x.nom], ['Fournisseur', x.f || 'Aucun'], ['Ouverte le', dt(x.le).j], ['Origine', x.origine || 'Pas renseignée'], ['Gravité', x.gravite || 'Pas renseignée'], ['Étape', x.etape], ['Cause', x.cause || 'Pas renseignée'], ['Clôturée le', dt(x.clos).j || (ok ? 'Date pas notée' : 'Encore ouverte')]], p: [odo('Alerte dans Odoo', 'quality.alert', x.id)], d: ['PRO-MAN-02', 'FOR-MAN-01'] }; }), { g: ['cause', 'afour'] });
-  const ech = (g, doc) => P.echeances.filter((e) => e.g === g).map((e) => ({ t: ty(e.txt), s: e.qui, v: e.fait ? 'Fait le ' + e.fait.slice(0, 10) : e.j < 0 ? 'En retard' : 'Avant le ' + e.date, ok: e.fait ? true : e.j < 0 ? false : null, f: [['Responsable', e.qui], ['À faire avant le', e.date], ['État', e.fait ? 'Fait le ' + e.fait : e.j < 0 ? 'En retard' : 'À faire, date pas encore passée'], ['Dans le calcul', e.fait || e.j < 0 ? 'Compté' : 'Pas encore compté : la date n’est pas passée']], p: [], d: [doc] }));
-  ajoute('actions', 'Actions du registre des risques', 'Faites', 'En retard', 'q', ech('dirActions', 'EN-QUA-03'), { nul: 'À venir', g: ['cal'] });
-  ajoute('audits', 'Audits internes', 'Faits', 'En retard', 'q', ech('dirAudits', 'PRO-MAN-03'), { nul: 'À venir' });
-  ajoute('revue', 'Revue de direction', 'Faite', 'En retard', 'q', ech('dirRevue', 'PRO-MAN-04'), { nul: 'À venir' });
+  ajoute('tick', 'Réclamations clients', 'Résolues', 'Non résolues', Rq.tickets, (Rq.tickets || []).map((x) => { const a = dt(x.le), c = dt(x.clos); return { t: 'Ticket ' + x.ref, s: ty(x.objet), v: c.j ? 'Résolu le ' + c.c : 'Ouvert depuis le ' + a.c, ok: c.j ? true : x.compte ? false : null, a, c, f: [['Objet', x.objet], ['Reçu le', a.j], ['Étape', x.etape], ['Résolu le', c.j || 'Encore ouvert'], ['Alerte qualité liée', lie(x.id)], ['Dans le calcul', c.j ? 'Compté, résolu' : x.compte ? 'Compté, non résolu : ouvert depuis plus de 30 jours' : 'Pas compté : ouvert depuis moins de 30 jours']], p: [odo('Réclamation dans Odoo', 'helpdesk.ticket', x.id)], d: ['PRO-MAN-02'] }; }), { g: ['res', 'delai'], nul: 'Récentes, pas encore comptées' });
+  ajoute('qa', 'Alertes qualité' + (R ? ' ' + R.annee : ''), 'Clôturées', 'Ouvertes', Rq.alertes, (Rq.alertes || []).map((x) => { const ok = !!x.clos || /^Cl[oô]tur/.test(x.etape); return { t: ty(x.objet) || 'Alerte sans titre', s: x.nom + (x.f ? ', ' + ty(x.f) : ''), v: ty(x.etape), ok, cause: ty(x.cause), four: ty(x.f), nom: x.nom, f: [['Alerte', x.nom], ['Fournisseur', x.f || 'Aucun'], ['Ouverte le', dt(x.le).j], ['Origine', x.origine || 'Pas renseignée'], ['Étape', x.etape], ['Cause', x.cause || 'Pas renseignée'], ['Clôturée le', dt(x.clos).j || (ok ? 'Date pas notée' : 'Encore ouverte')]], p: [odo('Alerte dans Odoo', 'quality.alert', x.id)], d: ['PRO-MAN-02'] }; }), { g: ['cause', 'afour'] });
+  const ech = (g, doc) => P.echeances.filter((e) => e.g === g).map((e) => ({ t: ty(e.txt), s: e.qui, v: e.fait ? 'Fait le ' + e.fait.slice(0, 10) : e.j < 0 ? 'En retard' : 'Avant le ' + e.date, ok: e.fait ? true : e.j < 0 ? false : null, f: (g === 'dirActions' ? [['Vient de', e.audit ? 'Un audit interne' : 'Le registre des risques']] : []).concat(e.cause ? [['Cause', e.cause]] : [], [['Responsable', e.qui], ['À faire avant le', e.date], ['État', e.fait ? 'Fait le ' + e.fait : e.j < 0 ? 'En retard' : 'À faire, date pas encore passée']], g === 'dirActions' ? [['Dans le calcul', e.fait || e.j < 0 ? 'Compté' : 'Pas encore compté : la date n’est pas passée']] : []), p: [], d: [e.audit ? 'PCS-DIR-01' : doc] }));
+  ajoute('actions', 'Plan d’actions', 'Faites', 'En retard', 'q', ech('dirActions', 'EN-QUA-03'), { nul: 'À venir', g: ['cal'] });
+  ajoute('audits', 'Audits internes', 'Faits', 'En retard', 'q', ech('dirAudits', 'PCS-DIR-01'), { nul: 'À venir' });
+  ajoute('revue', 'Revue de direction', 'Faite', 'En retard', 'q', ech('dirRevue', 'PCS-DIR-01'), { nul: 'À venir' });
   ajoute('form', 'Formations', 'Faites', 'En retard', 'q', P.formations.map((x) => ({ t: ty(x.txt), s: ty(x.pers).replace(/ · /g, ', '), v: x.fait ? 'Faite le ' + x.fait.slice(0, 10) : 'Avant le ' + x.date, ok: !x.k ? null : x.fait ? true : x.j < 0 ? false : null, f: [['Personnes', x.pers.replace(/ · /g, ', ')]].concat(x.qui ? [['Responsable', x.qui]] : [], [x.fait ? ['Faite le', x.fait] : ['À faire avant le', x.date]], x.k && x.n ? [['Présents', x.presents === null ? 'Pas encore noté' : x.presents + ' sur ' + x.n], ['Efficace ?', x.efficace === 'oui' ? 'Oui' : x.efficace === 'non' ? 'Non' : 'Pas encore vérifié']] : [], [['Dans le calcul', !x.k ? 'Pas comptée : faite avant le plan' : x.fait || x.j < 0 ? 'Comptée' : 'Pas encore comptée : la date n’est pas passée']]), p: [], d: ['PCS-GRH-01'] })), { nul: 'Autres' });
   const pil = {}; P.processus.forEach((x) => { if (!x.transverse) x.pilote.split(' et ').forEach((n) => { const k = n.split(' ')[0]; (pil[k] = pil[k] || []).push(x.nom); }); });
   ajoute('emp', 'Employés actifs', 'Encadrement', '', Rq.employes, (Rq.employes || []).map((n) => { const q = pil[n.split(' ')[0]], a = P.approbateur.split(' ')[0] === n.split(' ')[0], r = q ? 'Pilote ' + q.join(' et ') : a ? 'Direction' : ''; return { t: n, s: r || 'Employé', v: r ? 'Compté' : 'Effectif', ok: r ? true : null, f: [['Rôle', r || 'Hors encadrement'], ['Dans le calcul', r ? 'Compté en haut et en bas de la division' : 'Compté dans l’effectif seulement']], p: [], d: ['PCS-GRH-01', 'MAN-01'] }; }).sort((a, b) => (b.ok ? 1 : 0) - (a.ok ? 1 : 0)), { nul: 'Autres employés', g: ['enc'] });
@@ -733,14 +728,14 @@ function listes() {
 function indicateurs() {
   const m = ML[Number(P.kpis.mois.slice(5)) - 1], q5 = D.docs.find((x) => x.c === 'EN-QUA-05');
   return KPI.map((x) => {
-    const e = by(P.kpis.liste, 'k', x.k), u = e.u === '' ? '' : ' %', st = { atteint: 'ok', sous: 'ko', vide: 'na' }[e.etat], o = Object.assign({ non: [], calc: [], nom: ty(e.nom), st, n: e.n, t: e.t, v: e.v === null ? 'À mesurer' : vf(e.v) + u, cib: e.max ? (e.cible ? vf(e.cible) + u + ' ou moins' : '0') : x.id === 'rev' ? '1 par an' : e.cible === 100 ? '100 %' : e.cible + ' % ou plus' }, x);
+    const e = by(P.kpis.liste, 'k', x.k), u = e.u === '' ? '' : ' %', st = { atteint: 'ok', sous: 'ko', vide: 'na' }[e.etat], o = Object.assign({ non: [], calc: [], nom: ty(e.nom), st, n: e.n, t: e.t, v: e.v === null ? 'À mesurer' : vf(e.v) + u, cib: e.max ? (e.cible ? vf(e.cible) + u + ' ou moins' : '0') : e.cible === 100 ? '100 %' : e.cible + ' % ou plus' }, x);
     const N = { n: e.n, t: e.t, v: e.v }; o.pv = e.v;
     if (st !== 'na') { if (e.max) o.mx = e.cible; else o.tg = e.cible; }
     o.ph = st === 'na' ? x.na || 'Ce chiffre n’est pas lisible pour le moment.' : x.ph(N, m); o.man = '';
     if (st === 'ko' && x.b && !e.max && e.t) { const b = Math.ceil(e.cible / 100 * e.t - 1e-9) - e.n; if (b > 0) o.man = 'Pour atteindre ' + e.cible + ' %, ' + x.b(b, e.t); }
     if (e.note) o.man = ty(e.note);
-    o.row = REGLE[x.id][0]; o.q = REGLE[x.id][1]; o.qn = (x.id === 'ponct' || x.id === 'classe') && q5 && q5.pend && Number(q5.v) < 5 ? 'Texte de la version ' + q5.pend.v + ' d’EN-QUA-05, qui attend encore son approbation.' : '';
-    o.em = x.ec || ['rev', 'act', 'aud'].includes(x.id) ? [...new Set(P.echeances.filter((y) => x.ec ? x.ec.includes(y.k) : y.g === x.k).map((y) => Number(y.date.slice(3, 5))))] : null;
+    o.row = REGLE[x.id][0]; o.q = REGLE[x.id][1]; o.qn = q5 && Number(q5.v) < 9 ? q5.pend ? 'Texte de la version ' + q5.pend.v + ' d’EN-QUA-05, qui attend encore son approbation.' : 'Texte plus récent que la version ' + q5.v + ' d’EN-QUA-05.' : '';
+    o.em = x.ec || x.id === 'act' ? [...new Set(P.echeances.filter((y) => x.ec ? x.ec.includes(y.k) : y.g === x.k).map((y) => Number(y.date.slice(3, 5))))] : null;
     if (P.kpis.historique.filter((h) => h.kpi === x.k && h.valeur !== null).length) o.g = x.g.concat(['h-' + x.k]);
     return o;
   });
@@ -771,7 +766,7 @@ function dessins() {
   const G = {}, L = D.L, comp = (l, f) => { const o = {}; l.forEach((x) => { const k = f(x); o[k] = (o[k] || 0) + 1; }); return o; }, mx = (r) => Math.max(1, ...r.map((x) => x[1]));
   P.kpis.liste.forEach((k) => {
     const h = P.kpis.historique.filter((x) => x.kpi === k.k && x.valeur !== null).slice(-11).map((x) => [x.mois, x.valeur]); if (!h.length) return; if (k.v !== null) h.push([P.kpis.mois, k.v]);
-    const u = k.u === '' ? '' : ' %', m = k.max ? Math.max(k.cible * 2, ...h.map((x) => x[1]), 1) : 100;
+    const u = k.u === '' ? '' : ' %', m = k.max ? Math.max(k.cible * 2, ...h.map((x) => x[1])) || 1 : 100;
     G['h-' + k.k] = { y: 'cols', t: 'Évolution, mois par mois', s: 'Valeur relevée à la fin de chaque mois ; la dernière barre est la valeur d’aujourd’hui.', max: m, tg: k.cible || undefined, tl: 'Objectif ' + vf(k.cible) + u, h: ['Mois', 'Valeur'], r: h.map((x) => [MO[Number(x[0].slice(5)) - 1], x[1], vf(x[1]) + u, (k.max ? x[1] <= k.cible : x[1] >= k.cible) ? 'ok' : 'ko', maj(ML[Number(x[0].slice(5)) - 1]) + ' ' + x[0].slice(0, 4) + ' : ' + vf(x[1]) + u]) };
   });
   const e = {}; P.echeances.forEach((x) => { if (!x.fait) e[x.k] = [x.date, ty(x.txt)]; });
@@ -943,7 +938,7 @@ class Vue {
   kk(k) { return { k: 'c' + k.id, t: k.nom + ' : ' + k.v, s: 'Résultat et son calcul', f: [['Résultat', k.v], ['Objectif', k.cib], ['État', STT[k.st]], ['En clair', k.ph]].concat(k.st === 'na' ? [] : [['Calcul', nf(k.n) + ' ' + k.nl[k.n > 1 ? 1 : 0] + ' sur ' + nf(k.t) + ' ' + k.tl[k.t > 1 ? 1 : 0]], ['Mesuré le', mesure()]], [['On compte', k.oui.join(' ; ')]], k.non.length ? [['À part', k.non.join(' ; ')]] : [], [['Vient de', k.src], ['Rempli par', k.qui], ['Règle écrite', k.q]]) }; }
   fam(p) {
     const k = D.K.filter((x) => x.p === p.id).map((x) => this.rk(x.id));
-    return [['r', p.d.map((x) => this.rd(x))], ['m', k], ['p', p.l.map((x) => this.rl(x))]].filter((x) => x[1].length).map((x) => ({ k: x[0], g: x[0] === 'm' && this.cur().t === 'act' ? grille([ecart(this, D.K.filter((q) => q.p === p.id))]) : null, t: FAM[x[0]][0], s: FAM[x[0]][1], i: FAM[x[0]][2], id: 'f-' + x[0], r: x[1], x: x[0] === 'r' ? p.a.map((c) => { const y = ABS[c] || [c, 'Pas encore déposé.']; return { t: y[0] + ' (' + c + ')', s: y[1] }; }) : [] }));
+    return [['r', p.d.map((x) => this.rd(x))], ['m', k], ['p', p.l.map((x) => this.rl(x))]].filter((x) => x[1].length).map((x) => ({ k: x[0], g: x[0] === 'm' && this.cur().t === 'act' ? grille([ecart(this, D.K.filter((q) => q.p === p.id))]) : null, t: FAM[x[0]][0], s: FAM[x[0]][1], i: FAM[x[0]][2], id: 'f-' + x[0], r: x[1], x: x[0] === 'r' ? p.a.map((c) => ({ t: c, s: 'Pas encore déposé.' })) : [] }));
   }
   search(q) {
     const n = (x) => String(x).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, ''), w = n(q).split(/\s+/).filter(Boolean), ok = (x) => { const y = n(x); return w.every((z) => y.includes(z)); }, o = [];
@@ -1020,44 +1015,44 @@ class Vue {
 /* ---------- Le circuit de chaque activité ---------- */
 /* c : fiche résumée ; v : versions de cette fiche qui décrivent ces étapes. Une étape : t titre, q qui, x action, a applis (celles que citent les documents ISO), d règles, k résultats, l preuves, o autre preuve gardée, p si problème. */
 const CIRCUITS = {
-  log: { c: "PCS-LOG-01", v: [7, 8], e: [
+  log: { c: "PCS-LOG-01", v: [11], e: [
     { t: "Recevoir", q: "Magasinier", x: "Contrôler le camion, les cartons, les étiquettes et les quantités.", a: [["EJEM Stock", "Une fiche par livraison : photos, contrôles, codes-barres bipés et score"], ["Odoo", "L’achat ou le DO valide la réception"]], d: ["PRO-LOG-01"], k: ["lrec"], l: ["recep"], o: "", p: "corriger sur place. Sinon, quarantaine, appel à l’achat, puis bouton « Alerte qualité »." },
-    { t: "Ranger et garder propre", q: "Magasinier, cariste", x: "Rien au sol, cartons fermés, nettoyage et nuisibles suivis.", a: [["EJEM Stock", "Inventaires, photos du dépôt, fiche de nettoyage du mois (FOR-LOG-16), passages des prestataires"], ["Odoo", "Quantités comptées, appliquées par le DO"]], d: ["PRO-LOG-02"], k: ["bph", "hyg", "nuis"], l: ["photos", "anos", "nuis"], o: "Rapports d’inventaire", p: "pour un écart de stock, deuxième comptage obligatoire, puis liste « À recompter »." },
-    { t: "Préparer", q: "Magasinier", x: "Prendre exactement l’article commandé.", a: [["Odoo", "Bon de préparation et bon de livraison"]], d: ["PRO-LOG-03"], k: ["err"], l: ["err"], o: "", p: "jamais de remplacement par un autre article." },
-    { t: "Charger et livrer", q: "Magasinier, chauffeur", x: "Vérifier la propreté du camion, charger, faire signer le bon de livraison.", a: [["EJEM Stock", "Pointage BL : scan des cartons chargés"], ["Odoo", "Bon de livraison du client"]], d: ["PRO-LOG-03"], k: ["recl"], l: ["recl"], o: "Bons de livraison signés", p: "le contrôle ne se termine pas tant que le chargement n’est pas complet." },
-    { t: "Suivre et corriger", q: "Responsable Logistique et Stock", x: "Traiter les anomalies et regarder les résultats du mois.", a: [["EJEM Stock", "Bouton « Alerte qualité », et situation du dépôt envoyée le 27 de chaque mois (FOR-LOG-17)"], ["Odoo", "Registre des alertes qualité"], ["EJEM Qualité", "Les résultats de la Logistique"]], d: ["PRO-MAN-02", "FOR-MAN-01"], k: [], l: ["qa"], o: "", p: "pour un danger de santé, le produit est bloqué et les clients livrés sont prévenus." }
+    { t: "Ranger et garder propre", q: "Magasinier, cariste", x: "Rien au sol, cartons fermés, nettoyage et nuisibles suivis.", a: [["EJEM Stock", "Inventaires, photos du dépôt, fiche de nettoyage du mois (FOR-LOG-16), passages des prestataires"], ["Odoo", "Quantités comptées, appliquées par le DO"]], d: ["PRO-LOG-02"], k: ["bph", "hyg", "nuis", "ecv", "ecn"], l: ["photos", "anos", "nuis", "ecarts"], o: "Rapports d’inventaire", p: "pour un écart de stock, deuxième comptage obligatoire, puis recherche de la cause, écrite dans EJEM Stock." },
+    { t: "Préparer", q: "Magasinier", x: "Prendre exactement l’article commandé.", a: [["Odoo", "Bon de préparation et bon de livraison"]], d: ["PRO-LOG-01"], k: ["err"], l: ["err"], o: "", p: "jamais de remplacement par un autre article." },
+    { t: "Charger et livrer", q: "Magasinier, chauffeur", x: "Vérifier la propreté du camion, charger, faire signer le bon de livraison.", a: [["EJEM Stock", "Pointage BL : scan des cartons chargés"], ["Odoo", "Bon de livraison du client"]], d: ["PRO-LOG-01"], k: ["recl"], l: ["recl"], o: "Bons de livraison signés", p: "le contrôle ne se termine pas tant que le chargement n’est pas complet." },
+    { t: "Suivre et corriger", q: "Responsable Logistique et Stock", x: "Traiter les anomalies et regarder les résultats du mois.", a: [["EJEM Stock", "Bouton « Alerte qualité », et situation du dépôt envoyée le 27 de chaque mois (FOR-LOG-17)"], ["Odoo", "Registre des alertes qualité"], ["EJEM Qualité", "Les résultats de la Logistique"]], d: ["PRO-MAN-02"], k: [], l: ["qa"], o: "", p: "pour un danger de santé, le produit est bloqué et les clients livrés sont prévenus." }
   ] },
-  ach: { c: "PCS-ACH-01", v: [6, 7], e: [
-    { t: "Prévoir", q: "Direction, Responsable Achat", x: "Budget de l’année, puis besoins du mois selon les prévisions de ventes.", a: [], d: ["PCS-ACH-01"], k: [], l: [], o: "Planning des achats (FOR-ACH-09)", p: "" },
-    { t: "Valider le fournisseur", q: "DO & Qualité", x: "Visiter et auditer un nouveau fournisseur, puis décider. Trop loin : salon ou visioconférence.", a: [], d: ["PRO-ACH-02", "FOR-ACH-01", "FOR-ACH-07"], k: [], l: [], o: "Fiche de validation signée (FOR-ACH-01)", p: "un fournisseur refusé n’entre pas dans la liste : les Achats ne commandent pas chez lui." },
-    { t: "Mettre en place", q: "Responsable Achat", x: "Import : une quantité d’essai pour obtenir le certificat. Local : le certificat, puis la gamme.", a: [["Odoo", "Fiche article : « Article alimentaire » et PDF de l’attestation"]], d: ["PRO-ACH-02"], k: ["attest"], l: ["att"], o: "", p: "sans attestation, l’article alimentaire n’est pas mis en vente." },
-    { t: "Commander et recevoir", q: "Responsable Achat, accord du DO à l’import", x: "Commander chez un fournisseur validé, au meilleur prix rendu au dépôt, puis lire la fiche du dépôt.", a: [["Odoo", "Commande, accord du DO à l’import et date prévue"], ["EJEM Stock", "Fiche de réception du dépôt, reçue par mail"]], d: ["PRO-LOG-01"], k: ["conf", "ponct"], l: ["recep"], o: "Commandes dans Odoo", p: "l’acheteuse évalue le défaut et décide." },
+  ach: { c: "PCS-ACH-01", v: [9], e: [
+    { t: "Prévoir", q: "Direction, Responsable Achat", x: "Budget de l’année, puis commande quand le stock passe sous la quantité min.", a: [["Odoo", "Quantité min et max de chaque article, d’après sa vente moyenne mensuelle"]], d: ["PCS-ACH-01"], k: [], l: [], o: "Liste des articles à commander dans Odoo", p: "" },
+    { t: "Valider le fournisseur", q: "DO & Qualité", x: "Visiter et auditer un nouveau fournisseur, puis décider. Trop loin : salon ou visioconférence.", a: [["Odoo", "Étiquette « Fournisseur validé » sur sa fiche"]], d: ["PRO-ACH-01"], k: [], l: [], o: "Fiche de validation signée (FOR-ACH-01)", p: "un fournisseur refusé n’a pas l’étiquette : les Achats ne commandent pas chez lui." },
+    { t: "Mettre en place", q: "Responsable Achat", x: "Import : une quantité d’essai pour obtenir l’attestation sanitaire. Local : l’attestation, puis la gamme.", a: [["Odoo", "Fiche article : « Article alimentaire » et PDF de l’attestation"]], d: ["PCS-ACH-01"], k: ["attest"], l: ["att"], o: "", p: "sans attestation, l’article alimentaire n’est pas mis en vente." },
+    { t: "Commander et recevoir", q: "Responsable Achat, signature du DO à l’import", x: "Commander chez un fournisseur validé, au meilleur prix rendu au dépôt, puis lire la fiche du dépôt.", a: [["Odoo", "Commande et date prévue"], ["Google Drive", "À l’import : proforma du fournisseur, signée par le DO avant la commande"], ["EJEM Stock", "Fiche de réception du dépôt, reçue par mail"]], d: ["PRO-LOG-01"], k: ["conf", "ponct"], l: ["recep"], o: "Commandes dans Odoo, proformas signées", p: "l’acheteuse évalue le défaut et décide." },
     { t: "Évaluer", q: "Responsable Achat, DO", x: "Noter chaque fournisseur sur 100 et le classer A, B ou C.", a: [["EJEM Stock", "Calcule la note et le bilan PDF"], ["Odoo", "Délais réels et alertes qualité"], ["EJEM Qualité", "Les résultats des Achats"]], d: ["PRO-ACH-01"], k: ["classe"], l: ["fourn"], o: "", p: "pour un fournisseur classé C, demande d’amélioration écrite." }
   ] },
-  com: { c: "PCS-COM-01", v: [6], e: [
+  com: { c: "PCS-COM-01", v: [8], e: [
     { t: "Proposer", q: "Commerciale", x: "Comprendre l’usage prévu et vérifier le stock, puis envoyer le devis.", a: [["Odoo", "Devis avec photo, colisage, prix et n° d’attestation"]], d: ["PCS-COM-01"], k: [], l: [], o: "Devis et fiches techniques", p: "si le stock manque, on ne fait pas de devis." },
     { t: "Confirmer", q: "Commerciale", x: "Obtenir la confirmation écrite du client, revoir la commande, puis annoncer la date.", a: [["Odoo", "Commande confirmée, « Date planifiée » du bon de livraison"]], d: ["PCS-COM-01"], k: ["cmd"], l: ["cmd"], o: "Confirmation du client par mail ou WhatsApp", p: "un écart entre le devis et la commande est réglé avant d’accepter." },
     { t: "Transmettre", q: "Commerciale", x: "Passer la commande confirmée à la Logistique.", a: [["Odoo", "N° d’attestation sanitaire sur le devis et la facture"]], d: ["PCS-LOG-01"], k: [], l: [], o: "Bons de commande, factures", p: "si la commande change, prévenir la Logistique et le client." },
     { t: "Écouter et résoudre", q: "Commerciale", x: "Répondre aux réclamations et mesurer la satisfaction.", a: [["Odoo", "Ticket Assistance : accusé de réception automatique, résolution en 30 jours au plus"], ["EJEM Qualité", "Les résultats du Commercial"]], d: ["PRO-MAN-02"], k: ["res", "sat"], l: ["tick"], o: "", p: "le bouton « Créer la NC » du ticket ouvre une alerte qualité." }
   ] },
-  rh: { c: "PCS-GRH-01", v: [4], e: [
+  rh: { c: "PCS-GRH-01", v: [6], e: [
     { t: "Recruter", q: "Responsable du service, Direction", x: "Exprimer le besoin, puis choisir selon la fiche de poste.", a: [["Odoo", "Liste des employés actifs"]], d: ["EN-RH-01"], k: ["enc"], l: ["emp"], o: "Dossiers du personnel", p: "" },
     { t: "Accueillir", q: "Responsables RH", x: "Lire et signer le livret d’accueil, puis donner les chaussures de sécurité.", a: [], d: ["EN-RH-02", "PCS-GRH-01"], k: [], l: [], o: "Livrets signés chaque année", p: "si une règle change, le livret est mis à jour et signé de nouveau." },
-    { t: "Former", q: "Responsables RH", x: "Faire le plan de l’année et vérifier au poste que c’est acquis.", a: [["EJEM Qualité", "Plan, formations faites, efficacité"]], d: ["PCS-GRH-01"], k: ["plan", "eff"], l: ["form"], o: "", p: "" }
+    { t: "Former", q: "Responsables RH", x: "Faire le plan de l’année et vérifier au poste que c’est acquis.", a: [["EJEM Qualité", "Plan, formations faites, présents, efficacité"]], d: ["PCS-GRH-01"], k: ["plan"], l: ["form"], o: "", p: "" }
   ] },
-  dir: { c: "PCS-DIR-01", v: [5], e: [
-    { t: "Fixer le cap", q: "Direction", x: "Revoir le contexte et la politique qualité chaque année.", a: [["EJEM Qualité", "Le Gérant approuve et signe les documents"], ["Odoo", "L’équipe lit les documents en vigueur"]], d: ["EN-QUA-01", "EN-QUA-02", "MAN-01", "PRO-MAN-01", "PRO-MAN-05", "FOR-MAN-02"], k: [], l: [], o: "Politique qualité signée", p: "" },
-    { t: "Fixer les objectifs", q: "Direction, pilotes", x: "Un objectif chiffré par processus, et la liste des risques et des opportunités.", a: [["EJEM Qualité", "Chaque objectif et son résultat"]], d: ["EN-QUA-05", "EN-QUA-03", "EN-QUA-04"], k: ["obj"], l: [], o: "Registres des risques et des opportunités", p: "" },
-    { t: "Donner les moyens", q: "Direction", x: "Nommer l’équipe HACCP et vérifier les compétences.", a: [["EJEM Qualité", "Qui a été formé, et quand"]], d: ["PCS-DIR-01", "EN-QUA-06"], k: ["for"], l: ["form"], o: "", p: "" },
-    { t: "Contrôler", q: "DO et Qualité, auditeurs", x: "Audits internes, puis au moins une revue de direction par an.", a: [["EJEM Qualité", "Dates des audits et de la revue"], ["EJEM Stock", "Contrôles d’hygiène à examiner"], ["Odoo", "Réclamations et alertes à examiner"]], d: ["PRO-MAN-03", "PRO-MAN-04"], k: ["aud", "rev"], l: ["audits", "revue"], o: "", p: "un écart trouvé en audit donne une action corrective." },
-    { t: "Améliorer", q: "Direction", x: "Décider les actions importantes et vérifier leur effet.", a: [["EJEM Qualité", "Actions faites et en retard"], ["Odoo", "Alertes et actions correctives"]], d: ["PRO-MAN-02", "FOR-MAN-01"], k: ["act"], l: ["actions", "qa"], o: "", p: "" }
+  dir: { c: "PCS-DIR-01", v: [7], e: [
+    { t: "Fixer le cap", q: "Direction", x: "Revoir le contexte et la politique qualité chaque année.", a: [["EJEM Qualité", "Le Gérant approuve et signe les documents"], ["Odoo", "L’équipe lit les documents en vigueur"]], d: ["EN-QUA-03", "MAN-01", "FOR-MAN-02"], k: [], l: [], o: "Politique qualité signée", p: "" },
+    { t: "Fixer les objectifs", q: "Direction, pilotes", x: "Un objectif chiffré par processus, et la liste des risques et des opportunités.", a: [["EJEM Qualité", "Chaque objectif et son résultat"]], d: ["EN-QUA-05", "EN-QUA-03"], k: ["obj"], l: [], o: "", p: "" },
+    { t: "Donner les moyens", q: "Direction", x: "Nommer l’équipe HACCP et vérifier les compétences.", a: [["EJEM Qualité", "Qui a été formé, et quand"]], d: ["PCS-DIR-01", "EN-QUA-03"], k: [], l: ["form"], o: "", p: "" },
+    { t: "Contrôler", q: "DO et Qualité, auditeurs", x: "Audits internes, puis au moins une revue de direction par an.", a: [["EJEM Qualité", "Dates des audits et de la revue"], ["EJEM Stock", "Contrôles d’hygiène à examiner"], ["Odoo", "Réclamations et alertes à examiner"]], d: ["PCS-DIR-01"], k: [], l: ["audits", "revue"], o: "", p: "un écart trouvé en audit entre dans le plan d’actions, avec sa cause et une date." },
+    { t: "Améliorer", q: "Direction", x: "Décider les actions importantes et vérifier leur effet.", a: [["EJEM Qualité", "Plan d’actions : risques et écarts des audits"], ["Odoo", "Alertes et actions correctives"]], d: ["PRO-MAN-02"], k: ["act"], l: ["actions", "qa"], o: "", p: "" }
   ] }
 };
 /** Circuit d'une activité : noms, liens et version viennent des données lues ; « à revoir » dès que la fiche approuvée a une version que le dessin ne connaît pas. */
 function circuit(id, self) {
   const c = CIRCUITS[id]; if (!c) return { hasC: false };
-  const doc = by(D.docs, 'c', c.c), ok = doc && c.v.includes(Number(doc.v)), code = (x) => x.replace(/[A-Z]+(-[A-Z]+)*-\d+(?=\)$)/, (y) => y.replace(/-/g, '\u2011')), L = (r) => ({ t: code(r.l || r.t), go: r.go }), F = (k, r, x, xc) => ({ t: FAM[k][0], i: FAM[k][2], r: r.map(L), x, xc });
-  return { hasC: true, ccl: ok ? 'not' : 'man', cet: ok ? 'Ce circuit résume la fiche ' + c.c + ', version ' + doc.v + '. Chaque lien ouvre la règle, le résultat ou la preuve.' : doc ? 'Circuit à revoir : la fiche ' + c.c + ' a changé depuis ce dessin. La fiche signée fait foi.' : 'La fiche ' + c.c + ' n’est pas encore déposée.',
+  const doc = by(D.docs, 'c', c.c), ok = doc && c.v.includes(Number(doc.v)), att = doc && doc.pend && c.v.includes(Number(doc.pend.v)), code = (x) => x.replace(/[A-Z]+(-[A-Z]+)*-\d+(?=\)$)/, (y) => y.replace(/-/g, '\u2011')), L = (r) => ({ t: code(r.l || r.t), go: r.go }), F = (k, r, x, xc) => ({ t: FAM[k][0], i: FAM[k][2], r: r.map(L), x, xc });
+  return { hasC: true, ccl: ok || att ? 'not' : 'man', cet: ok ? 'Ce circuit résume la fiche ' + c.c + ', version ' + doc.v + '. Chaque lien ouvre la règle, le résultat ou la preuve.' : att ? 'Ce circuit suit la version ' + doc.pend.v + ' de la fiche ' + c.c + ', qui attend l’accord de la direction.' : doc ? 'Circuit à revoir : la fiche ' + c.c + ' a changé depuis ce dessin. La fiche signée fait foi.' : 'La fiche ' + c.c + ' n’est pas encore déposée.',
     c: c.e.map((e) => ({ t: e.t, q: e.q, x: e.x, hasA: e.a.length > 0, a: e.a.map((y) => ({ a: y[0], b: y[1] })), pb: e.p,
       f: [F('r', e.d.filter((x) => by(D.docs, 'c', x)).map((x) => self.rd(x)), e.d.some((x) => by(D.docs, 'c', x)) ? '' : 'Document à déposer', 'r0'), F('m', e.k.map((x) => self.rk(x)), e.k.length ? '' : 'Pas de mesure à cette étape', 'r0'), F('p', e.l.map((x) => self.rl(x)), e.o, '')] })) };
 }

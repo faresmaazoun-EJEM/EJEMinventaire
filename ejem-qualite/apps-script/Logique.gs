@@ -7,20 +7,18 @@ var PROCESSUS = [
     // Règles et dates 2027 : Fares, 24/12/2026.
     kpi: [
       { k: 'dirObjectifs', court: 'Objectifs', nom: 'Objectifs qualité atteints', cible: 90, src: 'EJEM Qualité, indicateurs à la cible ÷ indicateurs mesurés' },
-      { k: 'dirRevue', court: 'Revue', nom: 'Revue de direction faite', cible: 100, src: 'EJEM Qualité, onglet Échéances' },
-      { k: 'dirActions', court: 'Actions', nom: 'Plan d\'actions tenu', cible: 85, src: 'EJEM Qualité, onglet Plan d\'actions' },
-      { k: 'dirAudits', court: 'Audits', nom: 'Audits internes faits', cible: 100, src: 'EJEM Qualité, onglet Échéances' },
-      { k: 'dirFormes', court: 'Formés', nom: 'Personnel formé à l\'hygiène et au HACCP', cible: 100, src: 'EJEM Qualité, menu Ressources humaines, onglet Formations' }],
-    docs: ['MAN-01', 'PCS-DIR-01', 'PRO-MAN-01', 'PRO-MAN-02', 'PRO-MAN-03', 'PRO-MAN-04', 'PRO-MAN-05', 'FOR-MAN-02', 'EN-QUA-01', 'EN-QUA-02', 'EN-QUA-03', 'EN-QUA-04', 'EN-QUA-05', 'EN-QUA-06'],
-    enr: [['Plan d\'actions du registre des risques', 'EJEM Qualité, onglet Plan d\'actions', 'en service'], ['Revue de direction', 'Compte rendu annuel', 'à faire'], ['Audit interne', 'Rapport', 'à faire']] },
+      { k: 'dirActions', court: 'Actions', nom: 'Plan d\'actions tenu', cible: 85, src: 'EJEM Qualité, onglet Plan d\'actions' }],
+    docs: ['MAN-01', 'PCS-DIR-01', 'PRO-MAN-02', 'FOR-MAN-02', 'EN-QUA-03', 'EN-QUA-05'],
+    enr: [['Plan d\'actions : risques et écarts des audits', 'EJEM Qualité, onglet Plan d\'actions', 'en service'], ['Audits internes', 'Rapport FOR-MAN-03, un par audit', 'à faire'], ['Revue de direction', 'Compte rendu FOR-MAN-04, une fois par an', 'à faire']] },
   { id: 'ach', nom: 'Achats', code: 'PCS-ACH-01', pilote: 'Mariem et Houda',
     kpi: [
       { k: 'classesA', court: 'Fournisseurs A', nom: 'Réceptions de fournisseurs classés A', cible: 51, src: 'EJEM Stock, Évaluation des fournisseurs' },
       { k: 'conformite', court: 'Conformité', nom: 'Conformité des achats à la réception', cible: 90, src: 'EJEM Stock, fiches de réception FOR-LOG-02' },
       { k: 'ponctualite', court: 'À l\'heure', nom: 'Livraisons fournisseurs à l\'heure', cible: 75, src: 'Odoo, commandes d\'achat de l\'année' },
       { k: 'attestations', court: 'Attestations', nom: 'Articles alimentaires en vente et en stock avec attestation sanitaire', cible: 95, src: 'Odoo, fiches articles' }],
-    docs: ['PCS-ACH-01', 'PRO-ACH-02', 'PRO-ACH-01', 'FOR-ACH-01', 'FOR-ACH-07'],
-    enr: [['Évaluation annuelle des fournisseurs', 'EJEM Stock, admin', 'en service'], ['Bilans annuels envoyés aux fournisseurs', 'PDF par fournisseur', 'janvier 2027'],
+    docs: ['PCS-ACH-01', 'PRO-ACH-01'],
+    enr: [['Fournisseurs validés', 'Odoo, étiquette « Fournisseur validé »', 'en service'], ['Proformas signées des commandes à l\'étranger', 'Google Drive, dossier d\'importation', 'en service'],
+      ['Évaluation annuelle des fournisseurs', 'EJEM Stock, admin', 'en service'], ['Bilans annuels envoyés aux fournisseurs', 'PDF par fournisseur', 'janvier 2027'],
       ['Attestations sanitaires par article', 'Odoo, fiche article', 'en service']] },
   { id: 'log', nom: 'Logistique', code: 'PCS-LOG-01', pilote: 'Riadh Sassi',
     // max : la valeur doit rester sous la cible ; u : unité (« % » par défaut). Cibles 2027 : Fares, 23/12/2026.
@@ -30,8 +28,11 @@ var PROCESSUS = [
       { k: 'logHygiene', court: 'Hygiène', nom: 'Conformité hygiène du dépôt', cible: 70, src: 'EJEM Stock, photos HACCP sans anomalie' },
       { k: 'logNuisibles', court: 'Nuisibles', nom: 'Constats de nuisibles', cible: 0, max: true, u: '', src: 'EJEM Stock, passages du prestataire' },
       { k: 'logErreurs', court: 'Erreurs', nom: 'Erreurs de préparation et de livraison', cible: 0.5, max: true, src: 'Odoo, alertes qualité et tickets ÷ BL du dépôt' },
-      { k: 'logReclamations', court: 'Réclam.', nom: 'Réclamations liées au stockage ou au transport', cible: 1, max: true, src: 'Odoo, alertes qualité et tickets ÷ BL du dépôt' }],
-    docs: ['PCS-LOG-01', 'PRO-LOG-01', 'PRO-LOG-02', 'PRO-LOG-03', 'FOR-LOG-02'],
+      { k: 'logReclamations', court: 'Réclam.', nom: 'Réclamations liées au stockage ou au transport', cible: 1, max: true, src: 'Odoo, alertes qualité et tickets ÷ BL du dépôt' },
+      // dec : décimales affichées. Écarts sans explication, cumulés depuis le 1er janvier : 10 % de mieux que 2026 (Fares, 30/12/2026).
+      { k: 'logEcartValeur', court: 'Écart valeur', nom: 'Écart de stock en valeur', cible: 0.09, max: true, dec: 3, src: 'EJEM Stock, comptages ; valeur au coût Odoo ÷ valeur du stock du dépôt' },
+      { k: 'logEcartNombre', court: 'Écarts', nom: 'Nombre d\'écarts de stock', cible: 9, max: true, u: '', src: 'EJEM Stock, comptages ; écarts sans cause écrite' }],
+    docs: ['PCS-LOG-01', 'PRO-LOG-01', 'PRO-LOG-02'],
     enr: [['Fiches de réception', 'EJEM Stock', 'en service'], ['Inventaires', 'EJEM Stock', 'en service'], ['Situation mensuelle du dépôt (FOR-LOG-17)', 'EJEM Stock, mail du 27', 'en service']] },
   { id: 'com', nom: 'Commercial', code: 'PCS-COM-01', pilote: 'Asma et Ibtissem',
     // Règles et cibles 2027 : Fares, 23/12/2026.
@@ -43,17 +44,39 @@ var PROCESSUS = [
   { id: 'rh', nom: 'Ressources humaines', code: 'PCS-GRH-01', pilote: 'Houda et Fares',
     kpi: [
       { k: 'rhPlan', court: 'Plan', nom: 'Plan de formation réalisé', cible: 100, src: 'EJEM Qualité, onglet Formations' },
-      { k: 'rhEfficacite', court: 'Efficacité', nom: 'Efficacité des formations', cible: 80, src: 'EJEM Qualité, onglet Formations' },
       { k: 'rhEncadrement', court: 'Encadrement', nom: 'Taux d\'encadrement', cible: 35, src: 'Odoo Employés : direction et pilotes des processus' }],
     docs: ['PCS-GRH-01', 'EN-RH-01', 'EN-RH-02'],
     enr: [['Plan de formation', 'EJEM Qualité, onglet Formations', 'en service'], ['Livrets signés de l\'année (EN-RH-02)', 'Dossiers du personnel', 'à compléter'], ['Feuilles de présence et attestations', 'Drive', 'à compléter']] },
   { id: 'haccp', nom: 'HACCP', code: 'PRO-LOG-02', pilote: 'Riadh Sassi', transverse: true, kpi: [],
-    docs: ['MAN-HACCP-01', 'FOR-LOG-13', 'FOR-LOG-14'], enr: [['Contrôles HACCP du dépôt', 'EJEM Stock', 'en service'], ['Fiche de nettoyage (FOR-LOG-16)', 'EJEM Stock', 'janvier 2027'], ['Passages des prestataires', 'EJEM Stock', 'en service']] },
-  { id: 'nc', nom: 'Non-conformités', code: 'FOR-MAN-01', pilote: 'Fares Maazoun', transverse: true, kpi: [],
-    docs: ['FOR-MAN-01'], enr: [['Alertes qualité', 'Odoo Qualité', 'en service']] }
+    docs: ['MAN-HACCP-01'], enr: [['Contrôles HACCP du dépôt', 'EJEM Stock', 'en service'], ['Fiche de nettoyage (FOR-LOG-16)', 'EJEM Stock', 'janvier 2027'], ['Passages des prestataires', 'EJEM Stock', 'en service']] },
+  { id: 'nc', nom: 'Non-conformités', code: 'PRO-MAN-02', pilote: 'Fares Maazoun', transverse: true, kpi: [],
+    docs: [], enr: [['Alertes qualité', 'Odoo Qualité', 'en service']] }
 ];
 
-/** Actions à date limite : MAN-HACCP-01 (chapitre 9), puis audits et revue (g = indicateur Direction). Changer une date ici relance ses rappels. Nouvelle année = nouvelles lignes avec un nouveau k. */
+/**
+ * Documents supprimés (Fares, 31/12/2026 et 01/01/2027) : code → [menu, document qui le remplace, première version qui le remplace].
+ * Un document supprimé reste visible tant que cette version n'est pas approuvée, puis il disparaît des écrans et du dossier ZIP. Le registre garde sa ligne.
+ */
+var RETIRES = {
+  'PRO-MAN-01': ['dir', 'MAN-01', 10], 'PRO-MAN-03': ['dir', 'PCS-DIR-01', 7], 'PRO-MAN-04': ['dir', 'PCS-DIR-01', 7], 'PRO-MAN-05': ['dir', 'FOR-MAN-02', 7], 'FOR-MAN-01': ['dir', 'PRO-MAN-02', 9],
+  'EN-QUA-01': ['dir', 'EN-QUA-03', 6], 'EN-QUA-02': ['dir', 'EN-QUA-03', 6], 'EN-QUA-04': ['dir', 'EN-QUA-03', 6], 'EN-QUA-06': ['dir', 'EN-QUA-03', 6],
+  'PRO-ACH-02': ['ach', 'PRO-ACH-01', 6], 'FOR-ACH-01': ['ach', 'PRO-ACH-01', 6], 'FOR-ACH-07': ['ach', 'PCS-ACH-01', 9], 'PRO-LOG-03': ['log', 'PRO-LOG-01', 6]
+};
+/** Retire de la liste les documents supprimés dont le remplaçant est approuvé. */
+function sansRetires_(docs) {
+  return docs.filter(function (d) {
+    var r = RETIRES[d.code];
+    return !r || !docs.some(function (x) { return x.code === r[1] && x.statut === 'approuve' && Number(x.version) >= r[2]; });
+  });
+}
+/** Codes supprimés encore visibles, par menu : { dir: ['PRO-MAN-01'…], ach: … }. docs : déjà passés par sansRetires_. */
+function anciens_(docs) {
+  var r = {};
+  Object.keys(docsCourants_(docs)).sort().forEach(function (c) { if (RETIRES[c]) (r[RETIRES[c][0]] = r[RETIRES[c][0]] || []).push(c); });
+  return r;
+}
+
+/** Actions à date limite : MAN-HACCP-01 (chapitre 9), puis audits et revue (g = famille ; suivis par leurs dates, sans indicateur : Fares, 01/01/2027). Changer une date ici relance ses rappels. Nouvelle année = nouvelles lignes avec un nouveau k. */
 var ECHEANCES = [
   { k: 'diagramme', p: 'haccp', txt: 'Vérifier le diagramme sur place et valider les notes de l\'analyse des dangers', qui: 'Équipe HACCP', date: '2027-03-31' },
   { k: 'contrats', p: 'haccp', txt: 'Enregistrer dans EJEM Stock les contrats des prestataires nuisibles et extincteurs', qui: 'Riadh Sassi', date: '2027-03-31' },
@@ -69,7 +92,7 @@ var ECHEANCES = [
 ];
 /**
  * Plan de formation (Fares, 23/12/2026). k = celui de l'échéance : « Faite » ici et « Fait » dans le menu HACCP sont le même bouton.
- * n = personnes attendues (indicateur « Personnel formé »). Sans k : formation faite avant l'appli, hors calcul. Une nouvelle année = une nouvelle ligne avec un nouveau k.
+ * n = personnes attendues. Sans k : formation faite avant l'appli, hors calcul. Une nouvelle année = une nouvelle ligne avec un nouveau k.
  */
 var FORMATIONS = [
   { k: 'formation', n: 6, txt: 'Rappel hygiène et HACCP, et consignes incendie', pers: 'Équipe du dépôt (6 personnes) ; incendie pour les 3 arrivés après 2024', qui: 'Houda Tezi' },
@@ -83,13 +106,13 @@ var PALIERS = [15, 30, 60];   // e-mails de rappel à J-60, J-30 et J-15 (Fares,
 function echeances_(faits, jour, actions) {
   return ECHEANCES.concat(actions || []).map(function (e) {
     var j = Math.round((Date.parse(e.date) - Date.parse(jour)) / 86400000);
-    return { k: e.k, p: e.p, g: e.g || '', txt: e.txt, qui: e.qui, date: e.date.split('-').reverse().join('/'), j: j, fait: faits[e.k] || '' };
+    return { k: e.k, p: e.p, g: e.g || '', txt: e.txt, qui: e.qui, cause: e.cause || '', audit: !!e.audit, date: e.date.split('-').reverse().join('/'), j: j, fait: faits[e.k] || '' };
   });
 }
-/** Onglet « Actions » (k, action, responsable, date) → échéances du plan d'actions. Un k déjà dans ECHEANCES partage le même « Fait ». Ligne incomplète ignorée. */
+/** Onglet « Actions » (k, action, responsable, date, cause) → échéances du plan d'actions. Un k déjà dans ECHEANCES partage le même « Fait ». Ligne incomplète ignorée. Un k « ec-… » = écart d'un audit interne. */
 function actions_(lignes) {
   return lignes.filter(function (l) { return l[0] && l[1] && /^\d{4}-\d{2}-\d{2}$/.test(l[3]); })
-    .map(function (l) { return { k: String(l[0]), p: 'actions', g: 'dirActions', txt: String(l[1]), qui: String(l[2]), date: l[3] }; });
+    .map(function (l) { return { k: String(l[0]), p: 'actions', g: 'dirActions', txt: String(l[1]), qui: String(l[2]), date: l[3], cause: String(l[4] || ''), audit: /^ec-/.test(l[0]) }; });
 }
 /** Une action qui est aussi une échéance HACCP n'est rappelée qu'une fois. */
 function sansDoublon_(echeances) { var vus = {}; return echeances.filter(function (e) { var neuf = !vus[e.k]; vus[e.k] = 1; return neuf; }); }
@@ -101,28 +124,22 @@ function formations_(echeances, efficaces, presents) {
   });
 }
 function part_(n, t) { return { v: t ? Math.round(n / t * 1000) / 10 : null, n: n, t: t }; }
-/** Les 3 KPI RH. Une formation pas encore faite ne compte qu'une fois sa date passée. Encadrement : direction et employés actifs qui pilotent un processus. */
+/** Les 2 KPI RH. Une formation pas encore faite ne compte qu'une fois sa date passée. Encadrement : direction et employés actifs qui pilotent un processus. */
 function kpiRh_(formations, prenoms, annee) {
-  var plan = formations.filter(function (f) { return f.k && f.date.slice(-4) === String(annee); }), faites = plan.filter(function (f) { return f.fait; }), jugees = faites.filter(function (f) { return f.efficace; });
+  var plan = formations.filter(function (f) { return f.k && f.date.slice(-4) === String(annee); }), faites = plan.filter(function (f) { return f.fait; });
   var pilotes = { Jamel: 1 }, noms = prenoms || [];   // Jamel : direction, sans être pilote
   PROCESSUS.forEach(function (P) { P.pilote.split(' et ').forEach(function (n) { pilotes[n.split(' ')[0]] = 1; }); });
   return { rhPlan: part_(faites.length, plan.filter(function (f) { return f.fait || f.j < 0; }).length),
-    rhEfficacite: part_(jugees.filter(function (f) { return f.efficace === 'oui'; }).length, jugees.length),
     rhEncadrement: part_(noms.filter(function (n) { return pilotes[n]; }).length, noms.length) };
 }
 /**
- * KPI Direction de l'année, sauf « Objectifs ». Comme pour les formations : une ligne pas encore faite ne compte qu'une fois sa date passée ;
- * une ligne d'une année précédente jamais faite compte toujours. Séance faite sans nombre de présents : à mesurer.
+ * « Plan d'actions tenu » de l'année. Comme pour les formations : une ligne pas encore faite ne compte qu'une fois sa date passée ;
+ * une ligne d'une année précédente jamais faite compte toujours.
  */
-function kpiDir_(echeances, formations, annee) {
-  var an = function (d) { return Number(d.slice(-4)); }, r = {};
-  ['dirRevue', 'dirActions', 'dirAudits'].forEach(function (g) {
-    var l = echeances.filter(function (e) { return e.g === g && (an(e.date) === annee || an(e.date) < annee && !e.fait) && (e.fait || e.j < 0); });
-    r[g] = part_(l.filter(function (e) { return e.fait; }).length, l.length);
-  });
-  var f = formations.filter(function (x) { return x.k && x.n && an(x.date) === annee && (x.fait ? x.presents !== null : x.j < 0); });
-  r.dirFormes = part_(f.reduce(function (s, x) { return s + (x.fait ? x.presents : 0); }, 0), f.reduce(function (s, x) { return s + x.n; }, 0));
-  return r;
+function kpiDir_(echeances, annee) {
+  var an = function (d) { return Number(d.slice(-4)); };
+  var l = echeances.filter(function (e) { return e.g === 'dirActions' && (an(e.date) === annee || an(e.date) < annee && !e.fait) && (e.fait || e.j < 0); });
+  return { dirActions: part_(l.filter(function (e) { return e.fait; }).length, l.length) };
 }
 /** Valeur d'un indicateur dans la réponse d'EJEM Stock complétée ({ achats, log, com, rh, dir }). */
 function valeurKpi_(s, P, d) { return (s[P.id === 'ach' ? 'achats' : P.id] || {})[d.k] || {}; }
@@ -146,10 +163,10 @@ function lireNomFichier_(nom) {
 /** État d'un indicateur face à sa cible. */
 function etatKpi_(v, cible, max) { return v === null || v === undefined || v === '' ? 'vide' : (max ? Number(v) <= cible : Number(v) >= cible) ? 'atteint' : 'sous'; }
 
-/** Variation en points entre deux valeurs (null si l'une manque), arrondie à 0,1. */
-function variation_(v, avant) {
+/** Variation en points entre deux valeurs (null si l'une manque), arrondie à 0,1 ou à dec décimales. */
+function variation_(v, avant, dec) {
   if (v === null || v === undefined || v === '' || avant === null || avant === undefined || avant === '') return null;
-  return Math.round((Number(v) - Number(avant)) * 10) / 10;
+  var m = Math.pow(10, dec || 1); return Math.round((Number(v) - Number(avant)) * m) / m;
 }
 function signe_(d) { return d === null ? 'première mesure' : d === 0 ? 'stable' : (d > 0 ? '+' : '−') + String(Math.abs(d)).replace('.', ',') + ' pt'; }
 function pc_(v) { return v === null || v === undefined || v === '' ? 'à mesurer' : String(v).replace('.', ',') + ' %'; }
