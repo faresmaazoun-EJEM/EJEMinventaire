@@ -5,11 +5,11 @@ const { chromium } = require('playwright'), fs = require('fs'), path = require('
 const src = fs.readFileSync(path.join(__dirname, '../apps-script/Auditeur.html'), 'utf8'), bloc = (n, f) => new Function('return ' + src.split('const ' + n + ' = ')[1].split('\n' + f + ';')[0] + '\n' + f)();
 const CIRCUITS = bloc('CIRCUITS', '}'), ACT = bloc('ACT', ']'), KP = [...src.matchAll(/^ *\{ id: '(\w+)', k: '\w+', p: '(\w+)'/gm)].map((m) => ({ id: m[1], p: m[2] })), manque = [];
 for (const a of ACT.filter((x) => x.id !== 'base')) {
-  const c = CIRCUITS[a.id], tous = (f) => c.e.flatMap((e) => e[f]), docs = new Set(ACT.flatMap((x) => x.d)), listes = new Set(ACT.flatMap((x) => x.l)), ABSENTS = ['FOR-LOG-02', 'FOR-LOG-13', 'FOR-LOG-14'];
-  a.d.filter((d) => d !== c.c && !ABSENTS.includes(d) && !tous('d').includes(d)).forEach((d) => manque.push(a.n + ' : ' + d + ' sans étape')); a.l.filter((l) => !tous('l').includes(l)).forEach((l) => manque.push(a.n + ' : preuve ' + l + ' sans étape')); KP.filter((k) => k.p === a.id && !tous('k').includes(k.id)).forEach((k) => manque.push(a.n + ' : résultat ' + k.id + ' sans étape'));
+  const c = CIRCUITS[a.id], tous = (f) => c.e.flatMap((e) => e[f]), docs = new Set(ACT.flatMap((x) => x.d)), listes = new Set(ACT.flatMap((x) => x.l));
+  a.d.filter((d) => d !== c.c && !tous('d').includes(d)).forEach((d) => manque.push(a.n + ' : ' + d + ' sans étape')); a.l.filter((l) => !tous('l').includes(l)).forEach((l) => manque.push(a.n + ' : preuve ' + l + ' sans étape')); KP.filter((k) => k.p === a.id && !tous('k').includes(k.id)).forEach((k) => manque.push(a.n + ' : résultat ' + k.id + ' sans étape'));
   tous('d').filter((d) => !docs.has(d)).concat(tous('l').filter((l) => !listes.has(l)), tous('k').filter((k) => !KP.some((x) => x.id === k))).forEach((x) => manque.push(a.n + ' : ' + x + ' inconnu'));
 }
-if (KP.length !== 21) manque.push(KP.length + ' résultats lus au lieu de 21'); if (manque.length) { console.error(manque.join('\n')); process.exit(1); }
+if (KP.length !== 19) manque.push(KP.length + ' résultats lus au lieu de 19'); if (manque.length) { console.error(manque.join('\n')); process.exit(1); }
 (async () => {
   const b = await chromium.launch(), erreurs = []; process.on("exit", () => { if (erreurs.length && !process.exitCode) console.error([...new Set(erreurs)].join("\n")); });
   for (const [nom, vp] of [['pc', { width: 1280, height: 860 }], ['tab', { width: 820, height: 1100 }], ['tel', { width: 390, height: 844 }]].filter((x) => !process.env.VUE || x[0] === process.env.VUE)) {

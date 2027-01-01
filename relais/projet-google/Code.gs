@@ -7229,7 +7229,32 @@ function casQualite_(P) {
   return r;
 }
 /**
- * Les 6 indicateurs Logistique d'EN-QUA-05 (Fares, 23/12/2026). Contrôles et hygiène = photos HACCP du mois demandé ;
+ * Écarts de stock du dépôt depuis le 1er janvier (EN-QUA-05 v09, direction, 30/12/2026) : inventaires terminés et comptages ciblés de l'appli, après le second comptage.
+ * Un écart dont la cause est trouvée et écrite n'est pas compté ; sans cause, ou « casse ou perte », il compte. Un article en écart au même endroit deux fois dans le mois : le dernier comptage seulement.
+ * null avant 2027, ou si aucun comptage n'est fini dans l'année : à mesurer. Sinon { lignes, n, valeur, stock }, valeurs au coût Odoo du jour.
+ */
+function ecartsAnnee_(P) {
+  var dans = function (d) { var t = new Date(d).getTime(); return t >= P.debut && t < P.fin; };
+  if (P.annee < 2027 || !(lire_('Inventaires').some(function (i) { return i.statut === 'termine' && i.fin && !essaiSs3_(i) && dans(i.fin); }) || ciblesDepot_().some(function (c) { return dans(c.date); }))) return null;
+  var garde = {}, nom = {}, mois = {}, valeur = 0, stock = 0;
+  CAUSES_ECART.forEach(function (c) { nom[c[0]] = c[1]; });
+  ecarts_(null).filter(function (e) { return dans(e.date); }).forEach(function (e) { garde[e.moisEcart + '|' + e.loc + '|' + e.pid] = e; });
+  var l = Object.keys(garde).map(function (k) { return garde[k]; }), q = {};
+  odoo_('stock.quant', 'formatted_read_group', [[['location_id', 'child_of', STOCK_DEPOT]]], { groupby: ['product_id'], aggregates: ['quantity:sum'] }).forEach(function (x) { q[m2o_(x.product_id)] = Number(x['quantity:sum'] || 0); });
+  var ids = Object.keys(q).map(Number); l.forEach(function (e) { if (q[e.pid] === undefined && ids.indexOf(e.pid) < 0) ids.push(e.pid); });
+  var art = lacArticles_(ids);
+  ids.forEach(function (id) { stock += (q[id] || 0) * (art[id] || { cout: 0 }).cout; });
+  if (!(stock > 0)) throw new Error('coût des articles illisible dans Odoo');
+  var lignes = l.map(function (e) {
+    var compte = !e.cause || e.cause === 'perte', v = Math.abs(e.ecart) * (art[e.pid] || { cout: 0 }).cout;
+    if (compte) { valeur += v; mois[e.moisEcart + '|' + e.pid] = 1; }
+    return { ref: e.ref, nom: e.nom, lieu: e.lieu, le: e.date, ecart: e.ecart, constat: e.texte, cause: e.cause ? nom[e.cause] + (e.note ? ' : ' + e.note : '') : '', compte: compte, valeur: Math.round(v) };
+  }).reverse();
+  return { lignes: lignes, n: Object.keys(mois).length, valeur: valeur, stock: stock };
+}
+
+/**
+ * Les 8 indicateurs Logistique d'EN-QUA-05 (Fares, 23/12/2026). Contrôles et hygiène = photos HACCP du mois demandé ;
  * réceptions, nuisibles, erreurs et réclamations = depuis le 1er janvier. Une valeur illisible reste à null et l'erreur est notée.
  */
 var ETIQUETTES_ERREUR = ['Mauvais article', 'Quantité manquante'], ETIQUETTE_TRANSPORT = 'Abîmé au transport', CAUSE_EJEM = /^Erreur EJEM/;
@@ -7251,6 +7276,14 @@ function kpiLogistique_(annee, mois, conformite, maintenant) {
     var nE = compte('err'), nR = compte('rec'), pct2 = function (n) { return bl ? Math.round(n / bl * 10000) / 100 : null; };
     r.logErreurs = { v: pct2(nE), n: nE, t: bl }; r.logReclamations = { v: pct2(nR), n: nR, t: bl };
   } catch (e) { r.logErreurs = vide(); r.logReclamations = vide(); erreurs.push('Erreurs et réclamations : ' + e.message); }
+  r.logEcartValeur = vide(); r.logEcartNombre = vide();
+  try {
+    var E = ecartsAnnee_(P);
+    if (E) {
+      r.logEcartValeur = { v: Math.round(E.valeur / E.stock * 100000) / 1000, n: Math.round(E.valeur), t: Math.round(E.stock) };
+      r.logEcartNombre = { v: E.n, n: E.n, t: E.lignes.length };
+    }
+  } catch (e) { erreurs.push('Écarts de stock : ' + e.message); }
   r.erreurs = erreurs;
   return r;
 }
@@ -7332,7 +7365,7 @@ function kpiRh_() {
 /** Route « kpi_qualite » : résultat gardé 30 min. mois (« aaaa-MM ») : mois des photos HACCP, le mois en cours par défaut. */
 function kpiQualite_(q) {
   cleQualite_(q.cle);
-  var P = anneeFournisseurs_(q.annee), cache = CacheService.getScriptCache(), mois = /^\d{4}-\d{2}$/.test(q.mois || '') ? q.mois : moisCourant_(), k = 'kpi_qualite5_' + P.annee + '_' + mois, x = q.forcer ? null : cache.get(k);
+  var P = anneeFournisseurs_(q.annee), cache = CacheService.getScriptCache(), mois = /^\d{4}-\d{2}$/.test(q.mois || '') ? q.mois : moisCourant_(), k = 'kpi_qualite6_' + P.annee + '_' + mois, x = q.forcer ? null : cache.get(k);
   if (x) return JSON.parse(x);
   var r = { achats: kpiAchats_(P.annee) }; r.log = kpiLogistique_(P.annee, mois, r.achats.conformite); r.com = kpiCommercial_(P.annee); r.rh = kpiRh_();
   try { cache.put(k, JSON.stringify(r), 1800); } catch (e) { /* sans cache */ }
@@ -7369,6 +7402,7 @@ function preuves_(annee, mois, maintenant) {
   lire('passages', 'Passages du prestataire', function () {
     return passagesActifs_('nuisibles').filter(function (p) { return dans(p.date); }).map(function (p) { return { le: p.date, technicien: p.technicien || '', constat: p.constat || '', par: p.nom, prochain: echeancePassage_(p), pages: pagesPassage_(p), photos: listeIds_(p.photos), pdf: p.pdf_id || '' }; }).reverse();
   });
+  lire('ecarts', 'Écarts de stock', function () { var E = ecartsAnnee_(P); return E && E.lignes; });
   lire('cas', 'Erreurs et réclamations', function () { return casQualite_(P); });
   lire('alertes', 'Alertes qualité', function () {
     return odoo_('quality.alert', 'search_read', [[['create_date', '>=', utcOdoo_(P.debut)], ['create_date', '<', utcOdoo_(P.fin)]]], { fields: ['name', 'title', 'partner_id', 'create_date', 'stage_id', 'reason_id', 'x_studio_origine_de_la_nc', 'x_studio_ticket_assistance', 'date_close'], order: 'id desc' })
@@ -7392,7 +7426,7 @@ function preuves_(annee, mois, maintenant) {
 /** Route « preuves_qualite » : gardée 30 min, compressée (100 Ko au plus par entrée de cache). */
 function preuvesQualite_(q) {
   cleQualite_(q.cle);
-  var annee = anneeFournisseurs_(q.annee).annee, mois = /^\d{4}-\d{2}$/.test(q.mois || '') ? q.mois : moisCourant_(), cache = CacheService.getScriptCache(), k = 'preuves_qualite1_' + annee + '_' + mois, x = q.forcer ? null : cache.get(k);
+  var annee = anneeFournisseurs_(q.annee).annee, mois = /^\d{4}-\d{2}$/.test(q.mois || '') ? q.mois : moisCourant_(), cache = CacheService.getScriptCache(), k = 'preuves_qualite2_' + annee + '_' + mois, x = q.forcer ? null : cache.get(k);
   if (x) return JSON.parse(Utilities.ungzip(Utilities.newBlob(Utilities.base64Decode(x), 'application/x-gzip')).getDataAsString('UTF-8'));
   var r = preuves_(annee, mois);
   if (!r.erreurs.length) try { cache.put(k, Utilities.base64Encode(Utilities.gzip(Utilities.newBlob(JSON.stringify(r), 'application/json')).getBytes()), 1800); } catch (e) { /* trop gros : sans cache */ }
