@@ -864,12 +864,12 @@
     fete('Inventaire ' + i.emplacement + ' terminé, champion !', nf(i.palettes) + ' ' + un + ' comptés');
     const odoo = { envoye: '<div class="alert ok">Quantités comptées envoyées dans Odoo. Le responsable doit les vérifier puis cliquer « Appliquer ».</div>',
       anomalie: '<div class="alert warn">Quantités envoyées dans Odoo, mais le contrôle a trouvé une différence : le responsable est prévenu par mail.</div>',
-      erreur: `<div class="alert bad">L'envoi dans Odoo a échoué${i.erreur ? ' : ' + esc(i.erreur) : ''}. Préviens le responsable (le récap PDF est bien parti).</div>`,
+      erreur: `<div class="alert bad">L'envoi dans Odoo a échoué${i.erreur ? ' : ' + esc(i.erreur) : ''}. Préviens le responsable (le récap PDF part quand même par mail).</div>`,
       essai: '<div class="alert warn">Mode essai : rien n\'a été envoyé dans Odoo.</div>' }[i.odoo] || '';
     A.innerHTML = entete('Inventaire terminé', i.emplacement) +
       `<div class="scr"><div class="c centre"><div class="ok-rond">✓</div><b>${esc(i.emplacement)} terminé</b><div class="mut">${esc(i.nom)} · ${esc(i.duree)}</div>
         <div class="big">${nf(i.palettes)} <span class="mut">/ ${nf(i.attendu)} ${un}</span></div><div class="mut">${i.points ?? 0} point(s) à voir</div></div>
-        ${odoo}<p class="mut centre">Le récap PDF a été envoyé par mail au dépôt et aux emballages.</p>
+        ${odoo}<p class="mut centre">Le récap PDF part par mail au dépôt et aux emballages dans une minute ou deux.</p>
         <button class="btn sec grand" id="pdf">Télécharger le PDF</button>
         <button class="btn grand" id="autre">Compter un autre emplacement</button></div>`;
     document.getElementById('autre').onclick = () => ecranInventaire(true);

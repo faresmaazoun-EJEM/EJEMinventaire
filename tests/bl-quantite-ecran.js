@@ -11,8 +11,8 @@ const entrerTel = require('./telephone');
   let avant = null;
   await p.route('**/*', async (r) => {
     const u = new URL(r.request().url());
-    if (u.hostname === 'relais.test') { const q = JSON.parse(r.request().postData()); if (avant) avant(q); return r.fulfill({ body: JSON.stringify(g.appel(q)), contentType: 'application/json' }); }
-    if (u.hostname === 'app.test') return u.pathname === '/config.js' ? r.fulfill({ body: "window.RELAY_URL='https://relais.test/exec';", contentType: 'text/javascript' }) : r.fulfill({ path: path.join(dir, u.pathname === '/' ? 'index.html' : u.pathname) });
+    if (u.hostname === 'script.google.com') { const q = JSON.parse(r.request().postData()); if (avant) avant(q); return r.fulfill({ body: JSON.stringify(g.appel(q)), contentType: 'application/json' }); }
+    if (u.hostname === 'app.test') return u.pathname === '/config.js' ? r.fulfill({ body: "window.RELAY_URL='https://script.google.com/exec';", contentType: 'text/javascript' }) : r.fulfill({ path: path.join(dir, u.pathname === '/' ? 'index.html' : u.pathname) });
     r.abort();
   });
   await p.addInitScript(() => { window.BarcodeDetector = class { static async getSupportedFormats() { return ['code_128', 'qr_code']; } async detect() { const c = window.papier; if (!c) return []; window.papier = ''; window.papierLu = true; return [{ rawValue: c }]; } }; });

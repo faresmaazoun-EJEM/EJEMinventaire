@@ -181,6 +181,10 @@ function alerteCle_() {
 function pdfBase64_(inv) {
   var blob;
   if (inv.pdf_id) blob = DriveApp.getFileById(inv.pdf_id).getBlob();
-  else { if (!inv.fin) throw new Error('Inventaire non terminé'); blob = creerPdf_(inv, calculRecap_(inv)); }
+  else {
+    if (!inv.fin) throw new Error('Inventaire non terminé');
+    var d = suiteDe_('inventaire', inv.id);   // le PDF se prépare encore : le même, tout de suite
+    blob = creerPdf_(inv, d ? d.r : calculRecap_(inv));
+  }
   return { nom: blob.getName() || (inv.id + '.pdf'), base64: Utilities.base64Encode(blob.getBytes()) };
 }

@@ -5,7 +5,7 @@ const google = require('./google-simule');
 const DIR = path.join(__dirname, '../relais');
 
 /** Sans contrôle : points d'entrée, déclencheurs et fonctions à lancer dans l'éditeur. */
-const PERMISES = ['doPost', 'doGet', 'bilanSoir', 'bilanSecours', 'haccpQuotidien', 'haccpSuite', 'verifierCle',
+const PERMISES = ['doPost', 'doGet', 'bilanSoir', 'bilanSecours', 'haccpQuotidien', 'haccpSuite', 'suitesEnvois', 'verifierCle',
   'installer', 'lienAdmin', 'activerBilan', 'activerHaccp', 'activerRappel', 'annoncerVersionEditeur', 'creerCleQualite'];
 
 test('l’adresse du relais ne rend que du texte, avec ou sans la clé', () => {

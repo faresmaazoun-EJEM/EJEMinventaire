@@ -374,7 +374,7 @@ function calculRecap_(inv) {
   return r;
 }
 
-/** Fin : PDF, mail, et en mode réel la quantité comptée des seuls articles scannés dans Odoo. */
+/** Fin : en mode réel la quantité comptée des seuls articles scannés dans Odoo ; le PDF et le mail partent juste après la réponse. */
 function terminer_(m, q) {
   var inv = inventaireDe_(q.inventaire_id);
   if (enUnites_(emplacement_(inv.emplacement_id)) && !q.ss3) versionSs3_();
@@ -396,15 +396,17 @@ function terminer_(m, q) {
   }
   inv.odoo = odoo; inv.erreur = erreur;
   try { memoriserComptage_(inv); } catch (e) { erreur = (erreur ? erreur + ' ; ' : '') + 'mémoire des zones non mise à jour'; }
-  var pdf = creerPdf_(inv, r), pdfId = '';
-  try { pdfId = enregistrerPdf_(pdf); } catch (e) { erreur = (erreur ? erreur + ' ; ' : '') + 'PDF non enregistré'; }
-  try { if (q.ss3) ss3Mail_(inv, r, pdf); else envoyerMail_(inv, r, pdf); } catch (e) { erreur = (erreur ? erreur + ' ; ' : '') + 'mail non envoyé : ' + e.message; }
   majLigne_('Inventaires', 'id', inv.id, { statut: 'termine', fin: fin, nom: inv.nom, points: r.points, palettes: r.palettes, attendu: r.attendu || inv.attendu, envoi: '',
     comptes: JSON.stringify(comptesInventaire_(inv)),
-    recap: recapTexte_(r),
-    pdf_id: pdfId, odoo: odoo, erreur: erreur });
+    recap: recapTexte_(r), pdf_id: '', odoo: odoo, erreur: erreur });
+  apresReponse_('inventaire', inv.id, { ss3: !!q.ss3, r: Object.assign({}, r, { envoi: [] }) });
   if (q.ss3 && r.introuvables.length) ss3Noter_(r.introuvables.map(function (x) { return x.pid; }), JSON.parse(inv.zones)[0], 'cherche', inv.nom);
   return { inventaire: resume_(trouver_('Inventaires', 'id', inv.id)), lignes: r.envoi.length, sansCode: (r.sansCode || []).length };
+}
+/** Le PDF et le mail de l'inventaire, une minute après la réponse au téléphone (Fiabilite.gs). */
+function suiteInventaire_(id, d, pdfDe) {
+  var inv = inventaireDe_(id), pdf = pdfDe(function () { return creerPdf_(inv, d.r); });
+  if (d.ss3) ss3Mail_(inv, d.r, pdf); else envoyerMail_(inv, d.r, pdf);
 }
 
 function nomsInventaire_(inv) {
@@ -1452,14 +1454,28 @@ function mailAnomalieEnvoi_(inv, anomalies) {
 function ecrireComptes_(locId, envoi) {
   // Date du comptage dans la colonne « Date prévue » (inventory_date) : elle reste visible jusqu'à « Appliquer ».
   // Un « Compté » non appliqué est simplement remplacé par la nouvelle valeur.
-  var parQte = {}, jour = Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd');
+  var parQte = {}, jour = Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd'), neufs = [];
   envoi.forEach(function (e) {
     if (e.quantId) (parQte[e.qte] = parQte[e.qte] || []).push(e.quantId);
-    else odoo_('stock.quant', 'create', [{ product_id: e.pid, location_id: locId, inventory_quantity: e.qte, inventory_date: jour }]);
+    else neufs.push({ product_id: e.pid, location_id: locId, inventory_quantity: e.qte, inventory_date: jour });
   });
-  Object.keys(parQte).forEach(function (q) {
-    odoo_('stock.quant', 'write', [parQte[q], { inventory_quantity: Number(q), inventory_date: jour }]);
-  });
+  if (neufs.length) odoo_('stock.quant', 'create', [neufs]);
+  ecrireQuants_(Object.keys(parQte).map(function (q) { return [parQte[q], { inventory_quantity: Number(q), inventory_date: jour }]; }));
+}
+/**
+ * Colonne « Compté » : 5 écritures Odoo à la fois, chacune sur ses propres lignes de stock. Celle qui échoue repart seule par odoo_(),
+ * avec ses règles habituelles ; la même valeur remplace la même valeur, donc la refaire ne change rien. Un vrai refus d'Odoo ressort comme avant.
+ */
+var ECRITURES_LOT = 5;
+function ecrireQuants_(l) {
+  var c = cfg_(), seule = function (a) { odoo_('stock.quant', 'write', a); };
+  for (var i = 0; i < l.length; i += ECRITURES_LOT) {
+    var lot = l.slice(i, i + ECRITURES_LOT), res = null;
+    if (lot.length > 1) try {
+      res = UrlFetchApp.fetchAll(lot.map(function (a) { return requete_(c, 'object', 'execute_kw', [c.db, uid_(c), c.key, 'stock.quant', 'write', a, { context: { inventory_mode: true } }]); }));
+    } catch (e) { res = null; }
+    lot.forEach(function (a, k) { try { if (!res) throw new Error(); reponse_(res[k]); } catch (e) { seule(a); } });
+  }
 }
 
 /** Salariés du département dépôt. Le n° d'identification n'est lisible que si le compte a les droits RH. */
@@ -1661,7 +1677,11 @@ function alerteCle_() {
 function pdfBase64_(inv) {
   var blob;
   if (inv.pdf_id) blob = DriveApp.getFileById(inv.pdf_id).getBlob();
-  else { if (!inv.fin) throw new Error('Inventaire non terminé'); blob = creerPdf_(inv, calculRecap_(inv)); }
+  else {
+    if (!inv.fin) throw new Error('Inventaire non terminé');
+    var d = suiteDe_('inventaire', inv.id);   // le PDF se prépare encore : le même, tout de suite
+    blob = creerPdf_(inv, d ? d.r : calculRecap_(inv));
+  }
   return { nom: blob.getName() || (inv.id + '.pdf'), base64: Utilities.base64Encode(blob.getBytes()) };
 }
 
@@ -3969,6 +3989,8 @@ function etapesMatin_(now) {
     ['entretien', function () { purgerSessions_(); purgerJournal_(); }],
     // EJEM Qualité : date annoncée au client des nouveaux BL (Qualite.gs), aussi notée le soir par bilanSecours.
     ['dates-bl', function () { noterDates_(now); }],
+    // PDF et mail d'un inventaire restés en attente (Fiabilite.gs).
+    ['suites', function () { suitesFaire_(); }],
     // Copie du classeur : toutes les données de l'appli y sont.
     ['copie', function () { copierClasseur_(now); }]
   ];
@@ -4741,8 +4763,8 @@ function journal2027_(tab, mois) {
  *    à tous les magasiniers (date limite le 27). Les e-mails au bureau continuent.
  */
 
-var VERSION_APPLI = '7.5';
-var VERSION_NOTES = 'Pour entrer dans l\'appli : touche ton visage, puis tape ton numéro de carte d\'identité. La connexion par e-mail n\'existe plus. Téléphone neuf ou changé : demande le lien d\'activation au bureau.';
+var VERSION_APPLI = '7.6';
+var VERSION_NOTES = 'Fin d\'inventaire plus rapide : le PDF et le mail partent juste après. Pour entrer dans l\'appli : touche ton visage, puis tape ton numéro de carte d\'identité. La connexion par e-mail n\'existe plus. Téléphone neuf ou changé : demande le lien d\'activation au bureau.';
 var PUSH_MAX = 200, VERSION_MAX = 300, NOTIFS_JOURS = 90;
 var PUSH_API = 'https://api.onesignal.com/notifications';
 var PUSH_APPLI = 'https://faresmaazoun-ejem.github.io/EJEMinventaire/';
@@ -5995,7 +6017,7 @@ function lacTerminer_(m, c, comptes, recomptes, rec) {
   }
 }
 
-/** Calcul final, envoi Odoo (mode réel), PDF, mail et enregistrement. Sert aussi à renvoyer depuis l'admin. */
+/** Calcul final, envoi Odoo (mode réel) et enregistrement ; PDF et mail juste après. Sert aussi à renvoyer depuis l'admin. */
 function lacCloturer_(m, c, comptes, nbRec, rec) {
   var lignes = lacCalcul_(c, comptes), arts = lacArticles_(lignes.map(function (l) { return l.pid; }));
   lignes.forEach(function (l) { var a = arts[l.pid] || {}; l.ref = a.ref || String(l.pid); l.nom = a.nom || ''; l.cout = a.cout || 0; });
@@ -6009,20 +6031,21 @@ function lacCloturer_(m, c, comptes, nbRec, rec) {
   var ec = lignes.filter(function (l) { return Math.abs(l.ecart) > 0.0001; }), plus = 0, moins = 0;
   ec.forEach(function (l) { var x = l.ecart * l.cout; if (x > 0) plus += x; else moins += x; });
   var fin = c.fin || new Date().toISOString();
-  c.fin = fin; c.odoo = odoo; c.erreur = erreur;
-  var pdfId = '', pdf = null;
-  try { pdf = lacPdf_(c, lignes, ec, nbRec, controle); pdfId = enregistrerPdf_(pdf); } catch (e) { erreur = (erreur ? erreur + ' ; ' : '') + 'PDF non enregistré'; }
-  try { lacMail_(c, lignes, ec, controle, pdf); } catch (e) { erreur = (erreur ? erreur + ' ; ' : '') + 'mail non envoyé : ' + e.message; }
   var recap = { n: lignes.length, ok: lignes.length - ec.length, plus: Math.round(plus * 1000) / 1000, moins: Math.round(moins * 1000) / 1000, rec: nbRec,
     ecarts: ec.map(function (l) { return [l.pid, l.ref, l.nom.slice(0, 60), l.total, l.odoo, Math.round(l.ecart * l.cout * 1000) / 1000]; }),
     notes: lignes.filter(function (l) { return l.note; }).map(function (l) { return [l.ref, l.note]; }) };
   if (JSON.stringify(recap).length > LAC_CELLULE_MAX) recap.ecarts.forEach(function (x) { x[2] = ''; });
   if (JSON.stringify(recap).length > LAC_CELLULE_MAX) recap.ecarts = recap.ecarts.slice(0, 400);
   var ch = { statut: 'termine', fin: fin, maj: new Date().toISOString(), comptes: lacTexte_(comptes), recap: JSON.stringify(recap), odoo: odoo, erreur: erreur, envoi: '' };
-  if (pdfId) ch.pdf_id = pdfId;
   if (rec) ch.recomptes = lacTexte_(rec);
   majLigne_('LacComptages', 'id', c.id, ch);
+  apresReponse_('lac', c.id, { lignes: lignes, rec: nbRec, controle: controle });
   return { odoo: odoo, n: lignes.length };
+}
+/** Le PDF et le mail de la zone, une minute après la réponse au téléphone (Fiabilite.gs). */
+function suiteLac_(id, d, pdfDe) {
+  var c = trouver_('LacComptages', 'id', id), ec = d.lignes.filter(function (l) { return Math.abs(l.ecart) > 0.0001; });
+  lacMail_(c, d.lignes, ec, d.controle, pdfDe(function () { return lacPdf_(c, d.lignes, ec, d.rec, d.controle); }));
 }
 
 /* ===================== Articles introuvables ===================== */
@@ -6524,6 +6547,7 @@ function adminLacDetail(cle, id) {
 function adminLacPdf(cle, id) {
   admin_(cle);
   var c = trouver_('LacComptages', 'id', id);
+  if (c && suiteDe_('lac', c.id)) throw new Error('Le PDF se prépare : réessaie dans une ou deux minutes');
   if (!c || !c.pdf_id) throw new Error('Pas de PDF pour ce comptage');
   var b = DriveApp.getFileById(c.pdf_id).getBlob();
   return { nom: b.getName() || (c.id + '.pdf'), base64: Utilities.base64Encode(b.getBytes()) };
@@ -8000,6 +8024,83 @@ function unSeulEnvoi_(m, a, q, faire) {
     return r;
   } finally { c.remove('envoi_' + quoi); }
 }
+
+/* ===================== PDF et mail après la réponse ===================== */
+
+/*
+ * Fin d'un inventaire : le téléphone n'attend que l'essentiel (le comptage et Odoo). Le PDF et le mail sont notés dans l'onglet « Suites »,
+ * puis faits par un déclencheur une minute plus tard. Un échec est refait (10 min, puis 1 h après), et le travail du matin reprend ce qui resterait.
+ * Impossible à noter : fait tout de suite, comme avant.
+ */
+ONGLETS.Suites = ['id', 'genre', 'cle', 'le', 'pris', 'essais', 'pdf_id', 'donnees'];
+LIGNES_SUPPRIMEES.push('Suites');
+var SUITES = { inventaire: { onglet: 'Inventaires', faire: function (id, d, p) { suiteInventaire_(id, d, p); } }, lac: { onglet: 'LacComptages', faire: function (id, d, p) { suiteLac_(id, d, p); } } };
+var SUITE_ATTENTES_MIN = [10, 60], SUITE_PRISE_S = 390;   // 3 essais ; Google coupe un travail à 6 min : après, la réservation ne vaut plus rien
+
+function apresReponse_(genre, cle, d) {
+  var x = { id: Utilities.getUuid(), genre: genre, cle: cle, le: new Date().toISOString(), pris: '', essais: 0, pdf_id: '' }, note = false;
+  try {
+    x.donnees = Utilities.base64Encode(Utilities.gzip(Utilities.newBlob(JSON.stringify(d), 'application/json')).getBytes());
+    if (x.donnees.length <= LAC_CELLULE_MAX) { ajouter_('Suites', x); note = true; suiteProgrammer_(0); return; }
+  } catch (e) {
+    Logger.log('Suite : ' + e);
+    if (note && !suitePrendre_(x.id)) return;   // déjà en route
+  }
+  x.essais = SUITE_ATTENTES_MIN.length + 1;
+  suiteFaire_(x, d);
+}
+function suiteLire_(x) { return JSON.parse(Utilities.ungzip(Utilities.newBlob(Utilities.base64Decode(x.donnees), 'application/x-gzip')).getDataAsString()); }
+/** Données gardées d'un PDF pas encore fait, ou null. */
+function suiteDe_(genre, cle) { var x = lire_('Suites').filter(function (l) { return l.genre === genre && l.cle === String(cle); }).pop(); return x ? suiteLire_(x) : null; }
+function suiteProgrammer_(min) {
+  supprimerDeclencheurs_(['suitesEnvois']);
+  ScriptApp.newTrigger('suitesEnvois').timeBased().at(new Date(Date.now() + (min ? min * 60000 : 1000))).create();
+}
+/** Réserve une ligne : deux travaux en même temps n'envoient pas deux fois le même mail. */
+function suitePrendre_(id) {
+  var v = verrou_();
+  try {
+    var x = trouver_('Suites', 'id', id);
+    if (!x || (x.pris && Date.now() - Number(x.pris) < SUITE_PRISE_S * 1000)) return null;
+    x.essais = Number(x.essais || 0) + 1;
+    majLigne_('Suites', 'id', id, { pris: String(Date.now()), essais: x.essais });
+    return x;
+  } finally { v.releaseLock(); }
+}
+/** Le PDF n'est enregistré qu'une fois, même si le mail est refait. Renvoie vrai si c'est fini (réussi, ou abandonné et noté). */
+function suiteFaire_(x, d) {
+  var g = SUITES[x.genre], t0 = Date.now();
+  try {
+    if (!trouver_(g.onglet, 'id', x.cle)) { supprimerLigne_('Suites', 'id', x.id); return true; }
+    g.faire(x.cle, d || suiteLire_(x), function (creer) {
+      if (x.pdf_id) return DriveApp.getFileById(x.pdf_id).getBlob();
+      var pdf = creer();
+      x.pdf_id = enregistrerPdf_(pdf);
+      majLigne_(g.onglet, 'id', x.cle, { pdf_id: x.pdf_id });
+      majLigne_('Suites', 'id', x.id, { pdf_id: x.pdf_id });
+      return pdf;
+    });
+  } catch (e) {
+    var t = String(e.message || e), fin = Number(x.essais) > SUITE_ATTENTES_MIN.length;
+    journal_('pdf et mail', Date.now() - t0, 'erreur', t, '', fin);
+    if (!fin) { majLigne_('Suites', 'id', x.id, { pris: '' }); return false; }
+    var l = trouver_(g.onglet, 'id', x.cle) || {};
+    majLigne_(g.onglet, 'id', x.cle, { erreur: ((l.erreur ? l.erreur + ' ; ' : '') + (x.pdf_id ? 'mail non envoyé : ' : 'PDF et mail non envoyés : ') + t).slice(0, 2000) });
+  }
+  supprimerLigne_('Suites', 'id', x.id);
+  return true;
+}
+function suitesFaire_() {
+  var t0 = Date.now(), attente = 0;
+  lire_('Suites').forEach(function (l) {
+    if (Date.now() - t0 > MATIN_S * 1000) { attente = attente || 1; return; }
+    var x = suitePrendre_(l.id);
+    if (x && !suiteFaire_(x)) attente = Math.max(attente, SUITE_ATTENTES_MIN[x.essais - 1]);
+  });
+  if (attente) suiteProgrammer_(attente);
+}
+/** Déclencheur : effacé d'abord, pour que l'envoi noté pendant ce travail garde le sien. */
+function suitesEnvois() { return tache_('pdf et mail', function () { supprimerDeclencheurs_(['suitesEnvois']); suitesFaire_(); }); }
 
 /* ===================== Journal technique ===================== */
 

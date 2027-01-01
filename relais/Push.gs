@@ -10,8 +10,8 @@
  *    à tous les magasiniers (date limite le 27). Les e-mails au bureau continuent.
  */
 
-var VERSION_APPLI = '7.5';
-var VERSION_NOTES = 'Pour entrer dans l\'appli : touche ton visage, puis tape ton numéro de carte d\'identité. La connexion par e-mail n\'existe plus. Téléphone neuf ou changé : demande le lien d\'activation au bureau.';
+var VERSION_APPLI = '7.6';
+var VERSION_NOTES = 'Fin d\'inventaire plus rapide : le PDF et le mail partent juste après. Pour entrer dans l\'appli : touche ton visage, puis tape ton numéro de carte d\'identité. La connexion par e-mail n\'existe plus. Téléphone neuf ou changé : demande le lien d\'activation au bureau.';
 var PUSH_MAX = 200, VERSION_MAX = 300, NOTIFS_JOURS = 90;
 var PUSH_API = 'https://api.onesignal.com/notifications';
 var PUSH_APPLI = 'https://faresmaazoun-ejem.github.io/EJEMinventaire/';

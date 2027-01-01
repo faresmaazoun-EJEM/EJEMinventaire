@@ -33,8 +33,8 @@ const entrerTel = require('./telephone');
     p.on('pageerror', (e) => erreurs.push(e.message)); p.on('dialog', (d) => (d.type() === 'prompt' ? d.accept('Carton mal étiqueté') : d.accept()));
     await p.route('**/*', async (r) => {
       const u = new URL(r.request().url());
-      if (u.hostname === 'relais.test') { const q = JSON.parse(r.request().postData()), t = JSON.stringify(g.appel(q)); if (q.action !== 'admin') recus.push(t); return r.fulfill({ body: t, contentType: 'application/json' }); }
-      if (u.hostname === 'app.test') return u.pathname === '/config.js' ? r.fulfill({ body: "window.RELAY_URL='https://relais.test/exec';", contentType: 'text/javascript' }) : r.fulfill({ path: path.join(dir, u.pathname === '/' ? 'index.html' : u.pathname) });
+      if (u.hostname === 'script.google.com') { const q = JSON.parse(r.request().postData()), t = JSON.stringify(g.appel(q)); if (q.action !== 'admin') recus.push(t); return r.fulfill({ body: t, contentType: 'application/json' }); }
+      if (u.hostname === 'app.test') return u.pathname === '/config.js' ? r.fulfill({ body: "window.RELAY_URL='https://script.google.com/exec';", contentType: 'text/javascript' }) : r.fulfill({ path: path.join(dir, u.pathname === '/' ? 'index.html' : u.pathname) });
       r.abort();
     });
     p.shot = async (n) => { await p.waitForTimeout(150); await p.screenshot({ path: `${out}/${n}.png`, fullPage: true }); assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), n + ' dépasse en largeur'); };
