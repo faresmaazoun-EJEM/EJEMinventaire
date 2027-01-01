@@ -15,13 +15,13 @@ function etatFaux(){ var ech=echeances_(FAITS,'2026-12-22',ACTIONS), form=format
  {p:'ach',processus:'Achats',k:'conformite',nom:'Conformité des achats à la réception',cible:90,src:'EJEM Stock',v:null,etat:'vide',avant:null,moisAvant:'',variation:null},
  {p:'ach',processus:'Achats',k:'ponctualite',nom:"Livraisons fournisseurs à l'heure",cible:75,src:'Odoo',v:57,n:570,t:1000,etat:'sous',avant:60,moisAvant:'2026-11',variation:-3},
  {p:'ach',processus:'Achats',k:'attestations',nom:'Articles alimentaires en vente et en stock avec attestation sanitaire',cible:95,src:'Odoo',v:80,n:532,t:662,etat:'sous',avant:79.2,moisAvant:'2026-11',variation:0.8}];
- var LOG={logReceptions:[82,41,50],logBph:[91.3,21,23],logHygiene:[90.5,19,21],logNuisibles:[1],logErreurs:[0.3,1,400],logReclamations:[0,0,400]};
+ var LOG={logReceptions:[82,41,50],logBph:[91.3,21,23],logHygiene:[90.5,19,21],logNuisibles:[1],logErreurs:[0.3,1,400],logReclamations:[0,0,400],logEcartValeur:[0.094,470,500000],logEcartNombre:[1,1,2]};
  PROCESSUS.filter(function(P){return P.id==='log'})[0].kpi.forEach(function(d){ var x=LOG[d.k]; k.push(Object.assign({p:'log',processus:'Logistique',v:x[0],n:x[1],t:x[2],etat:etatKpi_(x[0],d.cible,d.max),avant:null,moisAvant:'',variation:null},d)); });
  var COM={comConformes:[90,360,400],comResolues:[80,8,10],comSatisfaction:[null,0,0]};
  PROCESSUS.filter(function(P){return P.id==='com'})[0].kpi.forEach(function(d){ var x=COM[d.k]; k.push(Object.assign({p:'com',processus:'Commercial',v:x[0],n:x[1],t:x[2],note:d.k==='comSatisfaction'?'Pour information : 8 notes après réclamation sur 10 envois, moyenne 4/5.':'',etat:etatKpi_(x[0],d.cible,d.max),avant:null,moisAvant:'',variation:null},d)); });
  var RH=kpiRh_(form,['Jamel','Houda','Louay','Riadh'],2027);
  PROCESSUS.filter(function(P){return P.id==='rh'})[0].kpi.forEach(function(d){ var x=RH[d.k]; k.push(Object.assign({p:'rh',processus:'Ressources humaines',v:x.v,n:x.n,t:x.t,etat:etatKpi_(x.v,d.cible),avant:null,moisAvant:'',variation:null},d)); });
- var S={dir:kpiDir_(ech,form,2027)}; k.forEach(function(x){ var c=x.p==='ach'?'achats':x.p; (S[c]=S[c]||{})[x.k]={v:x.v}; }); S.dir.dirObjectifs=objectifs_(S);
+ var S={dir:kpiDir_(ech,2027)}; k.forEach(function(x){ var c=x.p==='ach'?'achats':x.p; (S[c]=S[c]||{})[x.k]={v:x.v}; }); S.dir.dirObjectifs=objectifs_(S);
  PROCESSUS.filter(function(P){return P.id==='dir'})[0].kpi.forEach(function(d){ var x=S.dir[d.k]; k.push(Object.assign({p:'dir',processus:'Direction',v:x.v,n:x.n,t:x.t,etat:etatKpi_(x.v,d.cible),avant:null,moisAvant:'',variation:null},d)); });
  var d=DOCS.filter(function(x){return x.statut!=='remplace'});
  return {processus:PROCESSUS,docs:d,histo:DOCS,kpis:{liste:k,mois:'2027-03',historique:HIST,erreur:'',erreurs:[],alertesAnciennes:3,mesure_le:'22/12/2026 18:40'},echeances:ech,formations:form,notifs:notifications_(d,k,3,ech),approbateur:'Jamel Maazoun'}; }
@@ -29,6 +29,7 @@ var google={script:{run:(function(){ function R(){ this.ok=null; }
  R.prototype.withSuccessHandler=function(f){ var r=new R(); r.ok=f; return r; }; R.prototype.withFailureHandler=function(){ return this; };
  R.prototype.etat=function(){ var s=this; setTimeout(function(){ s.ok(etatFaux()); },0); };
  R.prototype.marquerEcheance=function(k,f){ if(f) FAITS[k]='22/12/2026 à 22h50'; else delete FAITS[k]; this.etat(); };
+ R.prototype.ajouterEcart=function(a,c,q,d){ ACTIONS=ACTIONS.concat(actions_([['ec-1',a,q,d,c]])); this.etat(); };
  R.prototype.noterEfficacite=function(k,v){ if(v) EFF[k]=v; else delete EFF[k]; this.etat(); };
  R.prototype.noterPresents=function(k,n){ PRES[k]=Number(n); this.etat(); };
  R.prototype.heure=function(){ var s=this; setTimeout(function(){ s.ok('22/12/2026 à 18h45'); },0); };
@@ -55,7 +56,7 @@ if (require.main === module) (async () => {
     await p.waitForSelector('#aud .act'); if (await p.isVisible('#ges')) erreurs.push(nom + ' : l’appli doit s’ouvrir sur la vue auditeur'); await p.click('#aud .nav button:last-child');
     const shot = async (n) => { if (out) await p.screenshot({ path: path.join(out, nom + '-' + n + '.png'), fullPage: true }); };
     await p.waitForSelector('.carte'); if ((await p.locator('.carte').count()) !== 4) erreurs.push(nom + ' : 4 KPI attendus');
-    if ((await p.textContent('#nb')) !== '9') erreurs.push(nom + ' : cloche = ' + await p.textContent('#nb'));
+    if ((await p.textContent('#nb')) !== '10') erreurs.push(nom + ' : cloche = ' + await p.textContent('#nb'));
     await shot('1-achats-kpi');
     await p.click('#cloche'); if (!(await p.isVisible('#panneau'))) erreurs.push(nom + ' : panneau'); await shot('2-cloche'); await p.click('#cloche');
     await p.click('[data-o="mois"]');
@@ -69,25 +70,27 @@ if (require.main === module) (async () => {
     if (await p.evaluate(() => { const d = document.querySelector('.defile'); return d.scrollWidth > d.clientWidth; })) erreurs.push(nom + ' : colonne KPI coupée');
     await shot('10-kpi-par-mois');
     await p.click('[data-an="2026"]'); L12 = await lignes(); if (!/—/.test(L12[11]) || !/↓ 84,6 %/.test(L12[12])) erreurs.push(nom + ' : année 2026 ' + L12[12]);
-    await p.click('[data-p="log"]'); if ((await p.locator('.carte').count()) !== 6) erreurs.push(nom + ' : 6 KPI Logistique'); if ((await p.evaluate(() => ['', '%'].flatMap((u) => [val({ u }, undefined), val({ u }, null)]).join())) !== 'à mesurer,à mesurer,à mesurer,à mesurer') erreurs.push(nom + ' : KPI sans valeur'); await shot('12-logistique-kpi');
-    await p.click('[data-o="mois"]'); await p.click('[data-an="2027"]'); if (!/↓ 72 %[\s\S]*↑ 1[\s\S]*↑ 0,6 %/.test((await lignes())[2])) erreurs.push(nom + ' : février Logistique ' + (await lignes())[2]); if (!/≥ 90 %[\s\S]*≤ 0,5 %[\s\S]*≤ 1 %/.test((await lignes())[0])) erreurs.push(nom + ' : cibles Logistique ' + (await lignes())[0]);
-    if (await p.evaluate(() => { const d = document.querySelector('.defile'); return d.scrollWidth > d.clientWidth; })) erreurs.push(nom + ' : colonne Logistique coupée');
+    await p.click('[data-p="log"]'); if ((await p.locator('.carte').count()) !== 8 || !/0,094 %/.test(await p.textContent('#main'))) erreurs.push(nom + ' : 8 KPI Logistique'); if ((await p.evaluate(() => ['', '%'].flatMap((u) => [val({ u }, undefined), val({ u }, null)]).join())) !== 'à mesurer,à mesurer,à mesurer,à mesurer') erreurs.push(nom + ' : KPI sans valeur'); await shot('12-logistique-kpi');
+    await p.click('[data-o="mois"]'); await p.click('[data-an="2027"]'); if (!/↓ 72 %[\s\S]*↑ 1[\s\S]*↑ 0,6 %/.test((await lignes())[2])) erreurs.push(nom + ' : février Logistique ' + (await lignes())[2]); if (!/≥ 90 %[\s\S]*≤ 0,5 %[\s\S]*≤ 1 %[\s\S]*≤ 0,09 %[\s\S]*≤ 9/.test((await lignes())[0])) erreurs.push(nom + ' : cibles Logistique ' + (await lignes())[0]);
+    if (nom === 'pc' ? await p.evaluate(() => { const d = document.querySelector('.defile'); return d.scrollWidth > d.clientWidth; }) : !(await p.isVisible('.glisse'))) erreurs.push(nom + ' : colonne Logistique coupée');
     await shot('13-logistique-mois');
     await p.click('[data-p="com"]'); await p.click('[data-o="kpi"]'); if ((await p.locator('.carte').count()) !== 3 || !/8 notes après réclamation/.test(await p.textContent('#main'))) erreurs.push(nom + ' : 3 KPI Commercial'); await shot('14-commercial-kpi');
     await p.click('[data-o="mois"]'); if (!/≥ 95 %[\s\S]*\t100 %[\s\S]*≥ 75 %/.test((await lignes())[0])) erreurs.push(nom + ' : cibles Commercial'); await shot('15-commercial-mois');
-    await p.click('[data-p="dir"]'); await p.click('[data-o="kpi"]'); if ((await p.locator('.val').allInnerTexts()).join() !== '50 %,à mesurer,à mesurer,à mesurer,à mesurer') erreurs.push(nom + ' : KPI Direction ' + (await p.locator('.val').allInnerTexts()).join()); await shot('19-direction-kpi');
-    await p.click('[data-o="act"]'); if ((await p.locator('.ligne').count()) !== 2) erreurs.push(nom + ' : 2 actions'); await p.click('[data-ech="a2"]'); await p.waitForSelector('[data-ech="a2"][data-fait=""]'); await shot('20-direction-actions'); await p.click('[data-o="kpi"]'); if ((await p.locator('.val').allInnerTexts())[2] !== '100 %') erreurs.push(nom + ' : action faite'); await p.click('[data-o="act"]'); await p.click('[data-ech="a2"]'); await p.waitForSelector('[data-ech="a2"][data-fait="1"]');
+    await p.click('[data-p="dir"]'); await p.click('[data-o="kpi"]'); if ((await p.locator('.val').allInnerTexts()).join() !== '50 %,à mesurer') erreurs.push(nom + ' : KPI Direction ' + (await p.locator('.val').allInnerTexts()).join()); await shot('19-direction-kpi');
+    await p.click('[data-o="act"]'); if ((await p.locator('.liste .ligne').count()) !== 2) erreurs.push(nom + ' : 2 actions'); await p.click('[data-ech="a2"]'); await p.waitForSelector('[data-ech="a2"][data-fait=""]'); await shot('20-direction-actions'); await p.click('[data-o="kpi"]'); if ((await p.locator('.val').allInnerTexts())[1] !== '100 %') erreurs.push(nom + ' : action faite'); await p.click('[data-o="act"]'); await p.click('[data-ech="a2"]'); await p.waitForSelector('[data-ech="a2"][data-fait="1"]');
+    await p.click('#ec summary'); await p.click('[data-a="ecart"]'); for (const [k, v] of [['action', 'Classer les feuilles de présence'], ['cause', 'Feuille oubliée'], ['qui', 'Houda Tezi'], ['date', '2027-07-31']]) await p.fill('#ec-' + k, v); await shot('20b-ecart-audit'); await p.click('[data-a="ecart"]');
+    await p.waitForFunction(() => document.querySelectorAll('.liste .ligne').length === 3); if (!/Écart d'audit interne · cause : Feuille oubliée/.test(await p.textContent('.liste'))) erreurs.push(nom + ' : écart ajouté'); await p.evaluate(() => { ACTIONS = ACTIONS.slice(0, 2); });
     await p.click('[data-o="ech"]'); if ((await p.locator('.ligne').count()) !== 6) erreurs.push(nom + ' : 5 audits et la revue'); await shot('21-direction-echeances');
-    await p.click('[data-o="mois"]'); if (!/^Cible\s+≥ 90 %\s+100 %\s+≥ 85 %\s+100 %\s+100 %/.test((await lignes())[0])) erreurs.push(nom + ' : cibles Direction ' + (await lignes())[0]); await shot('22-direction-mois');
+    await p.click('[data-o="mois"]'); if (!/^Cible\s+≥ 90 %\s+≥ 85 %$/.test((await lignes())[0])) erreurs.push(nom + ' : cibles Direction ' + (await lignes())[0]); await shot('22-direction-mois');
     if (await p.evaluate(() => { const d = document.querySelector('.defile'); return d.scrollWidth > d.clientWidth; })) erreurs.push(nom + ' : colonne Direction coupée');
     await p.click('[data-o="docs"]'); if (!/EN-QUA-03/.test(await p.textContent('.liste'))) erreurs.push(nom + ' : registre des risques en Direction'); await shot('11-direction-documents');
-    await p.click('[data-p="ach"]'); await p.click('[data-o="docs"]'); if ((await p.locator('.ligne').count()) !== 5) erreurs.push(nom + ' : 5 documents Achats'); await shot('3-achats-documents');
-    await p.click('[data-p="rh"]'); const vals = async () => (await p.locator('.val').allInnerTexts()).join(); if ((await vals()) !== 'à mesurer,à mesurer,75 %') erreurs.push(nom + ' : KPI RH ' + await vals());
+    await p.click('[data-p="ach"]'); await p.click('[data-o="docs"]'); if ((await p.locator('.ligne').count()) !== 2) erreurs.push(nom + ' : 2 documents Achats'); await shot('3-achats-documents');
+    await p.click('[data-p="rh"]'); const vals = async () => (await p.locator('.val').allInnerTexts()).join(); if ((await vals()) !== 'à mesurer,75 %') erreurs.push(nom + ' : KPI RH ' + await vals());
     await p.click('[data-o="form"]'); if ((await p.locator('.ligne').count()) !== 4 || (await p.locator('[data-ech]').count()) !== 1) erreurs.push(nom + ' : 4 formations, 1 à faire'); await shot('16-formations');
     await p.click('[data-ech="formation"]'); await p.click('[data-eff="oui"]'); await p.waitForSelector('[aria-pressed="true"]'); await p.fill('.presents', '6'); await p.press('.presents', 'Tab'); await p.waitForFunction(() => E.formations[0].presents === 6); await shot('17-formation-faite');
     if (await p.evaluate(() => document.documentElement.scrollWidth > innerWidth)) erreurs.push(nom + ' : Formations trop large');
-    await p.click('[data-o="kpi"]'); if ((await vals()) !== '100 %,100 %,75 %') erreurs.push(nom + ' : KPI RH après la séance ' + await vals()); await shot('18-rh-kpi');
-    await p.click('[data-o="mois"]'); if (!/^Cible\s+100 %\s+≥ 80 %\s+≥ 35 %/.test((await lignes())[0])) erreurs.push(nom + ' : cibles RH'); await p.click('[data-o="form"]');
+    await p.click('[data-o="kpi"]'); if ((await vals()) !== '100 %,75 %') erreurs.push(nom + ' : KPI RH après la séance ' + await vals()); await shot('18-rh-kpi');
+    await p.click('[data-o="mois"]'); if (!/^Cible\s+100 %\s+≥ 35 %/.test((await lignes())[0])) erreurs.push(nom + ' : cibles RH'); await p.click('[data-o="form"]');
     await p.click('[data-ech="formation"]'); await p.waitForSelector('[data-ech="formation"][data-fait="1"]');
     if (!/J-99 · 5 à faire/.test(await p.textContent('[data-p="haccp"]'))) erreurs.push(nom + ' : compteur du menu HACCP');
     await p.click('[data-p="haccp"]'); if ((await p.locator('[data-ech]').count()) !== 5) erreurs.push(nom + ' : 5 échéances'); await shot('8-echeances');
@@ -106,7 +109,7 @@ if (require.main === module) (async () => {
     for (const id of Object.keys(recus)) { const o = Buffer.from(recus[id], 'base64'); if (o.slice(0, 4).toString() !== '%PDF' || !o.includes('Approuv')) { /* le texte est compressé : on vérifie surtout l'en-tête */ if (o.slice(0, 4).toString() !== '%PDF') erreurs.push(nom + ' : PDF ' + id + ' illisible'); }
       if (out && nom === 'pc' && id === 'a3') fs.writeFileSync(path.join(out, 'PRO-ACH-01_v01_approuve_exemple.pdf'), o); }
     await p.click('[data-a="retour"]'); if (!/Rien à approuver/.test(await p.textContent('#main'))) erreurs.push(nom + ' : liste vide attendue');
-    if ((await p.textContent('#nb')) !== '8') erreurs.push(nom + ' : cloche après approbation = ' + await p.textContent('#nb'));
+    if ((await p.textContent('#nb')) !== '9') erreurs.push(nom + ' : cloche après approbation = ' + await p.textContent('#nb'));
     await p.close();
   }
   await b.close();

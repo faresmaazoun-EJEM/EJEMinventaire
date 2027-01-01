@@ -22,7 +22,7 @@ function installer() {
     ss.getSheets()[0].setName('Documents').appendRow(COLONNES);
     ss.getSheets()[0].getRange('A:L').setNumberFormat('@');   // tout en texte : la version « 01 » garde son zéro
     var hi = ss.insertSheet('Historique'); hi.appendRow(['mois', 'kpi', 'valeur', 'n', 't', 'releve_le']); hi.getRange('A:A').setNumberFormat('@');
-    var ac = ss.insertSheet('Actions'); ac.getRange('A:D').setNumberFormat('@'); ac.appendRow(['k', 'action', 'responsable', 'date']);   // plan d'actions, date « aaaa-MM-jj »
+    var ac = ss.insertSheet('Actions'); ac.getRange('A:E').setNumberFormat('@'); ac.appendRow(['k', 'action', 'responsable', 'date', 'cause']);   // plan d'actions, date « aaaa-MM-jj »
     p.setProperty('SHEET_ID', ss.getId());
   }
   if (!p.getProperty('DOSSIER_ID')) {
@@ -123,7 +123,7 @@ function telecharger(id) {
  * avec un sommaire. Fabriqué à la demande et renvoyé à l'appli, rien n'est gardé dans Drive.
  */
 function archive() {
-  var par = docsCourants_(lireDocs_()), codes = Object.keys(par).sort();
+  var par = docsCourants_(sansRetires_(lireDocs_())), codes = Object.keys(par).sort();
   if (!codes.length) throw new Error('Aucun document à télécharger');
   var lignes = [['Code', 'Version', 'Titre', 'Statut', 'Déposé le', 'Approuvé par', 'Approuvé le', 'Empreinte SHA-256 du PDF déposé', 'Fichier']];
   var blobs = codes.map(function (c) {
@@ -215,13 +215,13 @@ function kpis_(forcer, annee, moisVoulu) {
   var rhErr = (s.rh || {}).erreurs || [];
   var an = annee || Number(mois.slice(0, 4)), ech = echeancesDuJour_(), form = formationsDuJour_(ech);
   s.rh = kpiRh_(form, (s.rh || {}).prenoms, an);
-  s.dir = kpiDir_(ech, form, an);
+  s.dir = kpiDir_(ech, an);
   if (!s.erreur) s.dir.dirObjectifs = objectifs_(s);   // EJEM Stock injoignable : à mesurer, pas une part calculée sur trois indicateurs
   PROCESSUS.forEach(function (P) {
     P.kpi.forEach(function (d) {
       var x = valeurKpi_(s, P, d), v = x.v === undefined ? null : x.v, a = avant_(hist, d.k, mois);
-      l.push({ p: P.id, processus: P.nom, k: d.k, nom: d.nom, cible: d.cible, max: !!d.max, u: d.u, src: d.src, v: v, n: x.n, t: x.t, note: x.note || '',
-        etat: etatKpi_(v, d.cible, d.max), avant: a ? a.valeur : null, moisAvant: a ? a.mois : '', variation: variation_(v, a ? a.valeur : null) });
+      l.push({ p: P.id, processus: P.nom, k: d.k, nom: d.nom, cible: d.cible, max: !!d.max, u: d.u, dec: d.dec, src: d.src, v: v, n: x.n, t: x.t, note: x.note || '',
+        etat: etatKpi_(v, d.cible, d.max), avant: a ? a.valeur : null, moisAvant: a ? a.mois : '', variation: variation_(v, a ? a.valeur : null, d.dec) });
     });
   });
   var ach = s.achats || {};
@@ -236,11 +236,27 @@ var ACTIONS_LUES = null;   // une seule lecture du classeur par exécution
 function lireActions_() {
   if (ACTIONS_LUES) return ACTIONS_LUES;
   var f = classeur_().getSheetByName('Actions'), v = f ? f.getDataRange().getValues().slice(1) : [];
-  return ACTIONS_LUES = actions_(v.map(function (l) { return [l[0], l[1], l[2], l[3] && l[3].getTime ? Utilities.formatDate(l[3], TZ, 'yyyy-MM-dd') : String(l[3])]; }));
+  return ACTIONS_LUES = actions_(v.map(function (l) { return [l[0], l[1], l[2], l[3] && l[3].getTime ? Utilities.formatDate(l[3], TZ, 'yyyy-MM-dd') : String(l[3]), l[4] || '']; }));
 }
 function echeancesDuJour_() { return echeances_(lireJson_('ECHEANCES_FAITES'), Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd'), lireActions_()); }
 
 function formationsDuJour_(ech) { return formations_(ech || echeancesDuJour_(), lireJson_('FORMATIONS_EFFICACES'), lireJson_('FORMATIONS_PRESENTS')); }
+
+/**
+ * Écart trouvé en audit interne (Fares, 01/01/2027) : une ligne de plus dans l'onglet « Actions », avec sa cause, un responsable et une date.
+ * Elle suit les mêmes rappels et le même indicateur que les actions du registre des risques.
+ */
+function ajouterEcart(action, cause, qui, date) {
+  var net = function (t, n) { t = String(t || '').replace(/\s+/g, ' ').trim().slice(0, n); return /^[=+\-@]/.test(t) ? "'" + t : t; };   // jamais une formule
+  var l = [net(action, 300), net(qui, 80), String(date || ''), net(cause, 300)];
+  if (!l[0] || !l[1] || !l[3]) throw new Error('Remplis l\'action, la cause et le responsable');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(l[2]) || isNaN(Date.parse(l[2]))) throw new Error('Choisis une date');
+  var f = classeur_().getSheetByName('Actions');
+  if (!f) throw new Error('Onglet « Actions » introuvable dans le registre');
+  f.appendRow(['ec-' + Utilities.getUuid().slice(0, 8), l[0], l[1], l[2], l[3]]);
+  ACTIONS_LUES = null;
+  return etat();
+}
 
 /** Bouton « Fait » (fait = true) ou « Annuler » (false) d'une échéance : une action faite n'a plus de rappel. */
 function marquerEcheance(k, fait) {
@@ -292,8 +308,8 @@ function rappelsEcheances() {
 
 /** Tout ce que l'écran affiche. */
 function etat(forcer) {
-  var tous = lireDocs_(), docs = tous.filter(function (d) { return d.statut !== 'remplace'; }), K = kpis_(forcer), ech = echeancesDuJour_();
-  return { processus: PROCESSUS, docs: docs, histo: tous, kpis: K, echeances: ech, formations: formationsDuJour_(ech), notifs: notifications_(docs, K.liste, K.alertesAnciennes, ech), approbateur: APPROBATEUR };
+  var tous = sansRetires_(lireDocs_()), docs = tous.filter(function (d) { return d.statut !== 'remplace'; }), K = kpis_(forcer), ech = echeancesDuJour_();
+  return { processus: PROCESSUS, anciens: anciens_(docs), docs: docs, histo: tous, kpis: K, echeances: ech, formations: formationsDuJour_(ech), notifs: notifications_(docs, K.liste, K.alertesAnciennes, ech), approbateur: APPROBATEUR };
 }
 
 /** Le 1er du mois à 8 h : relève les valeurs du mois écoulé, puis envoie le bilan avec la variation. */
@@ -304,9 +320,9 @@ function bilanMensuel() {
   // EJEM Stock injoignable : rien n'est enregistré, pour pouvoir relancer bilanMensuel() plus tard.
   var deja = historique_().some(function (h) { return h.mois === mois; });
   if (!deja && !K.erreur) K.liste.forEach(function (k) { f.appendRow([mois, k.k, k.v === null ? '' : k.v, k.n === undefined ? '' : k.n, k.t === undefined ? '' : k.t, quand]); });
-  var hist = historique_(), docs = lireDocs_(), att = docs.filter(function (x) { return x.statut === 'attente'; });
+  var hist = historique_(), docs = sansRetires_(lireDocs_()), att = docs.filter(function (x) { return x.statut === 'attente'; });
   var lignes = K.liste.map(function (k) {
-    var a = avant_(hist, k.k, mois), delta = variation_(k.v, a ? a.valeur : null);
+    var a = avant_(hist, k.k, mois), delta = variation_(k.v, a ? a.valeur : null, k.dec);
     return '<tr><td>' + k.processus + '</td><td>' + k.nom + '</td><td style="text-align:right"><b>' + unite_(k, k.v) + '</b></td><td style="text-align:right">' +
       (a ? unite_(k, a.valeur) : '—') + '</td><td style="text-align:right">' + (k.u === '' ? signe_(delta).replace(' pt', '') : signe_(delta)) + '</td><td style="text-align:right">' + (k.max ? k.cible ? '≤ ' : '' : '≥ ') + unite_(k, k.cible) + '</td></tr>';
   }).join('');

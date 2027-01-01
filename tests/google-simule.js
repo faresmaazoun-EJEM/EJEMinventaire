@@ -127,6 +127,7 @@ function odooFictif() {
     if (model === 'product.uom') return o.codes.filter((c) => filtre(c, dom));
     if (model === 'uom.uom') return args[0].map((id) => ({ id, factor: o.uoms[id][0], name: o.uoms[id][1] }));
     if (model === 'stock.quant' && dom[0][0] === 'location_id.usage') return o.quants.filter((q) => { const p = o.produits[q.product_id[0]] || {}; return q.quantity && p.x_studio_article_alimentaire && p.sale_ok !== false; }).map((q) => ({ product_tmpl_id: q.product_id, ...q }));
+    if (model === 'stock.quant' && method === 'formatted_read_group') { const g = {}; o.quants.filter((q) => ![21, 31, 40].includes(q.location_id[0])).forEach((q) => { g[q.product_id[0]] = (g[q.product_id[0]] || 0) + q.quantity; }); return Object.keys(g).map((id) => ({ product_id: [Number(id), 'P'], 'quantity:sum': g[id] })); }
     if (model === 'stock.quant' && dom[0][0] === 'product_id') return o.quants.filter((q) => q.product_id[0] === dom[0][2] && q.quantity > 0);
     if (model === 'stock.quant') return o.quants.concat(dom[0][2].some((x) => x === 21 || x === 31) ? o.crees : []).filter((q) => dom[0][2].includes(q.location_id[0]) && dom.every((t) => t[0] !== 'product_id' || t[2].includes(q.product_id[0]))).map((q) => ({ product_tmpl_id: q.product_id, ...q }));
     // Comme dans Odoo : pour le compte du relais, qty_available ne compte que le dépôt, et l'entrepôt du Lac (2) lui est refusé.

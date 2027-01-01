@@ -8,10 +8,11 @@ function appli(depart, reponse, actions) {
   const props = { STOCK_URL: 'https://stock.test', QUALITE_KEY: 'x', SHEET_ID: 's' };
   const D = class extends Date { constructor(...a) { super(...(a.length ? a : [maintenant])); } };
   const feuille = (l) => ({ getDataRange: () => ({ getValues: () => l.map((x) => x.slice()) }), appendRow: (x) => l.push(x) });
+  const plan = actions && feuille([['k', 'action', 'responsable', 'date', 'cause']].concat(actions));
   const c = {
     Date: D,
     PropertiesService: { getScriptProperties: () => ({ getProperty: (k) => props[k] || null, setProperty: (k, v) => { props[k] = v; } }) },
-    SpreadsheetApp: { openById: () => ({ getSheetByName: (n) => n === 'Actions' ? (actions ? feuille([['k', 'action', 'responsable', 'date']].concat(actions)) : null) : feuille(n === 'Historique' ? histo : [['id', 'code', 'version', 'statut']]) }) },
+    SpreadsheetApp: { openById: () => ({ getSheetByName: (n) => n === 'Actions' ? (actions ? plan : null) : feuille(n === 'Historique' ? histo : [['id', 'code', 'version', 'statut']]) }) },
     CacheService: { getScriptCache: () => ({ get: (k) => cache[k] || null, put: (k, v) => { cache[k] = v; } }) },
     Utilities: { formatDate: (d, tz, f) => { const s = new Date(d.getTime() + 3600000).toISOString(); return f === 'yyyy-MM' ? s.slice(0, 7) : f === 'yyyy-MM-dd' ? s.slice(0, 10) : s; } },
     MailApp: { sendEmail: (m) => mails.push(m) },
@@ -89,26 +90,36 @@ test('rappels : un jour manqué est rattrapé, un envoi en échec est retenté',
 test('formations : « Faite », « Efficace ? », « Annuler », et KPI RH avec les prénoms du relais', () => {
   const a = appli('2027-03-10T07:30:00Z', () => ({ ok: true, achats: {}, rh: { prenoms: ['Jamel', 'Louay'], erreurs: ['Employés : essai'] } }));
   const v = () => [...a.c.kpis_(false).liste.filter((k) => k.p === 'rh').map((k) => k.v)];
-  assert.deepEqual(v(), [null, null, 50]); assert.deepEqual([...a.c.kpis_(false).erreurs], ['Employés : essai']);
+  assert.deepEqual(v(), [null, 50]); assert.deepEqual([...a.c.kpis_(false).erreurs], ['Employés : essai']);
   assert.throws(() => a.c.noterEfficacite('formation', 'oui'), /pas encore faite/);
-  a.c.marquerEcheance('formation', true); a.c.noterEfficacite('formation', 'non'); assert.deepEqual(v(), [100, 0, 50]);
+  a.c.marquerEcheance('formation', true); a.c.noterEfficacite('formation', 'non'); assert.deepEqual(v(), [100, 50]);
   assert.throws(() => a.c.noterEfficacite('formation', 'peut-être'));
-  a.c.noterEfficacite('formation', 'oui'); assert.deepEqual(v(), [100, 100, 50]);
-  a.c.marquerEcheance('formation', false); a.c.marquerEcheance('formation', true); assert.deepEqual(v(), [100, null, 50], '« Annuler » efface aussi le jugement');
+  const eff = () => a.c.formationsDuJour_()[0].efficace;
+  a.c.noterEfficacite('formation', 'oui'); assert.equal(eff(), 'oui');
+  a.c.marquerEcheance('formation', false); a.c.marquerEcheance('formation', true); assert.equal(eff(), '', '« Annuler » efface aussi le jugement');
 });
 
 test('Direction : actions du classeur, présents, rappel unique, EJEM Stock injoignable', () => {
   let panne = false;
   const a = appli('2027-03-10T07:30:00Z', () => panne ? { ok: false, erreur: 'panne' } : { ok: true, achats: { conformite: { v: 90, n: 9, t: 10 } } }, [['pieges', 'Plan des pièges', 'DO', '2027-03-31'], ['a2', 'Autre', 'Achats', new Date('2027-06-30T10:00:00Z')]]);
   const v = () => [...a.c.kpis_(true).liste.filter((k) => k.p === 'dir').map((k) => k.v)];
-  assert.deepEqual(v(), [100, null, null, null, null]);
+  assert.deepEqual(v(), [100, null]);
   a.c.marquerEcheance('a2', true); a.c.marquerEcheance('formation', true);
   assert.throws(() => a.c.noterPresents('formation', '7'), /entre 0 et 6/); assert.throws(() => a.c.noterPresents('formation', '-1')); assert.throws(() => a.c.noterPresents('a2', '1'), /introuvable/);
-  a.c.noterPresents('formation', '6'); assert.deepEqual(v(), [100, null, 100, null, 100]);
+  a.c.noterPresents('formation', '6'); assert.deepEqual(v(), [100, 100]); const pres = () => a.c.formationsDuJour_()[0].presents; assert.equal(pres(), 6);
   panne = true; assert.equal(v()[0], null); panne = false;
-  a.c.noterPresents('formation', ''); assert.equal(v()[4], null); a.c.noterPresents('formation', '6');
-  a.c.marquerEcheance('formation', false); a.c.marquerEcheance('formation', true); assert.equal(v()[4], null, '« Annuler » efface aussi les présents');
+  a.c.noterPresents('formation', ''); assert.equal(pres(), null); a.c.noterPresents('formation', '6');
+  a.c.marquerEcheance('formation', false); a.c.marquerEcheance('formation', true); assert.equal(pres(), null, '« Annuler » efface aussi les présents');
   a.c.rappelsEcheances(); assert.match(a.mails[0].subject, /: 3 actions/); assert.match(a.mails[0].htmlBody, /plan numéroté des pièges/);
+});
+
+test('écart d\'audit : une ligne de plus dans le plan d\'actions, avec sa cause ; rien si un champ manque', () => {
+  const act = [['pieges', 'Plan des pièges', 'DO', '2027-03-31']], a = appli('2027-06-10T07:30:00Z', stock, act);
+  let n = 0; a.c.Utilities.getUuid = () => 'abcdef12-' + n++;
+  [['', 'c', 'q', '2027-07-31'], ['a', '', 'q', '2027-07-31'], ['a', 'c', ' ', '2027-07-31'], ['a', 'c', 'q', '31/07/2027'], ['a', 'c', 'q', '2027-13-45']].forEach((x) => assert.throws(() => a.c.ajouterEcart(...x)));
+  const e = a.c.ajouterEcart('=1+1', 'Oubli de la feuille', 'Houda', '2027-07-31').echeances.pop();
+  assert.deepEqual([e.k, e.audit, e.cause, e.qui, e.date], ['ec-abcdef12', true, 'Oubli de la feuille', 'Houda', '31/07/2027']); assert.match(e.txt, /^'=/);
+  a.c.marquerEcheance('ec-abcdef12', true); assert.equal(a.c.kpis_(true).liste.find((k) => k.k === 'dirActions').v, 50);
 });
 
 test('onglet Actions absent : l\'appli marche, plan vide', () => {

@@ -1018,6 +1018,26 @@ test('KPI Logistique : erreurs et réclamations sans double compte, nuisibles, p
   assert.equal(r.logErreurs.v, null, 'illisible = à mesurer, jamais 0'); assert.match(r.erreurs[0], /Accès refusé/);
 });
 
+test('KPI Logistique : écarts de stock sans explication, en valeur et en nombre', () => {
+  const { g } = pret(), P = '2027-03-20T12:00:00Z', k = (an) => { const r = g.kpiLogistique_(an || 2027, '2027-03', { v: 1, n: 1, t: 1 }, P); return [r.logEcartValeur.v, r.logEcartNombre.v, r.erreurs.join()]; };
+  const inv = (id, fin, recap) => g.ajouter_('Inventaires', { id, emplacement_id: 5, emplacement: 'SS1', mode: 'reel', statut: 'termine', debut: fin, fin, recap: JSON.stringify(recap) });
+  const cc = (id, pid, statut, date, ecart) => g.ajouter_('ComptagesCibles', { id, site: 'depot', loc: 19, pid, ref: 'R' + pid, lieu: 'SS3', date1: date, date, q1: 1, q: 1, odoo_q: 0, ecart, statut, mode: 'reel' });
+  const stock = {}; g.odoo.quants.forEach((q) => { stock[q.product_id[0]] = (stock[q.product_id[0]] || 0) + q.quantity; });
+  const total = Object.values(stock).reduce((a, b) => a + b, 0); Object.values(g.odoo.produits).forEach((p) => { p.standard_price = 2; });
+  const part = (u) => Math.round(u / total * 100000) / 1000;
+  inv('D', '2026-12-28T10:00:00Z', { ecarts: [{ pid: 100, ref: 'A', compteU: 1, odooU: 9 }] });
+  assert.deepEqual(k(), [null, null, ''], 'aucun comptage fini en 2027 : à mesurer'); assert.equal(g.preuves_(2027, '2027-03', P).ecarts, null);
+  inv('J', '2027-01-12T10:00:00Z', { ecarts: [], manquants: [], hors: [] }); assert.deepEqual(k(), [0, 0, ''], 'tout est juste : 0');
+  inv('F', '2027-02-12T10:00:00Z', { ecarts: [{ pid: 100, ref: 'A', compteU: 10, odooU: 20 }], manquants: [{ pid: 101, ref: 'B', compteU: 0, odooU: 5 }] });
+  cc('M', 100, 'ecart', '2027-02-20T10:00:00Z', 3); cc('N', 100, 'ecart', '2027-03-10T10:00:00Z', 4);
+  assert.deepEqual(k(), [part(10 + 5 + 3 + 4), 3, ''], 'manquants et surplus additionnés ; article 100 en février (2 endroits) et en mars : 2 ; article 101 : 1');
+  g.ajouter_('EcartsCauses', { cle: 'F:101', ref: 'B', cause: 'comptage', texte: 'lot oublié' }); g.ajouter_('EcartsCauses', { cle: 'CC:N', ref: 'A', cause: 'perte' });
+  assert.deepEqual(k(), [part(17), 2, ''], 'cause écrite : pas compté ; perte : compté');
+  const e = g.preuves_(2027, '2027-03', P).ecarts; assert.equal(e.length, 4); assert.equal(e.filter((x) => x.compte).length, 3); assert.match(e.find((x) => x.ref === 'B').cause, /erreur de comptage : lot oublié/); assert.equal(e.find((x) => x.ref === 'B').valeur, 10);
+  assert.deepEqual(k(2026).slice(0, 2), [null, null], 'mesuré à partir de 2027');
+  Object.values(g.odoo.produits).forEach((p) => { delete p.standard_price; }); assert.deepEqual(k().slice(0, 2), [null, null]); assert.match(k()[2], /coût des articles illisible/);
+});
+
 test('KPI Commercial : date annoncée notée une seule fois, une seule livraison, réclamations de plus de 30 jours', () => {
   const { g } = pret(), com = () => g.kpiCommercial_(2026, '2026-12-20T12:00:00Z');
   const bl = (id, sale, cree, prevu, livre, plus) => ({ id, name: 'BL' + id, sale_id: [sale, 'CO' + sale], create_date: cree + '.123456', scheduled_date: prevu, date_done: livre, state: livre ? 'done' : 'assigned', backorder_id: false, ...plus });
