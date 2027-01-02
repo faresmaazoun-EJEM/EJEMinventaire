@@ -35,15 +35,14 @@ test('état, variation et libellés des indicateurs', () => {
   assert.deepEqual([L.pc_(79.5), L.pc_(null), L.pc_(0)], ['79,5 %', 'à mesurer', '0 %']);
 });
 
-test('cloche : documents en attente, KPI sous la cible, alertes anciennes', () => {
+test('cloche : documents en attente, KPI sous la cible', () => {
   const docs = [{ code: 'PRO-ACH-01', version: '01', statut: 'attente' }, { code: 'EN-QUA-05', version: '04', statut: 'approuve' }];
   const kpis = [{ processus: 'Achats', nom: 'Livraisons à l\'heure', v: 57, cible: 75 }, { processus: 'Achats', nom: 'Classés A', v: null, cible: 51 }, { processus: 'Achats', nom: 'Conformité', v: 90, cible: 75 }];
-  const n = L.notifications_(docs, kpis, 3);
-  assert.deepEqual(n.map((x) => x.t), ['appro', 'kpi', 'nc']);
+  const n = L.notifications_(docs, kpis);
+  assert.deepEqual(n.map((x) => x.t), ['appro', 'kpi']);
   assert.match(n[0].txt, /^1 document attend .* PRO-ACH-01 v01\.$/);
   assert.match(n[1].txt, /57 %, sous la cible de 75 %/);
-  assert.match(n[2].txt, /3 alertes qualité sans actions correctives après 15 jours/);
-  assert.equal(L.notifications_([], [{ v: null, cible: 51 }], 0).length, 0, 'un KPI pas encore mesuré ne sonne pas');
+  assert.equal(L.notifications_([], [{ v: null, cible: 51 }]).length, 0, 'un KPI pas encore mesuré ne sonne pas');
 });
 
 test('structure : 5 processus, 2 rubriques transverses, 4 KPI Achats avec les cibles 2027', () => {
@@ -58,7 +57,7 @@ test('échéances : compteur, paliers J-60, J-30, J-15, cloche', () => {
   assert.equal(j('2026-12-22'), 99); assert.equal(j('2027-01-30'), 60); assert.equal(j('2027-03-01'), 30); assert.equal(j('2027-03-16'), 15); assert.equal(j('2027-04-02'), -2);
   assert.deepEqual([99, 61, 60, 31, 30, 16, 15, 0, -1].map(L.palier_), [0, 0, 60, 60, 30, 30, 15, 15, 0]);
   assert.deepEqual([99, 0, -2].map(L.compteur_), ['J-99', 'Aujourd\'hui', 'Retard de 2 j']);
-  const n = (faits, jour) => L.notifications_([], [], 0, L.echeances_(faits, jour)).length;
+  const n = (faits, jour) => L.notifications_([], [], L.echeances_(faits, jour)).length;
   assert.equal(n({}, '2026-12-22'), 0); assert.equal(n({}, '2027-02-10'), 4); assert.equal(n({ contrats: 'x' }, '2027-02-10'), 3);
   assert.equal(new Set(L.ECHEANCES.map((e) => e.k)).size, L.ECHEANCES.length);
   L.ECHEANCES.forEach((e) => assert.ok(L.PROCESSUS.some((p) => p.id === e.p)));
@@ -81,7 +80,7 @@ test('plan d\'actions : lignes du classeur, une ligne incomplète est ignorée, 
   const ec = L.echeances_({}, '2027-06-01', L.actions_([['ec-1', 'Écart', 'DO', '2027-07-31', 'Oubli']])).pop(); assert.deepEqual([ec.audit, ec.cause, ec.p], [true, 'Oubli', 'actions']);
   const e = L.echeances_({ pieges: 'x' }, '2027-02-10', a);
   assert.deepEqual([...e.filter((x) => x.k === 'pieges').map((x) => [x.p, x.fait].join())], ['haccp,x', 'actions,x']);
-  assert.equal(L.notifications_([], [], 0, L.echeances_({}, '2027-02-10', a)).length, 4, 'plan des pièges : une seule notification');
+  assert.equal(L.notifications_([], [], L.echeances_({}, '2027-02-10', a)).length, 4, 'plan des pièges : une seule notification');
 });
 
 test('KPI Direction : à mesurer avant la date, retard compté, année suivante', () => {
@@ -102,24 +101,17 @@ test('objectifs atteints : part des indicateurs mesurés, sans se compter lui-m�
 test('À faire : chaque tâche une fois, une ligne groupée attend ses étapes', () => {
   const act = L.actions_([['risque02', 'Plan et rappel', 'Responsable Logistique, Responsable RH', '2027-03-31'], ['rappel', 'Test', 'DO & Qualité', '2027-06-30'], ['r1', 'Attestations', 'Responsables Achats', '2027-12-31']]);
   const fiches = L.fichesTaches_([['risque02', '', '', '', '', '', '', '', '', '', 'pieges,formation', ''], ['r1', 'Attestations à obtenir', '', '', '', '', 'A | B', '', '', '', '', 'attestations'], ['tq-x', 'Organisme', 'Fares', '2027-01-31'], ['', 'vide']]);
-  const go = (faits, plus) => L.taches_({ jour: '2027-01-02', docs: [], echeances: L.echeances_(faits, '2027-01-02', act), formations: L.formations_(L.echeances_(faits, '2027-01-02', act), {}, {}), fiches, faits, ouvertes: { alertes: [], tickets: [] }, anciennes: 0,
+  const go = (faits, plus) => L.taches_({ jour: '2027-01-02', docs: [], echeances: L.echeances_(faits, '2027-01-02', act), formations: L.formations_(L.echeances_(faits, '2027-01-02', act), {}, {}), fiches, faits,
     kpis: [{ p: 'ach', processus: 'Achats', k: 'attestations', nom: 'Attestations', cible: 95, v: 80 }, { p: 'log', processus: 'Logistique', k: 'logBph', nom: 'Contrôles', cible: 80, v: 0, n: 0, t: 23 }, { p: 'dir', processus: 'Direction', k: 'dirObjectifs', nom: 'O', cible: 90, v: 50 }], ...plus });
   const k = (l) => [...l.map((x) => x.k)], t = go({});
   assert.equal(new Set(k(t)).size, t.length, 'pas de doublon');
   assert.ok(!k(t).includes('risque02') && k(t).includes('pieges')); assert.ok(!k(t).includes('kpi-attestations') && !k(t).includes('kpi-dirObjectifs'));
-  const b = t.find((x) => x.k === 'kpi-logBph'); assert.deepEqual([b.date, b.qui.join(), b.auto], ['2027-01-31', 'Riadh', true]);
+  const b = t.find((x) => x.k === 'photos'); assert.deepEqual([b.t, b.date, b.qui.join(), b.auto], ['Prendre les 23 photos du dépôt avant la fin du mois', '2027-01-31', 'Riadh', true]); assert.ok(!k(t).includes('kpi-logBph'), 'une seule ligne pour les photos');
+  const photos = (n, v, tt) => go({}, { kpis: [{ p: 'log', processus: 'Logistique', k: 'logBph', nom: 'Contrôles', cible: 80, v, n, t: tt }] }).find((x) => x.k === 'photos');
+  assert.match(photos(22, 95.7, 23).w, /^22 photos sur 23/, 'reste même au-dessus de la cible'); assert.equal(photos(23, 100, 23), undefined, 'disparaît à 23 sur 23'); assert.match(photos(0, null, 0).w, /pas lisible/);
   const r = t.find((x) => x.k === 'r1'); assert.deepEqual([r.t, r.qui.join(), r.e.join()], ['Attestations à obtenir', 'Mariem,Houda', 'A,B']);
   const f = go({ pieges: 'x', formation: 'x', r1: 'x' }); assert.ok(k(f).includes('risque02') && k(f).includes('suite-formation') && k(f).includes('kpi-attestations'));
-  const o = go({}, { ouvertes: { odoo: 'https://o', alertes: null, tickets: [{ id: 5, nom: '5', objet: '', le: '2026-11-13', etape: '', qui: 'SARRA' }] }, anciennes: 2 });
-  const c = o.find((x) => x.k === 'ticket-5'); assert.deepEqual([c.j, c.qui.join(), c.url], [-20, 'Asma,Ibtissem', 'https://o/odoo/helpdesk.ticket/5']); assert.ok(k(o).includes('anciennes'));
+  const r2 = go({}, { kpis: [{ p: 'com', processus: 'Commercial', k: 'comResolues', nom: 'R', cible: 100, v: 50 }, { p: 'log', processus: 'Logistique', k: 'logReclamations', nom: 'R', cible: 1, max: true, v: 3 }] });
+  assert.ok(!k(r2).some((x) => /^kpi-/.test(x)), 'réclamations suivies seulement dans Odoo');
   assert.deepEqual([...L.personnes_('Responsables Logistique et Commercial')], ['Asma', 'Ibtissem', 'Riadh']); assert.deepEqual([...L.personnes_('Cabinet X')], ['Cabinet X']);
-});
-
-test('À faire : délais de PRO-MAN-02 v09', () => {
-  const t = L.taches_({ jour: '2027-01-02', docs: [], echeances: [], formations: [], kpis: [], fiches: [], faits: {}, anciennes: 0, ouvertes: { odoo: '',
-    alertes: [{ id: 1, nom: 'A', le: '2026-12-25', etape: 'Déclarée', qui: '' }, { id: 2, nom: 'B', le: '2026-12-01', etape: "Vérification de l'efficacité", verif: '2027-01-14', qui: '' }, { id: 3, nom: 'C', le: '2026-12-01', etape: 'Vérification de l’efficacité', verif: '', qui: '' }],
-    tickets: [{ id: 1, nom: 'T', le: '2026-12-25', etape: '', qui: '' }, { id: 2, nom: 'U', le: '2026-12-25', etape: '', qui: '', urgent: true }] } });
-  const d = (k) => t.find((x) => x.k === k).date;
-  assert.deepEqual(['alerte-1', 'alerte-2', 'alerte-3', 'ticket-1', 'ticket-2'].map(d), ['2027-01-09', '2027-01-14', '', '2027-01-24', '2027-01-05']);
-  assert.match(t.find((x) => x.k === 'alerte-2').t, /^Vérifier l'efficacité/);
 });

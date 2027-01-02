@@ -10,7 +10,6 @@ var DOCS = [
  {id:'a2',code:'PCS-ACH-01',version:'06',titre:'Fiche processus Achats',statut:'attente',depose_le:'21/12/2026 à 22h40',fichier_id:'F2',empreinte:'7be20d4ac915e360'},
  {id:'a3',code:'PRO-ACH-01',version:'01',titre:'Sélection et évaluation des fournisseurs',statut:'attente',depose_le:'21/12/2026 à 23h30',fichier_id:'F3',empreinte:'3c88f1a26e07b94d'}];
 var FICHES=[['tq-organisme','Choisir un organisme de certification','Fares','2026-12-31','Certification','Son calendrier fixe le reste.','Demander un devis|Signer','Contrat signé'],['a2','','','','','','','','','','','attestations']];
-var OUVERTES={odoo:'https://odoo.test',alertes:[{id:26,nom:'QA00026',objet:'Couvercles <b>',le:'2026-12-20',etape:'Déclarée',qui:'Mariem Ben Yedder'}],tickets:[{id:23,nom:'00023',objet:'Manque un paquet',le:'2026-11-13',etape:'Proposée',qui:'Autre Personne'}]};
 var FAITS={}, EFF={}, PRES={}, ACTIONS=actions_([['rappel','Action essai 1','DO','2027-03-31'],['a2','Action essai 2','Achats','2027-06-30']]);
 var  HIST=[['2026-12',[62.5,84.6,57,80]],['2027-01',[48,null,71,82.5]],['2027-02',[51,90,75,95.1]]].reduce(function(l,m){ return l.concat(['classesA','conformite','ponctualite','attestations'].map(function(c,i){ return {mois:m[0],kpi:c,valeur:m[1][i]}; })); },[]).concat([['2027-01',[80,87,95,0,0.2,0.5]],['2027-02',[72,100,91.3,1,0.6,0.2]]].reduce(function(l,m){ return l.concat(['logReceptions','logBph','logHygiene','logNuisibles','logErreurs','logReclamations'].map(function(c,i){ return {mois:m[0],kpi:c,valeur:m[1][i]}; })); },[]));
 function etatFaux(){ var ech=echeances_(FAITS,'2026-12-22',ACTIONS), form=formations_(ech,EFF,PRES); var k=[{p:'ach',processus:'Achats',k:'classesA',nom:'Réceptions de fournisseurs classés A',cible:51,src:'EJEM Stock',v:62.5,n:250,t:400,etat:'atteint',avant:null,moisAvant:'',variation:null},
@@ -26,7 +25,7 @@ function etatFaux(){ var ech=echeances_(FAITS,'2026-12-22',ACTIONS), form=format
  var S={dir:kpiDir_(ech,2027)}; k.forEach(function(x){ var c=x.p==='ach'?'achats':x.p; (S[c]=S[c]||{})[x.k]={v:x.v}; }); S.dir.dirObjectifs=objectifs_(S);
  PROCESSUS.filter(function(P){return P.id==='dir'})[0].kpi.forEach(function(d){ var x=S.dir[d.k]; k.push(Object.assign({p:'dir',processus:'Direction',v:x.v,n:x.n,t:x.t,etat:etatKpi_(x.v,d.cible),avant:null,moisAvant:'',variation:null},d)); });
  var d=DOCS.filter(function(x){return x.statut!=='remplace'});
- return {processus:PROCESSUS,docs:d,histo:DOCS,kpis:{liste:k,mois:'2027-03',historique:HIST,erreur:'',erreurs:[],alertesAnciennes:3,ouvertes:OUVERTES,mesure_le:'22/12/2026 18:40'},echeances:ech,formations:form,jour:'2026-12-22',prenoms:PRENOMS,taches:taches_({jour:'2026-12-22',docs:d,echeances:ech,formations:form,kpis:k,ouvertes:OUVERTES,anciennes:3,fiches:fichesTaches_(FICHES),faits:FAITS}),notifs:notifications_(d,k,3,ech),approbateur:'Jamel Maazoun'}; }
+ return {processus:PROCESSUS,docs:d,histo:DOCS,kpis:{liste:k,mois:'2027-03',historique:HIST,erreur:'',erreurs:[],mesure_le:'22/12/2026 18:40'},echeances:ech,formations:form,jour:'2026-12-22',prenoms:PRENOMS,taches:taches_({jour:'2026-12-22',docs:d,echeances:ech,formations:form,kpis:k,fiches:fichesTaches_(FICHES),faits:FAITS}),notifs:notifications_(d,k,ech),approbateur:'Jamel Maazoun'}; }
 var google={script:{run:(function(){ function R(){ this.ok=null; }
  R.prototype.withSuccessHandler=function(f){ var r=new R(); r.ok=f; return r; }; R.prototype.withFailureHandler=function(){ return this; };
  R.prototype.etat=function(){ var s=this; setTimeout(function(){ s.ok(etatFaux()); },0); };
@@ -62,15 +61,15 @@ if (require.main === module) (async () => {
     await dit(/Il te reste 4 choses à faire/.test(await titre()), await titre()); await dit((await p.textContent('[data-p="faire"] .nb')) === '4', 'compteur du menu');
     await p.click('[data-voir]'); await dit(/Demander un devis/.test(await p.textContent('.td')), 'étapes'); await shot('0-a-faire');
     await p.click('.td [data-ech]'); await p.waitForFunction(() => /reste 3 choses/.test(document.querySelector('#main h1').textContent)); await p.click('.co.ok'); await p.waitForFunction(() => /reste 4 choses/.test(document.querySelector('#main h1').textContent));
-    await p.click('[data-qui="Tous"]'); const tout = await p.textContent('#main'); await dit(/En retard[\s\S]*n° 00023/.test(tout) && /Couvercles <b>/.test(tout) && /Approuver 3 documents/.test(tout), 'toute l’équipe');
+    await p.click('[data-qui="Tous"]'); const tout = await p.textContent('#main'); await dit(/Prendre les 23 photos du dépôt/.test(tout) && /Approuver 3 documents/.test(tout) && !/Traiter l'alerte|Résoudre la réclamation|Réclamations clients résolues/i.test(tout), 'toute l’équipe');
     await dit(/à l'heure|ponctualité|livraisons fournisseurs/i.test(tout) && !/Ramener à la cible : articles alimentaires/.test(tout), 'indicateur déjà couvert par une action'); await shot('0b-a-faire-tous');
-    await p.click('[data-t="alerte-26"]'); await dit((await p.getAttribute('.td a', 'href')) === 'https://odoo.test/odoo/quality.alert/26' && !(await p.locator('.td [data-ech]').count()), 'lien Odoo, sans bouton Fait');
+    await p.click('[data-t="photos"]'); await dit(/21 photos sur 23/.test(await p.textContent('.td')) && !(await p.locator('.td [data-ech]').count()), 'photos du mois, sans bouton Fait');
     await p.click('[data-a="ajt"]'); await p.fill('#ta-t', 'Essai "1"'); await p.click('[data-nq="Riadh"]'); await p.click('[data-nd="autre"]'); await p.fill('#ta-d', '2027-02-10'); await shot('0c-ajouter'); await p.click('[data-a="ajouter"]'); await p.waitForSelector('[data-t="ta-1"]');
     await dit(/pour Riadh/.test(await titre()), 'personne de la tâche ajoutée'); await p.click('[data-t="ta-1"]'); await p.click('[data-sup]'); await p.click('[data-sup]'); await p.waitForFunction(() => !document.querySelector('[data-t="ta-1"]'));
     if (await p.evaluate(() => document.documentElement.scrollWidth > innerWidth)) erreurs.push(nom + ' : À faire trop large');
     await p.click('[data-t="kpi-logReceptions"]'); await p.click('[data-go]'); await dit(/Logistique/.test(await titre()) && (await p.locator('.carte').count()) === 8, 'ouvrir l’indicateur');
     await p.click('[data-p="ach"]'); await p.waitForSelector('.carte'); if ((await p.locator('.carte').count()) !== 4) erreurs.push(nom + ' : 4 KPI attendus');
-    if ((await p.textContent('#nb')) !== '10') erreurs.push(nom + ' : cloche = ' + await p.textContent('#nb'));
+    if ((await p.textContent('#nb')) !== '9') erreurs.push(nom + ' : cloche = ' + await p.textContent('#nb'));
     await shot('1-achats-kpi');
     await p.click('#cloche'); if (!(await p.isVisible('#panneau'))) erreurs.push(nom + ' : panneau'); await shot('2-cloche'); await p.click('#cloche');
     await p.click('[data-o="mois"]');
@@ -123,7 +122,7 @@ if (require.main === module) (async () => {
     for (const id of Object.keys(recus)) { const o = Buffer.from(recus[id], 'base64'); if (o.slice(0, 4).toString() !== '%PDF' || !o.includes('Approuv')) { /* le texte est compressé : on vérifie surtout l'en-tête */ if (o.slice(0, 4).toString() !== '%PDF') erreurs.push(nom + ' : PDF ' + id + ' illisible'); }
       if (out && nom === 'pc' && id === 'a3') fs.writeFileSync(path.join(out, 'PRO-ACH-01_v01_approuve_exemple.pdf'), o); }
     await p.click('[data-a="retour"]'); if (!/Rien à approuver/.test(await p.textContent('#main'))) erreurs.push(nom + ' : liste vide attendue');
-    if ((await p.textContent('#nb')) !== '9') erreurs.push(nom + ' : cloche après approbation = ' + await p.textContent('#nb'));
+    if ((await p.textContent('#nb')) !== '8') erreurs.push(nom + ' : cloche après approbation = ' + await p.textContent('#nb'));
     await p.close();
   }
   await b.close();

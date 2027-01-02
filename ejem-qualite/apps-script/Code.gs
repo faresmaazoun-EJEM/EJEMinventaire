@@ -227,7 +227,7 @@ function kpis_(forcer, annee, moisVoulu) {
     });
   });
   var ach = s.achats || {};
-  return { liste: l, mois: mois, historique: hist, erreur: s.erreur || '', erreurs: (ach.erreurs || []).concat((s.log || {}).erreurs || [], (s.com || {}).erreurs || [], rhErr), alertesAnciennes: ach.alertesAnciennes || 0, ouvertes: s.ouvertes || {},
+  return { liste: l, mois: mois, historique: hist, erreur: s.erreur || '', erreurs: (ach.erreurs || []).concat((s.log || {}).erreurs || [], (s.com || {}).erreurs || [], rhErr),
     mesure_le: ach.calcule_le ? Utilities.formatDate(new Date(ach.calcule_le), TZ, 'dd/MM/yyyy HH:mm') : '' };
 }
 
@@ -408,7 +408,7 @@ function mailPanne_(sujet, lignes) {
 function etat(forcer) {
   var tous = sansRetires_(lireDocs_()), docs = tous.filter(function (d) { return d.statut !== 'remplace'; }), K = kpis_(forcer), ech = echeancesDuJour_(), form = formationsDuJour_(ech), jour = Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd');
   return { processus: PROCESSUS, anciens: anciens_(docs), docs: docs, histo: tous, kpis: K, echeances: ech, formations: form, jour: jour, prenoms: PRENOMS,
-    taches: taches_({ jour: jour, docs: docs, echeances: ech, formations: form, kpis: K.liste, ouvertes: K.ouvertes, anciennes: K.alertesAnciennes, fiches: lireTaches_(), faits: lireJson_('ECHEANCES_FAITES') }), notifs: notifications_(docs, K.liste, K.alertesAnciennes, ech), approbateur: APPROBATEUR };
+    taches: taches_({ jour: jour, docs: docs, echeances: ech, formations: form, kpis: K.liste, fiches: lireTaches_(), faits: lireJson_('ECHEANCES_FAITES') }), notifs: notifications_(docs, K.liste, ech), approbateur: APPROBATEUR };
 }
 
 /** Le 1er du mois à 8 h : relève les valeurs du mois écoulé, puis envoie le bilan avec la variation. */
@@ -429,7 +429,6 @@ function bilanMensuel_() {
   var html = '<p>Bonjour Jamel,</p><p>Bilan qualité du mois (' + mois + ').</p>' +
     '<table border="1" cellpadding="6" style="border-collapse:collapse;font-family:Arial;font-size:13px"><tr><th>Processus</th><th>Indicateur</th><th>Valeur</th><th>Mois précédent</th><th>Variation</th><th>Cible</th></tr>' + lignes + '</table>' +
     '<p><b>Documents en attente d\'approbation :</b> ' + (att.length ? att.map(function (x) { return x.code + ' v' + x.version; }).join(', ') : 'aucun') + '.</p>' +
-    '<p><b>Alertes qualité sans actions correctives après 15 jours :</b> ' + K.alertesAnciennes + '.</p>' +
     (K.erreur ? '<p>Attention : ' + K.erreur + '</p>' : '') + '<p><a href="' + (props_().getProperty('APP_URL') || '') + '">Ouvrir EJEM Qualité</a></p>';
   MailApp.sendEmail({ to: emails_(), subject: 'EJEM Qualité – bilan du mois ' + mois, htmlBody: html });
 }

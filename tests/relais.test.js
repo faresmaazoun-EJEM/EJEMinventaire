@@ -967,13 +967,11 @@ test('KPI pour EJEM Qualité : route fermée sans clé, 4 indicateurs Achats de 
   Object.assign(g.odoo.moves[3], { purchase_line_id: [70, 'L'], date: '2026-12-12 10:00:00' });
   g.odoo.lignesAchat = [{ id: 70, partner_id: [40, 'L'], order_id: [9, 'PO123'], product_qty: 1000, date_planned: '2026-12-10 08:00:00', move_ids: [4] }];
   assert.ok(g.appel(ficheComplete(g, riadh, 'REC-20261219-101500-kpiq')).ok);
-  g.odoo.alertesAnciennes = 3;
   const a = g.kpiAchats_(2026, '2026-12-20T12:00:00Z');
   assert.equal(a.annee, 2026);
   assert.deepEqual([a.conformite.v, a.conformite.n, a.conformite.t], [100, 1, 1], 'fiche à 100 % ≥ 70 %');
   assert.equal(a.classesA.t, 1);
   assert.equal(a.ponctualite.v, 0, 'reçu 2 jours après la date prévue');
-  assert.equal(a.alertesAnciennes, 3);
   assert.ok(a.attestations.t >= a.attestations.n);
   const r = appel({ action: 'kpi_qualite', cle: 'cle-qualite', annee: 2026, forcer: true });
   assert.equal(r.ok, true); assert.equal(r.achats.annee, 2026);
@@ -1087,8 +1085,6 @@ test('Preuves pour EJEM Qualité : route fermée sans clé, mêmes nombres que l
   assert.equal(p.cas.err.filter((x) => x.compte).length, l.logErreurs.n); assert.equal(p.cas.err.find((x) => x.type === 'ticket' && x.id === 10).compte, false, 'déjà compté par son alerte');
   assert.equal(p.alertes[0].etape, 'Déclarée'); assert.equal(p.tickets.length, 2); assert.equal(p.commandes, null, 'aucune date notée');
   assert.equal(JSON.stringify(p).includes('undefined'), false);
-  const ouv = g.ouvertes_(); assert.deepEqual([ouv.alertes.length, ouv.tickets.map((x) => x.id).join()], [1, '10'], 'seulement ce qui est encore ouvert'); assert.equal(ouv.tickets[0].urgent, false);
-  g.odoo.pasAlertes = true; assert.equal(g.ouvertes_().alertes, null, 'illisible : null, jamais une liste vide'); g.odoo.pasAlertes = false;
   const un = q({ forcer: true }); assert.equal(un.ok, true); g.odoo.alertesLog = []; assert.equal(q().alertes.length, 1, 'gardées'); assert.equal(q({ forcer: true }).alertes.length, 0);
   g.odoo.pasTickets = true; const e = q({ forcer: true }); assert.equal(e.tickets, null, 'illisible : null, jamais une liste vide'); assert.match(e.erreurs.join(), /Réclamations clients/);
   const id = Number(Object.keys(g.odoo.produits)[0]); Object.assign(g.odoo.produits[id], { x_studio_article_alimentaire: true, x_studio_attestation_sanitaire: 'JVBERi0=', default_code: 'REF/1' });

@@ -48,7 +48,7 @@ test('KPI Logistique : le bilan du 1er février demande les photos de janvier, e
   const h = a.mails[0].htmlBody; assert.match(h, /0,6 %/); assert.match(h, /≤ 0,5 %/); assert.match(h, /<b>1<\/b>[\s\S]*?>0<\/td>/);
   const k = a.c.kpis_(false), e = (c) => k.liste.find((x) => x.k === c).etat;
   assert.deepEqual([e('logErreurs'), e('logNuisibles'), e('logBph')], ['sous', 'sous', 'vide']); assert.deepEqual([...k.erreurs], ['Photos HACCP : essai']);
-  assert.match(a.c.notifications_([], k.liste, 0).map((n) => n.txt).join(), /au-dessus du maximum de 0,5 %/);
+  assert.match(a.c.notifications_([], k.liste).map((n) => n.txt).join(), /au-dessus du maximum de 0,5 %/);
 });
 
 test('KPI Commercial : valeurs, note pour information et erreurs du relais arrivent à l\'écran', () => {
