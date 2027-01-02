@@ -16,18 +16,18 @@ function appli(depart, reponse, actions) {
   const D = class extends Date { constructor(...a) { super(...(a.length ? a : [maintenant])); } };
   const feuille = (l) => ({ getDataRange: () => ({ getValues: () => l.map((x) => x.slice()) }), appendRow: (x) => l.push(x) });
   const plan = actions && feuille([['k', 'action', 'responsable', 'date', 'cause']].concat(actions));
-  const dr = drive(), journal = [['Date', 'Personne', 'Action', 'Poste']];
+  const dr = drive();
   const c = {
     Date: D, DriveApp: dr.app, Logger: { log() {} },
     PropertiesService: { getScriptProperties: () => ({ getProperty: (k) => props[k] || null, setProperty: (k, v) => { props[k] = v; } }) },
-    SpreadsheetApp: { openById: () => ({ getSheets: () => [feuille(journal)], getSheetByName: (n) => n === 'Actions' ? (actions ? plan : null) : feuille(n === 'Historique' ? histo : [['id', 'code', 'version', 'statut']]) }) },
+    SpreadsheetApp: { openById: () => ({ getSheetByName: (n) => n === 'Actions' ? (actions ? plan : null) : feuille(n === 'Historique' ? histo : [['id', 'code', 'version', 'statut']]) }) },
     CacheService: { getScriptCache: () => ({ get: (k) => cache[k] || null, put: (k, v) => { cache[k] = v; } }) },
     Utilities: { formatDate: (d, tz, f) => { const s = new Date(d.getTime() + 3600000).toISOString(); return f === 'yyyy-MM' ? s.slice(0, 7) : f === 'yyyy-MM-dd' ? s.slice(0, 10) : s; } },
     MailApp: { sendEmail: (m) => mails.push(m) },
     UrlFetchApp: { fetch: (u, o) => { const q = JSON.parse(o.payload); demandes.push(q); return { getContentText: () => JSON.stringify(reponse(q)) }; } }
   };
   vm.createContext(c); vm.runInContext(lire('Logique.gs') + '\n' + lire('Code.gs'), c);
-  return { c, demandes, mails, histo, cache, props, dr, journal, le: (d) => { maintenant = d + 'T07:30:00Z'; } };
+  return { c, demandes, mails, histo, cache, props, dr, le: (d) => { maintenant = d + 'T07:30:00Z'; } };
 }
 // EJEM Stock : 2026 rempli, 2027 vide.
 const stock = (q) => ({ ok: true, achats: { conformite: (q.annee || 2027) === 2026 ? { v: 84.6, n: 11, t: 13 } : { v: null, n: 0, t: 0 } } });
@@ -164,16 +164,6 @@ test('copie en panne : les rappels partent quand même, un seul e-mail de panne,
   a.c.rappelsEcheances(); a.c.rappelsEcheances();
   assert.deepEqual(a.mails.map((m) => m.subject), ['EJEM Qualité : la copie de secours du registre n\'a pas marché', 'EJEM Qualité – rappel J-60 : 4 actions à faire']);
   a.dr.boite.panne = false; a.c.rappelsEcheances(); assert.equal(noms(a).length, 2);
-});
-test('historique Dolibarr : journal copié, pannes envoyées une seule fois ; sans réglage, rien', () => {
-  const a = appli('2027-01-03T07:30:00Z', stock); a.c.rappelsEcheances(); assert.equal(noms(a).length, 2);
-  a.props.HISTORIQUE_JOURNAL = 'J';
-  a.journal.push([new Date('2027-01-03T06:00:00Z'), 'A', 'Connexion avec son CIN', ''], [new Date('2027-01-03T06:10:00Z'), '', 'Panne : <b>lecture</b>', '']);
-  a.c.rappelsEcheances(); a.c.rappelsEcheances();
-  assert.ok(noms(a).includes('Historique Dolibarr, journal – copie 2027-01-03'));
-  assert.equal(a.mails.length, 1); assert.match(a.mails[0].subject, /^Historique Dolibarr : 1 panne depuis/); assert.match(a.mails[0].htmlBody, /&lt;b>lecture/);
-  a.journal.push([new Date('2027-01-03T09:00:00Z'), '', 'Panne : autre', '']); a.c.rappelsEcheances();
-  assert.equal(a.mails.length, 2); assert.doesNotMatch(a.mails[1].htmlBody, /lecture/);
 });
 test('ramassage : une panne isolée ne dérange pas, deux de suite préviennent, l\'erreur reste visible', () => {
   const a = appli('2027-01-03T07:30:00Z', stock), G = a.c.DriveApp.getFolderById;

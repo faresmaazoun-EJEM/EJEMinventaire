@@ -326,10 +326,9 @@ function noterPresents(k, n) {
   return etat();
 }
 
-/** Chaque jour à 8 h : copies de secours, pannes de l'historique, puis rappels. Une copie ratée n'arrête jamais les rappels. */
+/** Chaque jour à 8 h : copie de secours, puis rappels. Une copie ratée n'arrête jamais les rappels. */
 function rappelsEcheances() {
   essayer_('la copie de secours du registre', copieRegistre_);
-  essayer_('le contrôle de l\'historique Dolibarr', veilleHistorique_);
   return surveiller_('les rappels d\'échéances', 1, rappelsEcheances_);
 }
 /** Un seul e-mail pour les actions qui atteignent J-60, J-30 ou J-15 et ne sont pas faites. */
@@ -376,22 +375,6 @@ function copier_(marque, prefixe, faire) {
     if (/^\d{4}-\d{2}-\d{2}$/.test(j) && j < avant(/-01$/.test(j) ? COPIE_MOIS * 31 : COPIE_JOURS)) f.setTrashed(true);
   }
   return true;
-}
-
-/**
- * Historique Dolibarr : ses données ne changent plus, seul son journal vit. Il est copié ici, et ses lignes « Panne : … » partent en un e-mail.
- * HISTORIQUE_JOURNAL = identifiant du classeur du journal ; absent, rien n'est fait.
- */
-function veilleHistorique_() {
-  var p = props_(), id = p.getProperty('HISTORIQUE_JOURNAL');
-  if (!id) return;
-  var v = SpreadsheetApp.openById(id).getSheets()[0].getDataRange().getValues();
-  copier_('COPIE_HISTO_LE', 'Historique Dolibarr, journal – copie ', function (nom, dossier) { DriveApp.getFileById(id).makeCopy(nom, dossier); });
-  var vu = Number(p.getProperty('HISTORIQUE_VU') || 0), fin = vu;
-  var l = v.filter(function (x) { var t = x[0] && x[0].getTime ? x[0].getTime() : 0; if (t > fin) fin = t; return t > vu && /^Panne : /.test(String(x[2])); });
-  if (l.length) mailPanne_('Historique Dolibarr : ' + l.length + (l.length > 1 ? ' pannes' : ' panne') + ' depuis le dernier contrôle',
-    l.slice(-10).map(function (x) { return Utilities.formatDate(x[0], TZ, 'dd/MM/yyyy HH:mm') + ' : ' + String(x[2]).slice(8); }));
-  p.setProperty('HISTORIQUE_VU', String(fin));
 }
 
 /** Travail automatique : prévient au bout de « seuil » échecs de suite, puis laisse l'erreur visible dans le journal Google. */
