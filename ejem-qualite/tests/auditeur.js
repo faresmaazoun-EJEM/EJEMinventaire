@@ -17,7 +17,7 @@ if (KP.length !== 19) manque.push(KP.length + ' résultats lus au lieu de 19'); 
     p.on('pageerror', (e) => err(e.stack.slice(0, 300))); p.on('console', (m) => { if (m.type() === 'error' && !/drive\.google|ERR_|frame/.test(m.text())) err(m.text()); });
     await p.route('**/drive.google.com/**', (r) => r.fulfill({ body: '<p>PDF</p>', contentType: 'text/html' })); await p.route('**/fonts.googleapis.com/**', (r) => r.abort());
     await p.setContent(page() + (vraies ? '<script>var VRAIES=' + fs.readFileSync(vraies, 'utf8') + ';preuvesExemple=function(){return VRAIES}</script>' : '')); await p.waitForSelector('#aud .act');
-    await p.waitForFunction(() => /Preuves lues le/.test(document.getElementById('aud').textContent));
+    await p.waitForFunction(() => /Preuves lues le|Une partie des preuves/.test(document.getElementById('aud').textContent));
     const controle = async (ou) => {
       const x = await p.evaluate(() => { const a = document.getElementById('aud'); return { t: a.innerText, l: document.documentElement.scrollWidth - innerWidth, h: a.querySelectorAll('h1').length, vide: [...a.querySelectorAll('button')].filter((q) => !q.textContent.trim() && !q.getAttribute('aria-label')).length }; });
       const m = /undefined|NaN|null|\[object|Invalid|\{\{|Infinity/.exec(x.t); if (m) err(ou + ' : « ' + x.t.slice(Math.max(0, m.index - 60), m.index + 40).replace(/\n/g, ' ') + ' »'); if (x.l > 0) err(ou + ' : page trop large de ' + x.l + ' px'); if (x.h !== 1) err(ou + ' : ' + x.h + ' titres'); if (x.vide) err(ou + ' : bouton sans nom');
@@ -51,6 +51,13 @@ if (KP.length !== 19) manque.push(KP.length + ' résultats lus au lieu de 19'); 
     await nav(4); if ((await p.locator('#aud .row').count()) !== 3) err('dossier : 3 éléments attendus'); await controle('dossier'); const d = p.waitForEvent('download'); await p.click('#aud .bts .bt'); const f = await (await d).path(), o = fs.readFileSync(f); if (o.slice(0, 4).toString() !== '%PDF' || o.length < 20000) err('dossier PDF'); if (out && nom === 'pc') fs.copyFileSync(f, path.join(out, 'dossier.pdf'));
     await p.click('#aud .nav button:last-child'); if (!(await p.isVisible('#ges .ta')) || await p.isVisible('#aud .top')) err('Gérer'); await p.click('[data-a="auditeur"]'); if (!(await p.isVisible('#aud .top'))) err('retour à la vue auditeur');
     console.log(nom + ' : ' + vu.size + ' écrans'); await p.close();
+  }
+  // aucun comptage fini dans l'année : ce n'est pas une preuve illisible
+  for (const [panne, attendu] of [[[], 'Aucun comptage fini'], [['Écarts de stock : essai'], 'Pas lisible pour le moment']]) {
+    const p = await b.newPage({ viewport: { width: 1280, height: 860 } }); await p.route(/^https?:/, (r) => r.abort());
+    await p.setContent(page() + '<script>{const f=preuvesExemple;preuvesExemple=function(){const r=f();r.ecarts=null;r.erreurs=' + JSON.stringify(panne) + ';return r}}</script>'); await p.waitForFunction(() => /Preuves lues le|Une partie des preuves/.test(document.getElementById('aud').textContent));
+    await p.locator('#aud .act', { hasText: 'Stocker et livrer' }).click(); await p.locator('#aud .side section button.row', { hasText: 'Écarts de stock' }).first().click();
+    if (!(await p.textContent('#aud')).includes(attendu)) erreurs.push('écarts de stock : « ' + attendu + ' » attendu'); await p.close();
   }
   await b.close(); if (erreurs.length) { console.error([...new Set(erreurs)].join('\n')); process.exit(1); } console.log('Parcours de l’auditeur : aucune erreur.');
 })();

@@ -2,6 +2,13 @@
 const test = require('node:test'), assert = require('node:assert'), fs = require('fs'), vm = require('vm');
 const lire = (f) => fs.readFileSync(__dirname + '/../apps-script/' + f, 'utf8');
 
+/** Faux Drive : un dossier de copies, des fichiers { nom, jete }. */
+function drive() {
+  const fichiers = [], boite = { panne: false };
+  const fichier = (nom, contenu) => { const f = { nom, contenu, jete: false, getName: () => nom, setTrashed: () => { f.jete = true; } }; fichiers.push(f); return f; };
+  const dossier = { getId: () => 'copies', createFile: (n, t) => fichier(n, t), getFiles: () => { const l = fichiers.filter((f) => !f.jete); return { hasNext: () => l.length > 0, next: () => l.shift() }; } };
+  return { fichiers, boite, fichier, app: { createFolder: () => dossier, getFolderById: () => dossier, getFileById: (id) => ({ makeCopy: (n) => { if (boite.panne) throw new Error('Service Drive indisponible'); fichier(n, id); } }) } };
+}
 function appli(depart, reponse, actions) {
   let maintenant = depart;
   const demandes = [], mails = [], cache = {}, histo = [['mois', 'kpi', 'valeur', 'n', 't', 'releve_le']];
@@ -9,8 +16,9 @@ function appli(depart, reponse, actions) {
   const D = class extends Date { constructor(...a) { super(...(a.length ? a : [maintenant])); } };
   const feuille = (l) => ({ getDataRange: () => ({ getValues: () => l.map((x) => x.slice()) }), appendRow: (x) => l.push(x) });
   const plan = actions && feuille([['k', 'action', 'responsable', 'date', 'cause']].concat(actions));
+  const dr = drive();
   const c = {
-    Date: D,
+    Date: D, DriveApp: dr.app, Logger: { log() {} },
     PropertiesService: { getScriptProperties: () => ({ getProperty: (k) => props[k] || null, setProperty: (k, v) => { props[k] = v; } }) },
     SpreadsheetApp: { openById: () => ({ getSheetByName: (n) => n === 'Actions' ? (actions ? plan : null) : feuille(n === 'Historique' ? histo : [['id', 'code', 'version', 'statut']]) }) },
     CacheService: { getScriptCache: () => ({ get: (k) => cache[k] || null, put: (k, v) => { cache[k] = v; } }) },
@@ -19,7 +27,7 @@ function appli(depart, reponse, actions) {
     UrlFetchApp: { fetch: (u, o) => { const q = JSON.parse(o.payload); demandes.push(q); return { getContentText: () => JSON.stringify(reponse(q)) }; } }
   };
   vm.createContext(c); vm.runInContext(lire('Logique.gs') + '\n' + lire('Code.gs'), c);
-  return { c, demandes, mails, histo, cache, le: (d) => { maintenant = d + 'T07:30:00Z'; } };
+  return { c, demandes, mails, histo, cache, props, dr, le: (d) => { maintenant = d + 'T07:30:00Z'; } };
 }
 // EJEM Stock : 2026 rempli, 2027 vide.
 const stock = (q) => ({ ok: true, achats: { conformite: (q.annee || 2027) === 2026 ? { v: 84.6, n: 11, t: 13 } : { v: null, n: 0, t: 0 } } });
@@ -82,7 +90,7 @@ test('rappels d\'échéances : un e-mail à J-60, J-30 et J-15, un seul par pali
 
 test('rappels : un jour manqué est rattrapé, un envoi en échec est retenté', () => {
   const a = appli('2027-02-02T07:30:00Z', stock), envoyer = a.c.MailApp.sendEmail;
-  a.c.MailApp.sendEmail = () => { throw new Error('quota'); }; assert.throws(() => a.c.rappelsEcheances(), /quota/);
+  a.c.MailApp.sendEmail = () => { throw new Error('quota'); }; assert.throws(() => a.c.rappelsEcheances(), /quota/); assert.equal(a.props.ECHECS_rappelsEcheances_, '1');
   a.c.MailApp.sendEmail = envoyer; a.c.rappelsEcheances();
   assert.match(a.mails[0].subject, /J-57/); assert.equal(a.mails.length, 1);
 });
@@ -133,4 +141,44 @@ test('le classeur range « 2026-12 » comme une date : l\'historique rend bien �
   assert.deepEqual([...new Set(a.c.historique_().map((h) => h.mois))], ['2026-12']);
   assert.equal(a.c.kpis_(false).liste.find((k) => k.k === 'conformite').avant, 84.6);
   const n = a.histo.length; a.c.bilanMensuel(); assert.equal(a.histo.length, n);
+});
+
+/* ---------- Copies de secours et pannes ---------- */
+const noms = (a) => a.dr.fichiers.filter((f) => !f.jete).map((f) => f.nom);
+test('copie du jour : registre et réglages, une seule fois, sans aucune clé', () => {
+  const a = appli('2027-01-03T07:30:00Z', stock); a.c.marquerEcheance('contrats', true);
+  a.c.rappelsEcheances(); a.c.rappelsEcheances();
+  assert.deepEqual(noms(a), ['EJEM Qualité – copie 2027-01-03', 'EJEM Qualité – copie 2027-01-03 (réglages).json']);
+  const r = JSON.parse(a.dr.fichiers[1].contenu); assert.ok(r.ECHEANCES_FAITES.contrats);
+  assert.deepEqual(Object.keys(r), ['ECHEANCES_FAITES', 'FORMATIONS_EFFICACES', 'FORMATIONS_PRESENTS', 'RAPPELS_ENVOYES']);
+  assert.equal(a.mails.length, 0);
+});
+test('ménage : 14 jours, la copie du 1er du mois 12 mois, rien d\'autre n\'est touché', () => {
+  const a = appli('2027-06-20T07:30:00Z', stock), P = 'EJEM Qualité – copie ';
+  [P + '2027-06-06', P + '2027-06-05', P + '2027-06-05 (réglages).json', P + '2026-07-01', P + '2026-05-01', 'Note de Fares', 'Copie 2020-01-02'].forEach((n) => a.dr.fichier(n));
+  a.c.copieRegistre_();
+  assert.deepEqual(a.dr.fichiers.filter((f) => f.jete).map((f) => f.nom), [P + '2027-06-05', P + '2027-06-05 (réglages).json', P + '2026-05-01']);
+});
+test('copie en panne : les rappels partent quand même, un seul e-mail de panne, nouvel essai ensuite', () => {
+  const a = appli('2027-01-30T07:30:00Z', stock); a.dr.boite.panne = true;
+  a.c.rappelsEcheances(); a.c.rappelsEcheances();
+  assert.deepEqual(a.mails.map((m) => m.subject), ['EJEM Qualité : la copie de secours du registre n\'a pas marché', 'EJEM Qualité – rappel J-60 : 4 actions à faire']);
+  a.dr.boite.panne = false; a.c.rappelsEcheances(); assert.equal(noms(a).length, 2);
+});
+test('ramassage : une panne isolée ne dérange pas, deux de suite préviennent, l\'erreur reste visible', () => {
+  const a = appli('2027-01-03T07:30:00Z', stock), G = a.c.DriveApp.getFolderById;
+  a.c.DriveApp.getFolderById = () => { throw new Error('Service Drive indisponible'); };
+  assert.throws(() => a.c.ramasserDepot(), /indisponible/); assert.equal(a.mails.length, 0);
+  a.c.DriveApp.getFolderById = G; assert.equal(a.c.ramasserDepot(), 0);
+  a.c.DriveApp.getFolderById = () => { throw new Error('Service Drive indisponible'); };
+  for (let i = 0; i < 3; i++) assert.throws(() => a.c.ramasserDepot(), /indisponible/);
+  assert.equal(a.mails.length, 1); assert.match(a.mails[0].subject, /ramassage/);
+});
+test('bilan du mois en panne : prévient, et l\'erreur reste visible', () => {
+  const a = appli('2027-02-01T07:00:00Z', stock); a.c.kpis_ = () => { throw new Error('classeur illisible'); };
+  assert.throws(() => a.c.bilanMensuel(), /illisible/); assert.match(a.mails[0].subject, /bilan du mois n'a pas marché/);
+});
+test('seules les fonctions prévues sont ouvertes au navigateur', () => {
+  const f = [...(lire('Code.gs') + lire('Logique.gs')).matchAll(/^function (\w+[^_\W])\(/gm)].map((m) => m[1]).sort();
+  assert.deepEqual(f, ['ajouterEcart', 'ajouterTache', 'approuverUn', 'archive', 'attestation', 'bilanMensuel', 'cloturer', 'deposer', 'doGet', 'etat', 'heure', 'installer', 'marquerEcheance', 'noterEfficacite', 'noterPresents', 'pdf', 'piece', 'preuves', 'ramasserDepot', 'rappelsEcheances', 'supprimerTache', 'telecharger']);
 });

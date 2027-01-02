@@ -10,6 +10,7 @@ Appli de pilotage ISO 9001 / HACCP de la direction d'EJEM : menu par processus (
 
 1. Créer un projet Apps Script « EJEM Qualité » avec le compte contact@ejem.tn ; y coller `Code.gs`, `Logique.gs`, `Index.html`, `Auditeur.html`, `PdfLib.html` (bibliothèque pdf-lib 1.17.1, licence MIT, qui écrit la mention d'approbation dans le PDF), `appsscript.json`.
 2. Exécuter `installer()` : crée le classeur « EJEM Qualité – registre », le dossier Drive « EJEM Qualité – documents » (non partagé) avec son sous-dossier « À déposer », et les déclencheurs (bilan le 1er du mois à 8 h, ramassage des dépôts chaque heure, rappels des échéances chaque jour à 8 h).
+   Le travail de 8 h fait aussi la copie du registre et des réglages (dossier « EJEM Qualité – copies », 14 jours, et celle du 1er du mois 12 mois). Un travail automatique qui échoue envoie un e-mail.
 3. Propriétés du script : `STOCK_URL` (adresse /exec du relais EJEM Stock), `QUALITE_KEY` (la même valeur dans les deux projets, jamais dans le code), `APP_URL` (adresse de l'appli, pour les e-mails), `EMAILS` (facultatif, défaut contact@ejem.tn).
 4. Déployer › Nouveau déploiement › Application Web.
 
