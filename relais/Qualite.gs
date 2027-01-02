@@ -46,10 +46,6 @@ function kpiAchats_(annee, maintenant) {
   r.ponctualite = { v: pct1_(qOk, qTot), n: Math.round(qOk), t: Math.round(qTot) };
   // 4. Articles alimentaires en vente et en stock (hors INSSPA) avec attestation sanitaire.
   try { r.attestations = attestationsEnStock_(); } catch (e) { r.attestations = { v: null, n: 0, t: 0 }; erreurs.push('Attestations en stock : ' + e.message); }
-  // Alertes sans actions correctives après AQ_DELAI jours (PRO-MAN-02), pour la cloche d'EJEM Qualité. À l'étape de vérification, le délai est tenu.
-  try {
-    r.alertesAnciennes = Number(odoo_('quality.alert', 'search_count', [[['stage_id.done', '=', false], ['stage_id.name', 'not ilike', 'efficacit'], ['create_date', '<', utcOdoo_(P.t0 - AQ_DELAI * 86400000)]]])) || 0;
-  } catch (e) { r.alertesAnciennes = null; erreurs.push('Alertes qualité : ' + e.message); }
   r.erreurs = erreurs;
   return r;
 }
@@ -207,23 +203,11 @@ function kpiRh_() {
 }
 
 /** Route « kpi_qualite » : résultat gardé 30 min. mois (« aaaa-MM ») : mois des photos HACCP, le mois en cours par défaut. */
-/** Alertes qualité et réclamations encore ouvertes, quelle que soit l'année (menu « À faire » d'EJEM Qualité, Fares, 01/01/2027). null = illisible, jamais une liste vide. */
-function ouvertes_() {
-  var nom = function (v) { return Array.isArray(v) ? v[1] : ''; }, lire = function (modele, filtre, num, objet, plus) {   // num = champ du numéro, objet = champ du texte
-    try {
-      return odoo_(modele, 'search_read', [filtre], { fields: [num, objet, 'create_date', 'stage_id', 'user_id', plus], order: 'id asc' })
-        .map(function (x) { return { id: x.id, nom: x[num] || String(x.id), objet: x[objet] || '', le: String(x.create_date).slice(0, 10), etape: nom(x.stage_id), qui: nom(x.user_id), urgent: x.priority === '3', verif: x.activity_date_deadline || '' }; });
-    } catch (e) { return null; }
-  };
-  return { odoo: String(PropertiesService.getScriptProperties().getProperty('ODOO_URL') || '').replace(/\/+$/, ''),
-    alertes: lire('quality.alert', [['stage_id.done', '=', false]], 'name', 'title', 'activity_date_deadline'),
-    tickets: lire('helpdesk.ticket', [['close_date', '=', false]], 'ticket_ref', 'name', 'priority') };
-}
 function kpiQualite_(q) {
   cleQualite_(q.cle);
   var P = anneeFournisseurs_(q.annee), cache = CacheService.getScriptCache(), mois = /^\d{4}-\d{2}$/.test(q.mois || '') ? q.mois : moisCourant_(), k = 'kpi_qualite7_' + P.annee + '_' + mois, x = q.forcer ? null : cache.get(k);
   if (x) return JSON.parse(x);
-  var r = { achats: kpiAchats_(P.annee) }; r.log = kpiLogistique_(P.annee, mois, r.achats.conformite); r.com = kpiCommercial_(P.annee); r.rh = kpiRh_(); r.ouvertes = ouvertes_();
+  var r = { achats: kpiAchats_(P.annee) }; r.log = kpiLogistique_(P.annee, mois, r.achats.conformite); r.com = kpiCommercial_(P.annee); r.rh = kpiRh_();
   try { cache.put(k, JSON.stringify(r), 1800); } catch (e) { /* sans cache */ }
   return r;
 }

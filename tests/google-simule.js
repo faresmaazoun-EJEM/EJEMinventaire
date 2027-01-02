@@ -134,7 +134,7 @@ function odooFictif() {
     if ([].concat((kw && kw.context && kw.context.warehouse_id) || 1).some((w) => w !== 1)) throw new Error("Désolé, Riadh Sassi (id=13) n'a pas d'accès 'lire' à : Entrepôt");
     const enStock = (id) => o.quants.filter((q) => q.product_id[0] === Number(id) && ![21, 31].includes(q.location_id[0])).reduce((s, q) => s + q.quantity, 0);
     if (model === 'quality.alert' && method === 'search_count' && dom[0][0] === 'product_tmpl_id') { o.domSemblables = dom; if (o.pasAlertes) throw new Error('Accès refusé'); return o.ncSemblables || 0; }
-    if (model === 'quality.alert' && method === 'search_count') return (o.alertesAnciennes || 0);
+    if (model === 'quality.alert' && method === 'search_count') return 0;
     if (model === 'product.template' && method === 'search_read') {
       if (!dom.some((t) => t[0] === 'id' && t[1] === 'in')) { const seul = dom.find((t) => t[0] === 'id'); return Object.keys(o.produits).map(Number).filter((id) => (!seul || id === seul[2]) && o.produits[id].x_studio_article_alimentaire && (!dom.some((t) => t[0] === 'x_studio_attestation_sanitaire') || o.produits[id].x_studio_attestation_sanitaire) && (!dom.some((t) => t[0] === 'sale_ok') || o.produits[id].sale_ok !== false) && (!dom.some((t) => t[0] === 'qty_available') || enStock(id) > 0)).map((id) => ({ id, ...o.produits[id], qty_available: enStock(id) })); }
       const ids = (dom.find((t) => t[0] === 'id') || [])[2] || [], att = dom.some((t) => t[0] === 'x_studio_attestation_sanitaire');
