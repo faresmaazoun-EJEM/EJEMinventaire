@@ -396,13 +396,14 @@ test('liste du mois par mail : rappels le 21 et le 26, bilan et rapport FOR-LOG-
   lac('lac_tour'); g.majLigne_('LacTournant', 'cle', '2027-02:essai:200', FAIT); g.majLigne_('LacTournant', 'cle', '2027-02:essai:201', { ...FAIT, q1: 6, q: 7, valeur: -6 });
   const total = lac('lac_tour').total, d = (x) => { g.haccpQuotidien(x + 'T06:00:00.000Z'); return m().length - n0; };
   assert.equal(d('2027-02-20'), 0); assert.equal(d('2027-02-21'), 1); const r = m()[n0];
-  assert.equal(r.subject, '[ESSAI] Magasin Lac – il reste ' + (total - 2) + ' articles à compter avant le 28 février'); assert.match(r.htmlBody, /Sans zone<\/td><td[^>]*>11/); assert.ok(!/#k=|admin\.html/.test(r.htmlBody));
+  assert.equal(r.subject, '[ESSAI] Magasin Lac – il reste ' + (total - 2) + ' articles à compter avant le 28 février'); assert.match(r.htmlBody, /Reste à compter/); assert.match(r.htmlBody, /Code-barres/); assert.ok(!/zone/i.test(r.htmlBody), 'une seule liste, sans zones'); assert.ok(!/#k=|admin\.html/.test(r.htmlBody));
   assert.equal(d('2027-02-22'), 1); assert.equal(d('2027-02-26'), 2); assert.equal(d('2027-02-28'), 2, 'dernier jour : pas de mail'); assert.equal(d('2027-03-01'), 3); assert.equal(d('2027-03-02'), 3, 'un seul bilan');
   const b = m()[n0 + 2], h = String(b.attachments[0].bytes);
   assert.equal(b.subject, '[ESSAI] Magasin Lac – bilan de l\'inventaire de février 2027 : 2 comptés sur ' + total);
   assert.match(b.htmlBody, /<b>11<\/b> reportés en mars/); assert.match(b.htmlBody, /<b>1<\/b> avec un écart, à recompter en mars/); assert.match(b.attachments[0].name, /FOR-LOG-10_Inventaire-Lac_2027-02_ESSAI\.pdf/);
   assert.match(h, /<b>M2<\/b><\/td><td>2<\/td><td>1<\/td>/, 'par personne : comptés, écarts'); assert.match(b.htmlBody, /Par personne/);
   assert.match(h, /FOR-LOG-10/); assert.match(h, /PCS-LOG-01/); assert.match(h, /hors du périmètre de certification/); assert.match(h, /2e mois de suite/); assert.match(h, /Directeur des opérations<\/td><td><b>08\/03/); assert.match(h, /<td>10<\/td><td>6<\/td><td>7<\/td><td>−3<\/td>/);
+  assert.match(h, /4\. Codes-barres/); assert.ok(!/Résultat par zone|Sans zone|<th>Zone/.test(h + b.htmlBody), 'zones seulement à l\'inventaire total');
 });
 
 test('liste du mois par mail : liste finie = pas de rappel ; Odoo en panne = bilan avec les numéros', () => {
